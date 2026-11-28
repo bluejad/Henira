@@ -119,6 +119,7 @@ function configStub(
 const readTool = { read: true };
 const writeTool = { write: false };
 const bashTool = { bash: false };
+const webTool = { web_search: true, web_fetch: true };
 
 async function startedHarness(
   interaction: ServiceDefinition,
@@ -128,7 +129,7 @@ async function startedHarness(
   const config = configStub(rules, project);
   const harness = createHarness()
     .use(sessionStub())
-    .use(toolsStub({ ...readTool, ...writeTool, ...bashTool }))
+    .use(toolsStub({ ...readTool, ...writeTool, ...bashTool, ...webTool }))
     .use(config.def)
     .use(interaction)
     .use(approvalPlugin());
@@ -237,6 +238,20 @@ describe("判定链全序（tools-approval §3）", () => {
     expect(interaction.requests).toHaveLength(0); // 没问
     const events = sessionOf(ctx).events();
     expect(events[events.length - 1].type).toBe("approval/decided"); // 照常落审计
+    await harness.dispose();
+  });
+
+  it("web 工具同走默认放行层（D-096 / roadmap fetch 免问判据）：web_search / web_fetch 只读免问", async () => {
+    const interaction = interactionStub([new Error("must not be asked")]);
+    const { harness, ctx } = await startedHarness(interaction);
+    for (const tool of ["web_search", "web_fetch"]) {
+      expect(
+        await approvalOf(ctx).requestPermission({ tool, args: { query: "q", url: "https://a" } }),
+      ).toBe("allowed-once");
+    }
+    expect(interaction.requests).toHaveLength(0); // 都没问
+    const events = sessionOf(ctx).events();
+    expect(events[events.length - 1].type).toBe("approval/decided");
     await harness.dispose();
   });
 

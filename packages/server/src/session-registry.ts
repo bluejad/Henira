@@ -46,6 +46,10 @@ import {
 import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
 import { toolsPlugin } from "@henira/plugin-tools";
+import { webPlugin } from "@henira/plugin-web";
+import { deepseekSearchPlugin } from "@henira/plugin-web-search-deepseek";
+import { tavilySearchPlugin } from "@henira/plugin-web-search-tavily";
+import { webToolsPlugin } from "@henira/plugin-web-tools";
 import type { LlmService, McpServerSpec, McpService, QueuedPrompt } from "@henira/protocol";
 import {
   asHeniraContext,
@@ -279,6 +283,37 @@ export class SessionRegistry {
     return true;
   }
 
+  /** 插件 options 写入（D-096 设置页搜索源 / 抓取源下拉）：整对象替换 options
+   *  （settings-store setPluginSetting 语义）；新会话生效（装配每会话执行）。
+   *  目标 = 官方清单件或盘上已装载件；未知 id 拒 */
+  async setPluginOptions(id: string, options: Record<string, unknown>): Promise<boolean> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return false;
+    if (!defaultPreset.some((entry) => entry.id === id)) {
+      const prepared = await this.#prepare();
+      if (!prepared.states.some((p) => p.id === id)) return false;
+    }
+    await setPluginSetting(this.#opts.globalDir, id, { options });
+    return true;
+  }
+
+  /** web 源清单（设置页搜索源 / 抓取源下拉数据源，D-096）：取任一会话的 web 服务
+   *  describeProviders；无已挂载会话时惰性 attach **最新**一个（与打开会话同一条装配
+   *  路径，首次后常驻 #entries 缓存——设置页首查稍慢、后续轮询零装配）；
+   *  provider 可用性 = 凭据在场，随凭据变化 */
+  async webSources(): Promise<
+    | { search: { id: string; available: boolean }[]; fetch: { id: string; available: boolean }[] }
+    | undefined
+  > {
+    for (const entry of this.#entries.values()) {
+      return entry.ctx.get("web").describeProviders();
+    }
+    // 无挂载：attach 最新会话兜底（设置页不该只有「自动」档——清单首次装配后即常驻）
+    const latest = (await this.list()).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (latest === undefined) return undefined;
+    const entry = await this.attach(latest.id).catch(() => undefined);
+    return entry?.ctx.get("web").describeProviders();
+  }
+
   /** 版本切换（§6.2：settings.plugins.<id>.version 钉；新会话生效）。目标版本必须在盘上 */
   async setPluginVersion(id: string, version: string): Promise<boolean> {
     if (OFFICIAL_PLUGIN_IDS.has(id)) return false; // 官方件不提供版本钉（§5 :222）
@@ -400,6 +435,14 @@ export class SessionRegistry {
         return entry.definition ?? shellPlugin();
       case "plugin-shell-tools":
         return entry.definition ?? shellToolsPlugin();
+      case "plugin-web":
+        return entry.definition ?? webPlugin();
+      case "plugin-web-tools":
+        return entry.definition ?? webToolsPlugin();
+      case "plugin-web-search-deepseek":
+        return entry.definition ?? deepseekSearchPlugin();
+      case "plugin-web-search-tavily":
+        return entry.definition ?? tavilySearchPlugin();
       case "plugin-breaker":
         return entry.definition ?? breakerPlugin();
       case "plugin-ask-user":

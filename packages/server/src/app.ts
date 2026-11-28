@@ -1199,6 +1199,43 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ ok: true });
   });
 
+  // ── web 源设置（D-096：搜索源 / 抓取源下拉数据源 + 写入口）──
+  // 读 = 已配置值（settings.plugins."plugin-web".options）+ provider 清单与可用性
+  //（任一已挂载会话的 web 服务；凭据在场 = available）；写 = options 整对象替换（新会话生效）
+  app.get("/api/web/sources", async (c) => {
+    const settings = await readSettings(deps.globalDir);
+    const options = (settings?.plugins?.["plugin-web"]?.options ?? {}) as {
+      searchProvider?: unknown;
+      fetchProvider?: unknown;
+    };
+    const sources = await deps.registry.webSources();
+    return c.json({
+      configured: {
+        searchProvider: typeof options.searchProvider === "string" ? options.searchProvider : null,
+        fetchProvider: typeof options.fetchProvider === "string" ? options.fetchProvider : null,
+      },
+      search: sources?.search ?? [],
+      fetch: sources?.fetch ?? [],
+    });
+  });
+
+  app.put("/api/plugins/:id/options", async (c) => {
+    const id = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as { options?: unknown } | null;
+    if (
+      body === null ||
+      typeof body !== "object" ||
+      body.options === null ||
+      typeof body.options !== "object" ||
+      Array.isArray(body.options)
+    ) {
+      return c.json({ error: "invalid plugin options" }, 400);
+    }
+    const ok = await deps.registry.setPluginOptions(id, body.options as Record<string, unknown>);
+    if (!ok) return c.json({ error: "plugin not found" }, 404);
+    return c.json({ ok: true });
+  });
+
   const SAFE_SEG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
   app.get("/api/ui-assets/:id/:version/:kind/:file", async (c) => {
     const { id, version, kind, file } = c.req.param();

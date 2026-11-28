@@ -283,6 +283,18 @@ importers:
       '@henira/plugin-tools':
         specifier: workspace:*
         version: link:../../plugins/tools
+      '@henira/plugin-web':
+        specifier: workspace:*
+        version: link:../../plugins/web
+      '@henira/plugin-web-search-deepseek':
+        specifier: workspace:*
+        version: link:../../plugins/web-search-deepseek
+      '@henira/plugin-web-search-tavily':
+        specifier: workspace:*
+        version: link:../../plugins/web-search-tavily
+      '@henira/plugin-web-tools':
+        specifier: workspace:*
+        version: link:../../plugins/web-tools
       '@henira/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -577,6 +589,67 @@ importers:
       ajv:
         specifier: ^8.17.1
         version: 8.20.0
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/web:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@joplin/turndown-plugin-gfm':
+        specifier: ^1.0.49
+        version: 1.0.71
+      turndown:
+        specifier: ^7.2.0
+        version: 7.2.5
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@types/turndown':
+        specifier: ^5.0.5
+        version: 5.0.6
+
+  plugins/web-search-deepseek:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/web-search-tavily:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/web-tools:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
     devDependencies:
       '@henira/kernel':
         specifier: workspace:*
@@ -1217,6 +1290,9 @@ packages:
     resolution: {integrity: sha512-XpjCtJ/99HB4PmyJ2vgmN7vT+JLP7RW1FBT9RgnMFS4Dt7cvIyBee8O3/j98aUZ34ZpenPZFqmaaObWSeL65dg==}
     engines: {node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0}
 
+  '@joplin/turndown-plugin-gfm@1.0.71':
+    resolution: {integrity: sha512-lzquxBhjG9ad6ykVsUYjs+lQc4Xmh3ob0n+oOUL5cvdQ2xUO0tsAAvIJ8Wm/+Pf59/4NNpmRa/zlbKeYP4XBrw==}
+
   '@jridgewell/gen-mapping@0.3.12':
     resolution: {integrity: sha512-OuLGC46TjB5BbN1dH8JULVVZY4WTdkF7tV9Ys6wLL1rubZnCMstOhNHueU5bLCrnRuDhKPDM4g6sw4Bel5Gzqg==}
 
@@ -1246,6 +1322,9 @@ packages:
 
   '@manypkg/get-packages@1.1.3':
     resolution: {integrity: sha512-fo+QhuU3qE/2TQMQmbVMqaQ6EWbMhi4ABWP+O4AM1NqPBuy0OrApV5LO6BrrgnhtAHS2NH6RrVk9OL181tTi8A==}
+
+  '@mixmark-io/domino@2.2.0':
+    resolution: {integrity: sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==}
 
   '@modelcontextprotocol/client@2.4.0':
     resolution: {integrity: sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==}
@@ -1548,6 +1627,9 @@ packages:
 
   '@types/react@19.3.0':
     resolution: {integrity: sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==}
+
+  '@types/turndown@5.0.6':
+    resolution: {integrity: sha512-ru00MoyeeouE5BX4gRL+6m/BsDfbRayOskWqUvh7CLGW+UXxHQItqALa38kKnOiZPqJrtzJUgAC2+F0rL1S4Pg==}
 
   '@types/unist@2.0.11':
     resolution: {integrity: sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA==}
@@ -2631,6 +2713,10 @@ packages:
   trough@2.2.0:
     resolution: {integrity: sha512-tmMpK00BjZiUyVyvrBK7knerNgmgvcV/KLVyuma/SC+TQN167GrMRciANTz09+k3zW8L8t60jWO1GpfkZdjTaw==}
 
+  turndown@7.2.5:
+    resolution: {integrity: sha512-EKZvCCFHh8sWttpAMs10U6niZFJ2cpz8LkCPlylxoG4JcHF50J7EHnnBW3AY1qXtUMu7kDjCp7dnggB1sIbqEQ==}
+    engines: {node: '>=18', npm: '>=9'}
+
   typescript@5.9.2:
     resolution: {integrity: sha512-CWBzXQrc/qOkhidw1OzBTQuYRbfyxDXJMVJ1XNwUHGROVmuaeiEm3OslpZ1RV96d7SKKjZKrSJu3+t/xlw3R9A==}
     engines: {node: '>=14.17'}
@@ -3354,6 +3440,8 @@ snapshots:
       '@types/yargs': 16.0.11
       chalk: 4.0.0
 
+  '@joplin/turndown-plugin-gfm@1.0.71': {}
+
   '@jridgewell/gen-mapping@0.3.12':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -3396,6 +3484,8 @@ snapshots:
       fs-extra: 8.1.0
       globby: 11.0.0
       read-yaml-file: 1.1.0
+
+  '@mixmark-io/domino@2.2.0': {}
 
   '@modelcontextprotocol/client@2.4.0':
     dependencies:
@@ -3658,6 +3748,8 @@ snapshots:
   '@types/react@19.3.0':
     dependencies:
       csstype: 3.2.3
+
+  '@types/turndown@5.0.6': {}
 
   '@types/unist@2.0.11': {}
 
@@ -5011,6 +5103,10 @@ snapshots:
   trim-lines@3.0.1: {}
 
   trough@2.2.0: {}
+
+  turndown@7.2.5:
+    dependencies:
+      '@mixmark-io/domino': 2.2.0
 
   typescript@5.9.2: {}
 

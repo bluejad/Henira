@@ -26,6 +26,12 @@ export const defaultPreset: PluginEntry[] = [
   { id: "plugin-fs-search" },
   { id: "plugin-shell" },
   { id: "plugin-shell-tools" },
+  // web 能力族（D-096）：搜索 / 抓取——服务件（内置 http 抓取 provider 作缺省）+
+  // 工具件 + 两搜索 provider；工具只读免问（D-039 默认放行层），全部可停用
+  { id: "plugin-web" },
+  { id: "plugin-web-tools" },
+  { id: "plugin-web-search-deepseek" },
+  { id: "plugin-web-search-tavily" },
   // 熔断件（D-058 / D-065）：无名行为件——死循环兜底，v0.1.0 默认装配
   { id: "plugin-breaker" },
   // 提问件（R184）：ask_user 工具——模型执行中向用户要信息；可停用（settings.plugins），

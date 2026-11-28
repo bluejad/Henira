@@ -191,6 +191,14 @@ export interface HeniraClientLike {
   setPluginVersion?(id: string, version: string): Promise<void>;
   /** 卸载插件（可选——删 plugins/<id>；plugins-data 保留；官方件拒绝） */
   removePlugin?(id: string): Promise<void>;
+  /** 插件 options 写入（可选——D-096：整对象替换；新会话生效） */
+  setPluginOptions?(id: string, options: Record<string, unknown>): Promise<void>;
+  /** web 源清单（可选——D-096：搜索源 / 抓取源下拉数据源；旧宿主无此能力） */
+  getWebSources?(): Promise<{
+    configured: { searchProvider: string | null; fetchProvider: string | null };
+    search: { id: string; available: boolean }[];
+    fetch: { id: string; available: boolean }[];
+  }>;
 }
 
 /** 行 store 最小结构面（哑渲染器的数据源：快照整体替换 + 增量；断档不猜纪律在 client） */

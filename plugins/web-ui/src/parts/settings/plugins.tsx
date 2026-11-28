@@ -1,7 +1,10 @@
 // 插件页（R177 拆分；R188 视觉收口）：页头 + 内置/可管理两段；行内去重复 id / 「官方」胶囊，
 // 统一 switch；卸载 hover 浮现（仍带原生确认）。
+// D-096：plugin-web 行内搜索源 / 抓取源下拉（自动 + 各源可用性标记）——源的「看见与选择」
+// 从第一天就在界面上（配置面不是文件专属）。
 import { type ReactNode, useEffect, useState } from "react";
 import type { WebPartContext } from "../../types.js";
+import { HeniraSelect } from "../dropdown.js";
 
 // ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 卸载 + 装载告警 ──
 // 状态模型见 §5（enabled 只是选择；loaded/failed/awaiting-confirm 才是装载结果）。
@@ -34,11 +37,90 @@ function pluginStateKey(state: PluginRow["state"]): "loaded" | "disabled" | "fai
   return "disabled";
 }
 
+// ── web 源设置（D-096）：搜索源 / 抓取源下拉（plugin-web 行内）────────────
+// 数据 = GET /api/web/sources（已配置值 + provider 清单与可用性）；写 = options
+// 整对象替换（新会话生效）。「自动」= 不写该键（缺省逻辑：唯一可用者，歧义报错）。
+
+type WebSources = NonNullable<
+  Awaited<ReturnType<NonNullable<WebPartContext["client"]["getWebSources"]>>>
+>;
+
+function webSourceOptions(
+  kind: "search" | "fetch",
+  sources: WebSources,
+  ctx: WebPartContext,
+): { value: string; label: string; disabled?: boolean }[] {
+  const configured = sources.configured[kind === "search" ? "searchProvider" : "fetchProvider"];
+  const list = sources[kind];
+  const options = [
+    { value: "auto", label: ctx.t("settings.plugins.webSourceAuto") },
+    ...list.map((p) => ({
+      value: p.id,
+      label: p.available ? p.id : `${p.id} · ${ctx.t("settings.plugins.webSourceMissing")}`,
+      disabled: !p.available,
+    })),
+  ];
+  // 配置值不在清单（未知 id / 旧服务）→ 补显示项，避免选中值显示为空
+  if (configured !== null && !list.some((p) => p.id === configured)) {
+    options.push({ value: configured, label: configured });
+  }
+  return options;
+}
+
+function WebSourceSelect(props: {
+  kind: "search" | "fetch";
+  sources: WebSources;
+  ctx: WebPartContext;
+  onError(message: string): void;
+  onSaved(): void;
+}): ReactNode {
+  const { kind, sources, ctx } = props;
+  const configured = sources.configured[kind === "search" ? "searchProvider" : "fetchProvider"];
+  const value = configured ?? "auto";
+  const setOption = (picked: string): void => {
+    // options 整对象替换：两键一起构造，「自动」= 不写该键（服务端缺省逻辑接管）
+    const next: Record<string, unknown> = {};
+    const search = kind === "search" ? picked : (sources.configured.searchProvider ?? undefined);
+    const fetch = kind === "fetch" ? picked : (sources.configured.fetchProvider ?? undefined);
+    if (search !== undefined && search !== "auto") next.searchProvider = search;
+    if (fetch !== undefined && fetch !== "auto") next.fetchProvider = fetch;
+    const write = ctx.client.setPluginOptions;
+    if (write === undefined) return;
+    write("plugin-web", next)
+      .then(() => props.onSaved())
+      .catch((err: unknown) => props.onError(err instanceof Error ? err.message : String(err)));
+  };
+  return (
+    // div 非 label：HeniraSelect 是自制弹层（无原生控件可关联），a11y 名由 ariaLabel 承担
+    <div className="henira-field">
+      <span className="henira-field-label">
+        {ctx.t(
+          kind === "search"
+            ? "settings.plugins.webSearchSource"
+            : "settings.plugins.webFetchSource",
+        )}
+      </span>
+      <HeniraSelect
+        variant="input"
+        ariaLabel={ctx.t(
+          kind === "search"
+            ? "settings.plugins.webSearchSource"
+            : "settings.plugins.webFetchSource",
+        )}
+        value={value}
+        options={webSourceOptions(kind, sources, ctx)}
+        onChange={setOption}
+      />
+    </div>
+  );
+}
+
 function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const { ctx } = props;
   const [rows, setRows] = useState<PluginRow[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [webSources, setWebSources] = useState<WebSources | null>(null);
   const listPlugins = ctx.client.listPlugins;
   const canManage = listPlugins !== undefined;
 
@@ -63,6 +145,28 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
       clearInterval(timer);
     };
   }, [listPlugins]);
+
+  // web 源清单（D-096）：与插件列表同频跟手（凭据添加/移除改变可用性——模型管理页连 key 即变）
+  useEffect(() => {
+    const get = ctx.client.getWebSources;
+    if (get === undefined) return;
+    const device = { alive: true };
+    const load = (): void => {
+      void get()
+        .then((snapshot) => {
+          if (device.alive) setWebSources(snapshot);
+        })
+        .catch(() => {
+          if (device.alive) setWebSources(null);
+        });
+    };
+    load();
+    const timer = setInterval(load, 2000);
+    return () => {
+      device.alive = false;
+      clearInterval(timer);
+    };
+  }, [ctx.client]);
 
   const act = async (id: string, fn: () => Promise<void>): Promise<void> => {
     setBusy(id);
@@ -119,6 +223,39 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           </div>
           {row.reason !== undefined ? (
             <span className="henira-form-error">{row.reason}</span>
+          ) : null}
+          {row.id === "plugin-web" && webSources !== null ? (
+            <div className="henira-plugin-web-sources">
+              <WebSourceSelect
+                kind="search"
+                sources={webSources}
+                ctx={ctx}
+                onError={setError}
+                onSaved={() => {
+                  const get = ctx.client.getWebSources;
+                  if (get !== undefined) {
+                    void get()
+                      .then(setWebSources)
+                      .catch(() => {});
+                  }
+                }}
+              />
+              <WebSourceSelect
+                kind="fetch"
+                sources={webSources}
+                ctx={ctx}
+                onError={setError}
+                onSaved={() => {
+                  const get = ctx.client.getWebSources;
+                  if (get !== undefined) {
+                    void get()
+                      .then(setWebSources)
+                      .catch(() => {});
+                  }
+                }}
+              />
+              <span className="henira-field-hint">{ctx.t("settings.plugins.webSourceHint")}</span>
+            </div>
           ) : null}
           {row.mcp !== undefined && row.mcp.length > 0 ? (
             <div className="henira-plugin-mcp">

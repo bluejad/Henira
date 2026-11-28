@@ -43,7 +43,7 @@ import { QueuePanel } from "./parts/queue-panel.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { SessionList } from "./parts/session-list.js";
 import { SettingsModal } from "./parts/settings-modal.js";
-import { AskUserCard, McpCard, ReadCard } from "./parts/tool-cards.js";
+import { AskUserCard, McpCard, ReadCard, WebFetchCard, WebSearchCard } from "./parts/tool-cards.js";
 import type {
   ComposerApi,
   HeniraClientLike,
@@ -2767,6 +2767,74 @@ describe("行级挂载点（D-057）", () => {
     expect(screen.queryByText("read_doc")).toBeNull();
   });
 
+  it("web_search 卡（D-096）：类别词 + 查询词 + provider 弱信息 + 条数徽章", () => {
+    const searchRow: Row = {
+      kind: "tool",
+      rowId: "t:t-1:1:w1",
+      rowSeq: 5,
+      turn: "t-1",
+      step: 1,
+      callId: "w1",
+      name: "web_search",
+      status: "done",
+      input: '{"query":"henira"}',
+      output: {
+        content: "[External content] …",
+        isError: false,
+        durationMs: 5,
+        meta: {
+          kind: "web_search",
+          provider: "deepseek",
+          query: "henira",
+          results: [{ url: "https://a" }, { url: "https://b" }],
+          truncated: false,
+        },
+      },
+    };
+    const slots = new Map<string, readonly SlotPart[]>([
+      ["tool.call.view.web_search", [WebSearchCard]],
+    ]);
+    render(<Conversation {...ctxWithRows([searchRow], slots)} />);
+    expect(screen.getByText("已搜索网络")).toBeDefined();
+    expect(screen.getByText("搜索 henira")).toBeDefined();
+    expect(screen.getByText("经 deepseek")).toBeDefined();
+    expect(screen.getByText("2 条结果")).toBeDefined();
+  });
+
+  it("web_fetch 卡（D-096）：URL 主行 + HTTP 状态弱信息 + 字符徽章与截断标", () => {
+    const fetchRow: Row = {
+      kind: "tool",
+      rowId: "t:t-1:1:w2",
+      rowSeq: 6,
+      turn: "t-1",
+      step: 1,
+      callId: "w2",
+      name: "web_fetch",
+      status: "done",
+      input: '{"url":"https://example.com/page"}',
+      output: {
+        content: "[External content] …",
+        isError: false,
+        durationMs: 5,
+        meta: {
+          kind: "web_fetch",
+          url: "https://example.com/page",
+          statusCode: 200,
+          chars: 1234,
+          truncated: true,
+        },
+      },
+    };
+    const slots = new Map<string, readonly SlotPart[]>([
+      ["tool.call.view.web_fetch", [WebFetchCard]],
+    ]);
+    render(<Conversation {...ctxWithRows([fetchRow], slots)} />);
+    expect(screen.getByText("已抓取")).toBeDefined();
+    expect(screen.getByText("https://example.com/page")).toBeDefined();
+    expect(screen.getByText("HTTP 200")).toBeDefined();
+    expect(screen.getByText(/1,234 字符 · 已截断/)).toBeDefined();
+  });
+
   it("MCP 工具总缝也缺席 → ToolView 通用卡兜底（工具名人类化）", () => {
     const mcpRow: Row = {
       kind: "tool",
@@ -2920,6 +2988,8 @@ describe("行级挂载点（D-057）", () => {
       "tool.call.view.mcp",
       "tool.call.view.powershell",
       "tool.call.view.read",
+      "tool.call.view.web_fetch",
+      "tool.call.view.web_search",
       "tool.call.view.write",
     ]);
     expect(chainRegistered).toEqual(["composer.takeover#question", "composer.takeover#approval"]);

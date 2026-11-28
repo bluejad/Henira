@@ -3,6 +3,7 @@
 import type { WorkCategory } from "./conversation/turn-items.js";
 import {
   BrainGlyph,
+  GlobeGlyph,
   MagnifierGlyph,
   PencilGlyph,
   PlugGlyph,
@@ -13,6 +14,7 @@ import {
 
 function toolGlyph(name: string, size = 16): React.ReactNode {
   if (name === "bash" || name === "powershell") return <TerminalGlyph size={size} />;
+  if (name === "web_search" || name === "web_fetch") return <GlobeGlyph size={size} />;
   if (name === "read" || name === "glob" || name === "grep") {
     return <MagnifierGlyph size={size} />;
   }

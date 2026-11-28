@@ -3280,7 +3280,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(14); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + breaker + ask-user + compaction + mcp
+      expect(list.plugins).toHaveLength(18); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",
@@ -3288,12 +3288,49 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
         "plugin-fs-search",
         "plugin-shell",
         "plugin-shell-tools",
+        "plugin-web",
+        "plugin-web-tools",
+        "plugin-web-search-deepseek",
+        "plugin-web-search-tavily",
         "plugin-breaker",
         "plugin-ask-user",
         "plugin-compaction",
       ]) {
         expect(ids).toContain(id);
       }
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("web 源设置（D-096）：GET /api/web/sources 清单与可用性 + PUT options 写盘（新会话生效）", async () => {
+    const { server, dataDir, base, cleanup } = await makeServer([]);
+    try {
+      await server.registry.create({ cwd: dataDir }); // 挂载一个会话（webSources 只读探测用）
+      const sources = (await (await fetch(`${base}/api/web/sources`)).json()) as {
+        configured: { searchProvider: string | null; fetchProvider: string | null };
+        search: { id: string; available: boolean }[];
+        fetch: { id: string; available: boolean }[];
+      };
+      // 测试环境无凭据 → 两搜索源均不可用；已配置值缺省为空
+      expect(sources.configured).toEqual({ searchProvider: null, fetchProvider: null });
+      expect(sources.search.map((p) => p.id).sort()).toEqual(["deepseek", "tavily"]);
+      expect(sources.search.every((p) => p.available === false)).toBe(true);
+      expect(sources.fetch.find((p) => p.id === "http")).toEqual({ id: "http", available: true });
+
+      const put = await fetch(`${base}/api/plugins/plugin-web/options`, {
+        method: "PUT",
+        body: JSON.stringify({ options: { searchProvider: "deepseek" } }),
+      });
+      expect(put.status).toBe(200);
+      const after = (await (await fetch(`${base}/api/web/sources`)).json()) as typeof sources;
+      expect(after.configured).toEqual({ searchProvider: "deepseek", fetchProvider: null });
+
+      const bad = await fetch(`${base}/api/plugins/ghost/options`, {
+        method: "PUT",
+        body: JSON.stringify({ options: {} }),
+      });
+      expect(bad.status).toBe(404);
     } finally {
       await cleanup();
     }

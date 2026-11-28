@@ -43,6 +43,22 @@
   flex-direction: column;
   gap: 2px;
 }
+/* web 源设置（D-096）：搜索源 / 抓取源两枚下拉 + 生效提示，行内横向排 */
+.henira-plugin-web-sources {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--henira-space-3);
+  margin-top: var(--henira-space-1);
+  flex-wrap: wrap;
+}
+.henira-plugin-web-sources .henira-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.henira-plugin-web-sources .henira-field-hint {
+  flex-basis: 100%;
+}
 .henira-plugin-title {
   display: flex;
   align-items: center;

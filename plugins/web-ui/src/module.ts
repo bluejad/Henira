@@ -26,6 +26,8 @@ import {
   McpCard,
   ReadCard,
   TerminalCard,
+  WebFetchCard,
+  WebSearchCard,
   WriteCard,
 } from "./parts/tool-cards.js";
 import type {
@@ -75,6 +77,8 @@ export const defaultToolViews: Record<string, ToolCallView> = {
   "tool.call.view.glob": GlobCard,
   "tool.call.view.grep": GrepCard,
   "tool.call.view.ask_user": AskUserCard,
+  "tool.call.view.web_search": WebSearchCard,
+  "tool.call.view.web_fetch": WebFetchCard,
   "tool.call.view.mcp": McpCard,
 };
 

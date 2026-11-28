@@ -5,6 +5,7 @@
 // 选择器一律取 locale 字典（zh）——文案改词表这里跟着改，用例字符串保持 ASCII。
 
 import { promises as fs } from "node:fs";
+import { createServer as createHttpTarget } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,108 +56,128 @@ const longTurnScript: MockEntry[] = Array.from({ length: LONG_TURNS }, (_, i) =>
   mockText(`回合 ${i} 正文`),
   mockFinish("stop"),
 ]);
-const mock = mockLlm([
-  [mockToolCall("c1", "probe", '{"question":"ping"}'), mockUsage(USAGE), mockFinish("tool-calls")],
-  finalStream(),
-  ...longTurnScript,
-  // D-065 批 B：官方 fs 工具经真 UI 全链（write 审批卡 → read 行号）——defaultPreset 装配
-  [
-    mockToolCall("fs1", "write", '{"file_path":"e2e-demo.txt","content":"alpha\\nbeta\\n"}'),
-    mockUsage(USAGE),
-    mockFinish("tool-calls"),
-  ],
-  [
-    mockToolCall("fs2", "read", '{"file_path":"e2e-demo.txt"}'),
-    mockUsage(USAGE),
-    mockFinish("tool-calls"),
-  ],
-  [mockText("fs flow complete"), mockUsage(USAGE), mockFinish("stop")],
-  // E5：官方 bash 工具真 spawn——TerminalCard 全链（官方 keyed 注册卡 + 命令行 + 分色输出）
-  [
-    mockToolCall("sh1", "bash", '{"command":"echo henira-e5-done"}'),
-    mockUsage(USAGE),
-    mockFinish("tool-calls"),
-  ],
-  [mockText("shell flow complete"), mockUsage(USAGE), mockFinish("stop")],
-  // E6/D-087：审批卡富化——edit 形状参数（diff 预览数据源）+ 同路径两连调（本会话允许此路径 → 第二次折叠免审批）
-  [
-    mockToolCall(
-      "e6a",
-      "edit",
-      '{"file_path":"e6-demo.txt","old_string":"one\\ntwo","new_string":"one\\nTWO"}',
-    ),
-    mockToolCall(
-      "e6b",
-      "edit",
-      '{"file_path":"e6-demo.txt","old_string":"TWO","new_string":"THREE"}',
-    ),
-    mockUsage(USAGE),
-    mockFinish("tool-calls"),
-  ],
-  [mockText("e6 approval flow complete"), mockUsage(USAGE), mockFinish("stop")],
-  // R184：ask_user 专用工具——提问卡全链（答题 + 取消）
-  [
-    mockToolCall(
-      "q1",
-      "ask_user",
-      JSON.stringify({
-        questions: [
-          {
-            id: "pick",
-            question: "Pick one option?",
-            header: "Pick",
-            options: [{ label: "Alpha", description: "first" }, { label: "Beta" }],
-          },
-        ],
-      }),
-    ),
-    mockUsage(USAGE),
-    mockFinish("tool-calls"),
-  ],
-  [mockText("question flow complete"), mockUsage(USAGE), mockFinish("stop")],
-  [
-    mockToolCall(
-      "q2",
-      "ask_user",
-      JSON.stringify({
-        questions: [
-          {
-            id: "again",
-            question: "Ask again?",
-            options: [{ label: "Yes" }, { label: "No" }],
-          },
-        ],
-      }),
-    ),
-    mockUsage(USAGE),
-    mockFinish("tool-calls"),
-  ],
-  [mockText("question canceled"), mockUsage(USAGE), mockFinish("stop")],
-  // R192：多题提问——页头常驻导航 + 单选互斥（选项 ↔ 自定义）
-  [
-    mockToolCall(
-      "q3",
-      "ask_user",
-      JSON.stringify({
-        questions: [
-          {
-            id: "first",
-            question: "First question?",
-            header: "First",
-            options: [{ label: "One" }, { label: "Two" }],
-          },
-          { id: "second", question: "Second question?", header: "Second" },
-        ],
-      }),
-    ),
-    mockUsage(USAGE),
-    mockFinish("tool-calls"),
-  ],
-  [mockText("two question flow complete"), mockUsage(USAGE), mockFinish("stop")],
-]);
+/** D-096 e2e：本地抓取靶（内置 http provider 零凭据可打 127.0.0.1）——端口 beforeAll 才定，
+ *  所以 mock 脚本也在 beforeAll 组装（web 段的 URL 依赖靶端口） */
+let webTarget: ReturnType<typeof createHttpTarget> | undefined;
+let webTargetBase = "";
+
+function buildMockScript(): MockEntry[] {
+  return [
+    [
+      mockToolCall("c1", "probe", '{"question":"ping"}'),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    finalStream(),
+    ...longTurnScript,
+    // D-065 批 B：官方 fs 工具经真 UI 全链（write 审批卡 → read 行号）——defaultPreset 装配
+    [
+      mockToolCall("fs1", "write", '{"file_path":"e2e-demo.txt","content":"alpha\\nbeta\\n"}'),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [
+      mockToolCall("fs2", "read", '{"file_path":"e2e-demo.txt"}'),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [mockText("fs flow complete"), mockUsage(USAGE), mockFinish("stop")],
+    // E5：官方 bash 工具真 spawn——TerminalCard 全链（官方 keyed 注册卡 + 命令行 + 分色输出）
+    [
+      mockToolCall("sh1", "bash", '{"command":"echo henira-e5-done"}'),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [mockText("shell flow complete"), mockUsage(USAGE), mockFinish("stop")],
+    // E6/D-087：审批卡富化——edit 形状参数（diff 预览数据源）+ 同路径两连调（本会话允许此路径 → 第二次折叠免审批）
+    [
+      mockToolCall(
+        "e6a",
+        "edit",
+        '{"file_path":"e6-demo.txt","old_string":"one\\ntwo","new_string":"one\\nTWO"}',
+      ),
+      mockToolCall(
+        "e6b",
+        "edit",
+        '{"file_path":"e6-demo.txt","old_string":"TWO","new_string":"THREE"}',
+      ),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [mockText("e6 approval flow complete"), mockUsage(USAGE), mockFinish("stop")],
+    // R184：ask_user 专用工具——提问卡全链（答题 + 取消）
+    [
+      mockToolCall(
+        "q1",
+        "ask_user",
+        JSON.stringify({
+          questions: [
+            {
+              id: "pick",
+              question: "Pick one option?",
+              header: "Pick",
+              options: [{ label: "Alpha", description: "first" }, { label: "Beta" }],
+            },
+          ],
+        }),
+      ),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [mockText("question flow complete"), mockUsage(USAGE), mockFinish("stop")],
+    [
+      mockToolCall(
+        "q2",
+        "ask_user",
+        JSON.stringify({
+          questions: [
+            {
+              id: "again",
+              question: "Ask again?",
+              options: [{ label: "Yes" }, { label: "No" }],
+            },
+          ],
+        }),
+      ),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [mockText("question canceled"), mockUsage(USAGE), mockFinish("stop")],
+    // R192：多题提问——页头常驻导航 + 单选互斥（选项 ↔ 自定义）
+    [
+      mockToolCall(
+        "q3",
+        "ask_user",
+        JSON.stringify({
+          questions: [
+            {
+              id: "first",
+              question: "First question?",
+              header: "First",
+              options: [{ label: "One" }, { label: "Two" }],
+            },
+            { id: "second", question: "Second question?", header: "Second" },
+          ],
+        }),
+      ),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [mockText("two question flow complete"), mockUsage(USAGE), mockFinish("stop")],
+    // D-096：web 工具真链——web_search 无 key = 结构化错误（免问：无审批卡）；
+    // web_fetch 走内置 http provider 打本地靶（离线 happy path）
+    [
+      mockToolCall("w1", "web_search", '{"query":"henira"}'),
+      mockToolCall("w2", "web_fetch", JSON.stringify({ url: `${webTargetBase}/page` })),
+      mockUsage(USAGE),
+      mockFinish("tool-calls"),
+    ],
+    [mockText("web flow complete"), mockUsage(USAGE), mockFinish("stop")],
+  ];
+}
 
 /** llm 槽位包装（examples/mock 同款）：mockLlm 给的是 LlmService，槽位要 ServiceDefinition */
-const mockLlmSlot = { name: "llm", start: () => mock.service };
+let mockLlmSlot: { name: "llm"; start: () => ReturnType<typeof mockLlm>["service"] };
 
 /** 非只读（无 isConcurrencySafe）→ 默认放行层不放 → 审批缝真挂起（tools-approval §3） */
 const probeTool: ToolDefinition = {
@@ -176,6 +197,18 @@ let server: HeniraServer;
 let dataDir: string;
 
 test.beforeAll(async () => {
+  // 本地抓取靶（内置 http provider 的离线靶子）：先起靶定端口，再组 mock 脚本
+  const target = createHttpTarget((_req, res) => {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end("<html><body><h1>henira e2e target</h1><p>plain paragraph</p></body></html>");
+  });
+  await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
+  const addr = target.address();
+  webTargetBase = `http://127.0.0.1:${addr && typeof addr === "object" ? addr.port : 0}`;
+  webTarget = target;
+  const mock = mockLlm(buildMockScript());
+  mockLlmSlot = { name: "llm", start: () => mock.service };
+
   dataDir = await fs.mkdtemp(path.join(tmpdir(), "henira-e2e-data-"));
   const globalDir = await fs.mkdtemp(path.join(tmpdir(), "henira-e2e-config-"));
   // llm 是桩，配置仍要有默认模型可解析（examples/mock 同款最小 settings）
@@ -191,6 +224,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await server?.stop();
+  await new Promise<void>((resolve) => webTarget?.close(() => resolve()));
   await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
 });
 
@@ -699,6 +733,35 @@ test("R192 question card: header pager stays put; single-select custom is exclus
   await expect(answers).toContainText("Other answer");
   await expect(answers).not.toContainText("One");
   await expect(answers).toContainText(zh["question.skipped"]);
+});
+
+// ── 用例（D-096）：web 工具真链——web_fetch 走内置 http provider 打本地靶（离线
+// happy path）；web_search 无 key = 结构化错误行；全程零审批卡（只读免问，D-039 默认放行层）
+
+test("web tools: fetch via builtin provider renders card; search without key errors; no approval", async ({
+  page,
+}) => {
+  await page.goto(server.url);
+  await expect(page.getByTestId("composer-input")).toBeVisible();
+  await sendPrompt(page, "search and fetch please");
+
+  // 两工具只读 → 默认放行层放行：全程无审批卡
+  await expect(page.getByText("web flow complete")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("dialog", { name: zh["approval.title"] })).toHaveCount(0);
+
+  // 展开「已工作」：两张 keyed 注册卡在场
+  await page
+    .getByRole("button", { name: /已处理|已工作/ })
+    .last()
+    .click();
+  // web_search 无 key：结构化错误行（免问仍执行了——错误是执行期 provider 缺席，不是审批）
+  await expect(page.getByText(zh["tool.kind.webSearched"])).toBeVisible();
+  await expect(page.getByText(`${zh["tool.web.searchVia"]} henira`)).toBeVisible();
+  // web_fetch：本地靶全链 happy path——URL 主行 + HTTP 200 徽章
+  await expect(page.getByText(zh["tool.kind.webFetched"])).toBeVisible();
+  await expect(page.getByText(/127\.0\.0\.1:\d+\/page/)).toBeVisible();
+  await expect(page.getByText(`${zh["tool.web.httpStatus"]} 200`)).toBeVisible();
+  await shot(page, "web-01-cards.png");
 });
 
 // ── 用例 ⑦（R176）：流式期间列表零请求 + 双窗口列表/busy 推送同步 ──────

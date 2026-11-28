@@ -13,9 +13,11 @@ import type { LoopService } from "./loop.js";
 import type { McpService, SessionService } from "./services.js";
 import type { ShellService } from "./shell.js";
 import type { ToolsService } from "./tools.js";
+import type { WebService } from "./web.js";
 
 /** 槽位名 → 服务类型。commands 槽随 plugin-commands 落码（M6）进入（D-025）；
- *  mcp 槽随 plugin-mcp 落码进入（D-064）；fs / shell 槽随批 B 落码进入（D-065） */
+ *  mcp 槽随 plugin-mcp 落码进入（D-064）；fs / shell 槽随批 B 落码进入（D-065）；
+ *  web 槽随 web 族落码进入（D-096） */
 export interface SlotMap {
   session: SessionService;
   llm: LlmService;
@@ -28,6 +30,7 @@ export interface SlotMap {
   fs: FsService;
   shell: ShellService;
   compaction: CompactionService;
+  web: WebService;
 }
 
 export type HeniraContext = Omit<HarnessContext, "get"> & {

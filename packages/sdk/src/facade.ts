@@ -206,6 +206,15 @@ export interface HeniraFacade {
   confirmPlugin(id: string, version: string): Promise<void>;
   /** 插件启停（settings.plugins.<id>.enabled；官方件拒绝——§5 :222） */
   setPluginEnabled(id: string, enabled: boolean): Promise<void>;
+  /** 插件 options 写入（D-096：整对象替换 settings.plugins.<id>.options；新会话生效） */
+  setPluginOptions(id: string, options: Record<string, unknown>): Promise<void>;
+  /** web 源清单（D-096：搜索源 / 抓取源下拉数据源——已配置值 + provider 可用性；
+   *  无已挂载会话时 providers 为空数组，configured 仍可读） */
+  getWebSources(): Promise<{
+    configured: { searchProvider: string | null; fetchProvider: string | null };
+    search: { id: string; available: boolean }[];
+    fetch: { id: string; available: boolean }[];
+  }>;
   /** 插件版本钉（settings.plugins.<id>.version；新会话生效；官方件拒绝） */
   setPluginVersion(id: string, version: string): Promise<void>;
   /** 卸载插件（删 plugins/<id> 整目录；plugins-data 默认保留；官方件拒绝） */

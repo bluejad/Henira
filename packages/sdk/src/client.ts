@@ -349,6 +349,21 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       });
     },
 
+    async setPluginOptions(id, options) {
+      await requestJson(`/api/plugins/${encodeURIComponent(id)}/options`, {
+        method: "PUT",
+        body: JSON.stringify({ options }),
+      });
+    },
+
+    async getWebSources() {
+      return requestJson<{
+        configured: { searchProvider: string | null; fetchProvider: string | null };
+        search: { id: string; available: boolean }[];
+        fetch: { id: string; available: boolean }[];
+      }>("/api/web/sources");
+    },
+
     async setPluginVersion(id, version) {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}/version`, {
         method: "PUT",

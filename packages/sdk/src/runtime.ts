@@ -1107,6 +1107,40 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       await setPluginSetting(globalDir, id, { enabled });
     },
 
+    async setPluginOptions(id, options) {
+      if (
+        !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) &&
+        !defaultPreset.some((entry) => entry.id === id)
+      ) {
+        throw new Error("plugin not found");
+      }
+      await setPluginSetting(globalDir, id, { options });
+    },
+
+    async getWebSources() {
+      // 任一已挂载会话的 web 槽即描述之（单 harness 形态通常恰好一个）；无挂载 =
+      // 空清单 + 已配置值；web 槽停用（MissingSlot）= 同样空清单
+      const settings = await readSettings(globalDir);
+      const options = (settings?.plugins?.["plugin-web"]?.options ?? {}) as {
+        searchProvider?: unknown;
+        fetchProvider?: unknown;
+      };
+      const configured = {
+        searchProvider: typeof options.searchProvider === "string" ? options.searchProvider : null,
+        fetchProvider: typeof options.fetchProvider === "string" ? options.fetchProvider : null,
+      };
+      for (const session of sessions.values()) {
+        if (session.ctx === undefined) continue;
+        try {
+          const web = session.ctx.get("web");
+          return { configured, ...web.describeProviders() };
+        } catch {
+          break; // web 槽未装配（停用）——不再试别的会话（同装配结果）
+        }
+      }
+      return { configured, search: [], fetch: [] };
+    },
+
     async setPluginVersion(id, version) {
       if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not pinnable");
       if (!existsSync(path.join(dataDir, "plugins", id, version, "plugin.json"))) {

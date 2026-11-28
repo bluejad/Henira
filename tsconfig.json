@@ -62,6 +62,18 @@
       "path": "plugins/shell-tools"
     },
     {
+      "path": "plugins/web"
+    },
+    {
+      "path": "plugins/web-tools"
+    },
+    {
+      "path": "plugins/web-search-deepseek"
+    },
+    {
+      "path": "plugins/web-search-tavily"
+    },
+    {
       "path": "plugins/breaker"
     },
     {

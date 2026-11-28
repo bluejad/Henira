@@ -19,4 +19,5 @@ export * from "./session-title.js";
 export * from "./shell.js";
 export * from "./token-estimate.js";
 export * from "./tools.js";
+export * from "./web.js";
 export * from "./workspace-file.js";

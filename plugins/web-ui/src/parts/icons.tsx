@@ -20,6 +20,7 @@ import { FileCodeIcon } from "@phosphor-icons/react/dist/csr/FileCode";
 import { FileTextIcon } from "@phosphor-icons/react/dist/csr/FileText";
 import { FolderIcon } from "@phosphor-icons/react/dist/csr/Folder";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
+import { GlobeIcon } from "@phosphor-icons/react/dist/csr/Globe";
 import { HandIcon } from "@phosphor-icons/react/dist/csr/Hand";
 import { HorseIcon } from "@phosphor-icons/react/dist/csr/Horse";
 import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
@@ -87,6 +88,11 @@ export function PlusGlyph(props: Props) {
 
 export function BrainGlyph(props: Props) {
   return <BrainIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 网络工具行图标（D-096：web_search / web_fetch 身份——与状态语义无关） */
+export function GlobeGlyph(props: Props) {
+  return <GlobeIcon size={props.size ?? 14} color={props.color} weight="bold" />;
 }
 
 /** 提问工具行图标（R184：ask_user 身份——与状态语义无关） */
