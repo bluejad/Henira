@@ -166,6 +166,9 @@ export async function writeModelsFile(globalDir: string, file: ModelsFile): Prom
 }
 
 async function atomicWrite(file: string, content: string): Promise<void> {
+  // 首写兜底：全新 HOME 的 config/ 目录在开机时可能尚未创建（活体 R218 抓到——
+  // credentials.json 首写 ENOENT；settings.json 同坑），写前补 mkdir
+  await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   await fs.writeFile(tmp, content, "utf8");
   await fs.rename(tmp, file);

@@ -27,13 +27,17 @@ export interface WebOptions {
   fetchProvider?: string;
 }
 
-function resolveProvider<T extends { id: string; available(): boolean }>(
+async function resolveProvider<T extends { id: string; available(): boolean | Promise<boolean> }>(
   kind: string,
   registry: Map<string, T>,
   configured: string | undefined,
-): T {
+): Promise<T> {
   const entries = [...registry.values()];
-  const available = entries.filter((p) => p.available());
+  // 可用性现读（available 可为 async——R218 凭据保存/移除后跟手，不缓存装配期快照）
+  const checks = await Promise.all(
+    entries.map(async (p) => ({ id: p.id, ok: await p.available() })),
+  );
+  const available = checks.filter((c) => c.ok).map((c) => c.id);
   if (configured !== undefined) {
     const picked = registry.get(configured);
     if (picked === undefined) {
@@ -43,7 +47,7 @@ function resolveProvider<T extends { id: string; available(): boolean }>(
           `Set settings.plugins."plugin-web".options.${kind === "search" ? "searchProvider" : "fetchProvider"} to a valid id.`,
       );
     }
-    if (!picked.available()) {
+    if (!(await picked.available())) {
       throw new Error(
         `web: configured ${kind} provider "${configured}" is not available (missing API key or disabled). ` +
           `Fix its credential in credentials.json or pick another id.`,
@@ -51,7 +55,7 @@ function resolveProvider<T extends { id: string; available(): boolean }>(
     }
     return picked;
   }
-  if (available.length === 1) return available[0] as T;
+  if (available.length === 1) return registry.get(available[0]) as T;
   if (available.length === 0) {
     const all = entries.map((p) => p.id).join(", ") || "(none registered)";
     throw new Error(
@@ -59,9 +63,8 @@ function resolveProvider<T extends { id: string; available(): boolean }>(
         `${kind === "search" ? "Add the provider's API key to credentials.json, or install a search provider plugin." : "Install a fetch provider plugin."}`,
     );
   }
-  const ids = available.map((p) => p.id).join(", ");
   throw new Error(
-    `web: multiple ${kind} providers available (${ids}) — ` +
+    `web: multiple ${kind} providers available (${available.join(", ")}) — ` +
       `pick one via settings.plugins."plugin-web".options.${kind === "search" ? "searchProvider" : "fetchProvider"}.`,
   );
 }
@@ -102,21 +105,28 @@ export function webPlugin(options?: WebOptions): ServiceDefinition<WebService> {
         },
         searchProviderIds: () => [...searchProviders.keys()],
         fetchProviderIds: () => [...fetchProviders.keys()],
-        describeProviders() {
-          const describe = (registry: Map<string, { id: string; available(): boolean }>) =>
-            [...registry.values()].map((p) => ({ id: p.id, available: p.available() }));
+        async describeProviders() {
+          const describe = async (
+            registry: Map<string, { id: string; available(): boolean | Promise<boolean> }>,
+          ): Promise<{ id: string; available: boolean }[]> =>
+            Promise.all(
+              [...registry.values()].map(async (p) => ({
+                id: p.id,
+                available: await p.available(),
+              })),
+            );
           return {
-            search: describe(searchProviders),
-            fetch: describe(fetchProviders),
+            search: await describe(searchProviders),
+            fetch: await describe(fetchProviders),
           };
         },
         async search(req: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
-          const provider = resolveProvider("search", searchProviders, opts.searchProvider);
+          const provider = await resolveProvider("search", searchProviders, opts.searchProvider);
           const raw = await provider.search(req, signal);
           return capSources(raw, req.maxResults);
         },
         async fetch(req, signal): Promise<WebFetchResult> {
-          const provider = resolveProvider("fetch", fetchProviders, opts.fetchProvider);
+          const provider = await resolveProvider("fetch", fetchProviders, opts.fetchProvider);
           return provider.fetch(req, signal);
         },
       };

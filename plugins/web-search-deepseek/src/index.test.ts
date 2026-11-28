@@ -21,11 +21,13 @@ function fakeWeb(): { service: WebService; providers: unknown[] } {
     registerFetchProvider: () => {},
     searchProviderIds: () => providers.map((p) => (p as { id: string }).id),
     fetchProviderIds: () => [],
-    describeProviders: () => ({
-      search: providers.map((p) => ({
-        id: (p as { id: string }).id,
-        available: (p as { available: () => boolean }).available(),
-      })),
+    describeProviders: async () => ({
+      search: await Promise.all(
+        providers.map(async (p) => ({
+          id: (p as { id: string }).id,
+          available: await (p as { available: () => boolean | Promise<boolean> }).available(),
+        })),
+      ),
       fetch: [],
     }),
     search: async () => {
@@ -133,11 +135,11 @@ describe("search 请求接线（fetch stub）", () => {
     });
     const provider = providers[0] as {
       id: string;
-      available: () => boolean;
+      available: () => Promise<boolean>;
       search: (req: { query: string }) => Promise<unknown>;
     };
     expect(provider.id).toBe("deepseek");
-    expect(provider.available()).toBe(true);
+    expect(await provider.available()).toBe(true);
     await expect(provider.search({ query: "q" })).rejects.toThrow(/HTTP 401/);
     const call = calls[0];
     expect(call?.url).toBe("https://api.deepseek.com/anthropic/messages");
@@ -155,12 +157,31 @@ describe("search 请求接线（fetch stub）", () => {
       get: async () => undefined,
     });
     const provider = providers[0] as {
-      available: () => boolean;
+      available: () => Promise<boolean>;
       search: (req: { query: string }) => Promise<unknown>;
     };
-    expect(provider.available()).toBe(false);
+    expect(await provider.available()).toBe(false);
     await expect(provider.search({ query: "q" })).rejects.toThrow(
       /has no API key.*credentials\.json/s,
     );
+  });
+
+  it("凭据后补跟手（R218）：available 现读不缓存——装配时缺 key，补 key 后即真", async () => {
+    let key: string | undefined;
+    const { providers } = await startWith({
+      credential: async () => {
+        if (key === undefined) throw new Error("missing");
+        return key;
+      },
+      get: async () => undefined,
+    });
+    const provider = providers[0] as {
+      available: () => Promise<boolean>;
+      search: (req: { query: string }) => Promise<unknown>;
+    };
+    expect(await provider.available()).toBe(false);
+    key = "sk-late";
+    expect(await provider.available()).toBe(true);
+    await expect(provider.search({ query: "q" })).rejects.toThrow(/HTTP|failed|request/); // 有 key 了：走请求面（fetch 未 stub 报网络错，不再是「无 key」）
   });
 });

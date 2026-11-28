@@ -3303,12 +3303,13 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
     }
   });
 
-  it("web 源设置（D-096）：GET /api/web/sources 清单与可用性 + PUT options 写盘（新会话生效）", async () => {
+  it("web 源设置（D-096）：GET /api/web/sources 清单与可用性 + resolved 解析值 + PUT options 写盘", async () => {
     const { server, dataDir, base, cleanup } = await makeServer([]);
     try {
       await server.registry.create({ cwd: dataDir }); // 挂载一个会话（webSources 只读探测用）
       const sources = (await (await fetch(`${base}/api/web/sources`)).json()) as {
         configured: { searchProvider: string | null; fetchProvider: string | null };
+        resolved: { searchProvider: string | null; fetchProvider: string | null };
         search: { id: string; available: boolean }[];
         fetch: { id: string; available: boolean }[];
       };
@@ -3317,6 +3318,8 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       expect(sources.search.map((p) => p.id).sort()).toEqual(["deepseek", "tavily"]);
       expect(sources.search.every((p) => p.available === false)).toBe(true);
       expect(sources.fetch.find((p) => p.id === "http")).toEqual({ id: "http", available: true });
+      // resolved（UI 显示面）：搜索零可用 → null；抓取唯一可用 → 内置 http
+      expect(sources.resolved).toEqual({ searchProvider: null, fetchProvider: "http" });
 
       const put = await fetch(`${base}/api/plugins/plugin-web/options`, {
         method: "PUT",
@@ -3325,6 +3328,8 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       expect(put.status).toBe(200);
       const after = (await (await fetch(`${base}/api/web/sources`)).json()) as typeof sources;
       expect(after.configured).toEqual({ searchProvider: "deepseek", fetchProvider: null });
+      // 已配置 → resolved 跟配置走（即使该源此刻不可用——显示层不篡改配置事实）
+      expect(after.resolved).toEqual({ searchProvider: "deepseek", fetchProvider: "http" });
 
       const bad = await fetch(`${base}/api/plugins/ghost/options`, {
         method: "PUT",

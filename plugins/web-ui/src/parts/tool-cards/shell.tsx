@@ -69,6 +69,28 @@ export function str(v: unknown): string | null {
   return typeof v === "string" ? v : null;
 }
 
+/** 外链安全闸（R219 web 结果展开体用）：只放行 http(s)——javascript:/data:/file: 一律
+ *  降级纯文本（外部网页来源不可信，锚点 href 不接受任意 scheme；[dsh] SafeLink 同姿态） */
+export function safeHttpUrl(url: string): string | undefined {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:" ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 外链可见标签：标题优先，缺省用域名，域名空/解析失败回落原串（标签永不为空） */
+export function linkLabelOf(url: string, title: string | null): string {
+  if (title !== null && title !== "") return title;
+  try {
+    const { hostname } = new URL(url);
+    return hostname === "" ? url : hostname;
+  } catch {
+    return url;
+  }
+}
+
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }

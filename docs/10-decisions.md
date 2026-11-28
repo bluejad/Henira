@@ -1295,3 +1295,15 @@
 - **理由**：dsh 是「一切皆插件」的原型参考仓（用户点名），其 web 三层与我们 fs/shell 族一比一同构——不加新形状；截断归服务层与错误结构化保证 provider 可插拔而不漏语义；不可信声明是外部内容进模型上下文的最低防线（dsh 最完整，直接采纳）；内置 http provider 不拆包因零凭据零配置（dsh 拆包因其有代理路由配置面，我们 v1 无）。
 - **非目标（挂账）**：DNS pin 私网校验、multi-query 并发合并（dsh）、format 参数（text/html）、random 轮换 + 429 冷却（opencode）、consent 门（opencode）、keyless 模式、更多搜索源（Exa/Perplexity/智谱——随需加 provider 即可，架构不改）。
 - **备注**：落点 = `packages/protocol/src/web.ts`（契约）+ `context.ts` SlotMap、`plugins/web`（服务件 + http-fetch.ts）、`plugins/web-tools`、`plugins/web-search-deepseek`、`plugins/web-search-tavily`、`packages/config-loader/src/preset.ts`（清单 +4）、`packages/server/src/session-registry.ts`（四 case）、`plugins/web-ui`（两卡 + GlobeGlyph + zh 词表）；测试 = 四包 43 例 + approval 免问判据 + parts.test 两卡 + browser-e2e 真链用例（web_fetch 打本地靶离线 happy path + web_search 无 key 错误行 + 全程零审批卡）；interfaces.md §web 契约节同批落。官方件计数校正：已落码 15 → 19、目标 23 → 26（packages.md/plugins.md/interfaces.md 三处漂移 14/15/25 一并归一）。
+
+### D-096 续：搜索源 UI 语义修订 + 行内填 key（R218）
+
+- **状态**：已定 · 2026-11-29 · 用户对 v1 下拉三连纠偏（「自动（唯一可用者）”是自造烂词、「想要搜索必然有是哪家的」、缺 key 项必须给出路）后拍板形状；✓ 同日落码并隔离 HOME 活体回环全过。
+- **决定**：
+  1. **「自动」伪选项退场**：执行那一刻永远是具体某一家的接口在干活，「自动」不是真实模式——它只是"仅一家可用时代做唯一选择"，作为选项出现在下拉里是把实现细节漏进 UI。下拉只列真实源；可用源解析值由 `GET /api/web/sources` 新增 `resolved` 字段承载（sole-available 同款规则：已配置 → 配置值；没配且恰一家 → 那家；没配且零/多家 → null），引擎缺省逻辑保留但降级为内部兜底（装完零配置可用），界面永不显示兜底本身。零可用 → 触发钮占位「缺 key · 先配置」；多家可用且未选择 → 占位「未选择」（此时执行会报歧义错，必须用户拍板）。
+  2. **缺 key 项 = 可点的灰项（action 项）**：点击不选中，展开行内填 key 表单（源 id + 密码框 + 保存/取消 + 提示行）——写 `PUT /api/credentials/:provider` 现成通道（credentials.json 0600 无回读面），deepseek 表单明示「与模型管理共用 key」，tavily 带注册链接。HeniraSelect 契约扩 `action` 形态（灰样式可点，与 disabled 区分）+ `valueLabel` 占位覆盖。
+  3. **可用性现读（活体抓出的真缺陷）**：v1 provider 在装配时缓存凭据检查——设置页补 key 后老会话 `available()` 仍 false、`search()` 仍报「无 key」，与「保存后当场变白」的承诺矛盾。修正 = 契约 `available(): boolean | Promise<boolean>`（并集，第三方同步实现零成本兼容）+ `describeProviders(): Promise<…>`，两搜索 provider 改每次现读 `credential()`；`GET /api/web/sources` 走 session-registry/runtime 同步 await。
+  4. **atomicWrite 首写兜底（活体抓出的第二真缺陷）**：全新 HOME 的 config/ 目录开机可能未建，credentials.json / settings.json 首写 ENOENT（模型管理连接同坑）——atomicWrite 写前 `mkdir recursive`，settings-store 新单测 4 例锁语义。
+- **理由**：选项列表里不该有非选项的东西（用户原话「直接用那个显示的选哪个」）；看见是目的、选择是特权——单源/零源不该逼用户对假选项做动作；凭据可用性是文件系统事实不是装配期快照，「跟手」是模型管理批（modelCatalogVersion 广播）同款教训的 web 侧重演。
+  5. **两卡可展开（R219，[dsh] 形状对照）**：web_search / web_fetch 行原为静态（`canToggle={false}` 无体）；照 [dsh] ui-tool web-row 开放展开——点行展体：搜索 = 有序来源列表（标题/域名安全外链 + snippet 纯文本 + 时间；链接只放行 http(s)、javascript:/data: 降级纯文本——SafeLink 同姿态）；抓取 = URL 外链 + HTTP 状态 + 截断标（**正文不进卡片**，[dsh] web_fetch 卡同口径——正文进最终回答）。数据全在 `__meta`（results/url/statusCode/chars）——协议/投影零改动；展开态走 ToolRow persistKey 记忆（虚拟列表滚走再回来不丢）。「右侧面板/弹窗打开」评估过：预览目标只有 workspace 文件/图片两种 kind，网页内容不在其列——**不新增预览目标种类**，行内展开即归属（弹窗阅读器=独立新功能未立项）。
+- **测试**：settings-store.test 4 例（首写兜底 + 0600 POSIX 断言）+ server.test resolved 三态 + web 四包 available 现读/后补跟手用例 + parts.test 交互全链（无自动项/灰项开表单不选中/保存调 putCredential/tavily 变白后可选）+ 隔离 HOME Playwright 回环十断言（占位/无自动/灰项/表单展开/保存收起/当场变白/选中落盘/resolved/凭据在册/值不打印）。

@@ -629,6 +629,56 @@
   font-size: var(--henira-fs-md);
 }
 
+/* web 卡展开体（R219）：搜索 = 序号来源列表（标题/域名外链 + snippet 纯文本 + 时间），
+   抓取 = URL 外链 + HTTP 状态；列表就地滚动，不撑破行高 */
+.henira-web-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--henira-space-2);
+}
+.henira-web-result-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.henira-web-result {
+  font-size: var(--henira-fs-sm);
+}
+.henira-web-result-link {
+  color: var(--henira-info-text);
+  text-decoration: none;
+  word-break: break-all;
+}
+.henira-web-result-link:hover {
+  text-decoration: underline;
+}
+.henira-web-result-link.is-plain {
+  color: var(--henira-text-muted);
+}
+.henira-web-result-snippet {
+  color: var(--henira-text-muted);
+  margin-top: 2px;
+}
+.henira-web-result-date {
+  color: var(--henira-text-subtlest);
+  font-size: var(--henira-fs-sm);
+  margin-top: 2px;
+}
+.henira-web-results-note {
+  color: var(--henira-text-muted);
+  font-size: var(--henira-fs-sm);
+}
+.henira-web-fetch-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--henira-fs-sm);
+}
+
 /* ── 文件预览弹窗 ── */
 .henira-preview-overlay {
   position: fixed;

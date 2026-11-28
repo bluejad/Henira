@@ -116,18 +116,22 @@ export function deepseekSearchPlugin(options?: DeepSeekSearchOptions): ServiceDe
         maxUses: options?.maxUses ?? settings.maxUses ?? DEFAULT_MAX_USES,
       };
       // key 复用 LLM 侧 DeepSeek 凭据；缺失 = available() false（不在 start 抛错——
-      // provider 缺席只降级可用性，不打断装配）
-      let apiKey: string | undefined;
-      try {
-        apiKey = await config.credential("deepseek");
-      } catch {
-        apiKey = undefined;
-      }
+      // provider 缺席只降级可用性，不打断装配）。key 每次现读（不缓存装配期快照，
+      // R218）：凭据在设置页/模型管理保存后 available() 与执行都跟手——缓存会让
+      // 老会话在补 key 后仍报「无 key」（活体抓到的真缺陷）
+      const readApiKey = async (): Promise<string | undefined> => {
+        try {
+          return await config.credential("deepseek");
+        } catch {
+          return undefined;
+        }
+      };
 
       const provider: WebSearchProvider = {
         id: "deepseek",
-        available: () => apiKey !== undefined,
+        available: async () => (await readApiKey()) !== undefined,
         async search(req: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+          const apiKey = await readApiKey();
           if (apiKey === undefined) {
             throw new Error(
               'web: search provider "deepseek" has no API key. Add providers.deepseek to credentials.json.',

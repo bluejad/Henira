@@ -159,11 +159,11 @@ describe("plugin-web 内置 http 抓取 provider", () => {
     void r;
   });
 
-  it("describeProviders：清单 + 可用性（设置页下拉数据源，D-096）", async () => {
+  it("describeProviders：清单 + 可用性（设置页下拉数据源，D-096；async 现读——R218）", async () => {
     const web = await startWeb(undefined, (w) => {
       w.registerSearchProvider(searchProvider("a", false));
     });
-    expect(web.describeProviders()).toEqual({
+    expect(await web.describeProviders()).toEqual({
       search: [{ id: "a", available: false }],
       fetch: [{ id: "http", available: true }],
     });

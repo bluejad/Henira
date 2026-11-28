@@ -55,17 +55,21 @@ export function tavilySearchPlugin(options?: TavilySearchOptions): ServiceDefini
       const config = cx.get("config");
       const settings = (await config.get<TavilySearchOptions>("plugin-web-search-tavily")) ?? {};
       const baseURL = options?.baseURL ?? settings.baseURL ?? DEFAULT_BASE_URL;
-      let apiKey: string | undefined;
-      try {
-        apiKey = await config.credential("tavily");
-      } catch {
-        apiKey = undefined;
-      }
+      // key 每次现读（不缓存装配期快照，R218）：凭据在设置页保存/移除后 available() 与
+      // 执行都跟手——缓存会让老会话在补 key 后仍报「无 key」（活体抓到的真缺陷）
+      const readApiKey = async (): Promise<string | undefined> => {
+        try {
+          return await config.credential("tavily");
+        } catch {
+          return undefined;
+        }
+      };
 
       const provider: WebSearchProvider = {
         id: "tavily",
-        available: () => apiKey !== undefined,
+        available: async () => (await readApiKey()) !== undefined,
         async search(req: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+          const apiKey = await readApiKey();
           if (apiKey === undefined) {
             throw new Error(
               'web: search provider "tavily" has no API key. Add providers.tavily to credentials.json (free tier signup at tavily.com).',

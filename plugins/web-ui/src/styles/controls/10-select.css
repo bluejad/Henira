@@ -149,6 +149,11 @@
   color: var(--henira-text-muted);
   cursor: not-allowed;
 }
+/* 可点的灰项（D-096 web 源缺 key 项）：禁用同款灰字但光标保持 pointer——点击语义归
+   消费方解释（打开填 key 表单），不是选中 */
+.henira-app button.henira-pop-item[data-action="true"] {
+  color: var(--henira-text-muted);
+}
 /* 发送失败行内提示（prompt 失败不静默，R125） */
 .henira-send-error {
   margin: 0 0 var(--henira-space-2);

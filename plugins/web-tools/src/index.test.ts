@@ -18,7 +18,7 @@ function fakeWeb(): WebService {
     registerFetchProvider: () => {},
     searchProviderIds: () => ["deepseek"],
     fetchProviderIds: () => ["http"],
-    describeProviders: () => ({
+    describeProviders: async () => ({
       search: [{ id: "deepseek", available: true }],
       fetch: [{ id: "http", available: true }],
     }),

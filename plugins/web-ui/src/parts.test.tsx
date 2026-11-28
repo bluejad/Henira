@@ -2835,6 +2835,86 @@ describe("行级挂载点（D-057）", () => {
     expect(screen.getByText(/1,234 字符 · 已截断/)).toBeDefined();
   });
 
+  it("web 卡展开（R219）：点行开来源列表——安全外链纪律 + snippet 纯文本 + 抓取详情", async () => {
+    const searchRow: Row = {
+      kind: "tool",
+      rowId: "t:t-2:1:w1",
+      rowSeq: 5,
+      turn: "t-2",
+      step: 1,
+      callId: "w1",
+      name: "web_search",
+      status: "done",
+      input: '{"query":"henira"}',
+      output: {
+        content: "[External content] …",
+        isError: false,
+        durationMs: 5,
+        meta: {
+          kind: "web_search",
+          provider: "deepseek",
+          query: "henira",
+          results: [
+            { url: "https://a.example/path", title: "Alpha 标题", snippet: "第一条摘要" },
+            { url: "javascript:alert(1)", title: "危险链接" },
+            { url: "https://b.example" },
+          ],
+          truncated: true,
+        },
+      },
+    };
+    const fetchRow: Row = {
+      kind: "tool",
+      rowId: "t:t-2:1:w2",
+      rowSeq: 6,
+      turn: "t-2",
+      step: 1,
+      callId: "w2",
+      name: "web_fetch",
+      status: "done",
+      input: '{"url":"https://example.com/page"}',
+      output: {
+        content: "[External content] …",
+        isError: false,
+        durationMs: 5,
+        meta: {
+          kind: "web_fetch",
+          url: "https://example.com/page",
+          statusCode: 200,
+          chars: 10,
+          truncated: false,
+        },
+      },
+    };
+    const slots = new Map<string, readonly SlotPart[]>([
+      ["tool.call.view.web_search", [WebSearchCard]],
+      ["tool.call.view.web_fetch", [WebFetchCard]],
+    ]);
+    const { container } = render(<Conversation {...ctxWithRows([searchRow, fetchRow], slots)} />);
+    // 收起态不挂载展开体
+    expect(container.querySelectorAll(".henira-web-result").length).toBe(0);
+    const triggers = container.querySelectorAll(".henira-row-trigger");
+    // 点搜索行展开：三条来源挂出
+    fireEvent.click(triggers[0] as HTMLElement);
+    await waitFor(() => expect(container.querySelectorAll(".henira-web-result").length).toBe(3));
+    const links = [...container.querySelectorAll(".henira-web-result-link")];
+    // 安全外链纪律：http(s) 才成锚（title 优先/域名兜底）；javascript: 降级纯文本
+    expect(links[0]?.tagName).toBe("A");
+    expect(links[0]?.getAttribute("href")).toBe("https://a.example/path");
+    expect(links[0]?.textContent).toBe("Alpha 标题");
+    expect(links[1]?.tagName).toBe("SPAN");
+    expect(links[2]?.getAttribute("href")).toBe("https://b.example");
+    expect(links[2]?.textContent).toBe("b.example");
+    // snippet 纯文本 + 截断标
+    expect(container.textContent).toContain("第一条摘要");
+    expect(container.textContent).toContain("已截断");
+    // 点抓取行展开：URL 外链 + HTTP 状态
+    fireEvent.click(triggers[1] as HTMLElement);
+    await waitFor(() => expect(container.querySelector(".henira-web-fetch-body")).not.toBeNull());
+    const fetchLink = container.querySelector(".henira-web-fetch-body a");
+    expect(fetchLink?.getAttribute("href")).toBe("https://example.com/page");
+  });
+
   it("MCP 工具总缝也缺席 → ToolView 通用卡兜底（工具名人类化）", () => {
     const mcpRow: Row = {
       kind: "tool",
@@ -4724,6 +4804,95 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     // 可管理段 = 目录件（有卸载）
     expect(sections[1]?.textContent).toContain("user-pack");
     expect(sections[1]?.textContent).toContain(zh["settings.plugins.remove"]);
+  });
+
+  it("web 源设置（D-096 续）：无自动项 + resolved 显示 + 缺 key 项点开填 key 表单（不选中）", async () => {
+    const base = fixtureCtx();
+    const calls: string[] = [];
+    let searchProviders = [
+      { id: "deepseek", available: true },
+      { id: "tavily", available: false },
+    ];
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "plugin-web",
+              version: "0.0.0",
+              name: "plugin-web",
+              source: "official" as const,
+              forms: ["engine"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        getWebSources: async () => ({
+          configured: { searchProvider: null, fetchProvider: null },
+          resolved: { searchProvider: "deepseek", fetchProvider: "http" },
+          search: searchProviders,
+          fetch: [{ id: "http", available: true }],
+        }),
+        setPluginOptions: async (_id, options) => {
+          calls.push(`options:${JSON.stringify(options)}`);
+        },
+        putCredential: async (sourceId, key) => {
+          calls.push(`credential:${sourceId}:${key}`);
+          // 写凭据后该源可用（availability = 凭据在场语义）
+          searchProviders = searchProviders.map((p) =>
+            p.id === sourceId ? { ...p, available: true } : p,
+          );
+        },
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() =>
+      expect(container.querySelector(".henira-plugin-web-sources")).not.toBeNull(),
+    );
+    const triggers = container.querySelectorAll(
+      ".henira-plugin-web-sources .henira-select-trigger",
+    );
+    // 触发钮显示 resolved 解析值（deepseek / http）——不是「自动」
+    expect(triggers[0]?.textContent).toContain("deepseek");
+    expect(triggers[1]?.textContent).toContain("http");
+    // 弹层：无「自动」项；缺 key 项灰样式但可点（data-action）
+    fireEvent.click(triggers[0] as HTMLButtonElement);
+    const options = [...container.querySelectorAll("[role='option']")];
+    expect(options.some((o) => o.textContent?.includes("自动"))).toBe(false);
+    const missing = options.find((o) => o.textContent?.includes("tavily")) as HTMLButtonElement;
+    expect(missing.disabled).toBe(false);
+    expect(missing.getAttribute("data-action")).toBe("true");
+    // 点缺 key 项 → 填 key 表单展开（不触发 options 写）
+    fireEvent.click(missing);
+    const form = await waitFor(() => {
+      const el = container.querySelector(".henira-web-key-form");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(form.getAttribute("data-source")).toBe("tavily");
+    // 保存 → putCredential + 表单收起 + refetch 后 tavily 变白项
+    fireEvent.change(form.querySelector("input") as HTMLInputElement, {
+      target: { value: "tvly-test" },
+    });
+    const save = [...form.querySelectorAll("button")].find(
+      (b) => b.textContent === zh["settings.plugins.webKeySave"],
+    ) as HTMLButtonElement;
+    fireEvent.click(save);
+    await waitFor(() => expect(calls).toContain("credential:tavily:tvly-test"));
+    await waitFor(() => expect(container.querySelector(".henira-web-key-form")).toBeNull());
+    fireEvent.click(triggers[0] as HTMLButtonElement);
+    const tavily = [...container.querySelectorAll("[role='option']")].find(
+      (o) => o.textContent === "tavily",
+    ) as HTMLButtonElement;
+    fireEvent.click(tavily);
+    await waitFor(() =>
+      expect(calls.some((c) => c.startsWith("options:") && c.includes("tavily"))).toBe(true),
+    );
   });
 });
 

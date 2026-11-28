@@ -59,6 +59,30 @@
 .henira-plugin-web-sources .henira-field-hint {
   flex-basis: 100%;
 }
+/* 行内填 key 表单（D-096 续）：点缺 key 项展开——占满行宽的镶边小块，key 框 + 动作排 + 提示 */
+.henira-web-key-form {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--henira-space-2);
+  padding: var(--henira-space-2) var(--henira-space-3);
+  border: 1px solid var(--henira-border);
+  border-radius: var(--henira-radius);
+  background: var(--henira-bg);
+}
+.henira-web-key-form-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--henira-space-2);
+}
+.henira-web-key-form .henira-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.henira-web-key-form-actions {
+  display: flex;
+  gap: var(--henira-space-2);
+}
 .henira-plugin-title {
   display: flex;
   align-items: center;

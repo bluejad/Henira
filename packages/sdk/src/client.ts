@@ -359,6 +359,7 @@ export function createClient(opts: ClientOptions): HeniraFacade {
     async getWebSources() {
       return requestJson<{
         configured: { searchProvider: string | null; fetchProvider: string | null };
+        resolved: { searchProvider: string | null; fetchProvider: string | null };
         search: { id: string; available: boolean }[];
         fetch: { id: string; available: boolean }[];
       }>("/api/web/sources");

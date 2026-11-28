@@ -389,6 +389,18 @@ function runtimeModelEntries(id: string, modelsFile: ModelsFile): ProviderModelE
   });
 }
 
+/** web 源解析（getWebSources 的 resolved 显示面）：已配置 → 配置值；没配 → 唯一可用者；
+ *  歧义 / 零可用 → null。与 plugin-web 执行期缺省选择同一条 sole-available 规则——此处
+ *  只管显示，不替代执行语义；server 形态有同构副本（跨形态不复用实现，同 connectProvider 先例）。 */
+function resolveWebSource(
+  configured: string | null,
+  providers: { id: string; available: boolean }[],
+): string | null {
+  if (configured !== null) return configured;
+  const available = providers.filter((p) => p.available);
+  return available.length === 1 ? available[0].id : null;
+}
+
 /** 厂商全集（credentials.json 在册 ∪ models.json 在册） */
 async function runtimeProviderUnion(
   globalDir: string,
@@ -1119,7 +1131,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
 
     async getWebSources() {
       // 任一已挂载会话的 web 槽即描述之（单 harness 形态通常恰好一个）；无挂载 =
-      // 空清单 + 已配置值；web 槽停用（MissingSlot）= 同样空清单
+      // 空清单 + 已配置值；web 槽停用（MissingSlot）= 同样空清单。resolved = UI 显示
+      // 用的解析值（sole-available 显示规则，与 server /api/web/sources 同构副本）
       const settings = await readSettings(globalDir);
       const options = (settings?.plugins?.["plugin-web"]?.options ?? {}) as {
         searchProvider?: unknown;
@@ -1133,12 +1146,28 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         if (session.ctx === undefined) continue;
         try {
           const web = session.ctx.get("web");
-          return { configured, ...web.describeProviders() };
+          const described = await web.describeProviders();
+          return {
+            configured,
+            resolved: {
+              searchProvider: resolveWebSource(configured.searchProvider, described.search),
+              fetchProvider: resolveWebSource(configured.fetchProvider, described.fetch),
+            },
+            ...described,
+          };
         } catch {
           break; // web 槽未装配（停用）——不再试别的会话（同装配结果）
         }
       }
-      return { configured, search: [], fetch: [] };
+      return {
+        configured,
+        resolved: {
+          searchProvider: resolveWebSource(configured.searchProvider, []),
+          fetchProvider: resolveWebSource(configured.fetchProvider, []),
+        },
+        search: [],
+        fetch: [],
+      };
     },
 
     async setPluginVersion(id, version) {

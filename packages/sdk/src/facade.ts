@@ -208,10 +208,11 @@ export interface HeniraFacade {
   setPluginEnabled(id: string, enabled: boolean): Promise<void>;
   /** 插件 options 写入（D-096：整对象替换 settings.plugins.<id>.options；新会话生效） */
   setPluginOptions(id: string, options: Record<string, unknown>): Promise<void>;
-  /** web 源清单（D-096：搜索源 / 抓取源下拉数据源——已配置值 + provider 可用性；
-   *  无已挂载会话时 providers 为空数组，configured 仍可读） */
+  /** web 源清单（D-096：搜索源 / 抓取源下拉数据源——已配置值 + resolved 解析值（UI 显示面，
+   *  sole-available 规则）+ provider 可用性；无已挂载会话时 providers 为空数组，configured 仍可读） */
   getWebSources(): Promise<{
     configured: { searchProvider: string | null; fetchProvider: string | null };
+    resolved: { searchProvider: string | null; fetchProvider: string | null };
     search: { id: string; available: boolean }[];
     fetch: { id: string; available: boolean }[];
   }>;

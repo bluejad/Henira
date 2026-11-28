@@ -22,6 +22,9 @@ export interface HeniraSelectOption {
   value: string;
   label: string;
   disabled?: boolean;
+  /** 可点的灰项（D-096 web 源缺 key 项）：灰样式但可选中——点击照常 onChange 关弹层，
+   *  语义由消费方解释（选中 / 打开填 key 表单），与 disabled（不可点）区分 */
+  action?: boolean;
 }
 
 /**
@@ -66,6 +69,9 @@ export function HeniraSelect(props: {
   variant?: "ghost" | "input";
   /** 弹向：缺省 auto（视口下半向上弹）；可钉死 up/down */
   direction?: "up" | "down" | "auto";
+  /** 触发钮显示文本覆盖（value 不在 options 时——占位值「未选择 / 缺 key·先配置」）：
+   *  缺省回落 options 里 value 同名项的 label */
+  valueLabel?: string;
 }): ReactNode {
   const { value, options, onChange, ariaLabel, disabled = false } = props;
   const variant = props.variant ?? "ghost";
@@ -174,7 +180,9 @@ export function HeniraSelect(props: {
         }}
         onKeyDown={onKeyDown}
       >
-        <span className="henira-select-trigger-label">{selected?.label ?? ""}</span>
+        <span className="henira-select-trigger-label">
+          {props.valueLabel ?? selected?.label ?? ""}
+        </span>
         <CaretDownGlyph size={10} />
       </button>
       {open ? (
@@ -196,6 +204,7 @@ export function HeniraSelect(props: {
               aria-selected={option.value === value}
               disabled={option.disabled === true}
               className="henira-pop-item"
+              data-action={option.action === true ? "true" : undefined}
               title={option.label}
               data-active={option.value === value ? "true" : undefined}
               data-kbd={i === activeIndex ? "true" : undefined}

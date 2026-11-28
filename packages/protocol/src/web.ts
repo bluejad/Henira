@@ -44,17 +44,19 @@ export interface WebFetchResult {
 }
 
 /** 搜索 provider：普通插件（D-049 第三方同权）；无 key = available() false，
- *  不影响工具注册（执行期报结构化错误 + 可行动指引） */
+ *  不影响工具注册（执行期报结构化错误 + 可行动指引）。
+ *  available 可返回 Promise（R218：凭据在别处添加/移除后可用性要跟手——现读不缓存，
+ *  同步 boolean 依旧合法，第三方零成本兼容） */
 export interface WebSearchProvider {
   readonly id: string;
-  available(): boolean;
+  available(): boolean | Promise<boolean>;
   search(req: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;
 }
 
 /** 抓取 provider：官方内置 http provider 由服务件自带作缺省；第三方可注册另源顶替 */
 export interface WebFetchProvider {
   readonly id: string;
-  available(): boolean;
+  available(): boolean | Promise<boolean>;
   fetch(req: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
 }
 
@@ -73,8 +75,9 @@ export interface WebService {
   /** 已注册的搜索 provider id（诊断 / 错误信息用） */
   searchProviderIds(): string[];
   fetchProviderIds(): string[];
-  /** provider 清单 + 可用性（设置页下拉；D-096——server 与插件必须一致的形状，D-013③） */
-  describeProviders(): { search: WebProviderInfo[]; fetch: WebProviderInfo[] };
+  /** provider 清单 + 可用性（设置页下拉；D-096——server 与插件必须一致的形状，D-013③）。
+   *  R218 起 async：可用性现读凭据（保存 key 后下拉当场变白，不等新会话装配） */
+  describeProviders(): Promise<{ search: WebProviderInfo[]; fetch: WebProviderInfo[] }>;
   search(req: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;
   fetch(req: WebFetchRequest, signal?: AbortSignal): Promise<WebFetchResult>;
 }

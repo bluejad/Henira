@@ -143,6 +143,19 @@ function isLoopbackHost(host: string | undefined): boolean {
   return LOOPBACK_HOSTNAMES.has(hostname.toLowerCase());
 }
 
+/** web 源解析（GET /api/web/sources 的显示面）：已配置 → 配置值；没配 → 唯一可用者；
+ *  歧义 / 零可用 → null（UI 显示占位——零可用引导配 key，歧义引导选择）。
+ *  与 plugin-web 执行期缺省选择同一条 sole-available 规则——此处只管显示，不替代执行语义；
+ *  sdk runtime 形态有同构副本（跨形态不复用实现，同 connectProvider 先例）。 */
+function resolveWebSource(
+  configured: string | null,
+  providers: { id: string; available: boolean }[],
+): string | null {
+  if (configured !== null) return configured;
+  const available = providers.filter((p) => p.available);
+  return available.length === 1 ? available[0].id : null;
+}
+
 /** 模型字典（config-loader Dictionary：快照 + 缓存 + 在线刷新；测试可注入桩） */
 export type ModelDictionary = Pick<Dictionary, "loadCache" | "refresh" | "entries" | "lookup">;
 
@@ -1201,7 +1214,8 @@ export function createApp(deps: AppDeps): Hono {
 
   // ── web 源设置（D-096：搜索源 / 抓取源下拉数据源 + 写入口）──
   // 读 = 已配置值（settings.plugins."plugin-web".options）+ provider 清单与可用性
-  //（任一已挂载会话的 web 服务；凭据在场 = available）；写 = options 整对象替换（新会话生效）
+  //（任一已挂载会话的 web 服务；凭据在场 = available）+ resolved（UI 显示用的解析值）；
+  // 写 = options 整对象替换（新会话生效）
   app.get("/api/web/sources", async (c) => {
     const settings = await readSettings(deps.globalDir);
     const options = (settings?.plugins?.["plugin-web"]?.options ?? {}) as {
@@ -1209,13 +1223,19 @@ export function createApp(deps: AppDeps): Hono {
       fetchProvider?: unknown;
     };
     const sources = await deps.registry.webSources();
+    const list = { search: sources?.search ?? [], fetch: sources?.fetch ?? [] };
+    const configured = {
+      searchProvider: typeof options.searchProvider === "string" ? options.searchProvider : null,
+      fetchProvider: typeof options.fetchProvider === "string" ? options.fetchProvider : null,
+    };
     return c.json({
-      configured: {
-        searchProvider: typeof options.searchProvider === "string" ? options.searchProvider : null,
-        fetchProvider: typeof options.fetchProvider === "string" ? options.fetchProvider : null,
+      configured,
+      resolved: {
+        searchProvider: resolveWebSource(configured.searchProvider, list.search),
+        fetchProvider: resolveWebSource(configured.fetchProvider, list.fetch),
       },
-      search: sources?.search ?? [],
-      fetch: sources?.fetch ?? [],
+      search: list.search,
+      fetch: list.fetch,
     });
   });
 

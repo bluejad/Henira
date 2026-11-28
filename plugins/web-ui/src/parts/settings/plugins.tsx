@@ -1,7 +1,7 @@
 // 插件页（R177 拆分；R188 视觉收口）：页头 + 内置/可管理两段；行内去重复 id / 「官方」胶囊，
 // 统一 switch；卸载 hover 浮现（仍带原生确认）。
-// D-096：plugin-web 行内搜索源 / 抓取源下拉（自动 + 各源可用性标记）——源的「看见与选择」
-// 从第一天就在界面上（配置面不是文件专属）。
+// D-096：plugin-web 行内搜索源 / 抓取源下拉——只列真实源（「自动」非真实模式，R218 退场），
+// 显示值走 resolved 解析面；缺 key 项灰样式可点，点击展开行内填 key 表单（putCredential）。
 import { type ReactNode, useEffect, useState } from "react";
 import type { WebPartContext } from "../../types.js";
 import { HeniraSelect } from "../dropdown.js";
@@ -49,20 +49,19 @@ function webSourceOptions(
   kind: "search" | "fetch",
   sources: WebSources,
   ctx: WebPartContext,
-): { value: string; label: string; disabled?: boolean }[] {
+): { value: string; label: string; action?: boolean }[] {
   const configured = sources.configured[kind === "search" ? "searchProvider" : "fetchProvider"];
   const list = sources[kind];
-  const options = [
-    { value: "auto", label: ctx.t("settings.plugins.webSourceAuto") },
-    ...list.map((p) => ({
-      value: p.id,
-      label: p.available ? p.id : `${p.id} · ${ctx.t("settings.plugins.webSourceMissing")}`,
-      disabled: !p.available,
-    })),
-  ];
+  // 只列真实源（R218 语义修订：「自动」不是一种真实模式，从选项退场）；
+  // 缺 key 项 = action 项——灰样式可点，点击打开填 key 表单（不是选中）
+  const options = list.map((p) => ({
+    value: p.id,
+    label: p.available ? p.id : `${p.id} · ${ctx.t("settings.plugins.webSourceMissing")}`,
+    action: !p.available,
+  }));
   // 配置值不在清单（未知 id / 旧服务）→ 补显示项，避免选中值显示为空
   if (configured !== null && !list.some((p) => p.id === configured)) {
-    options.push({ value: configured, label: configured });
+    options.push({ value: configured, label: configured, action: false });
   }
   return options;
 }
@@ -73,22 +72,41 @@ function WebSourceSelect(props: {
   ctx: WebPartContext;
   onError(message: string): void;
   onSaved(): void;
+  onFillKey(sourceId: string): void;
 }): ReactNode {
   const { kind, sources, ctx } = props;
-  const configured = sources.configured[kind === "search" ? "searchProvider" : "fetchProvider"];
-  const value = configured ?? "auto";
+  const key = kind === "search" ? "searchProvider" : "fetchProvider";
+  const configured = sources.configured[key];
+  const availableCount = sources[kind].filter((p) => p.available).length;
+  // 显示值：已配置 → 它；没配 → resolved（服务端 sole-available 解析）；两者皆无 → 占位
+  //（零可用 = 引导配 key；两家用哪家得用户拍板 = 引导选择——显示占位而非假选项）
+  const value = configured ?? sources.resolved[key] ?? (availableCount === 0 ? "none" : "unset");
+  const valueLabel =
+    configured ??
+    sources.resolved[key] ??
+    (availableCount === 0
+      ? ctx.t("settings.plugins.webSourceNone")
+      : ctx.t("settings.plugins.webSourceUnset"));
   const setOption = (picked: string): void => {
-    // options 整对象替换：两键一起构造，「自动」= 不写该键（服务端缺省逻辑接管）
+    // options 整对象替换：两键一起构造；另一类没配置过就保持缺省（不写键）
     const next: Record<string, unknown> = {};
     const search = kind === "search" ? picked : (sources.configured.searchProvider ?? undefined);
     const fetch = kind === "fetch" ? picked : (sources.configured.fetchProvider ?? undefined);
-    if (search !== undefined && search !== "auto") next.searchProvider = search;
-    if (fetch !== undefined && fetch !== "auto") next.fetchProvider = fetch;
+    if (search !== undefined) next.searchProvider = search;
+    if (fetch !== undefined) next.fetchProvider = fetch;
     const write = ctx.client.setPluginOptions;
     if (write === undefined) return;
     write("plugin-web", next)
       .then(() => props.onSaved())
       .catch((err: unknown) => props.onError(err instanceof Error ? err.message : String(err)));
+  };
+  const pick = (picked: string): void => {
+    const item = sources[kind].find((p) => p.id === picked);
+    if (item !== undefined && !item.available) {
+      props.onFillKey(picked); // 缺 key 项：打开填 key 表单，不选中
+      return;
+    }
+    setOption(picked);
   };
   return (
     // div 非 label：HeniraSelect 是自制弹层（无原生控件可关联），a11y 名由 ariaLabel 承担
@@ -108,9 +126,82 @@ function WebSourceSelect(props: {
             : "settings.plugins.webFetchSource",
         )}
         value={value}
+        valueLabel={valueLabel}
         options={webSourceOptions(kind, sources, ctx)}
-        onChange={setOption}
+        onChange={pick}
       />
+    </div>
+  );
+}
+
+// ── 行内填 key 表单（D-096 续）：点缺 key 项展开——写 credentials.json（putCredential
+// 现成通道，0600 无回读面），保存即 refetch 让灰项当场变白 ──
+function WebKeyForm(props: {
+  sourceId: string;
+  ctx: WebPartContext;
+  onError(message: string): void;
+  onClose(): void;
+  onSaved(): void;
+}): ReactNode {
+  const { sourceId, ctx } = props;
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const write = ctx.client.putCredential;
+  const submit = (): void => {
+    const trimmed = key.trim();
+    if (write === undefined || trimmed === "" || busy) return;
+    setBusy(true);
+    write(sourceId, trimmed)
+      .then(() => {
+        props.onSaved();
+        props.onClose();
+      })
+      .catch((err: unknown) => props.onError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="henira-web-key-form" data-source={sourceId}>
+      <div className="henira-web-key-form-head">
+        <strong>{sourceId}</strong>
+        <span className="henira-field-hint">{ctx.t("settings.plugins.webKeyFormTitle")}</span>
+      </div>
+      <input
+        type="password"
+        className="henira-input"
+        aria-label={`${sourceId} ${ctx.t("settings.plugins.webKeyFormTitle")}`}
+        placeholder={ctx.t("settings.plugins.webKeyPlaceholder")}
+        value={key}
+        disabled={busy}
+        onChange={(e) => setKey(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") submit();
+        }}
+      />
+      <div className="henira-web-key-form-actions">
+        <button
+          type="button"
+          className="henira-ghost"
+          disabled={busy || key.trim() === ""}
+          onClick={submit}
+        >
+          {ctx.t("settings.plugins.webKeySave")}
+        </button>
+        <button type="button" className="henira-ghost" disabled={busy} onClick={props.onClose}>
+          {ctx.t("settings.plugins.webKeyCancel")}
+        </button>
+      </div>
+      <span className="henira-field-hint">{ctx.t("settings.plugins.webKeyHintStorage")}</span>
+      {sourceId === "deepseek" ? (
+        <span className="henira-field-hint">{ctx.t("settings.plugins.webKeyHintShared")}</span>
+      ) : null}
+      {sourceId === "tavily" ? (
+        <span className="henira-field-hint">
+          {ctx.t("settings.plugins.webKeySignupTavily")}{" "}
+          <a href="https://app.tavily.com" target="_blank" rel="noreferrer">
+            app.tavily.com
+          </a>
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -121,6 +212,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [webSources, setWebSources] = useState<WebSources | null>(null);
+  // 行内填 key 表单展开中的源 id（null = 收起；D-096 续：点缺 key 项打开）
+  const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
   const listPlugins = ctx.client.listPlugins;
   const canManage = listPlugins !== undefined;
 
@@ -188,6 +281,16 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     }
   };
 
+  // web 源清单手动重拉（选择/填 key 落盘后立即跟手；2s 轮询是兜底）
+  const refetchSources = (): void => {
+    const get = ctx.client.getWebSources;
+    if (get !== undefined) {
+      void get()
+        .then((snapshot) => setWebSources(snapshot))
+        .catch(() => {});
+    }
+  };
+
   if (!canManage) {
     return <div className="henira-field-hint">{ctx.t("settings.plugins.unsupported")}</div>;
   }
@@ -231,29 +334,26 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 sources={webSources}
                 ctx={ctx}
                 onError={setError}
-                onSaved={() => {
-                  const get = ctx.client.getWebSources;
-                  if (get !== undefined) {
-                    void get()
-                      .then(setWebSources)
-                      .catch(() => {});
-                  }
-                }}
+                onSaved={refetchSources}
+                onFillKey={setKeyFormFor}
               />
               <WebSourceSelect
                 kind="fetch"
                 sources={webSources}
                 ctx={ctx}
                 onError={setError}
-                onSaved={() => {
-                  const get = ctx.client.getWebSources;
-                  if (get !== undefined) {
-                    void get()
-                      .then(setWebSources)
-                      .catch(() => {});
-                  }
-                }}
+                onSaved={refetchSources}
+                onFillKey={setKeyFormFor}
               />
+              {keyFormFor !== null ? (
+                <WebKeyForm
+                  sourceId={keyFormFor}
+                  ctx={ctx}
+                  onError={setError}
+                  onClose={() => setKeyFormFor(null)}
+                  onSaved={refetchSources}
+                />
+              ) : null}
               <span className="henira-field-hint">{ctx.t("settings.plugins.webSourceHint")}</span>
             </div>
           ) : null}

@@ -305,13 +305,13 @@ export class SessionRegistry {
     | undefined
   > {
     for (const entry of this.#entries.values()) {
-      return entry.ctx.get("web").describeProviders();
+      return await entry.ctx.get("web").describeProviders();
     }
     // 无挂载：attach 最新会话兜底（设置页不该只有「自动」档——清单首次装配后即常驻）
     const latest = (await this.list()).sort((a, b) => b.updatedAt - a.updatedAt)[0];
     if (latest === undefined) return undefined;
     const entry = await this.attach(latest.id).catch(() => undefined);
-    return entry?.ctx.get("web").describeProviders();
+    return (await entry?.ctx.get("web").describeProviders()) ?? undefined;
   }
 
   /** 版本切换（§6.2：settings.plugins.<id>.version 钉；新会话生效）。目标版本必须在盘上 */
