@@ -1341,3 +1341,14 @@
 - **P2 自动抓取面**：R221 摘要补齐让 `web_search` 自动 GET 搜索结果 URL，扩大了 D-096 之后的安全面（D-096 非目标只覆盖显式 `web_fetch` 的 DNS pin）。修 = enrich 只抓公网字面量地址（私网/loopback/link-local/localhost 跳过），`WebFetchRequest` 加 `allowPrivateNetwork`（缺省 true 保持显式工具语义，enrich 传 false，http provider 逐跳执行）；DNS 重绑定仍在 D-096 挂账。
 - **顺手 P3**：Tavily 映射运行时收窄（数组/对象守卫、`null` 可选字段不收录、URL 去重——防 `Published: null` 在另一家重现）；`204/205/304` 按空正文结果；`web-tools` 的 `max_results` 测试改为断言真正传给 web 服务的值；interfaces §web 与 tools md 同步（available 并集、describeProviders、description?、number）。
 - **测试**：`http-fetch.test.ts` 22 例（colspan/截源/204/content-type/私网识别）、`plugin-web` 39 例（enrich 私网跳过 + allowPrivateNetwork:false）、`plugin-web-tools` 7 例、Tavily 7 例、web-ui parts 210 例；全仓 1113 过 / 1 跳，e2e 46 过 / 1 跳，七门禁 + bundle 全绿。
+
+### D-096 续：web 工具 P3 收尾（R225）
+
+- **状态**：已定 · 2026-11-30 · P3-3（空结果 / 空 query / `max_results=0`）与 P3-7（Node 20.3 / 工具级超时）讨论后「修三挂二」。
+- **空结果语义**：deepseek `mapSearchResponse` 区分两种零源：**无 `web_search_tool_result` 块** = 模型未触发原生搜索（协议异常，仍报结构化错误）与**有结果块但零条** = 正常空结果。此前一律按前者报错，会把「搜了没命中」误读成「搜索没触发」，且与 Tavily 的零命中正常返回不一致。工具层空结果文本改为与状态行同形（`Web search for "q" via <provider> — 0 results`），不再裸 `No results found`。
+- **空 query 守卫**：`web_search` 执行前 trim，空串直接拒（`web_search: query must not be empty`）——不再透给 provider（Tavily 拿 400 / deepseek 白烧一次模型调用）。`web_fetch` 空 URL 已有 `invalid URL` 拒绝，不动。
+- **`max_results` 越界语义保持**：<1 或非有限数回落缺省 8、>10 封顶 10；不加 schema `minimum`/`maximum`——宽容语义是刻意的（钳制而非拒绝），不为一轮模型试错把越界变错误。文档补明确说明 + 单测锁定。
+- **Node 版本底线**：`engines` `>=20` → `>=20.3`（`AbortSignal.any` 自 20.3 起；4 处使用：`http-fetch` / `enrich` / 两搜索 provider），README 与 00-vision 同步。不 vendor 组合函数、不做 feature-detect 未测分支（20.0–20.2 已无保留价值，Node 20 线本身 2026-04 EOL）。D-001 的历史记录不动。
+- **工具级超时不修（挂 50-open）**：管线 `defaultTimeoutMs` 全仓 `toolsPlugin({})` 从未配置；内置 web 链每条自带上限（fetch 30s / Tavily 25s / deepseek 60s / 补齐 3s），敞口仅第三方 provider 不守 signal。全局默认超时会误伤 shell/长任务，且现行管线超时只 `Promise.race` 拒绝、不 abort 底层（超时后执行变僵尸）；真做需协议 per-tool `timeoutMs` + 每调用子 AbortController 联动 `ctx.signal`，属引擎/协议改动，独立批再议。
+- **测试**：deepseek「有块零条 = 正常空结果」1 例；web-tools 空/空白 query 1 例（含 trim 发出）、`max_results: 0` 回落缺省断言 1 例、空结果文案更新；全量门禁结果见提交记录。
+- **备注**：落点 = 两 provider/tools 源 + 两测试 + `package.json` / `README.md` / `00-vision.md` / `web_search.md` / `web-tools/README.md` / `interfaces.md` / `50-open.md`；协议、服务层、UI 零改动。

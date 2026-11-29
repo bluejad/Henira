@@ -18,7 +18,9 @@ export const EXTERNAL_WEB_CONTENT_NOTICE =
 
 /** 搜索结果 → 模型可见 markdown（编号源列表 + 截断注记） */
 export function formatSearchResult(r: WebSearchResult, query: string): string {
-  if (r.sources.length === 0) return "No results found";
+  // 空结果与有结果同形（查询 + provider + 计数）——裸 "No results found" 缺上下文，
+  // 模型看不出是哪次查询、哪家在干活（R225）
+  if (r.sources.length === 0) return `Web search for "${query}" via ${r.provider} — 0 results`;
   const shown = r.truncated
     ? ` (${r.sources.length} of the results are shown; more were truncated. Refine the query or raise max_results.)`
     : "";
@@ -71,7 +73,10 @@ export function webToolsPlugin(): ServiceDefinition {
         },
         isConcurrencySafe: true,
         execute: async (args, ctx) => {
-          const query = String(args.query);
+          // 空/空白 query 不进 provider：Tavily 会拿 400、deepseek 会白烧一次模型
+          // 调用（R225）；trim 后为空即拒，模型拿到可行动的错误
+          const query = String(args.query).trim();
+          if (query === "") throw new Error("web_search: query must not be empty");
           const rawMax = Number(args.max_results);
           const maxResults =
             Number.isFinite(rawMax) && rawMax >= 1 ? Math.min(Math.floor(rawMax), 10) : undefined;

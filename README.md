@@ -12,11 +12,11 @@
 - 🗺️ 里程碑 / Roadmap：[docs/40-roadmap.md](./docs/40-roadmap.md)
 - 🤖 给写码 AI 的规矩 / Rules for coding agents：[AGENTS.md](./AGENTS.md)
 
-| 约定 / Convention      | 值 / Value                      |
-| ---------------------- | ------------------------------- |
-| npm scope              | `@henira/*`                     |
-| CLI 命令 / CLI command | `henira`                        |
-| 平台 / Platform        | Node.js ≥ 20 · TypeScript · ESM |
-| 许可证 / License       | MIT                             |
+| 约定 / Convention      | 值 / Value                        |
+| ---------------------- | --------------------------------- |
+| npm scope              | `@henira/*`                       |
+| CLI 命令 / CLI command | `henira`                          |
+| 平台 / Platform        | Node.js ≥ 20.3 · TypeScript · ESM |
+| 许可证 / License       | MIT                               |
 
-> Node 版本：库与门禁底座 ≥ 20；`examples/*` 以 Node 类型剥离直跑 TS，需 ≥ 22.6。
+> Node 版本：库与门禁底座 ≥ 20.3（`AbortSignal.any` 自 20.3 起）；`examples/*` 以 Node 类型剥离直跑 TS，需 ≥ 22.6。

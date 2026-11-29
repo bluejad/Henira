@@ -116,6 +116,13 @@ describe("mapSearchResponse（响应映射）", () => {
     );
   });
 
+  it("有结果块但零条 = 正常空结果（R225，不是「未触发搜索」错误）", () => {
+    const r = mapSearchResponse({
+      content: [{ type: "web_search_tool_result", content: [] }],
+    });
+    expect(r).toEqual({ provider: "deepseek", sources: [], truncated: false });
+  });
+
   it("空 content 同样报错", () => {
     expect(() => mapSearchResponse({})).toThrow(/no web_search_tool_result blocks/);
   });

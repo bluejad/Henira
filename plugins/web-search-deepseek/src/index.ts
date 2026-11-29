@@ -69,13 +69,17 @@ export function buildSearchBody(
 }
 
 /** 响应 → 统一搜索结果：web_search_tool_result 块出条目，text 块 citations 按 url
- *  拼 snippet（首见者胜），url 去重。无结果块 = 未触发原生搜索，报结构化错误。 */
+ *  拼 snippet（首见者胜），url 去重。无结果块 = 未触发原生搜索，报结构化错误；
+ *  有结果块但零条 = 正常空结果（R225：两者不能混为一谈——前者是协议异常，
+ *  后者是"搜了没命中"，误报会让模型换姿势重试）。 */
 export function mapSearchResponse(response: MessageResponse): WebSearchResult {
   const blocks = response.content ?? [];
   const sources: WebSearchSource[] = [];
   const seen = new Set<string>();
+  let sawResultBlock = false;
   for (const block of blocks) {
     if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+      sawResultBlock = true;
       for (const item of block.content) {
         if (item.type !== "web_search_result" || item.url === undefined) continue;
         if (seen.has(item.url)) continue;
@@ -93,7 +97,7 @@ export function mapSearchResponse(response: MessageResponse): WebSearchResult {
       }
     }
   }
-  if (sources.length === 0) {
+  if (!sawResultBlock) {
     throw new Error(
       "web: DeepSeek returned no web_search_tool_result blocks; the request may not have triggered native web search",
     );

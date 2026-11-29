@@ -42,6 +42,6 @@ Henira 是一个开源的 Agent Harness 框架：**把驾驭 AI Agent 必需的�
 
 ## 目标平台与形态
 
-- **Node.js ≥ 20**，ESM，TypeScript 全量。
+- **Node.js ≥ 20.3**（`AbortSignal.any` 自 20.3 起，R225），ESM，TypeScript 全量。
 - **纯 headless 可用**：SDK 是一等公民；Web UI 是正式宿主（D-038），CLI（黑窗口聊天）发布后补（D-018）。
 - v1 首发范围：**SDK + Web UI**（D-018 修订 D-006；CLI 移出 v1）。

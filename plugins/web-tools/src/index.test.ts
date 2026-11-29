@@ -139,6 +139,30 @@ describe("web_search execute", () => {
     await search.execute({ query: "q", max_results: 99 }, toolCtx);
     expect(seen).toEqual({ query: "q", maxResults: 10 });
   });
+
+  it("max_results 越界回落默认（R225）：0 不传 maxResults，由服务层缺省 8 兜底", async () => {
+    let seen: WebSearchRequest | undefined;
+    const search = (await tools((req) => (seen = req))).get("web_search");
+    if (search === undefined) throw new Error("not registered");
+    await search.execute({ query: "q", max_results: 0 }, toolCtx);
+    expect(seen?.query).toBe("q");
+    expect(seen?.maxResults).toBeUndefined();
+  });
+
+  it("空/空白 query 拒（R225）：不把空串透给 provider；非空 trim 后发出", async () => {
+    let seen: WebSearchRequest | undefined;
+    const search = (await tools((req) => (seen = req))).get("web_search");
+    if (search === undefined) throw new Error("not registered");
+    await expect(search.execute({ query: "" }, toolCtx)).rejects.toThrow(
+      /web_search: query must not be empty/,
+    );
+    await expect(search.execute({ query: "   " }, toolCtx)).rejects.toThrow(
+      /web_search: query must not be empty/,
+    );
+    expect(seen).toBeUndefined(); // 两次都在 provider 之前被拒
+    await search.execute({ query: "  spaced  " }, toolCtx);
+    expect(seen?.query).toBe("spaced");
+  });
 });
 
 describe("web_fetch execute", () => {
@@ -161,7 +185,7 @@ describe("web_fetch execute", () => {
 describe("格式化函数", () => {
   it("搜索截断注记与空结果", () => {
     expect(formatSearchResult({ provider: "p", sources: [], truncated: false }, "q")).toBe(
-      "No results found",
+      'Web search for "q" via p — 0 results',
     );
     const truncated = formatSearchResult(
       {
