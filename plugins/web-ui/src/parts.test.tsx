@@ -1914,6 +1914,9 @@ describe("提问卡（R184）", () => {
       },
     };
     const answered = render(<AskUserCard ctx={ctx} row={done} />);
+    // R223：答复后默认折叠（与其余工具行同一默认）；点行才展开逐题问答对
+    expect(screen.queryByText("选哪个方案？")).toBeNull();
+    fireEvent.click(answered.container.querySelector(".henira-row-trigger") as HTMLElement);
     expect(screen.getAllByText("选哪个方案？").length).toBeGreaterThan(0);
     expect(screen.getAllByText("乙").length).toBeGreaterThan(0);
     // R220 挂线：问答对在竖线缩进壳里（此前顶到行首、对齐不上行标题列）

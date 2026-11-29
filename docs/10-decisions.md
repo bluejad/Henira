@@ -943,6 +943,7 @@
 - **理由**：提问是澄清表单、审批是闭合裁决——合并会让「提问」变成「先审批再提问」，且答案形状被迫压进 Decision 词表；dsh 的不合并是结构上更干净的一条。UI 取 ZCode 是因为它的卡片交互语义已被真实用户使用打磨（预选歧义、IME 误提交、Esc 误取消都是踩过的坑）。提问卡第三方可整只换（chain 条目 `replaceChainSlot("composer.takeover")` 同 id；痕迹卡走 keyed 缝），「一切皆插件」不破。
 - **非目标**：MCP elicitation / prompts（50-open 仍挂）；plan-review 式提问；超时自动收口；伪造 user 消息；Esc=停止混合语义（单独拍）。
 - **备注**：落点 = protocol interaction/server-events/projection + plugins/session validators/store repair + plugins/ask-user + server interaction-service/app + sdk facade/client/runtime + plugins/web-ui（composer-dock/question-card/tool-cards/locale/css/module）+ 文档五处；测试 = 协议联合/投影/修复、工具三路取消、server REST 全链、SDK 双形态、web-ui 10 例（R185 审查补焦点两例）、e2e 答题+取消（键盘链）、真 key 活体双主题。
+- **后续修订**：**R223（2026-11-29）**：痕迹行默认开合改**折叠**（删 `initialOpen={!running}`）——答复后不再自动展开，与其余工具行（`ToolRow` 的 `initialOpen ?? false`）同一默认；点行仍展开逐题问答对，折叠态保留「已提问 · N 个问题」摘要。依据：全站工具行/思考块/组头均默认折叠，提问卡是唯一例外；[dsh] `QuestionToolRow` 的 `useDisclosure` 亦为 initially collapsed。测试改为先点行再断言问答对。
 
 ## D-075 界面收口：预览打开方式按内容类型可设 + 会话标题 + 全界面去模板味（R188）
 

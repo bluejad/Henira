@@ -646,6 +646,11 @@ test("R184 ask_user: question card answer and cancel", async ({ page }) => {
     .click();
   const groups = page.locator(".henira-work-group-head");
   if ((await groups.count()) > 0) await groups.last().click();
+  // R223：已答痕迹行默认折叠（与其余工具行同一默认）——先断言折叠，点行展开再断言问答对
+  const askedRow = page.locator(".henira-row-trigger").filter({ hasText: zh["question.asked"] });
+  await expect(askedRow.first()).toBeVisible();
+  await expect(askedRow.first()).toHaveAttribute("aria-expanded", "false");
+  await askedRow.first().click();
   await expect(page.locator(".henira-question-answers")).toContainText("Pick one option?");
   await expect(page.locator(".henira-question-answers")).toContainText("Alpha");
   await shot(page, "r184-02-question-trace.png");
@@ -729,6 +734,10 @@ test("R192 question card: header pager stays put; single-select custom is exclus
     .click();
   const groups = page.locator(".henira-work-group-head");
   if ((await groups.count()) > 0) await groups.last().click();
+  // R223：已答痕迹行默认折叠——点行展开后再断言问答对
+  const askedRow = page.locator(".henira-row-trigger").filter({ hasText: zh["question.asked"] });
+  await expect(askedRow.last()).toHaveAttribute("aria-expanded", "false");
+  await askedRow.last().click();
   const answers = page.locator(".henira-question-answers").last();
   await expect(answers).toContainText("Other answer");
   await expect(answers).not.toContainText("One");

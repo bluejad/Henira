@@ -1,5 +1,5 @@
-// ask_user 痕迹卡（R184，keyed 缝 tool.call.view.ask_user）：挂起 = 「提问中」单行；答复后展开
-// 逐题问答对（question + Answer 同源 QuestionAnswers）；取消 = 「已取消」。数据源 = 工具行
+// ask_user 痕迹卡（R184，keyed 缝 tool.call.view.ask_user）：挂起 = 「提问中」单行；答复后折叠
+// （R223：与其余工具行同一默认，点行展开逐题问答对）；取消 = 「已取消」。数据源 = 工具行
 // input（模型原始题面）与 output.meta（工具返回的结构化问答；kind 标记 ask_user——与
 // ToolRowOutput.meta 开放词表约定一致）。meta 校验不过/旧账本无 meta → 回落通用工具卡
 // （宁缺毋滥：不猜形状，不硬解析模型文本）。
@@ -81,7 +81,6 @@ export function AskUserCard({ row, ctx }: CardProps): React.ReactNode {
       summary={summary}
       rowTitle={`${row.name} (${row.callId})`}
       tone={cancelled ? "var(--henira-warn-text)" : undefined}
-      initialOpen={!running}
       expandable={meta?.answers !== undefined}
     >
       {meta?.answers !== undefined ? (
