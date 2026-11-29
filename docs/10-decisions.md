@@ -1319,3 +1319,14 @@
 - **理由**：用户点名「人家都做了」——分类聚合的机制与词表本就在（`buildProcessItems`/`statsLabel`/左导线，与 ZCode 同构），缺的只是归类；壳必须按 ZCode（缩进挂线，安静行），内容按 [dsh]（完整 URL、标题下摘要）——参考各取一段，不混；摘要缺口不能靠渲染变出来，只能在数据侧补。
 - **备注**：落点 = `turn-items.ts`（WorkCategory/WorkStats/categoryOf/统计）+ `tool-group.tsx`（统计句/组图标）+ `tool-icons.tsx`（web→GlobeGlyph）+ `web-search.tsx`/`web-fetch.tsx`（挂线 + 完整 URL + 摘要）+ `zh.ts` 6 键 + `30-rows.css`（列表/摘要/URL 样式）+ `protocol/web.ts`（description?）+ `plugins/web`（extractDescription + enrichSnippets + enrichSnippets 选项）+ 三测试文件；REST/SDK 零改动。
 - **测试**：turn-items.test 两例（search+思考+fetch 一组、单行不折组、混排计数互不打架）；parts.test 组头「已搜索 1 次，已抓取 1 页」+ 搜索体/抓取体在挂线壳内 + 链接文字 = 完整 URL + 「内容已截断」；http-fetch.test 元描述 3 例（og 优先/name 兜底/无）；index.test 摘要补齐 3 例（补齐/自带摘要不动与失败留空/enrichSnippets:false）；web-ui 255 + plugin-web 32。
+
+### D-096 续：搜索请求参数对齐 + publishedAt 修正（R222）
+
+- **状态**：已定 · 2026-11-29 · 用户「你说改不改」授权后落码；✓ 七门禁 + bundle 全过，活体两次搜索实测。
+- **决定**：
+  1. **publishedAt 三处修正**：deepseek provider 只在 `page_age` 非空时收录 `publishedAt`（此前 null 原样透传，模型可见文本出现 `Published: null`）；`web-tools` 的 `__meta.results` 补带 `publishedAt`（此前被丢掉，UI 日期行恒空）；`formatSearchResult` 仅在非空时输出 Published 行。UI 渲染不变（有数据即显示）。
+  2. **deepseek 请求参数对齐 [dsh]**：baseURL 补 `/v1`（`https://api.deepseek.com/anthropic/v1`，Anthropic SDK 标准基址）、`max_tokens` 1024→4096、`max_uses` 3→5。动机 = 历史账本 141/141 条搜索结果零 citation 的系统性排查；改后两次活体搜索 provider 仍未返回 citations（7 条摘要逐字等于页面 meta 描述 → 全部来自 R221 摘要补齐），参数按 [dsh] 保留（无副作用；补齐兜底不变）。
+  3. **补齐界不动**：最多 8 条 / 6 并发 / 3s；活体覆盖 3/8 与 4/8——缺的是站点因素（swissinfo 3s 超时、头条/百家号无 meta 描述、明报与 AP 403），不是预算不足。
+- **理由**：publishedAt 是显示错误 + 脏文本（与参照无关）；参数对齐是排除系统性差异的最小实验，结果证明 DeepSeek 这代端点在此路径不给 citations，摘要只能由数据侧补齐承担。
+- **备注**：落点 = `plugins/web-search-deepseek/src/index.ts`（默认值 + 非空收录）+ `plugins/web-tools/src/index.ts`（meta/格式化）+ 三测试文件；协议/服务层/UI 零改动。
+- **测试**：provider 单测更新（端点 `/anthropic/v1/messages`、缺省 max_tokens 4096 / max_uses 5、`page_age: null` 不收录）；web-tools 单测（Published 行 + meta 含 publishedAt）；parts.test（meta 带日期时日期行可见）。全量 1103 过 1 跳；七门禁 + bundle 全绿。

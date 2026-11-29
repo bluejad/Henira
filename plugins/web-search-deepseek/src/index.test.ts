@@ -81,7 +81,7 @@ describe("mapSearchResponse（响应映射）", () => {
           type: "web_search_tool_result",
           content: [
             { type: "web_search_result", url: "https://a", title: "A", page_age: "2 days ago" },
-            { type: "web_search_result", url: "https://b", title: "B" },
+            { type: "web_search_result", url: "https://b", title: "B", page_age: null },
             { type: "web_search_result", url: "https://a", title: "A again" },
           ],
         },
@@ -105,7 +105,9 @@ describe("mapSearchResponse（响应映射）", () => {
       snippet: "cited A",
       publishedAt: "2 days ago",
     });
+    // page_age 为 null：不收录 publishedAt（否则模型看到「Published: null」）
     expect(r.sources[1]?.snippet).toBe("cited B");
+    expect(r.sources[1]?.publishedAt).toBeUndefined();
   });
 
   it("无 web_search_tool_result 块 = 结构化错误（未触发原生搜索）", () => {
@@ -142,11 +144,18 @@ describe("search 请求接线（fetch stub）", () => {
     expect(await provider.available()).toBe(true);
     await expect(provider.search({ query: "q" })).rejects.toThrow(/HTTP 401/);
     const call = calls[0];
-    expect(call?.url).toBe("https://api.deepseek.com/anthropic/messages");
+    expect(call?.url).toBe("https://api.deepseek.com/anthropic/v1/messages");
     const headers = (call?.init.headers ?? {}) as Record<string, string>;
     expect(headers["anthropic-version"]).toBe("2023-06-01");
     expect(headers["x-api-key"]).toBe("sk-test");
     expect(headers.authorization).toBe("Bearer sk-test");
+    // 缺省参数对齐 [dsh]（max_tokens 太小会拿不到带 citations 的答案块）
+    const body = JSON.parse(String(call?.init.body ?? "{}")) as {
+      max_tokens?: number;
+      tools?: { max_uses?: number }[];
+    };
+    expect(body.max_tokens).toBe(4096);
+    expect(body.tools?.[0]?.max_uses).toBe(5);
   });
 
   it("缺凭据 = available false 且装配不炸；执行期报可行动错误", async () => {

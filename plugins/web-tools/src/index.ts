@@ -26,7 +26,8 @@ export function formatSearchResult(r: WebSearchResult, query: string): string {
     const title = s.title ?? s.url;
     const head = `${i + 1}. ${title}\n   ${s.url}`;
     const meta: string[] = [];
-    if (s.publishedAt !== undefined) meta.push(`Published: ${s.publishedAt}`);
+    if (s.publishedAt !== undefined && s.publishedAt !== "")
+      meta.push(`Published: ${s.publishedAt}`);
     if (s.snippet !== undefined && s.snippet !== "") meta.push(s.snippet);
     return meta.length > 0 ? `${head}\n   ${meta.join("\n   ")}` : head;
   });
@@ -85,6 +86,7 @@ export function webToolsPlugin(): ServiceDefinition {
                 url: s.url,
                 title: s.title,
                 snippet: s.snippet,
+                publishedAt: s.publishedAt,
               })),
               truncated: result.truncated,
             },

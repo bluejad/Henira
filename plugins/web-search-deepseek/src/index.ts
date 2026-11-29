@@ -1,7 +1,8 @@
 // plugin-web-search-deepseek：DeepSeek 原生搜索 provider（D-096）。
 // 端点 = Anthropic 兼容 /messages + 原生 web_search_20250305 server tool（[dsh]
 // web-search-deepseek 同形状；参数名以官方文档为准）——每次"搜索"是一次完整模型
-// 调用（服务端替你搜），成本注意：max_tokens 压小、max_uses 限次。
+// 调用（服务端替你搜），成本注意：max_tokens 是单次答案解析上限（[dsh] 4096——
+// 太小模型可能不产出带 citations 的答案块，摘要就全空），max_uses 限每请求搜索次数。
 // key 复用 LLM 侧 DeepSeek 凭据（credentials.json providers["deepseek"]，零新增配置）；
 // 缺 key = available() false（enablement 与 availability 解耦，工具照常注册）。
 
@@ -14,11 +15,12 @@ import {
   type WebSearchSource,
 } from "@henira/protocol";
 
-const DEFAULT_BASE_URL = "https://api.deepseek.com/anthropic";
+// 端点为 [dsh] 同款：Anthropic SDK 基址（/v1 路径）+ /messages
+const DEFAULT_BASE_URL = "https://api.deepseek.com/anthropic/v1";
 const DEFAULT_MODEL = "deepseek-v4-flash";
 const DEFAULT_API_VERSION = "2023-06-01";
-const DEFAULT_MAX_TOKENS = 1024;
-const DEFAULT_MAX_USES = 3;
+const DEFAULT_MAX_TOKENS = 4096;
+const DEFAULT_MAX_USES = 5;
 const SEARCH_TIMEOUT_MS = 60_000; // 一次完整模型调用，比常规搜索 API 宽（dsh 同宽）
 
 export interface DeepSeekSearchOptions {
@@ -34,7 +36,12 @@ interface ResponseBlock {
   type: string;
   text?: string;
   citations?: { url?: string; cited_text?: string }[];
-  content?: { type?: string; url?: string; title?: string; page_age?: string }[];
+  content?: {
+    type?: string;
+    url?: string;
+    title?: string | null;
+    page_age?: string | null;
+  }[];
 }
 
 interface MessageResponse {
@@ -73,11 +80,16 @@ export function mapSearchResponse(response: MessageResponse): WebSearchResult {
         if (item.type !== "web_search_result" || item.url === undefined) continue;
         if (seen.has(item.url)) continue;
         seen.add(item.url);
-        sources.push({
-          url: item.url,
-          title: item.title,
-          publishedAt: item.page_age,
-        });
+        // 可选字段只在非空时收录（页面 age 可能为 null——原样透传会让模型看到
+        // 「Published: null」、界面日期行空值；[dsh] 同判据）
+        const source: WebSearchSource = { url: item.url };
+        if (item.title !== undefined && item.title !== null && item.title !== "") {
+          source.title = item.title;
+        }
+        if (item.page_age !== undefined && item.page_age !== null && item.page_age !== "") {
+          source.publishedAt = item.page_age;
+        }
+        sources.push(source);
       }
     }
   }

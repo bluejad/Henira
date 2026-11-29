@@ -25,7 +25,12 @@ function fakeWeb(): WebService {
     search: async () => ({
       provider: "deepseek",
       sources: [
-        { url: "https://example.com/a", title: "Alpha", snippet: "first" },
+        {
+          url: "https://example.com/a",
+          title: "Alpha",
+          snippet: "first",
+          publishedAt: "2026-11-27",
+        },
         { url: "https://example.com/b", title: "Beta" },
       ],
       truncated: false,
@@ -98,11 +103,21 @@ describe("web_search execute", () => {
     expect(r.content).toContain("https://example.com/a");
     expect(r.content).toContain("Alpha");
     expect(r.content).toContain("first");
+    expect(r.content).toContain("Published: 2026-11-27");
     expect(r.__meta).toMatchObject({
       kind: "web_search",
       provider: "deepseek",
       query: "test",
       truncated: false,
+      results: [
+        {
+          url: "https://example.com/a",
+          title: "Alpha",
+          snippet: "first",
+          publishedAt: "2026-11-27",
+        },
+        { url: "https://example.com/b", title: "Beta" },
+      ],
     });
   });
 

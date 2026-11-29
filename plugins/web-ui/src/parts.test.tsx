@@ -2857,7 +2857,12 @@ describe("行级挂载点（D-057）", () => {
           provider: "deepseek",
           query: "henira",
           results: [
-            { url: "https://a.example/path", title: "Alpha 标题", snippet: "第一条摘要" },
+            {
+              url: "https://a.example/path",
+              title: "Alpha 标题",
+              snippet: "第一条摘要",
+              publishedAt: "2 days ago",
+            },
             { url: "javascript:alert(1)", title: "危险链接" },
             { url: "https://b.example" },
           ],
@@ -2916,6 +2921,8 @@ describe("行级挂载点（D-057）", () => {
     // snippet 纯文本 + 截断标
     expect(container.textContent).toContain("第一条摘要");
     expect(container.textContent).toContain("已截断");
+    // 发布时间（R222：web-tools meta 补带 publishedAt 后日期行不再恒空）
+    expect(container.textContent).toContain("2 days ago");
     // R221 挂线缩进：搜索体在竖线壳里（ZCode 样式基准；此前裸列表从行首起排「顶头」）
     expect(
       container.querySelector(".henira-web-results")?.closest(".henira-row-detail"),
