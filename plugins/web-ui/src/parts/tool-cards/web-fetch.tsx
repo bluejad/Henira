@@ -24,7 +24,10 @@ function WebFetchCard({ row, ctx }: CardProps): React.ReactNode {
     (meta === null ? null : str(meta.url)) ?? (input === null ? null : str(input.url)) ?? "";
   const statusCode = meta === null ? null : num(meta.statusCode);
   const chars = meta === null ? null : num(meta.chars);
-  const truncated = meta !== null && meta.truncated === true;
+  // R224：有效截断 = provider 封顶或引擎出口限量（默认 50KB/2000 行）任一——只看
+  // meta.truncated 会在引擎砍掉时漏标，卡片字符数就与模型实际看到的内容不一致
+  const truncated =
+    (meta !== null && meta.truncated === true) || row.output?.truncated !== undefined;
   const primary = url !== "" ? url : ctx.t("tool.web.fetchOf");
   const status = statusCode === null ? undefined : `${ctx.t("tool.web.httpStatus")} ${statusCode}`;
   const badge =

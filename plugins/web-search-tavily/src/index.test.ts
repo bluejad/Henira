@@ -77,13 +77,32 @@ describe("mapTavilyResponse（响应映射）", () => {
     expect(r.truncated).toBe(false);
     expect(r.sources).toEqual([
       { url: "https://a", title: "A", snippet: "snippet A", publishedAt: "2026-01-01" },
-      { url: "https://b", title: undefined, snippet: undefined, publishedAt: undefined },
+      { url: "https://b" },
     ]);
   });
 
-  it("空 results → 空源（不报错，NO RESULTS 归工具件渲染）", () => {
-    const r = mapTavilyResponse({});
-    expect(r.sources).toEqual([]);
+  it("空 results / 非数组 → 空源（不报错，NO RESULTS 归工具件渲染）", () => {
+    expect(mapTavilyResponse({}).sources).toEqual([]);
+    expect(mapTavilyResponse({ results: { nope: true } }).sources).toEqual([]);
+  });
+
+  it("外部 JSON 防御（R224）：null 可选字段不收录、坏条目跳过、URL 去重", () => {
+    const r = mapTavilyResponse({
+      results: [
+        {
+          title: null,
+          url: "https://a",
+          content: null,
+          published_date: null,
+        },
+        { url: "https://a", title: "dup" },
+        { url: "", title: "empty" },
+        null,
+        "junk",
+        { url: "https://b", title: "", content: "", published_date: "" },
+      ],
+    });
+    expect(r.sources).toEqual([{ url: "https://a" }, { url: "https://b" }]);
   });
 });
 

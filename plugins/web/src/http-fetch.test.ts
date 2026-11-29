@@ -5,7 +5,7 @@
 
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHttpFetchProvider } from "./http-fetch.js";
+import { classifyContentType, createHttpFetchProvider, isPrivateNetworkUrl } from "./http-fetch.js";
 
 let server: Server;
 let base = "";
@@ -98,6 +98,39 @@ beforeAll(async () => {
       res.end(html);
       return;
     }
+    if (route === "/colspan") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(
+        '<html><body><table><tr><th colspan="100000">A</th></tr>' +
+          '<tr><td colspan="100000">B</td></tr></table></body></html>',
+      );
+      return;
+    }
+    if (route === "/huge-html") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(`<html><body>${"<p>hello world</p>".repeat(30_000)}</body></html>`);
+      return;
+    }
+    if (route === "/binary") {
+      res.writeHead(200, { "content-type": "image/png" });
+      res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]));
+      return;
+    }
+    if (route === "/no-type") {
+      res.writeHead(200);
+      res.end("<html><body><p>x</p></body></html>");
+      return;
+    }
+    if (route === "/xhtml") {
+      res.writeHead(200, { "content-type": "application/xhtml+xml" });
+      res.end("<html><body><h1>XHTML</h1></body></html>");
+      return;
+    }
+    if (route === "/no-content") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     if (route === "/notfound") {
       res.writeHead(404, { "content-type": "text/plain" });
       res.end("nope");
@@ -133,6 +166,39 @@ describe("http fetch provider 安全闸", () => {
     );
   });
 
+  it("自动抓取面（R224）：字面量私网/本机识别，公网放行", () => {
+    for (const url of [
+      "http://localhost/x",
+      "http://foo.localhost/x",
+      "http://127.0.0.1/x",
+      "http://10.1.2.3/x",
+      "http://169.254.169.254/latest/meta-data",
+      "http://172.16.0.1/x",
+      "http://192.168.1.1/x",
+      "http://100.64.0.1/x",
+      "http://[::1]/x",
+      "http://[fe80::1]/x",
+      "http://[fc00::1]/x",
+      "http://[::ffff:127.0.0.1]/x",
+      "not a url",
+    ]) {
+      expect(isPrivateNetworkUrl(url), url).toBe(true);
+    }
+    for (const url of [
+      "https://example.com/x",
+      "http://8.8.8.8/x",
+      "https://[2001:4860:4860::8888]/x",
+    ]) {
+      expect(isPrivateNetworkUrl(url), url).toBe(false);
+    }
+  });
+
+  it("allowPrivateNetwork:false 拒本机初始地址（自动抓取面）", async () => {
+    await expect(
+      provider.fetch({ url: `${base}/plain`, allowPrivateNetwork: false }),
+    ).rejects.toThrow(/private or local network URLs/);
+  });
+
   it("重定向跟随（≤5 跳）到落点", async () => {
     const r = await provider.fetch({ url: `${base}/redirect` });
     expect(r.statusCode).toBe(200);
@@ -165,10 +231,32 @@ describe("http fetch provider 安全闸", () => {
     expect(r.truncated).toBe(true);
   });
 
+  it("转换前截源（R224）：HTML 超 200k 只转前缀并标 truncated", async () => {
+    const r = await provider.fetch({ url: `${base}/huge-html` });
+    expect(r.statusCode).toBe(200);
+    expect(r.body.length).toBeLessThanOrEqual(200_000);
+    expect(r.truncated).toBe(true);
+  });
+
+  it("表格 colspan 不放大（R224）：200 字节 HTML 不产出 MB 级 markdown", async () => {
+    const r = await provider.fetch({ url: `${base}/colspan` });
+    expect(r.statusCode).toBe(200);
+    expect(r.body.length).toBeLessThan(2_000);
+    expect(r.body).toContain("A");
+    expect(r.body).toContain("B");
+  });
+
   it("非 2xx 是结果不是错误（状态透传）", async () => {
     const r = await provider.fetch({ url: `${base}/notfound` });
     expect(r.statusCode).toBe(404);
     expect(r.body).toBe("nope");
+  });
+
+  it("204/无 body = 空正文结果，不是 5MB 超限（R224）", async () => {
+    const r = await provider.fetch({ url: `${base}/no-content` });
+    expect(r.statusCode).toBe(204);
+    expect(r.body).toBe("");
+    expect(r.truncated).toBe(false);
   });
 });
 
@@ -184,6 +272,7 @@ describe("http fetch provider 转换", () => {
   it("gfm：表格 / 删除线 / 围栏代码", async () => {
     const r = await provider.fetch({ url: `${base}/gfm` });
     expect(r.body).toContain("| a");
+    expect(r.body).toContain("| --- | --- |");
     expect(r.body).toContain("~~gone~~");
     expect(r.body).toContain("```");
     expect(r.body).toContain("x = 1");
@@ -192,6 +281,23 @@ describe("http fetch provider 转换", () => {
   it("text/plain 原样透传（不转换）", async () => {
     const r = await provider.fetch({ url: `${base}/plain` });
     expect(r.body).toBe("just text");
+  });
+
+  it("content-type 白名单（R224）：XHTML 转 markdown，二进制/缺头报错", async () => {
+    expect(classifyContentType("text/html; charset=utf-8")).toBe("html");
+    expect(classifyContentType("application/xhtml+xml")).toBe("html");
+    expect(classifyContentType("application/json")).toBe("text");
+    expect(classifyContentType("image/png")).toBeUndefined();
+    expect(classifyContentType(null)).toBeUndefined();
+
+    const xhtml = await provider.fetch({ url: `${base}/xhtml` });
+    expect(xhtml.body).toContain("# XHTML");
+    await expect(provider.fetch({ url: `${base}/binary` })).rejects.toThrow(
+      /unsupported content type "image\/png"/,
+    );
+    await expect(provider.fetch({ url: `${base}/no-type` })).rejects.toThrow(
+      /unsupported content type \(missing\)/,
+    );
   });
 
   it("病态深嵌套降级剥标签（不卡转换器、不挂）", async () => {

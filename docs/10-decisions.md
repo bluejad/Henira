@@ -1331,3 +1331,13 @@
 - **理由**：publishedAt 是显示错误 + 脏文本（与参照无关）；参数对齐是排除系统性差异的最小实验，结果证明 DeepSeek 这代端点在此路径不给 citations，摘要只能由数据侧补齐承担。
 - **备注**：落点 = `plugins/web-search-deepseek/src/index.ts`（默认值 + 非空收录）+ `plugins/web-tools/src/index.ts`（meta/格式化）+ 三测试文件；协议/服务层/UI 零改动。
 - **测试**：provider 单测更新（端点 `/anthropic/v1/messages`、缺省 max_tokens 4096 / max_uses 5、`page_age: null` 不收录）；web-tools 单测（Published 行 + meta 含 publishedAt）；parts.test（meta 带日期时日期行可见）。全量 1103 过 1 跳；七门禁 + bundle 全绿。
+
+### D-096 续：web_search / web_fetch 审查修复（R224）
+
+- **状态**：已定 · 2026-11-30 · 两条工具链审查后修复（P1×1、P2×3 + 顺手 P3）；不改三层架构与显式 `web_fetch` 私网策略。
+- **P1 表格 colspan 放大**：gfm 按 `colspan` 数值补空列——200 字节 `<td colspan="100000">` 实测转出 1.8MB markdown，5MB 输入足以打爆堆；`web_fetch` 免问可直接触发。修 = turndown 自写 `th`/`td`/`tr` 规则忽略 colspan/rowspan（表头识别与无表头补行仍归 gfm table 规则）+ 转换前按 200k 字符截源（同时把 5.5MB 同步转换 692ms 压到前缀）。
+- **P2 content-type 白名单**：只有 `text/html` 走转换，`image/png`/PDF/缺 content-type 全被 UTF-8 解码成乱码或原始标签。修 = `classifyContentType`（html：text/html、application/xhtml+xml；text：text/*、JSON/XML；其余含缺头结构化报错），校验在读取 body 前，二进制不下载。
+- **P2 有效截断口径**：provider 承诺 200k，但宿主统一出口限量默认 2000 行 / 50KB，实际模型只见 50KB；`__meta.truncated` 仍 false、卡片字符徽章仍报 200k。修 = **有效口径以宿主出口限量为准**（200k 只作 provider 内部上限）；工具描述/文档同步；两张卡按 `meta.truncated || row.output.truncated` 显示「已截断」（R224 顺带修 204/无 body 误报 5MB 与 “Re-fetch is not supported” 假文案）。
+- **P2 自动抓取面**：R221 摘要补齐让 `web_search` 自动 GET 搜索结果 URL，扩大了 D-096 之后的安全面（D-096 非目标只覆盖显式 `web_fetch` 的 DNS pin）。修 = enrich 只抓公网字面量地址（私网/loopback/link-local/localhost 跳过），`WebFetchRequest` 加 `allowPrivateNetwork`（缺省 true 保持显式工具语义，enrich 传 false，http provider 逐跳执行）；DNS 重绑定仍在 D-096 挂账。
+- **顺手 P3**：Tavily 映射运行时收窄（数组/对象守卫、`null` 可选字段不收录、URL 去重——防 `Published: null` 在另一家重现）；`204/205/304` 按空正文结果；`web-tools` 的 `max_results` 测试改为断言真正传给 web 服务的值；interfaces §web 与 tools md 同步（available 并集、describeProviders、description?、number）。
+- **测试**：`http-fetch.test.ts` 22 例（colspan/截源/204/content-type/私网识别）、`plugin-web` 39 例（enrich 私网跳过 + allowPrivateNetwork:false）、`plugin-web-tools` 7 例、Tavily 7 例、web-ui parts 210 例；全仓 1113 过 / 1 跳，e2e 46 过 / 1 跳，七门禁 + bundle 全绿。

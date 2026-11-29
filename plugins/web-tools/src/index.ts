@@ -38,7 +38,7 @@ export function formatSearchResult(r: WebSearchResult, query: string): string {
 export function formatFetchResult(r: WebFetchResult): string {
   const status = `Fetched ${r.url} (HTTP ${r.statusCode}, ${r.body.length.toLocaleString("en-US")} chars)`;
   const trunc = r.truncated
-    ? "\n\n(Truncated at 200,000 characters. Re-fetch is not supported; cite narrower sources instead.)"
+    ? "\n\n(Truncated at 200,000 characters. Fetch a more specific URL or section for the full text.)"
     : "";
   return `${status}\n\n${r.body}${trunc}`;
 }
@@ -97,9 +97,10 @@ export function webToolsPlugin(): ServiceDefinition {
       const fetch: ToolDefinition = {
         name: "web_fetch",
         description:
-          "Fetch a web page and convert it to markdown (HTML only; text pages pass through). " +
-          "http/https only, 30s timeout, 5MB response limit, output capped at 200k characters. " +
-          "Redirects are followed up to 5 hops.",
+          "Fetch a web page and convert it to markdown (HTML and text pages; binary/unsupported " +
+          "content types error). http/https only, 30s timeout, 5MB response limit, provider cap " +
+          "200k characters (the host's tool-output limit may truncate earlier). Redirects are " +
+          "followed up to 5 hops.",
         inputSchema: {
           type: "object",
           properties: {

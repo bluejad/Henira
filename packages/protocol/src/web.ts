@@ -31,6 +31,9 @@ export interface WebSearchResult {
 
 export interface WebFetchRequest {
   url: string;
+  /** 私网/本机地址放行（缺省 true——显式 web_fetch 的既有语义，D-096）。
+   *  自动抓取面（搜索摘要补齐）传 false：字面量私网/loopback 一律不抓（R224）。 */
+  allowPrivateNetwork?: boolean;
 }
 
 export interface WebFetchResult {

@@ -2806,6 +2806,38 @@ describe("行级挂载点（D-057）", () => {
     expect(screen.getByText("2 条结果")).toBeDefined();
   });
 
+  it("web_search 卡（R224）：引擎出口截断（meta.truncated=false）也显示「已截断」", () => {
+    const searchRow: Row = {
+      kind: "tool",
+      rowId: "t:t-1:1:w4",
+      rowSeq: 8,
+      turn: "t-1",
+      step: 1,
+      callId: "w4",
+      name: "web_search",
+      status: "done",
+      input: '{"query":"henira"}',
+      output: {
+        content: "[truncated] output exceeds limit",
+        isError: false,
+        durationMs: 5,
+        truncated: { path: "artifacts/w4.txt", preview: "[External content] …" },
+        meta: {
+          kind: "web_search",
+          provider: "deepseek",
+          query: "henira",
+          results: [{ url: "https://a" }, { url: "https://b" }],
+          truncated: false,
+        },
+      },
+    };
+    const slots = new Map<string, readonly SlotPart[]>([
+      ["tool.call.view.web_search", [WebSearchCard]],
+    ]);
+    render(<Conversation {...ctxWithRows([searchRow], slots)} />);
+    expect(screen.getByText(/2\+ 条结果 · 已截断/)).toBeDefined();
+  });
+
   it("web_fetch 卡（D-096）：URL 主行 + HTTP 状态弱信息 + 字符徽章与截断标", () => {
     const fetchRow: Row = {
       kind: "tool",
@@ -2838,6 +2870,38 @@ describe("行级挂载点（D-057）", () => {
     expect(screen.getByText("https://example.com/page")).toBeDefined();
     expect(screen.getByText("HTTP 200")).toBeDefined();
     expect(screen.getByText(/1,234 字符 · 已截断/)).toBeDefined();
+  });
+
+  it("web_fetch 卡（R224）：引擎出口截断（meta.truncated=false）也显示「已截断」", () => {
+    const fetchRow: Row = {
+      kind: "tool",
+      rowId: "t:t-1:1:w3",
+      rowSeq: 7,
+      turn: "t-1",
+      step: 1,
+      callId: "w3",
+      name: "web_fetch",
+      status: "done",
+      input: '{"url":"https://example.com/big"}',
+      output: {
+        content: "[truncated] output exceeds limit",
+        isError: false,
+        durationMs: 5,
+        truncated: { path: "artifacts/w3.txt", preview: "[External content] …" },
+        meta: {
+          kind: "web_fetch",
+          url: "https://example.com/big",
+          statusCode: 200,
+          chars: 100_000,
+          truncated: false,
+        },
+      },
+    };
+    const slots = new Map<string, readonly SlotPart[]>([
+      ["tool.call.view.web_fetch", [WebFetchCard]],
+    ]);
+    render(<Conversation {...ctxWithRows([fetchRow], slots)} />);
+    expect(screen.getByText(/100,000 字符 · 已截断/)).toBeDefined();
   });
 
   it("web 卡展开（R219）：点行开来源列表——安全外链纪律 + snippet 纯文本 + 抓取详情", async () => {

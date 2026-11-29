@@ -15,7 +15,7 @@ import {
   type WebSearchResult,
   type WebService,
 } from "@henira/protocol";
-import { createHttpFetchProvider } from "./http-fetch.js";
+import { createHttpFetchProvider, isPrivateNetworkUrl } from "./http-fetch.js";
 
 export { createHttpFetchProvider } from "./http-fetch.js";
 
@@ -26,7 +26,8 @@ export interface WebOptions {
   /** 指定抓取 provider id；缺省 = 唯一可用者（官方默认即内置 http） */
   fetchProvider?: string;
   /** 搜索摘要补齐（R221，缺省开）：provider 不带摘要时用抓取 provider 的页面 meta 描述补
-   *  snippet（deepseek 原生搜索只有 url+title）。关 = 搜索结果原样返回（测试/离线场景）。 */
+   * snippet（deepseek 原生搜索只有 url+title）。自动抓取只碰公网字面量地址（R224）；
+   * 关 = 搜索结果原样返回（测试/离线场景）。 */
   enrichSnippets?: boolean;
 }
 
@@ -107,10 +108,13 @@ async function enrichSnippets(
       if (signal?.aborted === true) return;
       const url = queue.shift();
       if (url === undefined) return;
+      // 自动抓取面只碰公网字面量地址：搜索结果不可信，不能让一次搜索把服务器
+      // 带去 localhost/内网/云 metadata（R224；DNS 重绑定仍按 D-096 挂账）
+      if (isPrivateNetworkUrl(url)) continue;
       const timeout = AbortSignal.timeout(ENRICH_TIMEOUT_MS);
       const composed = signal !== undefined ? AbortSignal.any([signal, timeout]) : timeout;
       try {
-        const page = await fetchProvider.fetch({ url }, composed);
+        const page = await fetchProvider.fetch({ url, allowPrivateNetwork: false }, composed);
         const snippet = page.description === undefined ? "" : normalizeSnippet(page.description);
         if (snippet !== "") filled.set(url, snippet);
       } catch {

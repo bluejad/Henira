@@ -3,7 +3,13 @@
 // __meta 形状 / isConcurrencySafe（D-039 默认放行层判据）。fake web 服务隔离网络。
 
 import { createHarness } from "@henira/kernel";
-import type { ToolContext, ToolDefinition, ToolsService, WebService } from "@henira/protocol";
+import type {
+  ToolContext,
+  ToolDefinition,
+  ToolsService,
+  WebSearchRequest,
+  WebService,
+} from "@henira/protocol";
 import { describe, expect, it } from "vitest";
 import {
   EXTERNAL_WEB_CONTENT_NOTICE,
@@ -12,7 +18,7 @@ import {
   webToolsPlugin,
 } from "./index.js";
 
-function fakeWeb(): WebService {
+function fakeWeb(onSearch?: (req: WebSearchRequest) => void): WebService {
   return {
     registerSearchProvider: () => {},
     registerFetchProvider: () => {},
@@ -22,19 +28,22 @@ function fakeWeb(): WebService {
       search: [{ id: "deepseek", available: true }],
       fetch: [{ id: "http", available: true }],
     }),
-    search: async () => ({
-      provider: "deepseek",
-      sources: [
-        {
-          url: "https://example.com/a",
-          title: "Alpha",
-          snippet: "first",
-          publishedAt: "2026-11-27",
-        },
-        { url: "https://example.com/b", title: "Beta" },
-      ],
-      truncated: false,
-    }),
+    search: async (req) => {
+      onSearch?.(req);
+      return {
+        provider: "deepseek",
+        sources: [
+          {
+            url: "https://example.com/a",
+            title: "Alpha",
+            snippet: "first",
+            publishedAt: "2026-11-27",
+          },
+          { url: "https://example.com/b", title: "Beta" },
+        ],
+        truncated: false,
+      };
+    },
     fetch: async () => ({
       url: "https://example.com/",
       statusCode: 200,
@@ -44,7 +53,9 @@ function fakeWeb(): WebService {
   };
 }
 
-async function tools(): Promise<Map<string, ToolDefinition>> {
+async function tools(
+  onSearch?: (req: WebSearchRequest) => void,
+): Promise<Map<string, ToolDefinition>> {
   const registered = new Map<string, ToolDefinition>();
   const tools: ToolsService = {
     register: (tool) => {
@@ -60,7 +71,7 @@ async function tools(): Promise<Map<string, ToolDefinition>> {
   };
   const harness = createHarness()
     .use({ name: "tools", start: () => tools })
-    .use({ name: "web", start: () => fakeWeb() })
+    .use({ name: "web", start: () => fakeWeb(onSearch) })
     .use(webToolsPlugin());
   await harness.start();
   return registered;
@@ -121,11 +132,12 @@ describe("web_search execute", () => {
     });
   });
 
-  it("max_results 钳制 1-10", async () => {
-    const search = (await tools()).get("web_search");
+  it("max_results 钳制 1-10（断言真正传给 web 服务的值）", async () => {
+    let seen: WebSearchRequest | undefined;
+    const search = (await tools((req) => (seen = req))).get("web_search");
     if (search === undefined) throw new Error("not registered");
-    const r = await search.execute({ query: "q", max_results: 99 }, toolCtx);
-    expect(r.__meta).toBeDefined();
+    await search.execute({ query: "q", max_results: 99 }, toolCtx);
+    expect(seen).toEqual({ query: "q", maxResults: 10 });
   });
 });
 

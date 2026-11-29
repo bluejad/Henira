@@ -16,5 +16,7 @@ web 工具件（不占槽位，inject `tools` + `web`，D-096）：`web_search` 
 - **meta 带外通道**：`__meta.kind: "web_search" | "web_fetch"` + 结构化字段（provider/query/
   源列表 / url/statusCode/chars/truncated）——UI 卡数据源（E5 通道），模型可见 content 不变
 - **max_results 钳制**：1-10，缺省 8（服务层封顶）
+- **输出限额双层**：provider 内部 200k 字符；宿主统一出口限量默认 2000 行 / 50KB 先行生效，
+  卡片按有效截断（`meta.truncated || row.output.truncated`）显示（R224）
 
 判据 ↔ 测试：`index.test.ts`（注册与只读 2 + execute 3 + 格式化 2）。

@@ -225,6 +225,44 @@ describe("plugin-web 摘要补齐（R221）", () => {
     expect(calls).toHaveLength(3);
   });
 
+  it("自动抓取只碰公网字面量：私网/本机跳过，请求带 allowPrivateNetwork:false（R224）", async () => {
+    const calls: { url: string; allowPrivateNetwork: boolean | undefined }[] = [];
+    const web = await startWeb({ enrichSnippets: true, fetchProvider: "enricher" }, (w) => {
+      w.registerSearchProvider({
+        id: "mixed",
+        available: () => true,
+        search: async () => ({
+          provider: "mixed",
+          sources: [
+            { url: "http://127.0.0.1:1/secret" },
+            { url: "http://169.254.169.254/latest/meta-data" },
+            { url: "https://example.com/public" },
+          ],
+          truncated: false,
+        }),
+      });
+      w.registerFetchProvider({
+        id: "enricher",
+        available: () => true,
+        fetch: async (req) => {
+          calls.push({ url: req.url, allowPrivateNetwork: req.allowPrivateNetwork });
+          return {
+            url: req.url,
+            statusCode: 200,
+            body: "",
+            truncated: false,
+            description: `desc ${req.url}`,
+          };
+        },
+      });
+    });
+    const r = await web.search({ query: "q" });
+    expect(calls).toEqual([{ url: "https://example.com/public", allowPrivateNetwork: false }]);
+    expect(r.sources[0]?.snippet).toBeUndefined();
+    expect(r.sources[1]?.snippet).toBeUndefined();
+    expect(r.sources[2]?.snippet).toBe("desc https://example.com/public");
+  });
+
   it("provider 自带摘要（tavily 形）不动；抓取失败留空不失败搜索", async () => {
     const calls: string[] = [];
     const web = await startWeb({ enrichSnippets: true, fetchProvider: "enricher" }, (w) => {

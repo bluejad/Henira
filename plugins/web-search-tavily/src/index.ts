@@ -19,8 +19,15 @@ export interface TavilySearchOptions {
   baseURL?: string;
 }
 
+interface TavilyItem {
+  title?: unknown;
+  url?: unknown;
+  content?: unknown;
+  published_date?: unknown;
+}
+
 interface TavilyResponse {
-  results?: { title?: string; url?: string; content?: string; published_date?: string }[];
+  results?: unknown;
 }
 
 /** 请求体（导出供单测锁形状） */
@@ -33,16 +40,29 @@ export function buildTavilyBody(query: string, maxResults: number): Record<strin
   };
 }
 
-/** 响应映射（content → snippet；导出供单测） */
+/** 响应映射（content → snippet；导出供单测）。外部 JSON 一律运行时收窄：
+ *  数组/对象守卫、URL 去重、可选字段非字符串（含 null）不收录——R222 的
+ *  `Published: null` 不能在 Tavily 这条线上重现（R224）。 */
 export function mapTavilyResponse(response: TavilyResponse): WebSearchResult {
-  const sources: WebSearchSource[] = (response.results ?? [])
-    .filter((r) => r.url !== undefined)
-    .map((r) => ({
-      url: r.url as string,
-      title: r.title,
-      snippet: r.content,
-      publishedAt: r.published_date,
-    }));
+  const raw = Array.isArray(response.results) ? response.results : [];
+  const seen = new Set<string>();
+  const sources: WebSearchSource[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null) continue;
+    const result = item as TavilyItem;
+    if (typeof result.url !== "string" || result.url === "") continue;
+    if (seen.has(result.url)) continue;
+    seen.add(result.url);
+    const source: WebSearchSource = { url: result.url };
+    if (typeof result.title === "string" && result.title !== "") source.title = result.title;
+    if (typeof result.content === "string" && result.content !== "") {
+      source.snippet = result.content;
+    }
+    if (typeof result.published_date === "string" && result.published_date !== "") {
+      source.publishedAt = result.published_date;
+    }
+    sources.push(source);
+  }
   return { provider: "tavily", sources, truncated: false };
 }
 

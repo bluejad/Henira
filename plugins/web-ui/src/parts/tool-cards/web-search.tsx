@@ -54,7 +54,9 @@ function WebSearchCard({ row, ctx }: CardProps): React.ReactNode {
   const provider = meta === null ? null : str(meta.provider);
   const rawResults = meta === null ? null : Array.isArray(meta.results) ? meta.results : null;
   const results = rawResults === null ? null : rawResults.length;
-  const truncated = meta !== null && meta.truncated === true;
+  // R224：provider 封顶或引擎出口限量任一都算截断（与 web_fetch 同一有效截断口径）
+  const truncated =
+    (meta !== null && meta.truncated === true) || row.output?.truncated !== undefined;
   const primary =
     query !== "" ? `${ctx.t("tool.web.searchVia")} ${query}` : ctx.t("tool.web.searchVia");
   const badge =
