@@ -754,11 +754,18 @@ test("web tools: fetch via builtin provider renders card; search without key err
     .getByRole("button", { name: /已处理|已工作/ })
     .last()
     .click();
+  // R221：两行 web 已进过程组——组头（统计句）也要展开，子行才挂出
+  await page
+    .getByRole("button", {
+      name: `${zh["tools.groupWebSearch"]} 1 ${zh["tools.unitCalls"]}，${zh["tools.groupWebFetch"]} 1 ${zh["tools.unitPages"]}`,
+    })
+    .click();
   // web_search 无 key：结构化错误行（免问仍执行了——错误是执行期 provider 缺席，不是审批）
   await expect(page.getByText(zh["tool.kind.webSearched"])).toBeVisible();
   await expect(page.getByText(`${zh["tool.web.searchVia"]} henira`)).toBeVisible();
   // web_fetch：本地靶全链 happy path——URL 主行 + HTTP 200 徽章
-  await expect(page.getByText(zh["tool.kind.webFetched"])).toBeVisible();
+  //（exact：组头统计句里也有「已抓取」三字，宽松匹配会撞 strict mode）
+  await expect(page.getByText(zh["tool.kind.webFetched"], { exact: true })).toBeVisible();
   await expect(page.getByText(/127\.0\.0\.1:\d+\/page/)).toBeVisible();
   await expect(page.getByText(`${zh["tool.web.httpStatus"]} 200`)).toBeVisible();
   await shot(page, "web-01-cards.png");
