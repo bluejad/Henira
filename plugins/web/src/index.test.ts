@@ -33,14 +33,16 @@ function fetchProvider(id: string, available = true): WebFetchProvider {
 }
 
 /** 装配布景：选项经工厂 opts 直喂（settings 读取走 config 槽，fake 空实现）；
- *  provider 注册发生在 web 槽 start 之后（provider 插件 inject web，同机制） */
+ *  provider 注册发生在 web 槽 start 之后（provider 插件 inject web，同机制）。
+ *  缺省关掉摘要补齐（R221）——stub 搜索源没有摘要，开着会真去抓 example.com；
+ *  补齐行为由本文件「摘要补齐」组显式开 true 覆盖。 */
 async function startWeb(
   opts?: WebOptions,
   register?: (web: WebService) => void,
 ): Promise<WebService> {
   const harness = createHarness()
     .use({ name: "config", start: () => ({ cwd: "/ws", get: async () => undefined }) })
-    .use(webPlugin(opts));
+    .use(webPlugin({ enrichSnippets: false, ...opts }));
   await harness.start();
   const web = harness.context.get("web") as WebService;
   register?.(web);
@@ -167,5 +169,98 @@ describe("plugin-web 内置 http 抓取 provider", () => {
       search: [{ id: "a", available: false }],
       fetch: [{ id: "http", available: true }],
     });
+  });
+});
+
+describe("plugin-web 摘要补齐（R221）", () => {
+  /** 无摘要搜索源（deepseek 原生搜索形：只有 url+title） */
+  function bareSearch(id = "bare", n = 3): WebSearchProvider {
+    return {
+      id,
+      available: () => true,
+      search: async () => ({
+        provider: id,
+        sources: Array.from({ length: n }, (_, i) => ({
+          url: `https://example.com/${i}`,
+          title: `t${i}`,
+        })),
+        truncated: false,
+      }),
+    };
+  }
+
+  function enrichFetch(
+    desc: (url: string) => string | undefined,
+    calls: string[],
+  ): WebFetchProvider {
+    return {
+      id: "enricher",
+      available: () => true,
+      fetch: async (req) => {
+        calls.push(req.url);
+        const description = desc(req.url);
+        return {
+          url: req.url,
+          statusCode: 200,
+          body: "",
+          truncated: false,
+          ...(description !== undefined ? { description } : {}),
+        };
+      },
+    };
+  }
+
+  it("无摘要 → 用抓取 provider 的页面描述补 snippet（≥200 字符截断）", async () => {
+    const calls: string[] = [];
+    const web = await startWeb({ enrichSnippets: true, fetchProvider: "enricher" }, (w) => {
+      w.registerSearchProvider(bareSearch());
+      w.registerFetchProvider(
+        enrichFetch((url) => (url.endsWith("/1") ? "长".repeat(300) : `描述 ${url}`), calls),
+      );
+    });
+    const r = await web.search({ query: "q" });
+    expect(r.sources[0]?.snippet).toBe("描述 https://example.com/0");
+    expect(r.sources[1]?.snippet?.endsWith("…")).toBe(true);
+    expect(r.sources[1]?.snippet?.length).toBe(201);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("provider 自带摘要（tavily 形）不动；抓取失败留空不失败搜索", async () => {
+    const calls: string[] = [];
+    const web = await startWeb({ enrichSnippets: true, fetchProvider: "enricher" }, (w) => {
+      w.registerSearchProvider({
+        id: "withsnip",
+        available: () => true,
+        search: async () => ({
+          provider: "withsnip",
+          sources: [
+            { url: "https://example.com/a", snippet: "已有摘要" },
+            { url: "https://example.com/b" },
+          ],
+          truncated: false,
+        }),
+      });
+      w.registerFetchProvider(
+        enrichFetch(() => {
+          throw new Error("boom");
+        }, calls),
+      );
+    });
+    const r = await web.search({ query: "q" });
+    expect(r.sources[0]?.snippet).toBe("已有摘要");
+    expect(r.sources[1]?.snippet).toBeUndefined();
+    // 已有摘要的那条不再抓；缺的那条抓了但失败留空
+    expect(calls).toEqual(["https://example.com/b"]);
+  });
+
+  it("enrichSnippets:false 原样返回（离线/测试场景）", async () => {
+    const calls: string[] = [];
+    const web = await startWeb({ enrichSnippets: false }, (w) => {
+      w.registerSearchProvider(bareSearch());
+      w.registerFetchProvider(enrichFetch(() => "desc", calls));
+    });
+    const r = await web.search({ query: "q" });
+    expect(r.sources.every((s) => s.snippet === undefined)).toBe(true);
+    expect(calls).toHaveLength(0);
   });
 });

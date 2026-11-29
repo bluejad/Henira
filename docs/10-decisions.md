@@ -1307,3 +1307,15 @@
 - **理由**：选项列表里不该有非选项的东西（用户原话「直接用那个显示的选哪个」）；看见是目的、选择是特权——单源/零源不该逼用户对假选项做动作；凭据可用性是文件系统事实不是装配期快照，「跟手」是模型管理批（modelCatalogVersion 广播）同款教训的 web 侧重演。
   5. **两卡可展开（R219，[dsh] 形状对照）**：web_search / web_fetch 行原为静态（`canToggle={false}` 无体）；照 [dsh] ui-tool web-row 开放展开——点行展体：搜索 = 有序来源列表（标题/域名安全外链 + snippet 纯文本 + 时间；链接只放行 http(s)、javascript:/data: 降级纯文本——SafeLink 同姿态）；抓取 = URL 外链 + HTTP 状态 + 截断标（**正文不进卡片**，[dsh] web_fetch 卡同口径——正文进最终回答）。数据全在 `__meta`（results/url/statusCode/chars）——协议/投影零改动；展开态走 ToolRow persistKey 记忆（虚拟列表滚走再回来不丢）。「右侧面板/弹窗打开」评估过：预览目标只有 workspace 文件/图片两种 kind，网页内容不在其列——**不新增预览目标种类**，行内展开即归属（弹窗阅读器=独立新功能未立项）。
 - **测试**：settings-store.test 4 例（首写兜底 + 0600 POSIX 断言）+ server.test resolved 三态 + web 四包 available 现读/后补跟手用例 + parts.test 交互全链（无自动项/灰项开表单不选中/保存调 putCredential/tavily 变白后可选）+ 隔离 HOME Playwright 回环十断言（占位/无自动/灰项/表单展开/保存收起/当场变白/选中落盘/resolved/凭据在册/值不打印）。
+
+### D-096 续：web 卡聚合分类 + 挂线缩进 + 摘要补齐（R221）
+
+- **状态**：已定 · 2026-11-29 · 用户三次纠偏后定稿——「不聚合分类」「搜索顶头」「说好的摘要在哪里」；**样式基准 = ZCode（展开体挂线缩进，不是 dsh 的卡），dsh 只作内容参考（完整 URL / 标题下摘要）**；✓ 同日落码。
+- **决定**：
+  1. **web 类别进过程组**：`categoryOf` 此前只认 read/glob/grep（查阅）、bash/powershell（执行）、edit/write（修改）——web_search/web_fetch 返回 null：既不成组也不计数，还打断相邻组。现单列 `web` 类别（ZCode `ConsecutiveSummaryGroup` 同类汇总、[dsh]「已搜索网页并访问网页」阶段组的同形）：组头分开计数「已搜索 N 次，已抓取 M 页」（运行中「搜索/抓取」），组图标地球，≥2 折组规则与组内左导线照旧；组内行保持各自可展开（**不学 [dsh] 把多查询并成一行**——保留单次查询独立展开，ZCode 同为分列行）。
+  2. **展开体 = 挂线缩进（ZCode 样式基准）**：搜索体、抓取体都套 `.henira-row-detail`（8px 边距 + 1px 竖线 + 16px 内距 = 25px ≈ 标题列），**不套 `.henira-tool-card`**（dsh 的卡不是我们的壳）；列表条距 10、封顶 280 就地内滚、摘要三行截断；抓取首行 = 完整 URL（等宽 + break-all）+ `HTTP 200` + 「内容已截断」（行上徽章仍「已截断」）；非 http(s) URL 降级纯文本（SafeLink 纪律）。“顶头”随挂线消失（此前序号 x≈29-30、截断注 24，标题列 49——活体实测）。
+  3. **搜索摘要补齐（数据侧）**：deepseek 原生搜索每条只有 `url+title`（账本实锤），snippet 只在模型 `citations[].cited_text` 有值时出现——为兑现「标题下摘要」：协议 `WebFetchResult` 增 `description?`（http provider 抽 og:description / name=description，实体解码）；服务层在 provider 缺摘要时用抓取 provider 补 snippet，`WebOptions.enrichSnippets` 缺省开；有界——最多 8 条 / 6 并发 / 单条 3s 超时 / 失败留空（补齐是增强不是契约），provider 自带摘要（tavily）不动。
+  4. **数据事实**：旧账本行没有摘要可补（补齐发生在搜索执行时），只对新搜索生效；deepseek 页缺 meta 描述时该条只剩标题。
+- **理由**：用户点名「人家都做了」——分类聚合的机制与词表本就在（`buildProcessItems`/`statsLabel`/左导线，与 ZCode 同构），缺的只是归类；壳必须按 ZCode（缩进挂线，安静行），内容按 [dsh]（完整 URL、标题下摘要）——参考各取一段，不混；摘要缺口不能靠渲染变出来，只能在数据侧补。
+- **备注**：落点 = `turn-items.ts`（WorkCategory/WorkStats/categoryOf/统计）+ `tool-group.tsx`（统计句/组图标）+ `tool-icons.tsx`（web→GlobeGlyph）+ `web-search.tsx`/`web-fetch.tsx`（挂线 + 完整 URL + 摘要）+ `zh.ts` 6 键 + `30-rows.css`（列表/摘要/URL 样式）+ `protocol/web.ts`（description?）+ `plugins/web`（extractDescription + enrichSnippets + enrichSnippets 选项）+ 三测试文件；REST/SDK 零改动。
+- **测试**：turn-items.test 两例（search+思考+fetch 一组、单行不折组、混排计数互不打架）；parts.test 组头「已搜索 1 次，已抓取 1 页」+ 搜索体/抓取体在挂线壳内 + 链接文字 = 完整 URL + 「内容已截断」；http-fetch.test 元描述 3 例（og 优先/name 兜底/无）；index.test 摘要补齐 3 例（补齐/自带摘要不动与失败留空/enrichSnippets:false）；web-ui 255 + plugin-web 32。

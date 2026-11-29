@@ -70,6 +70,27 @@ beforeAll(async () => {
       res.end("y".repeat(300_000));
       return;
     }
+    if (route === "/meta") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(
+        '<html><head><meta name="description" content="兜底 &amp; 描述">' +
+          '<meta property="og:description" content="OG 摘要 &quot;引号&quot; &nbsp;x">' +
+          "</head><body><p>x</p></body></html>",
+      );
+      return;
+    }
+    if (route === "/meta-name") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(
+        '<html><head><meta content="属性顺序无关" name="description"></head><body><p>x</p></body></html>',
+      );
+      return;
+    }
+    if (route === "/meta-none") {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end("<html><head><title>无描述</title></head><body><p>x</p></body></html>");
+      return;
+    }
     if (route === "/deep") {
       const inner = "<p>bottom</p>";
       const html = `<html><body>${"<div>".repeat(2000)}${inner}${"</div>".repeat(2000)}</body></html>`;
@@ -183,5 +204,24 @@ describe("http fetch provider 转换", () => {
     const r = await provider.fetch({ url: `${base}/gbk` });
     expect(r.statusCode).toBe(200);
     expect(r.body.length).toBeGreaterThan(0);
+  });
+});
+
+describe("http fetch provider meta 描述（R221 摘要补齐数据源）", () => {
+  it("og:description 优先，实体解码（&amp;/&quot;/&nbsp;）", async () => {
+    const r = await provider.fetch({ url: `${base}/meta` });
+    expect(r.description).toBe('OG 摘要 "引号" x');
+  });
+
+  it("name=description 兜底，属性顺序无关", async () => {
+    const r = await provider.fetch({ url: `${base}/meta-name` });
+    expect(r.description).toBe("属性顺序无关");
+  });
+
+  it("无 meta 描述 → undefined；text/plain 不抽", async () => {
+    const r = await provider.fetch({ url: `${base}/meta-none` });
+    expect(r.description).toBeUndefined();
+    const p = await provider.fetch({ url: `${base}/plain` });
+    expect(p.description).toBeUndefined();
   });
 });

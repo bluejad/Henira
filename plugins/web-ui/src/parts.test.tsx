@@ -1916,6 +1916,8 @@ describe("提问卡（R184）", () => {
     const answered = render(<AskUserCard ctx={ctx} row={done} />);
     expect(screen.getAllByText("选哪个方案？").length).toBeGreaterThan(0);
     expect(screen.getAllByText("乙").length).toBeGreaterThan(0);
+    // R220 挂线：问答对在竖线缩进壳里（此前顶到行首、对齐不上行标题列）
+    expect(screen.getAllByText("选哪个方案？")[0]?.closest(".henira-row-detail")).not.toBeNull();
     answered.unmount();
 
     const cancelled: ToolRow = {
@@ -2882,7 +2884,7 @@ describe("行级挂载点（D-057）", () => {
           url: "https://example.com/page",
           statusCode: 200,
           chars: 10,
-          truncated: false,
+          truncated: true,
         },
       },
     };
@@ -2891,6 +2893,12 @@ describe("行级挂载点（D-057）", () => {
       ["tool.call.view.web_fetch", [WebFetchCard]],
     ]);
     const { container } = render(<Conversation {...ctxWithRows([searchRow, fetchRow], slots)} />);
+    // R221：两行 web 已进过程组——先展开组头（统计句），子行才挂出
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${t("tools.groupWebSearch")} 1 ${t("tools.unitCalls")}，${t("tools.groupWebFetch")} 1 ${t("tools.unitPages")}`,
+      }),
+    );
     // 收起态不挂载展开体
     expect(container.querySelectorAll(".henira-web-result").length).toBe(0);
     const triggers = container.querySelectorAll(".henira-row-trigger");
@@ -2908,11 +2916,21 @@ describe("行级挂载点（D-057）", () => {
     // snippet 纯文本 + 截断标
     expect(container.textContent).toContain("第一条摘要");
     expect(container.textContent).toContain("已截断");
-    // 点抓取行展开：URL 外链 + HTTP 状态
+    // R221 挂线缩进：搜索体在竖线壳里（ZCode 样式基准；此前裸列表从行首起排「顶头」）
+    expect(
+      container.querySelector(".henira-web-results")?.closest(".henira-row-detail"),
+    ).not.toBeNull();
+    // 点抓取行展开：完整 URL 外链 + HTTP 状态
     fireEvent.click(triggers[1] as HTMLElement);
     await waitFor(() => expect(container.querySelector(".henira-web-fetch-body")).not.toBeNull());
+    // R221 挂线缩进 + 完整 URL：链接文字 = 完整 URL（此前只有域名），截断词「内容已截断」
+    expect(
+      container.querySelector(".henira-web-fetch-body")?.closest(".henira-row-detail"),
+    ).not.toBeNull();
     const fetchLink = container.querySelector(".henira-web-fetch-body a");
     expect(fetchLink?.getAttribute("href")).toBe("https://example.com/page");
+    expect(fetchLink?.textContent).toBe("https://example.com/page");
+    expect(container.textContent).toContain("内容已截断");
   });
 
   it("MCP 工具总缝也缺席 → ToolView 通用卡兜底（工具名人类化）", () => {
@@ -5209,6 +5227,29 @@ describe("生命感（E3）", () => {
     const { container: c3 } = render(<Conversation {...two} />);
     expect(c3.textContent).toContain(t("tools.groupExplore"));
     expect(c3.textContent).toContain(t("tools.groupRun"));
+  });
+
+  it("web 搜索/抓取进过程组（R221）：组头分开计数「已搜索 N 次，已抓取 M 页」", () => {
+    const rows: Row[] = [
+      { kind: "user", rowId: "u:1", rowSeq: 1, turn: "t-1", text: "查新闻", source: "send" },
+      mkTool("c1", "web_search", 2),
+      mkTool("c2", "web_fetch", 3),
+      {
+        kind: "assistant",
+        rowId: "a:1",
+        rowSeq: 4,
+        turn: "t-1",
+        step: 1,
+        text: "完成",
+        streaming: false,
+      },
+    ];
+    const ctx = ctxWithState(rows, { busy: false });
+    render(<Conversation {...ctx} />);
+    // 完成轮过程默认折叠：先展开「已工作」，组头（统计句按钮）在过程组里
+    fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
+    const groupLabel = `${t("tools.groupWebSearch")} 1 ${t("tools.unitCalls")}，${t("tools.groupWebFetch")} 1 ${t("tools.unitPages")}`;
+    expect(screen.getByRole("button", { name: groupLabel })).toBeDefined();
   });
 
   it("修改组收起态显示文件名（R179）：多文件统计 + 文件名；展开回统计", () => {

@@ -225,6 +225,13 @@
   min-height: 0;
   padding-top: var(--henira-space-2);
 }
+/* 展开体挂线（R220）：与工作组体/推理体同一语言——8px 边距 + 1px 竖线 + 16px 内距 = 25px，
+   正文正对行标题列（图标 16 + 间距 8）。此前 web 抓取体/问答体零内缩、从行首起排（活体抓出）。 */
+.henira-row-detail {
+  margin-left: var(--henira-space-2);
+  border-left: 1px solid var(--henira-border);
+  padding-left: var(--henira-space-4);
+}
 
 /* 旧 DisclosureRow 出口（插件兼容）：标题/摘要/耗时的既有类继续可用 */
 .henira-row-title {
@@ -629,8 +636,9 @@
   font-size: var(--henira-fs-md);
 }
 
-/* web 卡展开体（R219）：搜索 = 序号来源列表（标题/域名外链 + snippet 纯文本 + 时间），
-   抓取 = URL 外链 + HTTP 状态；列表就地滚动，不撑破行高 */
+/* web 卡展开体（R219/R221）：搜索 = 序号来源列表（标题/域名外链 + snippet 纯文本 + 时间），
+   抓取 = 完整 URL 外链（等宽）+ HTTP 状态 + 内容截断标；两卡展开体都挂线缩进
+   （.henira-row-detail，ZCode 同形；样式基准 ZCode，不是 dsh 的卡），列表封顶内滚 */
 .henira-web-results {
   display: flex;
   flex-direction: column;
@@ -641,8 +649,8 @@
   padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 240px;
+  gap: 10px;
+  max-height: 280px;
   overflow-y: auto;
 }
 .henira-web-result {
@@ -662,6 +670,11 @@
 .henira-web-result-snippet {
   color: var(--henira-text-muted);
   margin-top: 2px;
+  /* 摘要最多三行（[dsh] 卡内摘要同形）——超长截断，列表密度不被单条撑破 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .henira-web-result-date {
   color: var(--henira-text-subtlest);
@@ -677,6 +690,19 @@
   flex-direction: column;
   gap: 4px;
   font-size: var(--henira-fs-sm);
+}
+/* 抓取体首行 = 完整 URL（R221，[dsh] 抓取卡同形）：等宽 + 等宽断行，长 URL 不撑破卡片 */
+.henira-web-fetch-url {
+  color: var(--henira-info-text);
+  font-family: var(--henira-mono);
+  text-decoration: none;
+  word-break: break-all;
+}
+.henira-web-fetch-url:hover {
+  text-decoration: underline;
+}
+.henira-web-fetch-url.is-plain {
+  color: var(--henira-text-muted);
 }
 
 /* ── 文件预览弹窗 ── */

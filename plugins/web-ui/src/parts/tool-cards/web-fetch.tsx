@@ -1,13 +1,14 @@
 // 网页抓取卡（D-096 / R219）：一行摘要（类别词「正在/已抓取」+ URL + HTTP 状态与字符数
-// 徽章）+ 可展开检索详情——点行展开：URL 安全外链 + HTTP 状态 + 截断标。正文不进卡片
-//（正文进最终回答；[dsh] web_fetch 卡同口径——只给检索元信息，不给页面正文）。
+// 徽章）+ 可展开检索详情——点行展开：完整 URL 安全外链（等宽）+ HTTP 状态 + 内容截断标。
+// 正文不进卡片（正文进最终回答；[dsh] web_fetch 卡同口径——只给检索元信息，不给页面正文）。
+// R221：展开体挂线缩进（.henira-row-detail，样式基准 ZCode）；链接文字 = 完整 URL
+//（此前只有域名，[dsh] 同内容）。
 import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import {
   asMeta,
   type CardProps,
   failureTitle,
-  linkLabelOf,
   num,
   parseInput,
   safeHttpUrl,
@@ -33,15 +34,22 @@ function WebFetchCard({ row, ctx }: CardProps): React.ReactNode {
   const href = meta === null ? undefined : safeHttpUrl(url);
   const body =
     meta === null ? undefined : (
-      <div className="henira-web-fetch-body">
-        {href !== undefined ? (
-          <a className="henira-web-result-link" href={href} target="_blank" rel="noreferrer">
-            {linkLabelOf(url, null)}
-          </a>
-        ) : null}
-        <div className="henira-web-result-date">
-          {status ?? ""}
-          {truncated ? `${status === undefined ? "" : " · "}${ctx.t("tool.web.truncated")}` : ""}
+      <div className="henira-row-detail">
+        <div className="henira-web-fetch-body">
+          {url === "" ? null : href !== undefined ? (
+            <a className="henira-web-fetch-url" href={href} target="_blank" rel="noreferrer">
+              {url}
+            </a>
+          ) : (
+            // 非 http(s)（javascript:/data:/file:）降级纯文本——与搜索卡的 SafeLink 纪律一致
+            <span className="henira-web-fetch-url is-plain">{url}</span>
+          )}
+          <div className="henira-web-result-date">
+            {status ?? ""}
+            {truncated
+              ? `${status === undefined ? "" : " · "}${ctx.t("tool.web.contentTruncated")}`
+              : ""}
+          </div>
         </div>
       </div>
     );

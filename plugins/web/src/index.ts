@@ -25,6 +25,9 @@ export interface WebOptions {
   searchProvider?: string;
   /** 指定抓取 provider id；缺省 = 唯一可用者（官方默认即内置 http） */
   fetchProvider?: string;
+  /** 搜索摘要补齐（R221，缺省开）：provider 不带摘要时用抓取 provider 的页面 meta 描述补
+   *  snippet（deepseek 原生搜索只有 url+title）。关 = 搜索结果原样返回（测试/离线场景）。 */
+  enrichSnippets?: boolean;
 }
 
 async function resolveProvider<T extends { id: string; available(): boolean | Promise<boolean> }>(
@@ -76,6 +79,56 @@ function capSources(result: WebSearchResult, maxResults: number | undefined): We
   return { ...result, sources: result.sources.slice(0, cap), truncated: true };
 }
 
+/** 摘要补齐（R221）：provider 不带摘要时（deepseek 原生搜索只有 url+title），用抓取 provider
+ *  的页面 meta 描述补 snippet——[dsh] 搜索卡「标题下摘要」的同形内容源。有界：最多
+ *  ENRICH_MAX 条、ENRICH_CONCURRENCY 并发、单条 ENRICH_TIMEOUT_MS 超时、失败跳过
+ *  （补齐是增强不是契约——搜索不因补摘要失败而失败）。provider 自带摘要（tavily）不动。 */
+const ENRICH_MAX = 8;
+const ENRICH_CONCURRENCY = 6;
+const ENRICH_TIMEOUT_MS = 3000;
+const ENRICH_SNIPPET_CHARS = 200;
+
+function normalizeSnippet(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > ENRICH_SNIPPET_CHARS ? `${flat.slice(0, ENRICH_SNIPPET_CHARS)}…` : flat;
+}
+
+async function enrichSnippets(
+  sources: WebSearchResult["sources"],
+  fetchProvider: WebFetchProvider,
+  signal: AbortSignal | undefined,
+): Promise<WebSearchResult["sources"]> {
+  const missing = sources.filter((s) => s.snippet === undefined || s.snippet === "");
+  const queue = [...new Set(missing.slice(0, ENRICH_MAX).map((s) => s.url))];
+  if (queue.length === 0) return sources;
+  const filled = new Map<string, string>();
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      if (signal?.aborted === true) return;
+      const url = queue.shift();
+      if (url === undefined) return;
+      const timeout = AbortSignal.timeout(ENRICH_TIMEOUT_MS);
+      const composed = signal !== undefined ? AbortSignal.any([signal, timeout]) : timeout;
+      try {
+        const page = await fetchProvider.fetch({ url }, composed);
+        const snippet = page.description === undefined ? "" : normalizeSnippet(page.description);
+        if (snippet !== "") filled.set(url, snippet);
+      } catch {
+        // 抓不到（403/超时/超限）就留空——补齐不失败搜索
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(ENRICH_CONCURRENCY, queue.length) }, () => worker()),
+  );
+  if (filled.size === 0) return sources;
+  return sources.map((source) => {
+    if (source.snippet !== undefined && source.snippet !== "") return source;
+    const snippet = filled.get(source.url);
+    return snippet === undefined ? source : { ...source, snippet };
+  });
+}
+
 /** 官方 plugin-web 工厂（占 'web' 槽；inject config 读服务选项——D-049 服务件形状） */
 export function webPlugin(options?: WebOptions): ServiceDefinition<WebService> {
   return {
@@ -123,7 +176,19 @@ export function webPlugin(options?: WebOptions): ServiceDefinition<WebService> {
         async search(req: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
           const provider = await resolveProvider("search", searchProviders, opts.searchProvider);
           const raw = await provider.search(req, signal);
-          return capSources(raw, req.maxResults);
+          const capped = capSources(raw, req.maxResults);
+          if (opts.enrichSnippets === false) return capped;
+          let fetchProvider: WebFetchProvider | undefined;
+          try {
+            fetchProvider = await resolveProvider("fetch", fetchProviders, opts.fetchProvider);
+          } catch {
+            fetchProvider = undefined; // 抓取侧缺席/配置坏：不补摘要，搜索照常返回
+          }
+          if (fetchProvider === undefined) return capped;
+          return {
+            ...capped,
+            sources: await enrichSnippets(capped.sources, fetchProvider, signal),
+          };
         },
         async fetch(req, signal): Promise<WebFetchResult> {
           const provider = await resolveProvider("fetch", fetchProviders, opts.fetchProvider);

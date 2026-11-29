@@ -88,6 +88,45 @@ function stripToText(html: string): string {
     .trim();
 }
 
+/** HTML 实体最小解码（meta 描述用；不引整库） */
+function decodeEntities(text: string): string {
+  const codepoint = (raw: string, radix: number, fallback: string): string => {
+    const n = Number.parseInt(raw, radix);
+    return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : fallback;
+  };
+  return text
+    .replace(/&#x([0-9a-f]+);/gi, (m, hex: string) => codepoint(hex, 16, m))
+    .replace(/&#(\d+);/g, (m, dec: string) => codepoint(dec, 10, m))
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+}
+
+/** 页面 meta 描述（搜索摘要补齐用，R221）：og:description 优先、name=description 兜底，
+ *  属性顺序无关；抽出来的是纯文本（展示层不解析 markdown）。找不到返回 undefined。 */
+export function extractDescription(html: string): string | undefined {
+  const tags = html.match(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi) ?? [];
+  const pick = (matches: (tag: string) => boolean): string | undefined => {
+    for (const tag of tags) {
+      if (!matches(tag)) continue;
+      const content = /\bcontent\s*=\s*("([^"]*)"|'([^']*)')/i.exec(tag);
+      const raw = content?.[2] ?? content?.[3];
+      if (raw === undefined) continue;
+      const text = decodeEntities(raw).replace(/\s+/g, " ").trim();
+      if (text !== "") return text.length > 500 ? `${text.slice(0, 500)}…` : text;
+    }
+    return undefined;
+  };
+  // og:description 全文档优先（新闻站导语），name=description 兜底
+  return (
+    pick((tag) => /\bproperty\s*=\s*("og:description"|'og:description')/i.test(tag)) ??
+    pick((tag) => /\bname\s*=\s*("description"|'description')/i.test(tag))
+  );
+}
+
 function toMarkdown(html: string): string {
   if (measureTagDepth(html) > MAX_DOM_DEPTH) {
     // 深度超限：不走转换器（同步转换可能卡死事件循环），降级剥标签
@@ -195,7 +234,14 @@ export function createHttpFetchProvider(): WebFetchProvider {
         body = body.slice(0, MAX_OUTPUT_CHARS);
         truncated = true;
       }
-      return { url: url.href, statusCode: response.status, body, truncated };
+      const description = isHtml ? extractDescription(text) : undefined;
+      return {
+        url: url.href,
+        statusCode: response.status,
+        body,
+        truncated,
+        ...(description !== undefined ? { description } : {}),
+      };
     },
   };
 }

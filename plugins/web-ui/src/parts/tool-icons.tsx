@@ -34,6 +34,8 @@ function categoryGlyph(category: WorkCategory | "reasoning" | null, size = 16): 
       return <PencilGlyph size={size} />;
     case "session":
       return <PlugGlyph size={size} />;
+    case "web":
+      return <GlobeGlyph size={size} />;
     case "reasoning":
       return <BrainGlyph size={size} />;
     default:

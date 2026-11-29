@@ -85,7 +85,10 @@ export function AskUserCard({ row, ctx }: CardProps): React.ReactNode {
       expandable={meta?.answers !== undefined}
     >
       {meta?.answers !== undefined ? (
-        <QuestionAnswers questions={meta.questions} answers={meta.answers} ctx={ctx} />
+        // 问答对挂线（R220）：与推理体/工作组体同一竖线语言，正文对行标题列（此前顶到行首）
+        <div className="henira-row-detail">
+          <QuestionAnswers questions={meta.questions} answers={meta.answers} ctx={ctx} />
+        </div>
       ) : null}
     </DisclosureRow>
   );

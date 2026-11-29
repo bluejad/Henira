@@ -97,6 +97,37 @@ describe("buildProcessItems（过程分组）", () => {
     }
   });
 
+  it("web 搜索/抓取进组（R221）：搜索次数与抓取页数分开计", () => {
+    const items = buildProcessItems([
+      tool("web_search", { query: "娱乐圈" }),
+      thinking(),
+      tool("web_fetch", { url: "https://a.example" }),
+    ]);
+    expect(items).toHaveLength(1);
+    const first = items[0];
+    if (first?.kind !== "group") throw new Error("应为组");
+    expect(first.stats.webSearches).toBe(1);
+    expect(first.stats.webFetches).toBe(1);
+    expect(first.stats.explore).toBe(0);
+  });
+
+  it("单个 web 行不折组；web 与查阅/执行混排同组、计数互不打架", () => {
+    const single = buildProcessItems([tool("web_search", { query: "a" })]);
+    expect(single.map((item) => item.kind)).toEqual(["row"]);
+    const items = buildProcessItems([
+      tool("read", { file_path: "a.ts" }),
+      tool("web_search", { query: "a" }),
+      tool("web_fetch", { url: "https://a.example" }),
+      tool("bash", { command: "ls" }),
+    ]);
+    const first = items[0];
+    if (first?.kind !== "group") throw new Error("应为组");
+    expect(first.stats.explore).toBe(1);
+    expect(first.stats.webSearches).toBe(1);
+    expect(first.stats.webFetches).toBe(1);
+    expect(first.stats.run).toBe(1);
+  });
+
   it("修改按去重文件数统计；路径未知单列；files 保持首现顺序", () => {
     const items = buildProcessItems([
       thinking(),

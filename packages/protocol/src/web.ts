@@ -41,6 +41,8 @@ export interface WebFetchResult {
   body: string;
   /** 200k 字符封顶截断标记 */
   truncated: boolean;
+  /** 页面 meta 描述（og:description / name=description，纯文本；R221 起供搜索摘要补齐用） */
+  description?: string;
 }
 
 /** 搜索 provider：普通插件（D-049 第三方同权）；无 key = available() false，

@@ -2,6 +2,9 @@
 // 条数徽章）+ 可展开源列表——点行展开：序号 + 标题/域名安全外链 + snippet 纯文本 + 时间；
 // 外部内容不可信纪律照旧（链接只放行 http(s)、snippet 不解析 markdown）。数据全在
 // __meta.results（数据在手、只差渲染；[dsh] web 卡 WebBlock 同形状）。
+// R221：展开体挂线缩进（.henira-row-detail，ZCode 同形——样式基准是 ZCode；此前裸列表从
+// 行首起排「顶头」）。摘要来自 __meta.results[].snippet：provider 自带（tavily）或服务层
+// 用抓取 provider 的页面 meta 描述补齐（deepseek 原生搜索只有 url+title，见 plugin-web）。
 import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import {
@@ -60,22 +63,26 @@ function WebSearchCard({ row, ctx }: CardProps): React.ReactNode {
       : `${results}${truncated ? "+" : ""} ${ctx.t("tool.web.results")}${truncated ? ` · ${ctx.t("tool.web.truncated")}` : ""}`;
   const body =
     rawResults === null ? undefined : (
-      <div className="henira-web-results">
-        {rawResults.length === 0 ? (
-          <div className="henira-web-results-note">{ctx.t("tool.web.noResults")}</div>
-        ) : (
-          <ol className="henira-web-result-list">
-            {rawResults.map((item, index) => {
-              const record =
-                typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
-              // biome-ignore lint/suspicious/noArrayIndexKey: 来源列表无状态纯呈现（provider 序即渲染序）
-              return <WebSourceItem key={index} item={record} />;
-            })}
-          </ol>
-        )}
-        {truncated ? (
-          <div className="henira-web-results-note">{ctx.t("tool.web.truncated")}</div>
-        ) : null}
+      <div className="henira-row-detail">
+        <div className="henira-web-results">
+          {rawResults.length === 0 ? (
+            <div className="henira-web-results-note">{ctx.t("tool.web.noResults")}</div>
+          ) : (
+            <ol className="henira-web-result-list">
+              {rawResults.map((item, index) => {
+                const record =
+                  typeof item === "object" && item !== null
+                    ? (item as Record<string, unknown>)
+                    : {};
+                // biome-ignore lint/suspicious/noArrayIndexKey: 来源列表无状态纯呈现（provider 序即渲染序）
+                return <WebSourceItem key={index} item={record} />;
+              })}
+            </ol>
+          )}
+          {truncated ? (
+            <div className="henira-web-results-note">{ctx.t("tool.web.truncated")}</div>
+          ) : null}
+        </div>
       </div>
     );
   return (

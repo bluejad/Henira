@@ -21,6 +21,17 @@ function statsLabel(stats: WorkStats, ctx: WebPartContext, completed: boolean): 
       `${ctx.t(completed ? "tools.groupExplore" : "tools.groupExploreActive")} ${stats.explore} ${ctx.t("tools.unitItems")}`,
     );
   }
+  // R221：网页搜索/抓取单列两类计数（dsh「已搜索网页并访问网页」阶段组的同形，词形沿用本组统计句）
+  if (stats.webSearches > 0) {
+    parts.push(
+      `${ctx.t(completed ? "tools.groupWebSearch" : "tools.groupWebSearchActive")} ${stats.webSearches} ${ctx.t("tools.unitCalls")}`,
+    );
+  }
+  if (stats.webFetches > 0) {
+    parts.push(
+      `${ctx.t(completed ? "tools.groupWebFetch" : "tools.groupWebFetchActive")} ${stats.webFetches} ${ctx.t("tools.unitPages")}`,
+    );
+  }
   const commands = stats.run + stats.session;
   if (commands > 0) {
     parts.push(
@@ -53,21 +64,24 @@ function activeItem(rows: readonly Row[]): ToolRow | AssistantRow | undefined {
   return undefined;
 }
 
-/** 代表图标：change > run > explore > reasoning（组收起时只露一个图标）。 */
+/** 代表图标：change > run > explore > web > reasoning（组收起时只露一个图标）。 */
 function groupGlyph(rows: readonly Row[]): React.ReactNode {
   let hasExplore = false;
   let hasRun = false;
   let hasChange = false;
+  let hasWeb = false;
   for (const row of rows) {
     if (row.kind !== "tool") continue;
     const name = row.name;
     if (name === "edit" || name === "write") hasChange = true;
     else if (name === "bash" || name === "powershell") hasRun = true;
     else if (name === "read" || name === "glob" || name === "grep") hasExplore = true;
+    else if (name === "web_search" || name === "web_fetch") hasWeb = true;
   }
   if (hasChange) return categoryGlyph("change");
   if (hasRun) return categoryGlyph("run");
   if (hasExplore) return categoryGlyph("explore");
+  if (hasWeb) return categoryGlyph("web");
   return <BrainGlyph size={16} />;
 }
 
