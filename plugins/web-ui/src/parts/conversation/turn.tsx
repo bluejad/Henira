@@ -3,7 +3,7 @@
 // 此前按 'all' 档留全部回答，多步轮折叠后剩一串悬空旁白）；运行中不显示轮头、过程直接
 // 展开（组内仍按自己的开合）；中断/错误轮默认展开；用户手动开合优先。
 import type { SessionState } from "@henira/protocol";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { WebPartContext } from "../../types.js";
 import { CaretGlyph } from "../icons.js";
 import { TurnTailActions } from "./actions.js";
@@ -11,12 +11,7 @@ import { formatWorkDuration } from "./format.js";
 import { ReasoningView } from "./reasoning.js";
 import { RowView } from "./rows.js";
 import { ToolGroupItem } from "./tool-group.js";
-import {
-  buildTurnLayout,
-  type TurnItem,
-  type TurnSegment,
-  type WorkSegment,
-} from "./turn-items.js";
+import { buildTurnLayout, type TurnItem, type TurnSegment } from "./turn-items.js";
 import type { TurnUnit } from "./turn-units.js";
 
 function renderItems(items: TurnItem[], ctx: WebPartContext, running: boolean): React.ReactNode {
@@ -36,18 +31,7 @@ function renderItems(items: TurnItem[], ctx: WebPartContext, running: boolean): 
   );
 }
 
-/** 工作段：工具/思考按组渲染。 */
-function WorkBlock({
-  segment,
-  ctx,
-  running,
-}: {
-  segment: WorkSegment;
-  ctx: WebPartContext;
-  running: boolean;
-}): React.ReactNode {
-  return <div className="henira-process">{renderItems(segment.items, ctx, running)}</div>;
-}
+/** 工作段：工具/思考按组渲染（平铺进流，不再包壳——间距查表见 40-turn.css）。 */
 
 function segmentKey(segment: TurnSegment, index: number): string {
   if (segment.kind === "text") return `text:${segment.row.rowId}`;
@@ -101,31 +85,34 @@ function TurnBlock({
     if (segment.kind === "text") {
       // R229：折叠轮只留**最终回答**在明面，中间回答收进折叠体（展开时按原序现身）；
       // 回答自带的思考渲染在自己文字上方（归属不漂移），收起时随折叠隐藏；
-      // 不折叠轮：思考跟着行内渲染。
-      if (!canFold) {
-        return <RowView key={segmentKey(segment, index)} row={segment.row} ctx={ctx} />;
-      }
-      if (index !== lastTextIndex && !open) return null;
-      return (
-        <div className="henira-answer-block" key={segmentKey(segment, index)}>
+      // 不折叠轮：思考跟着行内渲染。is-text = 文字边界档（上下 12px，40-turn.css 查表）。
+      const answer = (
+        <div className="henira-answer-block is-text" key={segmentKey(segment, index)}>
           {open && segment.reasoning !== undefined ? (
             <ReasoningView reasoning={segment.reasoning.text} streaming={false} ctx={ctx} />
           ) : null}
           <RowView row={segment.row} ctx={ctx} skipReasoning />
         </div>
       );
+      if (!canFold) {
+        return answer;
+      }
+      return index === lastTextIndex || open ? answer : null;
     }
     if (segment.kind === "raw") {
-      return <RowView key={segmentKey(segment, index)} row={segment.row} ctx={ctx} />;
+      // 散行（致命错误等）按文字边界档给呼吸
+      return (
+        <div className="is-text" key={segmentKey(segment, index)}>
+          <RowView row={segment.row} ctx={ctx} />
+        </div>
+      );
     }
     if (canFold && !open) return null;
+    // 工作段平铺：行直接进流吃默认 4px 行距（不再套 .henira-process 壳）
     return (
-      <WorkBlock
-        key={segmentKey(segment, index)}
-        segment={segment}
-        ctx={ctx}
-        running={running === true && index === lastWorkIndex}
-      />
+      <Fragment key={segmentKey(segment, index)}>
+        {renderItems(segment.items, ctx, running === true && index === lastWorkIndex)}
+      </Fragment>
     );
   };
   return (
@@ -154,7 +141,7 @@ function TurnBlock({
           </div>
         </div>
       ) : null}
-      {layout.segments.map(renderSegment)}
+      <div className="henira-turn-flow">{layout.segments.map(renderSegment)}</div>
       {timing !== undefined ? (
         <TurnTailActions
           unit={unit}

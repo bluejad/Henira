@@ -5592,6 +5592,11 @@ describe("生命感（E3）", () => {
     expect(container.textContent).toContain("最终回答");
     expect(container.textContent).not.toContain("中间回答"); // 折叠态：中间回答收进「已工作」
     expect(screen.queryByText("bash body")).toBeNull(); // 工作行默认收起
+    // R230：轮内平铺流，回答块带 is-text（文字边界档）——折叠态只露最终回答一块
+    const flow = container.querySelector(".henira-turn-flow");
+    expect(flow).not.toBeNull();
+    expect(flow?.querySelectorAll(":scope > .is-text")).toHaveLength(1);
+    expect(flow?.querySelector(".is-text")?.classList.contains("henira-answer-block")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
     for (const btn of [...container.querySelectorAll('[role="button"][aria-expanded="false"]')]) {
       fireEvent.click(btn);

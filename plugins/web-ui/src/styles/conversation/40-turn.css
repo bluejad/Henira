@@ -1,18 +1,50 @@
-/* 轮与对话容器（R178 对话区 · 布局层）：轮内主块 20px，过程项/过程组内 4px。 */
+/* 轮与对话容器（R230 间距查表）：行距跟行类型走，不跟容器——
+   过程行之间恒 4px；文字（回答块/散行）上下 12px；轮头下 16px。
+   （[dsh] ChatView.module.css 同款机制："Process rows sit 4px apart;
+   an Assistant response is separated from its neighbours by 12px"，
+   其 Turn header 16px。）此前 20px 挂在容器 gap 上，旁白把段切碎后
+   4/20 乱档（R228-R229 用户三次指认「有些高有些少」的病根）。
+   全部定位档 :where 压零特异性：级联只看源顺序，基座块后置无歧义。 */
+
+/* ── 间距查表（同特异性 0，按源顺序后者胜） ── */
+/* lead 用户行之间 / lead→轮头 / →尾操作行的兜底 20px（沿用旧轮内主块档） */
+:where(.henira-turn-group > * + *) {
+  margin-top: 20px;
+}
+/* 轮头 → 流：兜底改由流首行接 16px（dsh Turn header clearance 同值） */
+:where(.henira-turn-group > .henira-turn-history + .henira-turn-flow) {
+  margin-top: 0;
+}
+:where(.henira-turn-group > .henira-turn-history + .henira-turn-flow > *:first-child) {
+  margin-top: 16px;
+}
+/* 尾操作行（复制/分叉）贴流 16px（dsh tail slot 同值） */
+:where(.henira-turn-group > .henira-turn-flow + .henira-turn-actions) {
+  margin-top: 16px;
+}
+/* 流内：默认行距 4px（过程行贴紧）；文字边界上下 12px */
+:where(.henira-turn-flow > * + *) {
+  margin-top: 4px;
+}
+:where(.henira-turn-flow > .is-text) {
+  margin-top: 12px;
+}
+:where(.henira-turn-flow > .is-text + *) {
+  margin-top: 12px;
+}
+
+/* ── 基座 ── */
 .henira-turn-group {
   display: flex;
   flex-direction: column;
-  gap: 20px;
   min-width: 0;
 }
-.henira-process {
+.henira-turn-flow {
   display: flex;
   flex-direction: column;
-  gap: var(--henira-space-1);
   min-width: 0;
 }
-/* 回答块（R228 修正）：自带思考 + 正文为一个流级块——思考在自己文字上方 4px，
-   块间仍走轮级 20px（此前思考挂前一个工作段尾巴，视觉上粘给了上一个工具）。 */
+/* 回答块内部：思考贴自己正文 4px（R228 归属不变，对外边界由查表给） */
 .henira-answer-block {
   display: flex;
   flex-direction: column;
