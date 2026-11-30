@@ -37,11 +37,6 @@
   }
 }
 
-/* 长等待（R193）：60s 后改中性措辞——秒数照走、不变红；慢不是异常，死交给引擎超时 */
-.henira-waiting {
-  color: var(--henira-text-muted);
-}
-
 /* 运行态扫光：只用在「正在发生」的词上 */
 .henira-sweep {
   background: linear-gradient(

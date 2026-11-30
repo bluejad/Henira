@@ -708,6 +708,22 @@ describe("ToolView（通用卡）", () => {
     clickFirstToggle(view.container);
     expect(view.container.textContent).toContain("nested");
     expect(view.container.textContent).toContain("bad");
-    expect(view.container.textContent).toContain("执行失败");
+    // R227：失败状态词只在行尾出现一次（此前 secondary + status 各渲染一次）
+    expect((view.container.textContent?.match(/执行失败/g) ?? []).length).toBe(1);
+  });
+
+  it("output.isError 但 status 非 error：仍只显示一次「执行失败」", () => {
+    const view = render(
+      createElement(ToolView, {
+        row: toolRow({
+          name: "custom_tool",
+          input: JSON.stringify({ a: 1 }),
+          status: "done",
+          output: { content: "bad", isError: true, durationMs: 1 },
+        }),
+        ctx,
+      }),
+    );
+    expect((view.container.textContent?.match(/执行失败/g) ?? []).length).toBe(1);
   });
 });

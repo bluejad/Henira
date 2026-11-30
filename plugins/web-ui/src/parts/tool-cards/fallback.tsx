@@ -7,7 +7,6 @@ import {
   failureTitle,
   formatToolName,
   parseInput,
-  toolFailure,
   tryFormatJson,
 } from "./shell.js";
 
@@ -67,12 +66,12 @@ export function ToolView({ row, ctx }: CardProps): React.ReactNode {
     <ToolRow
       icon={toolGlyph(row.name)}
       kindLabel={kind}
-      secondary={status}
+      secondary={running ? status : undefined}
       busy={running}
       canToggle={input !== null || row.output !== undefined}
       persistKey={`${ctx.sessionId ?? "none"}:${row.callId}`}
       rowTitle={`${row.name} (${row.callId})`}
-      status={toolFailure(row, ctx.t)}
+      status={failed ? status : undefined}
       statusTitle={failureTitle(row)}
     >
       <div className="henira-tool-card">

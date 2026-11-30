@@ -58,7 +58,6 @@ export const zh = {
   "empty.hint": "描述你想做的事，Henira 会按需读取文件、执行命令。",
   "conversation.thinking": "思考中…",
   "conversation.working": "工作中",
-  "conversation.waitingModel": "仍在等待模型响应",
   "turn.worked": "已工作",
   "turn.working": "工作中",
   "turn.processed": "已处理",

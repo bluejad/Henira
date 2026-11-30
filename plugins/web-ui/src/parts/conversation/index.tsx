@@ -48,8 +48,8 @@ export const Conversation: WebPart = (ctx: WebPartContext) => {
   // 刷新/重连/换窗口续同一块表；无字段（老快照）才兜底本地起表
   const since = busy ? (snapshot.state.busySince ?? busySince) : undefined;
   const busySeconds = since !== undefined ? Math.floor((Date.now() - since) / 1000) : 0;
-  // 60s 后改中性措辞（「仍在等待模型响应」）——秒数照走、不变红；真正的死由引擎空闲超时收口
-  const waitingLong = busy && busySeconds >= 60;
+  // 运行中恒称「工作中」：不按 60s 改词——ZCode/dsh 都不把进行中写成「等待」
+  // （慢不是异常；真正的死由引擎空闲超时收口）
   // 断链横幅（R193）：reconnecting 持续 5s 才露头——退避重连通常几百毫秒自愈，不闪
   const [linkLost, setLinkLost] = useState(false);
   useEffect(() => {
@@ -232,10 +232,7 @@ export const Conversation: WebPart = (ctx: WebPartContext) => {
               <p className="henira-loading-dots">
                 <span>·</span>
                 <span>·</span>
-                <span>·</span>{" "}
-                <span className={waitingLong ? "henira-waiting" : "henira-sweep"}>
-                  {ctx.t(waitingLong ? "conversation.waitingModel" : "conversation.working")}
-                </span>{" "}
+                <span>·</span> <span className="henira-sweep">{ctx.t("conversation.working")}</span>{" "}
                 <span className="henira-loading-duration">
                   {formatWorkDuration(busySeconds * 1000, ctx.t)}
                 </span>

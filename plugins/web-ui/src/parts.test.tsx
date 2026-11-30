@@ -5383,12 +5383,15 @@ describe("生命感（E3）", () => {
     expect(Number(m?.[1])).toBeGreaterThanOrEqual(28); // 续表 ≥28s（tick 容差）——而非从 0 重数
   });
 
-  it("R193：60s 后改中性措辞「仍在等待模型响应」，秒数照走、不再有 stalled 红字", () => {
+  it("R227：长运行（>60s）仍显示「工作中」，不切「等待」；秒数照走", () => {
     const ctx = ctxWithState([], { busy: true, busySince: Date.now() - 61_000 });
     const { container } = render(<Conversation {...ctx} />);
-    expect(container.textContent).toContain(t("conversation.waitingModel"));
+    expect(container.textContent).toContain(t("conversation.working"));
+    expect(container.textContent).not.toContain("仍在等待模型响应");
     // 秒数照走（61s 会格式化成「1 分 1 秒」——只断言计时元素在场且非空）
     expect(container.querySelector(".henira-loading-duration")?.textContent).toBeTruthy();
+    expect(container.querySelector(".henira-sweep")).not.toBeNull();
+    expect(container.querySelector(".henira-waiting")).toBeNull();
     expect(container.querySelector(".henira-stalled")).toBeNull();
   });
 
