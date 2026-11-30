@@ -556,9 +556,9 @@ describe("ReadCard（读取卡）", () => {
   });
 });
 
-describe("GlobCard / GrepCard（搜索卡）", () => {
-  it("glob：一行「已搜索 查找 pattern」，不展开结果列表/计数", () => {
-    const text = renderCard(
+describe("GlobCard / GrepCard（搜索卡，R228 结果卡）", () => {
+  it("glob：收起只见「已搜索 查找 pattern」；展开按路径列表 + 「显示 X / 共 N 个路径」", () => {
+    const view = render(
       createElement(GlobCard, {
         row: toolRow({
           name: "glob",
@@ -573,13 +573,18 @@ describe("GlobCard / GrepCard（搜索卡）", () => {
         ctx,
       }),
     );
-    expect(text).toContain("已搜索");
-    expect(text).toContain("查找 *.txt");
-    expect(text).not.toContain("a.txt");
-    expect(text).not.toContain("2/5");
+    const head = view.container.textContent ?? "";
+    expect(head).toContain("已搜索");
+    expect(head).toContain("查找 *.txt");
+    expect(head).not.toContain("a.txt"); // 结果默认收起
+    clickFirstToggle(view.container);
+    const text = view.container.textContent ?? "";
+    expect(text).toContain(`${t("tool.search.showing")} 2 / 5 ${t("tool.search.paths")}`);
+    expect(text).toContain("a.txt");
+    expect(text).toContain("b.txt");
   });
 
-  it("grep：一行「已搜索 查找 query」；不展开命中/文件 chip", () => {
+  it("grep content：展开按文件分组 + 行号 + 命中行，头行「N 处匹配 · K 个文件」", () => {
     const view = render(
       createElement(GrepCard, {
         row: toolRow({
@@ -592,7 +597,10 @@ describe("GlobCard / GrepCard（搜索卡）", () => {
             meta: {
               kind: "grep",
               mode: "content",
-              matches: [{ file: "a.ts", line: 2, text: "hit", match: true }],
+              matches: [
+                { file: "a.ts", line: 1, text: "before", match: false },
+                { file: "a.ts", line: 2, text: "hit", match: true },
+              ],
               totalSeen: 2,
             },
           },
@@ -604,8 +612,100 @@ describe("GlobCard / GrepCard（搜索卡）", () => {
     expect(head).toContain("已搜索");
     expect(head).toContain("查找 hit");
     expect(head).not.toContain("a.ts");
-    expect(head).not.toContain("处命中");
-    expect(view.container.querySelector("[aria-expanded]")).toBeNull();
+    expect(head).not.toContain("处匹配");
+    clickFirstToggle(view.container);
+    const text = view.container.textContent ?? "";
+    expect(text).toContain(`1 ${t("tool.search.matches")} · 1 ${t("tool.search.files")}`);
+    expect(text).toContain("a.ts");
+    expect(text).toContain("before");
+    expect(text).toContain("hit");
+    // 文件头可单独收起：再点一次文件头，命中行消失
+    const fileHead = view.container.querySelector<HTMLButtonElement>(".henira-search-file");
+    expect(fileHead).not.toBeNull();
+    fireEvent.click(fileHead as HTMLButtonElement);
+    expect(view.container.textContent).not.toContain("before");
+    expect(view.container.textContent).toContain("a.ts");
+  });
+
+  it("grep files_with_matches / count：路径列表与计数行", () => {
+    const files = renderCard(
+      createElement(GrepCard, {
+        row: toolRow({
+          name: "grep",
+          input: JSON.stringify({ pattern: "hit" }),
+          output: {
+            content: "a.ts",
+            isError: false,
+            durationMs: 1,
+            meta: {
+              kind: "grep",
+              mode: "files_with_matches",
+              files: ["a.ts"],
+              totalFiles: 5,
+              totalSeen: 7,
+            },
+          },
+        }),
+        ctx,
+      }),
+    );
+    expect(files).toContain(`${t("tool.search.showing")} 1 / 5 ${t("tool.search.files")}`);
+    expect(files).toContain("a.ts");
+
+    const counts = renderCard(
+      createElement(GrepCard, {
+        row: toolRow({
+          name: "grep",
+          input: JSON.stringify({ pattern: "hit", output_mode: "count" }),
+          output: {
+            content: "a.ts:3",
+            isError: false,
+            durationMs: 1,
+            meta: {
+              kind: "grep",
+              mode: "count",
+              counts: [{ file: "a.ts", count: 3 }],
+              totalFiles: 1,
+              totalSeen: 3,
+            },
+          },
+        }),
+        ctx,
+      }),
+    );
+    expect(counts).toContain("a.ts");
+    expect(counts).toContain("3");
+  });
+
+  it("超过 8 行封顶：「… 其余 N 行结果」点开全量", () => {
+    const matches = Array.from({ length: 10 }, (_, index) => ({
+      file: "a.ts",
+      line: index + 1,
+      text: `line-${index + 1}`,
+      match: true,
+    }));
+    const view = render(
+      createElement(GrepCard, {
+        row: toolRow({
+          name: "grep",
+          input: JSON.stringify({ pattern: "line", output_mode: "content" }),
+          output: {
+            content: matches.map((m) => `${m.line}:${m.text}`).join("\n"),
+            isError: false,
+            durationMs: 1,
+            meta: { kind: "grep", mode: "content", matches, totalSeen: 10, headLimit: 250 },
+          },
+        }),
+        ctx,
+      }),
+    );
+    clickFirstToggle(view.container);
+    const text = view.container.textContent ?? "";
+    expect(text).toContain(`… ${t("tool.search.more")} 3 ${t("tool.search.moreLines")}`);
+    expect(text).not.toContain("line-10");
+    const more = view.container.querySelector<HTMLButtonElement>(".henira-search-more");
+    fireEvent.click(more as HTMLButtonElement);
+    expect(view.container.textContent).toContain("line-10");
   });
 
   it("meta 缺（旧会话）→ 同一静态行，不回落通用卡", () => {

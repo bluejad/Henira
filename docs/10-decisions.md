@@ -1354,3 +1354,17 @@
 - **工具级超时不修（挂 50-open）**：管线 `defaultTimeoutMs` 全仓 `toolsPlugin({})` 从未配置；内置 web 链每条自带上限（fetch 30s / Tavily 25s / deepseek 60s / 补齐 3s），敞口仅第三方 provider 不守 signal。全局默认超时会误伤 shell/长任务，且现行管线超时只 `Promise.race` 拒绝、不 abort 底层（超时后执行变僵尸）；真做需协议 per-tool `timeoutMs` + 每调用子 AbortController 联动 `ctx.signal`，属引擎/协议改动，独立批再议。
 - **测试**：deepseek「有块零条 = 正常空结果」1 例；web-tools 空/空白 query 1 例（含 trim 发出）、`max_results: 0` 回落缺省断言 1 例、空结果文案更新；全量门禁结果见提交记录。
 - **备注**：落点 = 两 provider/tools 源 + 两测试 + `package.json` / `README.md` / `00-vision.md` / `web_search.md` / `web-tools/README.md` / `interfaces.md` / `50-open.md`；协议、服务层、UI 零改动。
+
+## D-097 完成轮保留全部回答 + grep/glob 结果卡（R228）
+
+- **状态**：已定 · 2026-11-30 · 用户对照 dsh / ZCode 实际输出后拍板「改吧」；✓ 同日落码。
+- **决定**：
+  1. **回答不折**：`TurnLayout` 从「一个 process + 一个 final」改为「工作段 / 回答段按真实顺序交替」——思考 / 工具折进「已工作 X」，assistant 文本（含中间回答、中断的半截回答）永远留在明面；回答行自带的思考挂进它前面的工作段，折叠时一起收起、展开时在原位出现。依据：dsh 默认 `foldedReplies:'all'`（`chat-settings.ts:33`）与 ZCode `assistantText` 在 `CollapsibleContent` 之外（`ConversationTurnGroup.tsx:752`）；我们此前只留最后一条，中间结论被藏。
+  2. **grep/glob 结果卡**：行从静态改为可展开（有 `__meta` 才可点）；grep content 按文件分组（文件头可单独收起）+ 行号 + 命中 / 上下文分色，files / count 为路径 / 计数列表，glob 为路径列表；聊天流 8 行封顶（「… 其余 N 行结果」展开全量）；头行计数（files / glob 有真实总数写「显示 X / 共 N」，content 只有上限信号时写「N 处匹配 · K 个文件」+ 截断注）；整卡复制完整结果；meta 缺失 / 校验不过退回静态行。依据：dsh `SearchBlock`（chat 8 行）与 `search-row.tsx` 可展开；ZCode 为静态行（`canToggle={false}`），故只借 dsh 的信息结构、行外观仍按 ZCode。
+- **理由**：功能参照 dsh、外观参照 ZCode（用户既定分工）；两条都是「信息已在账本、只是没渲染」，协议 / 工具 / 服务零改动。
+- **非目标**：read 行内代码卡（保持 ZCode 静态行 + 预览）；dsh 四档「工作步骤展示」设置（折叠时机 / 保留回复）；结果卡头尾双段截取（先做头段 + 全量展开）。
+- **备注**：落点 = `turn-items.ts`（TurnSegment / buildTurnLayout）、`turn.tsx`（分段渲染 / 工作段）、`search.tsx`（结果卡）、`30-rows.css`（搜索卡样式）、`zh.ts` 9 键、`turn-items.test.ts` / `parts.test.tsx` / `tool-cards.test.tsx`；协议 / 服务端 / 工具零改动。
+- **测试**：turn-items 8 例（中间回答留外 / 思考挂段 / 以工具收尾不折 / 致命错误散行等）、parts.test 1 例（折叠态可见 + 展开后顺序）、tool-cards 5 例（glob / grep content / files / count / 8 行封顶 / 旧会话静态）；web-ui 265 全过。
+- **样式收口（同日）**：结果卡底色改用 `--henira-card-surface`（light `#f2f1ed` / dark `#1f1f1f`，与代码块同温；纯白 `--henira-card-bg` 留给弹层/面板——ZCode 工具体用 tint、白卡只给浮层）；去掉 `.henira-tool-card` 的 `margin-bottom`，`.henira-work-group-body` 行距 8→4、去底边距，使节奏统一为「流级 20px / 工作项 4px」两档（ZCode `mt-5` / `gap-1` 同构）；搜索卡「复制」改 ghost 文本钮（不继承全局按钮边框）。落点 = 两个 tokens 文件 + `30-rows.css`；行为/测试判据零改动，活体明暗两套复看。
+- **reasoning 归属修正（同日，用户活体指认「有些高有些少」）**：回答行自带的思考此前挂进**前一个工作段**尾巴（`flushWork(reasoning)`），展开后渲染成「上一工具 +4px → 思考 +20px → 它自己的文字」——思考视觉上粘给上一个工具、离自己的文字最远。修 = `TextSegment` 自带 `reasoning`（`WorkSegment.reasoning` 删除），折叠展开时渲染在**自己文字上方 4px**（`.henira-answer-block` 容器，块间仍 20px）；折叠收起时随折叠隐藏、正文留下。折叠判据同步：`before.some(work) || 任一回答段带 reasoning`（纯「思考+回答」轮仍可折）。落点 = `turn-items.ts` / `turn.tsx` / `40-turn.css`；测试 = turn-items 2 例（工具+回答 / 纯思考+回答）+ parts 顺序断言（思考先于自己的文字）；活体 = 「你好」测试轮几何实测（思考↔文字 4px、块间 20px）。
+- **中间回答收进折叠体（R229，同日活体推翻第 1 条）**：用户用「只用 grep 和 glob、每步先报进度」实测多步轮后指认「自己改的啥玩意」——第 1 条照搬的其实是 dsh `foldedReplies:'all'` 档，多步轮收起后每步旁白（「第 N 步：查 X：」）全留在明面、其工具却收走，读作一串悬空承诺；旁白密集的模型下折叠等于没折。重读源码：dsh 另有 `'final'` 档（`chat-settings.ts:27`「only the final answer」），ZCode 每段只留 `visibleAssistantTextRow` / `latestAssistantTextRow` 在明面（`conversationTurnWorkSegments.ts:230`）、其余文本进 history 折叠——两家**有效**行为都是「只有最终回答留外面」。修 = 折叠收起时中间回答随工作段隐藏（`turn.tsx` 按 `index !== lastTextIndex && !open` 跳过），展开按原序现身；折叠判据放宽为 `before.length > 0`（中间回答也算可收内容，纯旁白+最终回答轮可折）；中断半截回答是末段 → 仍留明面；异常轮默认展开不变。落点 = `turn-items.ts`（判据+注释）/ `turn.tsx`（渲染）/ 两测试文件；turn-items 20 例 + parts 211 例全过。

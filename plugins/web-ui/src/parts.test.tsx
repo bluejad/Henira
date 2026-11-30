@@ -5559,6 +5559,50 @@ describe("生命感（E3）", () => {
     expect(screen.getByText("bash body")).toBeDefined();
   });
 
+  // R229：只有**最终回答**留在明面——中间回答收进折叠体（dsh 'final' / ZCode visibleAssistantTextRow）
+  it("中间回答收进折叠体：折叠态只见最终回答，展开后按真实顺序现身", () => {
+    const rows: Row[] = [
+      { kind: "user", rowId: "u:1", rowSeq: 1, turn: "t-1", text: "跑工具", source: "send" },
+      mkTool("r228a", "bash", 2),
+      {
+        kind: "assistant",
+        rowId: "a:1",
+        rowSeq: 3,
+        turn: "t-1",
+        step: 1,
+        text: "中间回答",
+        streaming: false,
+      },
+      mkTool("r228b", "powershell", 4),
+      {
+        kind: "assistant",
+        rowId: "a:2",
+        rowSeq: 5,
+        turn: "t-1",
+        step: 1,
+        text: "最终回答",
+        streaming: false,
+      },
+    ];
+    const ctx = ctxWithState(rows, {
+      busy: false,
+      turnTimings: { "t-1": { durationMs: 5000, endedAt: 1_700_000_060_000, forkSeq: 5 } },
+    });
+    const { container } = render(<Conversation {...ctx} />);
+    expect(container.textContent).toContain("最终回答");
+    expect(container.textContent).not.toContain("中间回答"); // 折叠态：中间回答收进「已工作」
+    expect(screen.queryByText("bash body")).toBeNull(); // 工作行默认收起
+    fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
+    for (const btn of [...container.querySelectorAll('[role="button"][aria-expanded="false"]')]) {
+      fireEvent.click(btn);
+    }
+    const text = container.textContent ?? "";
+    expect(text.indexOf("bash body")).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf("bash body")).toBeLessThan(text.indexOf("中间回答"));
+    expect(text.indexOf("中间回答")).toBeLessThan(text.indexOf("powershell body"));
+    expect(text.indexOf("powershell body")).toBeLessThan(text.indexOf("最终回答"));
+  });
+
   it("最终回答自带的思考收进折叠体：折叠态不留思考行，展开后在场", () => {
     const rows: Row[] = [
       { kind: "user", rowId: "u:1", rowSeq: 1, turn: "t-1", text: "想一想", source: "send" },
@@ -5583,6 +5627,9 @@ describe("生命感（E3）", () => {
     expect(screen.queryByText(t("row.reasoning.done"))).toBeNull(); // 折叠态：思考收进「已工作」
     fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
     expect(screen.getByText(t("row.reasoning.done"))).toBeDefined();
+    // R228 修正：思考渲染在自己文字上方（先思考后回答），不漂给前面的工具行
+    const text = container.textContent ?? "";
+    expect(text.indexOf(t("row.reasoning.done"))).toBeLessThan(text.indexOf("最终回答"));
   });
 
   it("思考+回答（无工具）也折叠：头不显示「0 个工具」，展开后思考可见", () => {

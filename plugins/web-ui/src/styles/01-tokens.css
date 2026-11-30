@@ -23,6 +23,9 @@
   --henira-text-subtle: #5f5e5a;
   --henira-text-subtlest: #9a978f;
   --henira-card-bg: #ffffff;
+  /* 工具结果卡底色（R228 样式收口）：与代码块同温的暖灰，不拿纯白压暖底
+     （ZCode 工具体 = 半透明 tint，白 bg-card 只给弹层/面板） */
+  --henira-card-surface: #f2f1ed;
   --henira-accent: #111111;
   --henira-accent-hover: #333333;
   --henira-accent-text: #ffffff;

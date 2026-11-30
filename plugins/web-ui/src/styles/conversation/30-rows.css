@@ -88,8 +88,8 @@
 .henira-work-group-body {
   display: flex;
   flex-direction: column;
-  gap: var(--henira-space-2);
-  margin: var(--henira-space-1) 0 var(--henira-space-2) var(--henira-space-2);
+  gap: var(--henira-space-1);
+  margin: var(--henira-space-1) 0 0 var(--henira-space-2);
   border-left: 1px solid var(--henira-border);
   padding-left: var(--henira-space-4);
   max-height: calc(16lh + 120px);
@@ -364,9 +364,8 @@
   gap: var(--henira-space-3);
   border: 1px solid var(--henira-border);
   border-radius: var(--henira-radius-card);
-  background: var(--henira-card-bg);
+  background: var(--henira-card-surface);
   padding: var(--henira-space-3) var(--henira-space-4);
-  margin-bottom: var(--henira-space-2);
 }
 .henira-tool-section {
   display: flex;
@@ -811,4 +810,130 @@
   margin-left: 0;
   border-left: none;
   padding: 4px 0 0;
+}
+
+/* ── 搜索卡结果体（R228，[dsh] SearchBlock 形）：按文件分组 + 行号 + 命中行；
+      聊天流 8 行封顶，超出由「其余 N 行结果」展开；文件头可单独收起 ── */
+.henira-search-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--henira-space-2);
+}
+.henira-search-summary {
+  color: var(--henira-text-subtle);
+  font-size: var(--henira-fs-sm);
+}
+/* 复制 = ghost 文本钮（ZCode 工具体复制同形；不继承全局按钮的边框/底色） */
+.henira-app .henira-search-copy {
+  border: none;
+  background: none;
+  color: var(--henira-text-subtle);
+  cursor: pointer;
+}
+.henira-app .henira-search-copy:hover {
+  color: var(--henira-text);
+  text-decoration: underline;
+}
+.henira-search-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-family: var(--henira-mono);
+  font-size: var(--henira-fs-sm);
+  line-height: 20px;
+}
+.henira-search-path {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--henira-text-subtle);
+}
+.henira-app .henira-search-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--henira-text-subtle);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.henira-app .henira-search-file:hover {
+  color: var(--henira-text);
+}
+.henira-search-file .henira-search-path {
+  flex: 1;
+}
+.henira-search-file-caret {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1em;
+  line-height: 1;
+  color: var(--henira-text-subtlest);
+  transition: transform 0.15s ease;
+}
+.henira-search-file-caret.is-open {
+  transform: rotate(90deg);
+}
+.henira-search-file-count {
+  flex: none;
+  color: var(--henira-text-subtlest);
+}
+.henira-search-line {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.henira-search-line.is-context {
+  color: var(--henira-text-muted);
+}
+.henira-search-line-no {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+  color: var(--henira-text-subtlest);
+  user-select: none;
+}
+.henira-search-line-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--henira-text-subtle);
+}
+.henira-search-count-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.henira-search-count-value {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+  color: var(--henira-text-subtlest);
+}
+.henira-app .henira-search-more {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--henira-info-text);
+  font: inherit;
+  font-size: var(--henira-fs-sm);
+  cursor: pointer;
+}
+.henira-app .henira-search-more:hover {
+  text-decoration: underline;
+}
+.henira-search-note {
+  margin: 0;
+  color: var(--henira-text-muted);
+  font-size: var(--henira-fs-sm);
 }

@@ -205,7 +205,7 @@ describe("buildProcessItems（过程分组）", () => {
 });
 
 describe("buildTurnLayout（轮布局）", () => {
-  it("完成轮：过程折出、最终回答留外、审批行不进官方流", () => {
+  it("完成轮：工作折出、回答留外、审批行不进官方流", () => {
     const rows: Row[] = [
       user("干活"),
       thinking(),
@@ -225,16 +225,116 @@ describe("buildTurnLayout（轮布局）", () => {
     const layout = buildTurnLayout(rows);
     expect(layout.leading).toHaveLength(1);
     expect(layout.foldable).toBe(true);
-    expect(layout.final?.kind).toBe("assistant");
-    expect(layout.process).toHaveLength(1);
-    expect(layout.process[0]?.kind).toBe("group");
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["work", "text"]);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    expect(work.items).toHaveLength(1);
+    expect(work.items[0]?.kind).toBe("group");
+    const answer = layout.segments[1];
+    if (answer?.kind !== "text") throw new Error("末段应为回答");
+    expect(answer.row.text).toBe("完成");
   });
 
   it("无最终回答（运行中）不折叠：过程按原序展开", () => {
     const layout = buildTurnLayout([user("干活"), thinking(), tool("read", { file_path: "a.ts" })]);
     expect(layout.foldable).toBe(false);
-    expect(layout.final).toBeUndefined();
-    expect(layout.process).toHaveLength(1);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["work"]);
+  });
+
+  it("中间回答收进折叠体（R229）：分段仍按真实顺序，最终回答前有内容即折叠", () => {
+    const layout = buildTurnLayout([
+      user("干活"),
+      thinking(),
+      tool("read", { file_path: "a.ts" }),
+      text("中间回答"),
+      thinking(),
+      tool("bash", { command: "ls" }),
+      text("最终回答"),
+    ]);
+    expect(layout.foldable).toBe(true);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual([
+      "work",
+      "text",
+      "work",
+      "text",
+    ]);
+    const texts = layout.segments
+      .filter((segment) => segment.kind === "text")
+      .map((segment) => segment.row.text);
+    expect(texts).toEqual(["中间回答", "最终回答"]);
+  });
+
+  it("只有中间回答+最终回答（无工具无思考）也折叠（R229）", () => {
+    const layout = buildTurnLayout([user("干活"), text("旁白一"), text("旁白二"), text("最终")]);
+    expect(layout.foldable).toBe(true);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["text", "text", "text"]);
+  });
+
+  it("回答自带的思考挂在回答段自己头上（R228 修正：不漂给前一个工作段）", () => {
+    const answer: Row = {
+      kind: "assistant",
+      ...nextId("a"),
+      turn: "t-1",
+      step: 1,
+      text: "回答",
+      streaming: false,
+      reasoning: "先想一下",
+    };
+    const layout = buildTurnLayout([user("干活"), tool("bash", { command: "ls" }), answer]);
+    expect(layout.foldable).toBe(true);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    expect(work.items).toHaveLength(1); // 工作段只含工具，不带别人的思考
+    const answerSegment = layout.segments[1];
+    if (answerSegment?.kind !== "text") throw new Error("末段应为回答");
+    expect(answerSegment.reasoning?.text).toBe("先想一下");
+  });
+
+  it("只有思考+回答（无工具）也折叠：reasoning 挂在回答段上", () => {
+    const answer: Row = {
+      kind: "assistant",
+      ...nextId("a"),
+      turn: "t-1",
+      step: 1,
+      text: "回答",
+      streaming: false,
+      reasoning: "想一想再答",
+    };
+    const layout = buildTurnLayout([user("干活"), answer]);
+    expect(layout.foldable).toBe(true);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["text"]);
+    const answerSegment = layout.segments[0];
+    if (answerSegment?.kind !== "text") throw new Error("应为回答段");
+    expect(answerSegment.reasoning?.text).toBe("想一想再答");
+  });
+
+  it("以工具收尾不折叠：回答之后还有工具，过程全展开", () => {
+    const layout = buildTurnLayout([
+      user("干活"),
+      thinking(),
+      text("半截"),
+      tool("bash", { command: "ls" }),
+    ]);
+    expect(layout.foldable).toBe(false);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["work", "text", "work"]);
+  });
+
+  it("致命错误在回答之后：折叠仍成立，散行保持可见", () => {
+    const layout = buildTurnLayout([
+      user("干活"),
+      thinking(),
+      text("回答"),
+      {
+        kind: "error",
+        ...nextId("e"),
+        turn: "t-1",
+        code: "LLM_FAILED",
+        message: "boom",
+        fatal: true,
+      },
+    ]);
+    expect(layout.foldable).toBe(true);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["work", "text", "raw"]);
   });
 
   it("含压缩行的回合可折叠，压缩行在组里独立成格（compaction.md §4.11）", () => {
@@ -255,9 +355,11 @@ describe("buildTurnLayout（轮布局）", () => {
       text("完成"),
     ]);
     expect(layout.foldable).toBe(true);
-    expect(
-      layout.process.some((item) => item.kind === "row" && item.row.kind === "compaction"),
-    ).toBe(true);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    expect(work.items.some((item) => item.kind === "row" && item.row.kind === "compaction")).toBe(
+      true,
+    );
   });
 
   it("压缩失败的非致命 error 行不进正文，不破坏折叠", () => {
@@ -283,12 +385,11 @@ describe("buildTurnLayout（轮布局）", () => {
     ]);
     expect(layout.foldable).toBe(true);
     expect(layout.abnormal).toBe(false); // 非致命错误不算异常终态
-    const all = [
-      ...layout.leading,
-      ...layout.process.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows)),
-      ...(layout.final !== undefined ? [layout.final] : []),
-      ...layout.trailing,
-    ];
+    const all = layout.segments.flatMap((segment) => {
+      if (segment.kind === "text") return [segment.row];
+      if (segment.kind === "raw") return [segment.row];
+      return segment.items.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows));
+    });
     expect(all.some((row) => row.kind === "error")).toBe(false);
   });
 });

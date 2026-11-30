@@ -1,4 +1,4 @@
-/* 轮与对话容器（R178 对话区 · 布局层）：轮内主块 20px，过程项 4px，过程组内 8px。 */
+/* 轮与对话容器（R178 对话区 · 布局层）：轮内主块 20px，过程项/过程组内 4px。 */
 .henira-turn-group {
   display: flex;
   flex-direction: column;
@@ -6,6 +6,14 @@
   min-width: 0;
 }
 .henira-process {
+  display: flex;
+  flex-direction: column;
+  gap: var(--henira-space-1);
+  min-width: 0;
+}
+/* 回答块（R228 修正）：自带思考 + 正文为一个流级块——思考在自己文字上方 4px，
+   块间仍走轮级 20px（此前思考挂前一个工作段尾巴，视觉上粘给了上一个工具）。 */
+.henira-answer-block {
   display: flex;
   flex-direction: column;
   gap: var(--henira-space-1);

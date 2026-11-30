@@ -23,16 +23,28 @@ export interface WorkStats {
 
 export type TurnItem = { kind: "row"; row: Row } | { kind: "group"; rows: Row[]; stats: WorkStats };
 
+/** 工作段：思考/工具/压缩行（折叠时收起）。 */
+export type WorkSegment = { kind: "work"; items: TurnItem[] };
+
+/** 回答段（R228 修正）：自带 reasoning 挂在**自己**头上——折叠展开时渲染在自己文字上方
+ *  4px，而不是前一个工作段的尾巴（此前挂前段导致「思考」视觉上粘给上一个工具）。 */
+export type TextSegment = {
+  kind: "text";
+  row: AssistantRow;
+  reasoning?: { key: string; text: string };
+};
+
+/** 轮内片段（R228）：工作段与回答段按真实顺序交替；散行（致命错误等）原样可见。
+ *  R229 修订：只有**最终**回答段留在折叠体外——中间回答随折叠收起（dsh 'final'
+ *  档 / ZCode visibleAssistantTextRow 同效；'all' 档留全露在多步轮会剩悬空旁白）。 */
+export type TurnSegment = WorkSegment | TextSegment | { kind: "raw"; row: Row };
+
 export interface TurnLayout {
   /** 前置用户行（不参与折叠） */
   leading: Row[];
-  /** 过程项（折叠体/内联体共用） */
-  process: TurnItem[];
-  /** 最终回答行（折叠时留在折叠体外） */
-  final?: Row;
-  /** 最终回答之后的行（错误等，保持可见） */
-  trailing: Row[];
-  /** 是否可折叠（有过程 + 落在最终回答前，且全是 assistant/tool 行） */
+  /** 过程/回答/散行按真实顺序分段 */
+  segments: TurnSegment[];
+  /** 是否可折叠：以回答收尾、回答之前没有散行、且至少有一段工作可收 */
   foldable: boolean;
   /** 异常终态（中断/错误）——默认展开过程 */
   abnormal: boolean;
@@ -140,25 +152,13 @@ export function buildProcessItems(rows: readonly Row[]): TurnItem[] {
   return items;
 }
 
-/** 最终回答行：最后一条非空、非流式的 assistant 文本行——且其后不能再有工具/正文。 */
-function findFinalIndex(rows: readonly Row[]): number {
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i];
-    if (row === undefined || row.kind !== "assistant") continue;
-    if (row.streaming === true) return -1;
-    if (row.text.trim() === "") continue;
-    for (let j = i + 1; j < rows.length; j++) {
-      const after = rows[j];
-      if (after === undefined) continue;
-      if (after.kind === "tool") return -1;
-      if (after.kind === "assistant" && after.text.trim() !== "") return -1;
-    }
-    return i;
-  }
-  return -1;
+/** 回答行：非空、非流式的 assistant 文本（中断的半截回答也算——保持可见）。 */
+function isAnswerText(row: Row): boolean {
+  return row.kind === "assistant" && row.text.trim() !== "" && row.streaming !== true;
 }
 
-/** 轮布局：完成轮把「最终回答之前的过程」折出；运行中/无最终回答不折。
+/** 轮布局（R228）：工作段（思考/工具，可折）与回答段（永远在明面）按真实顺序交替；
+ *  回答行自带的思考挂在回答段自己头上（展开时渲染在自己文字上方，归属不漂移）。
  *  审批/提问行不进官方对话流（参照实现的行模型无这两种交互行；data 仍留在 store）；
  *  压缩失败的非致命 error 行同理不进正文（痕迹由压缩行承载，compaction.md §4.11）。 */
 export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
@@ -173,45 +173,61 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
   while (leadEnd < rows.length && rows[leadEnd]?.kind === "user") leadEnd += 1;
   const leading = rows.slice(0, leadEnd);
   const bodyRows = rows.slice(leadEnd);
-  const finalIndex = findFinalIndex(bodyRows);
   const abnormal = rows.some(
     (row) => row.kind === "error" || (row.kind === "assistant" && row.interrupted === true),
   );
-  if (finalIndex < 0) {
-    return {
-      leading,
-      process: buildProcessItems(bodyRows),
-      trailing: [],
-      foldable: false,
-      abnormal,
-    };
-  }
-  const candidate = bodyRows.slice(0, finalIndex);
-  const finalRow = bodyRows[finalIndex];
-  const finalHasReasoning =
-    finalRow?.kind === "assistant" && finalRow.reasoning !== undefined && finalRow.reasoning !== "";
-  // 压缩行是这一回合工作的一部分：显式接纳（否则含压缩行的长回合永远折不起来），
-  // 且不是 groupable——在「已工作」组里单独占一格
-  const allProcess = candidate.every(
-    (row) => row.kind === "assistant" || row.kind === "tool" || row.kind === "compaction",
-  );
-  if ((candidate.length > 0 || finalHasReasoning) && allProcess) {
-    return {
-      leading,
-      process: buildProcessItems(candidate),
-      final: bodyRows[finalIndex],
-      trailing: bodyRows.slice(finalIndex + 1),
-      foldable: true,
-      abnormal,
-    };
-  }
-  return {
-    leading,
-    process: buildProcessItems(bodyRows),
-    trailing: [],
-    foldable: false,
-    abnormal,
+
+  const segments: TurnSegment[] = [];
+  let work: Row[] = [];
+  const flushWork = (): void => {
+    const items = buildProcessItems(work);
+    if (items.length > 0) segments.push({ kind: "work", items });
+    work = [];
   };
+  for (const row of bodyRows) {
+    if (row.kind === "assistant" && isAnswerText(row)) {
+      const reasoning =
+        row.reasoning !== undefined && row.reasoning !== ""
+          ? { key: row.rowId, text: row.reasoning }
+          : undefined;
+      flushWork();
+      segments.push(
+        reasoning === undefined ? { kind: "text", row } : { kind: "text", row, reasoning },
+      );
+      continue;
+    }
+    // 压缩行是这一回合工作的一部分：显式接纳（否则含压缩行的长回合永远折不起来）
+    if (row.kind === "assistant" || row.kind === "tool" || row.kind === "compaction") {
+      work.push(row);
+      continue;
+    }
+    // 致命错误等散行：原样可见，且打断工作段
+    flushWork();
+    segments.push({ kind: "raw", row });
+  }
+  flushWork();
+
+  // 可折叠（R229 修订）：只有**最终回答**留在明面（dsh foldedReplies:'final' /
+  // ZCode visibleAssistantTextRow 同效），最终回答之前的工作段**和中间回答**都收进
+  // 折叠体——此前中间回答留明面（dsh 'all' 档），多步轮折叠后剩一串悬空旁白，读作破损。
+  // 条件：最后一段回答之后只剩散行（错误等保持可见）、回答之前没有散行，
+  // 且回答之前有内容（工作/中间回答）或回答自带思考可收——否则全展开。
+  let lastText = -1;
+  for (let i = segments.length - 1; i >= 0; i--) {
+    if (segments[i]?.kind === "text") {
+      lastText = i;
+      break;
+    }
+  }
+  const before = lastText < 0 ? [] : segments.slice(0, lastText);
+  const after = lastText < 0 ? [] : segments.slice(lastText + 1);
+  const foldable =
+    lastText >= 0 &&
+    before.every((segment) => segment.kind !== "raw") &&
+    after.every((segment) => segment.kind === "raw") &&
+    (before.length > 0 ||
+      segments.some((segment) => segment.kind === "text" && segment.reasoning !== undefined));
+  return { leading, segments, foldable, abnormal };
 }
 
 export type { AssistantRow };

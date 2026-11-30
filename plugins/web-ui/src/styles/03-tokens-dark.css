@@ -13,6 +13,8 @@
   --henira-text-subtle: #b4b1ac;
   --henira-text-subtlest: #7e7d79;
   --henira-card-bg: #212121;
+  /* 工具结果卡底色（R228）：暗色比页面 #191919 略亮一档，保持“浮起”但不发灰 */
+  --henira-card-surface: #1f1f1f;
   --henira-accent: #e8e6e3;
   --henira-accent-hover: #d0cfcc;
   --henira-accent-text: #111111;
