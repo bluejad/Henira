@@ -92,8 +92,9 @@
   margin: var(--henira-space-1) 0 0 var(--henira-space-2);
   border-left: 1px solid var(--henira-border);
   padding-left: var(--henira-space-4);
-  /* 与搜索卡体同口径（R230 统一）：展开内容再高也只在帽内滚 */
-  max-height: min(400px, 50vh);
+  /* 与搜索卡体同口径（R230 统一；R231 改 240px）：展开内容再高也只在帽内滚
+     （[ZCode] ToolCallBody 预览体 max-h-60 同值） */
+  max-height: 240px;
   overflow-y: auto;
 }
 
@@ -842,8 +843,8 @@
   gap: 2px;
   min-width: 0;
   /* 展开全量后卡体在帽内自滚，头行（N 个路径/复制）钉在卡顶，页面不撑长
-     （[dsh] 组体同款：min(400px,50vh) + stable，页高零变化） */
-  max-height: min(400px, 50vh);
+     （R231 定 240px，[ZCode] ToolCallBody max-h-60 同值；gutter stable 防跳动） */
+  max-height: 240px;
   overflow-y: auto;
   scrollbar-gutter: stable;
   font-family: var(--henira-mono);
