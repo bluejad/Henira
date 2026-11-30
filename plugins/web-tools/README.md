@@ -20,4 +20,4 @@ web 工具件（不占槽位，inject `tools` + `web`，D-096）：`web_search` 
 - **输出限额双层**：provider 内部 200k 字符；宿主统一出口限量默认 2000 行 / 50KB 先行生效，
   卡片按有效截断（`meta.truncated || row.output.truncated`）显示（R224）
 
-判据 ↔ 测试：`index.test.ts`（注册与只读 2 + execute 5 + 格式化 2）。
+判据 ↔ 测试：`index.test.ts`（注册与只读 / execute / 格式化）。

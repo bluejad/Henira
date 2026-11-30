@@ -12,4 +12,4 @@ Tavily 搜索 provider（不占槽位，inject `web` + `config`，D-096）：向
 - 设计决定：[10-decisions.md](../../docs/10-decisions.md) D-096；契约出处
   [interfaces.md](../../docs/20-architecture/interfaces.md) §web
 
-判据 ↔ 测试：`index.test.ts`（请求形状 1 + 响应映射 2 + 接线 2）。
+判据 ↔ 测试：`index.test.ts`（请求形状 / 响应映射 / 接线）。

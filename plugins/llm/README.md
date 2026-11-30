@@ -32,5 +32,5 @@ createHarness().use(llmPlugin()); // 无 options；inject: ["config"]——装�
 | ----------------------- | --------------------------------------------------------------------------------------------- |
 | stream-parts.test.ts    | P3 三不变量映射侧（roadmap M2 判据⑥）+ 截断 tool-call 不产事件                                |
 | messages.test.ts        | 消息翻译各 role / 工具结果回灌                                                                |
-| idle-stream.test.ts     | 静默超时掐流 / 活动重置 / 关流清理（R193，4 例）                                              |
+| idle-stream.test.ts     | 静默超时掐流 / 活动重置 / 关流清理（R193）                                                    |
 | session-headers.test.ts | 会话头判定矩阵（两条 Go 路由命中 / Zen 与自建不命中 / 子域与归一 / 缺 id 不发，R207 / D-090） |

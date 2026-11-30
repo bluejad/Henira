@@ -32,9 +32,9 @@ inject `["session", "llm", "config", "loop", "tools"]`，进 defaultPreset、属
 | prompt.ts     | 英文摘要指令（分节 + 防注入 + 旧摘要 + 用户说明）        | §4.6                     |
 | digest.ts     | 无模型阶梯：超长步单元替换                               | §4.9                     |
 
-判据 ↔ 测试：`selection.test.ts`（尾部/在途/系统/滚动 4 例）、`summarizer.test.ts`（同形/裁剪/工具调用/
-截断/空正文/I-7/中止 6 例）、`compaction.test.ts`（压力全链、溢出重发、熔断、小窗口 digest、手动三态、
-停止 7 例）；协议侧 `context-budget.test.ts` / `context-meter.test.ts` / `projection-compaction.test.ts`，
+判据 ↔ 测试：`selection.test.ts`（尾部/在途/系统/滚动）、`summarizer.test.ts`（同形/裁剪/工具调用/
+截断/空正文/I-7/中止）、`compaction.test.ts`（压力全链、溢出重发、熔断、小窗口 digest、手动三态、
+停止）；协议侧 `context-budget.test.ts` / `context-meter.test.ts` / `projection-compaction.test.ts`，
 session 侧 `derive-compaction.test.ts`。
 
 ## 边界

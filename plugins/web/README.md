@@ -41,5 +41,5 @@ await web.fetch({ url: "https://example.com" });
 | index.ts      | 工厂（占 web 槽、inject config）+ 注册表 + 选择 + 截断 | D-096 / interfaces.md §web |
 | http-fetch.ts | 内置 http 抓取 provider（安全闸 + html→markdown）      | D-096 安全姿态             |
 
-判据 ↔ 测试：`index.test.ts` 17 例（选择语义 / 截断 / 内置 provider / 摘要补齐）与
-`http-fetch.test.ts` 22 例（本地 server 布景：安全闸 / 转换 / meta / R224 防护）。
+判据 ↔ 测试：`index.test.ts`（选择语义 / 截断 / 内置 provider / 摘要补齐）与
+`http-fetch.test.ts`（本地 server 布景：安全闸 / 转换 / meta / R224 防护）。

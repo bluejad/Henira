@@ -36,4 +36,4 @@ const r = await ctx
 | exec.ts   | spawn / 每流尾 20KB / timeout 竞速 / 进程树杀 / env 净化覆盖     | D-065 决定 4                 |
 | shells.ts | bash / powershell 可执行探测（pwsh 7 → 5.1）+ UTF-8 包装         | D-065 决定 5                 |
 
-判据 ↔ 测试：`shell.test.ts`（真实 spawn 6 例：跑通 / 非零退出与 stderr 分流 / 超时杀树 / env / cwd / abort 杀树；另 3 例时长钳位与非法命令/shell 值校验）。
+判据 ↔ 测试：`shell.test.ts`（真实 spawn：跑通 / 非零退出与 stderr 分流 / 超时杀树 / env / cwd / abort 杀树；另有时长钳位与非法命令/shell 值校验）。

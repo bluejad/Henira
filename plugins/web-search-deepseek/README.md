@@ -17,6 +17,7 @@ server tool（[dsh] web-search-deepseek 同形状；参数名以官方文档为�
 ## 响应映射
 
 `web_search_tool_result` 块出条目（url/title/page_age）；text 块 `citations[].cited_text`
-按 url 拼 snippet（首见者胜）；url 去重；无结果块 = 结构化错误（未触发原生搜索）。
+按 url 拼 snippet（首见者胜）；url 去重。两种零源不混谈（R225）：**无结果块** = 未触发
+原生搜索，报结构化错误；**有结果块但零条** = 正常空结果（与 Tavily 零命中同形）。
 
-判据 ↔ 测试：`index.test.ts`（请求形状 1 + 响应映射 3 + 接线 2）。
+判据 ↔ 测试：`index.test.ts`（请求形状 / 响应映射 / 接线）。
