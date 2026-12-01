@@ -1,9 +1,26 @@
 {
   "name": "@henira/server",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "HTTP + SSE 宿主：事件账本、行投影、REST 与插件管理端点",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "packages/server"
+  },
   "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.test.*"
   ],
   "exports": {
     ".": {

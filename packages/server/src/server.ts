@@ -29,6 +29,8 @@ export interface ServerOptions {
   token?: string;
   /** llm 槽位替换（测试 / demo 注入；默认官方 llmPlugin） */
   llm?: ServiceDefinition<LlmService>;
+  /** settings.json 未写 model 时的缺省模型（--mock demo 用 "mock/mock"） */
+  defaultModel?: string;
   /** 基础插件清单（henira.config.ts 的 plugins；非空 = 听它的，空/缺省 = 出厂清单 §5 装配三步①） */
   plugins?: readonly PluginEntry[];
   /** web 静态产物目录（缺省自动定位 packages/web/dist-web；找不到 = 纯 API） */
@@ -61,6 +63,7 @@ export async function createServer(opts: ServerOptions = {}): Promise<HeniraServ
     globalDir,
     llm: opts.llm,
     plugins: opts.plugins,
+    defaultModel: opts.defaultModel,
     fanout,
   });
   const dirs = new DirRegistry({ dataDir });
@@ -124,15 +127,20 @@ export async function createServer(opts: ServerOptions = {}): Promise<HeniraServ
   };
 }
 
-/** 从本包 dist 上溯定位 packages/web/dist-web（monorepo 布局；独立安装缺席 = 纯 API） */
-function locateWebDist(): string | undefined {
-  let dir = path.dirname(fileURLToPath(import.meta.url));
+/** 定位 web 静态产物：① monorepo 布局（上溯找 `packages/web/dist-web`）② 随包产物（本包 `dist/web`，
+ *  发布形态——`pnpm build:release` 构建期从 web 包复制）。两处都缺席 = 纯 API 服务。
+ *  monorepo 优先：开发态改 web 后立即生效，不被上一次发布构建的旧副本遮住。 */
+export function locateWebDist(
+  fromDir = path.dirname(fileURLToPath(import.meta.url)),
+): string | undefined {
+  let dir = fromDir;
   for (let i = 0; i < 6; i++) {
     const candidate = path.join(dir, "packages", "web", "dist-web");
     if (existsSync(path.join(candidate, "index.html"))) return candidate;
     const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
+    if (parent === dir) break;
     dir = parent;
   }
-  return undefined;
+  const packaged = path.join(fromDir, "web");
+  return existsSync(path.join(packaged, "index.html")) ? packaged : undefined;
 }

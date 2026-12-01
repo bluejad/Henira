@@ -1,9 +1,27 @@
 {
   "name": "@henira/plugin-web-tools",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "网页工具：web_search / web_fetch",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/web-tools"
+  },
   "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
-    "dist"
+    "dist",
+    "tools",
+    "!dist/**/*.test.*"
   ],
   "exports": {
     ".": {

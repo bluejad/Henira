@@ -5,7 +5,7 @@
 > dsh 约 350 包的成因要拆开看：契约/实现/策略三角色分立的理念已收（槽位进 protocol、换实现走 D-048、
 > 策略叠服务外层，D-049）；不抄的只是"一个角色一个 npm 包"——包数跟真实实现数走，
 > 出现第二种实现（如沙箱版 fs）再拆包零迁移；生成式 catalog / 文档机器是规模的函数（调研坑 1、2），
-> 我们全库当前 29 个包（packages 7 ＋ plugins 18 ＋ examples 2 ＋ test-support 2；目标结构另含 desktop / tui / 5 个计划插件 / examples/cloud，随 M5/M6 与发布后 backlog 落地）用不上，长到那个体量再议。
+> 我们全库当前 30 个包（packages 7 ＋ plugins 19 ＋ examples 2 ＋ test-support 2；目标结构另含 desktop / tui / 7 个计划插件 / examples/cloud，随 M5/M6 与发布后 backlog 落地）用不上，长到那个体量再议。
 > 架构形态依据 **D-010（机制内核 + 一切皆插件）** 与 **D-012（落地细节四条）**。
 > 运行时数据目录（`~/.henira/` 与项目内 `.henira/`）见 [data-directory.md](./data-directory.md)（D-014）。
 

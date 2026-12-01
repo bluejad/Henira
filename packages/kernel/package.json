@@ -1,9 +1,26 @@
 {
   "name": "@henira/kernel",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "机制内核：服务槽位、事件总线、可逆卸载与装配 API（运行时零依赖）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "packages/kernel"
+  },
   "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.test.*"
   ],
   "exports": {
     ".": {

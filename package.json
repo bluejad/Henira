@@ -9,6 +9,7 @@
   "scripts": {
     "typecheck": "tsc -b",
     "build": "tsc -b tsconfig.build.json && cp packages/config-loader/src/models-dev-snapshot.json packages/config-loader/dist/models-dev-snapshot.json && node scripts/copy-web-tokens.mjs",
+    "build:release": "pnpm build && pnpm --filter @henira/web bundle && node scripts/copy-web-dist.mjs",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "pnpm --filter @henira/e2e-browser test",
     "lint": "biome check .",
@@ -17,6 +18,9 @@
     "check:docs": "node scripts/check-docs.mjs",
     "changeset": "changeset",
     "version": "changeset version",
+    "release": "node scripts/release.mjs",
+    "pack:all": "node scripts/pack-all.mjs",
+    "sync:metadata": "node scripts/sync-publish-metadata.mjs",
     "check:ui-locale": "node scripts/check-ui-locale.mjs"
   },
   "devDependencies": {

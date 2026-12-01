@@ -4,13 +4,48 @@
 >
 > Open-source Agent Harness framework — the kernel provides mechanisms only; everything else is a plugin.
 
-**当前状态：架构设计已定稿（[docs/INDEX.md](./docs/INDEX.md)），M2 引擎闭环 + M3 宿主与界面落地——内核 / 契约 / 五件官方引擎插件（session / llm / tools / approval / loop）+ config-loader + **HTTP/SSE 宿主**（server：账本→行投影器 + REST + SSE + 回环三件套）/ **双形态 SDK**（进程内 runtime + 远端 client，同一门面同一行词表）/ **cli**（`henira serve` / `henira run`）/ **web 界面**（React 可嵌入 + 官方界面插件 plugin-web-ui，真插件走公共注册路径）——全库测试绿 + 真浏览器 e2e 进 CI；真实模型已验（DeepSeek / 智谱 coding / Agnes 三家真跑），离线 demo：`henira serve --mock`。**
+Henira 的内核只做机制（服务槽位 / 事件总线 / 可逆卸载 / 装配 API）；agent 循环、LLM、工具、审批、文件、命令、Web 界面全部是官方插件——与第三方插件同权、同一条注册路径、整包可换（D-010 / P8）。
+The kernel provides mechanisms only (service slots, event bus, reversible unload, assembly API); the agent loop, LLM, tools, approval, files, shell and web UI are all official plugins — equal rights, one registration path, replaceable as whole packages (D-010 / P8).
 
-**Status: architecture finalized (see [docs/INDEX.md](./docs/INDEX.md)); M2 engine loop + M3 hosts & UI complete — kernel / protocol / five official engine plugins (session, llm, tools, approval, loop) + config-loader + HTTP/SSE host (server: ledger→row projector + REST + SSE + loopback trio) / dual-form SDK (in-process runtime + remote client, one facade, one row vocabulary) / cli (`henira serve` / `henira run`) / web UI (React embeddable + official UI plugin plugin-web-ui, a real plugin via the public registration path) — full test suite green + real-browser e2e in CI; real models verified (DeepSeek / Zhipu coding / Agnes), offline demo: `henira serve --mock`.**
+## 快速开始 / Quick start
 
-- 📚 文档总索引 / Docs index：[docs/INDEX.md](./docs/INDEX.md)
-- 🗺️ 里程碑 / Roadmap：[docs/40-roadmap.md](./docs/40-roadmap.md)
-- 🤖 给写码 AI 的规矩 / Rules for coding agents：[AGENTS.md](./AGENTS.md)
+```bash
+# 离线 demo：内置 mock 模型，无需 API key
+npx @henira/cli serve --mock
+```
+
+浏览器打开终端打印的地址（默认只绑 `127.0.0.1`、随机端口；握手信息在 `~/.henira/state/server.json`）。
+
+```bash
+# 或全局安装
+npm install -g @henira/cli
+henira serve --mock
+```
+
+Offline demo: built-in mock model, no API key required. Open the address printed by the CLI (loopback-only, random port; handshake at `~/.henira/state/server.json`).
+
+接入真模型：在 `~/.henira/config/settings.json` 指定 `model`，密钥放 `~/.henira/config/credentials.json`（或用界面设置页）。To use a real model, set `model` in `~/.henira/config/settings.json` and put the key in `~/.henira/config/credentials.json` (or use the settings UI).
+
+## 能力 / Features
+
+- **事件溯源会话**：JSONL 账本、回放、fork；模型历史派生而非存储。Event-sourced sessions: JSONL ledger, replay, fork; model history is derived, not stored.
+- **双形态 SDK**：进程内 runtime 与远端 client，同一门面同一行词表。Dual-form SDK: in-process runtime and remote client, one facade, one row vocabulary.
+- **HTTP + SSE 宿主**：REST + 流式行投影 + 断档不猜的重连协议。HTTP + SSE host: REST, streaming row projection, gap-free reconnect protocol.
+- **19 个官方插件**：fs / shell / web 搜索与抓取 / 压缩 / MCP / 审批 / 提问 / 熔断；全部可整包替换。19 official plugins: fs, shell, web search & fetch, compaction, MCP, approval, ask-user, breaker — all replaceable as whole packages.
+- **可嵌入 Web 界面**：React + `createWebApp(client)`；官方界面本身也是插件。Embeddable web UI: React + `createWebApp(client)`; the official UI is itself a plugin.
+- **插件规范**：版本目录 + 内容包 + `engine/` 代码槽；手动安装，无市场入口（v0.1.0）。Plugin spec: version directories, content packs, `engine/` code slot; manual install, no marketplace entry (v0.1.0).
+
+## 插件作者 / Plugin authors
+
+插件规范（唯一事实）：[docs/20-architecture/plugins.md](docs/20-architecture/plugins.md) —— 目录结构、`plugin.json`、槽位格式、UI 模块契约、版本兼容、手动安装与卸载。
+Plugin spec (single source of truth): [docs/20-architecture/plugins.md](docs/20-architecture/plugins.md) — layout, manifest, slot formats, UI module contract, version compatibility, manual install/uninstall.
+
+## 文档 / Docs
+
+- 📚 总索引 / Index：[docs/INDEX.md](docs/INDEX.md)
+- 🗺️ 路线图 / Roadmap：[docs/40-roadmap.md](docs/40-roadmap.md)
+- 🧭 架构原则 / Principles：[docs/20-architecture/principles.md](docs/20-architecture/principles.md)
+- 🤖 给写码 AI 的规矩 / Rules for coding agents：[AGENTS.md](AGENTS.md)
 
 | 约定 / Convention      | 值 / Value                        |
 | ---------------------- | --------------------------------- |
@@ -20,3 +55,4 @@
 | 许可证 / License       | MIT                               |
 
 > Node 版本：库与门禁底座 ≥ 20.3（`AbortSignal.any` 自 20.3 起）；`examples/*` 以 Node 类型剥离直跑 TS，需 ≥ 22.6。
+> Node: library/gate baseline ≥ 20.3 (`AbortSignal.any` since 20.3); `examples/*` run TS with type stripping and need ≥ 22.6.

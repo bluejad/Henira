@@ -1,9 +1,26 @@
 {
   "name": "@henira/protocol",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "description": "契约层：槽位接口、事件注册表、DTO 与决策词表（运行时零依赖）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "packages/protocol"
+  },
   "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.test.*"
   ],
   "exports": {
     ".": {

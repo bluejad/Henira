@@ -512,10 +512,10 @@ interface PluginEntry {
   definition?: ServiceDefinition;    // 引擎插件装配物；纯内容包省略（不占槽位，由读者扫目录）
   options?: Record<string, unknown>; // 插件参数（settings 与项目 options 合并后由 config-loader 填入）
 }
-// defaultPreset 共 25 条：引擎 / 能力 / 读者 24 条带 definition（服务件与工具件皆清单条目，D-049）；
-//   web-ui 为 id-only 条目（无引擎 definition，由 web 宿主装载其界面件，D-043）；
+// defaultPreset 共 18 条：当前官方 19 个插件包中除 web-ui 外的全部（web-ui 由 web 宿主装载
+//   界面件，D-043，不在 preset）；全部 id-only（definition 由宿主 / examples 装配时注入运行参数，D-016①）；
 //   已装内容包只以 id + options 出现在装配结果里，供读者按开关过滤。
-export const defaultPreset: PluginEntry[];   // 官方 26 个插件；想基于默认改 = import 后 spread,
+export const defaultPreset: PluginEntry[];   // 官方插件目标 26 个（当前已落码 19）；想基于默认改 = import 后 spread,
                                              // 不设 add/remove 补丁语法（TS 代码即补丁机制）
 export const bundledSkillDirs: string[];     // 官方随包技能目录清单（D-026，读者按清单扫）
 
@@ -1498,7 +1498,7 @@ interface PluginUiHost {
 
   // 数据
   useResource(address: string): ResourceSnapshot; // ✓ C5（plugin-mcp 数据泵：2s 共享轮询 / 越权地址返回 failed 快照、不订阅）；React hook 语义：仅 render 期调用
-  listPlugins(filter?: { category?: string }): Promise<PluginInfo[]>; // ✓ 批 C（GET /api/plugins；管理面数据源；category 过滤预留）
+  listPlugins(filter?: { category?: string }): Promise<PluginInfo[]>; // ✓ 批 C（GET /api/plugins；只返回 enabled 件；filter 当前未消费——签名预留）
   listDir(path: string): Promise<DirEntry[]>; // ✓ M3（经 server files 端点）；只限会话工作区；隐藏项不返
   readWorkspaceFile(path: string): Promise<WorkspaceFileContent>; // ✓ R190（预览缝 read() 的宿主实现；经 GET /api/sessions/:id/file；旧宿主缺 = 预览仅行快照）
   listSessionsByCwd(cwd: string): Promise<SessionRef[]>; // ✓ M3 / R202（经 GET /api/sessions；cwd 过滤 + 保留 title + updatedAt 降序）
@@ -1540,22 +1540,13 @@ interface PluginInfo {
   name: string;
   version: string;
   description?: string;
-  category?: string;
   enabled: boolean;
-  broken?: string; // 损坏原因；正常时缺省
-  slotKinds?: string[]; // 已识别槽位类型（skills / commands / hooks / mcp / locales / themes / agents / ui）
 }
 
-// 插件管理面详情（D-029）：hooks 事件 / 命令、mcp 连接目标必须可见
-interface PluginDetail extends PluginInfo {
-  path: string; // 版本目录或插件根
-  versions: string[]; // 已装版本
-  activeVersion: string; // settings 钉的版本，缺省最高
-  dataSize?: number; // plugins-data/<id>/ 占用
-  uiSlots?: string[]; // ui.slots 声明（D-031）；运行时注册仍是权威
-  hooks?: { name: string; event: string; command: string }[];
-  mcp?: { name: string; target: string; confirmed: boolean }[]; // command 或 url 的展示串 + D-030 确认态（C5）
-}
+// 管理面数据源 = GET /api/plugins → { plugins: PluginState[], fingerprint }
+//   （PluginState 形状见 packages/config-loader/src/discovery.ts 与 plugins.md §5：
+//    source / forms / enabled / state / reason / warnings / mcp…）。
+//   PluginDetail（versions / activeVersion / dataSize / hooks / mcp 详情）尚未落码——详情面随 M4 管理面收口。
 
 interface DirEntry {
   name: string;

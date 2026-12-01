@@ -84,6 +84,7 @@ async function serve(args: Args): Promise<void> {
     host: args.flags.get("host"),
     plugins,
     llm: args.flags.has("mock") ? mockLlmService() : undefined,
+    defaultModel: args.flags.has("mock") ? "mock/mock" : undefined,
   });
   console.log(`henira serve listening on ${server.url}`);
   console.log("handshake: ~/.henira/state/server.json (clients discover via this file)");
@@ -107,6 +108,7 @@ async function run(args: Args): Promise<void> {
   const runtime = await createRuntime({
     plugins,
     llm: args.flags.has("mock") ? mockLlmService() : undefined,
+    defaultModel: args.flags.has("mock") ? "mock/mock" : undefined,
   });
   const session = await runtime.createSession({ cwd: process.cwd() });
 

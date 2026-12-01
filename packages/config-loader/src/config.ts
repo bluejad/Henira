@@ -44,6 +44,8 @@ export interface ConfigLoaderOptions {
   projectDir?: string;
   /** 测试注入 fetch（undefined = 不拉取，快照/缓存兜底） */
   fetchImpl?: typeof fetch;
+  /** settings.json 未写 model 时的缺省模型（demo / 嵌入方注入；如 --mock 的 "mock/mock"） */
+  defaultModel?: string;
 }
 
 interface SettingsFile {
@@ -103,7 +105,7 @@ export function createConfigService(opts: ConfigLoaderOptions): HeniraConfigServ
     async model(id?: string): Promise<ModelConfig> {
       await load();
       const settings = await readJson<SettingsFile>("settings.json");
-      const modelId = id ?? settings?.model;
+      const modelId = id ?? settings?.model ?? opts.defaultModel;
       if (modelId === undefined) throw new NoDefaultModelError();
       const { provider, model } = splitModelId(modelId);
       const overrides = await readJson<ModelsOverrideFile>("models.json");

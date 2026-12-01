@@ -61,6 +61,18 @@ describe("ConfigService（D-013②）", () => {
     await expect(svc.model("just-a-name")).rejects.toThrow(/<provider>\/<model>/);
   });
 
+  it("defaultModel：settings 未写时兜底；settings 写了优先（--mock 零配置 demo）", async () => {
+    const mock = await service({ defaultModel: "mock/mock" });
+    await expect(mock.model()).resolves.toMatchObject({ provider: "mock", model: "mock" });
+
+    await write("settings.json", { model: "zhipuai/glm-4.6" });
+    const configured = await service({ defaultModel: "mock/mock" });
+    await expect(configured.model()).resolves.toMatchObject({
+      provider: "zhipuai",
+      model: "glm-4.6",
+    });
+  });
+
   it("credential()：credentials.json 读 key；缺失 → CredentialMissingError（不读 env，D-030）", async () => {
     await write("credentials.json", { providers: { zhipuai: "sk-secret" } });
     const svc = await service();

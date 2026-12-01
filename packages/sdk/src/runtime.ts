@@ -137,6 +137,8 @@ export interface RuntimeOptions {
   /** 基础插件清单（henira.config.ts 的 plugins；非空 = 听它的，空/缺省 = 出厂清单。
    *  条目 definition 在场 = 替换该官方件的实现；目录件由 preparePlugins 发现追加） */
   plugins?: readonly PluginEntry[];
+  /** settings.json 未写 model 时的缺省模型（--mock demo 用 "mock/mock"） */
+  defaultModel?: string;
 }
 
 /** 官方五件 id：不给关/不给版本钉/不可卸载（§5 :222 / §6.4） */
@@ -553,6 +555,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           globalDir,
           // R198：项目级权限规则住项目数据目录（与 server 同路径规则）
           projectDir: path.join(dataDir, "projects", projectKey(cwd)),
+          ...(opts.defaultModel !== undefined ? { defaultModel: opts.defaultModel } : {}),
         }),
     });
     for (const item of preparedNow.definitions) {

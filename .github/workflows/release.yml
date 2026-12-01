@@ -1,0 +1,54 @@
+# 发布（0.1.1 起用；v0.1.0 由项目所有者本机手工发布，见 scripts/release.mjs）
+# 手动触发；构建与发布同一 job（发布物必须就是构建物）。需要仓库 secret NPM_TOKEN
+# （granular access token，publish 权限；或改用 npm trusted publishing 后删掉该 env）。
+# 发布后推 tag；GitHub Release 说明在仓库页手工补。
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只构建 + 打印发布计划，不 publish（true / false）"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: "https://registry.npmjs.org"
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build:release
+
+      - name: 发布计划（dry run）
+        if: inputs.dry_run == 'true'
+        run: pnpm changeset status
+
+      - name: Publish
+        if: inputs.dry_run != 'true'
+        run: pnpm changeset publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
+
+      - name: Push tags
+        if: inputs.dry_run != 'true'
+        run: git push --follow-tags

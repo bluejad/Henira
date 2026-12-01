@@ -45,6 +45,9 @@ _无。M1 开工前的阻塞项已全部定稿。_
 
 _已定稿归档区（勾掉的问题在这里留一行结论 + 指向）_
 
+- ✅ **插件规范 v0.1.0 定稿审（2026-12-01，D-098）**——补「手动安装与卸载」章（安装 = 版本目录在盘上，AI 写 / 用户手动放同义；无 `plugin add` / 安装器 / 市场 / zip 导入）；§3.1 版本与兼容（`engines` 前缀匹配语法写实、宿主版本 = 装配方包版本、v0.x 同版本线）；状态模型对齐代码（`source` / `forms` / `enabled` / `state` / `reason`；`replaced` 标注未落码）；计数收敛 = 官方插件目标 26（当前 19）+ 7 宿主/基础包 = 26 npm 包、defaultPreset 18 条 id-only；`PluginInfo` 对齐门面实形；项目级链标注 v1 只扫用户级。
+- ✅ **v0.1.0 发布链（2026-12-01，D-098）**——fixed 全仓一号 + changesets（config 修正 + 首个 0.1.0 changeset）；26 包元数据 / LICENSE / publishConfig（npmjs registry）；web 产物构建期复制进 server 包（修 npm 安装形态无界面）；`release.yml`（手动 dispatch，0.1.1 起用）；演练 = `changeset version` + 26 包 pack + 干净目录安装 `henira serve --mock` + `npm publish --dry-run` 全过；**真 publish 待所有者执行**。
+
 - ✅ 文档结构粒度——docs/ 16 份文件（2026-11-11，D-009；2026-11-12 增 plugins.md、2026-11-13 增 hosts.md 后为 17；2026-11-14 调研存档定为两份、总数 16，D-047）
 - ✅ 架构形态——机制内核 + 一切皆插件，官方语义包可整包替换（2026-11-11，D-010）；放弃"语义内核 + 只增不改"方案
 - ✅ 守护方式——**不做 conformance 套件**（YAGNI，开源用户自主组装责任自负；生态成熟后再评估）；官方默认 = 安全默认 + 文档责任声明（D-010 配套）

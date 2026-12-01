@@ -99,6 +99,8 @@ export interface RegistryOptions {
   /** 基础插件清单（henira.config.ts 的 plugins；非空 = 听它的，空/缺省 = 出厂清单
    *  defaultPreset——§5 装配三步①。条目 definition 在场 = 替换该官方件的实现） */
   plugins?: readonly PluginEntry[];
+  /** settings.json 未写 model 时的缺省模型（--mock demo 用 "mock/mock"） */
+  defaultModel?: string;
   fanout: Fanout;
 }
 
@@ -807,6 +809,9 @@ export class SessionRegistry {
           globalDir: this.#opts.globalDir,
           // R198：项目级权限规则住项目数据目录（data-directory §2.1）
           projectDir: path.join(this.#opts.dataDir, "projects", projectKey(cwd)),
+          ...(this.#opts.defaultModel !== undefined
+            ? { defaultModel: this.#opts.defaultModel }
+            : {}),
         }),
     });
     for (const item of prepared.definitions) {
