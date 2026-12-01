@@ -69,8 +69,11 @@
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
 }
 
-/* 工具行箭头：静态安静、悬停发声；展开态旋转（显隐仍归 hover/focus——参照同款） */
+/* 工具行箭头：静态安静、悬停发声；展开态旋转 + 常显（R232：ZCode isExpanded→
+   opacity-100 同款——此前只旋转不管显隐，鼠标移开后箭头隐着旋转） */
 .henira-row-caret {
+  display: inline-flex;
+  flex: none;
   opacity: 0;
   transition:
     opacity 0.12s ease,
@@ -85,6 +88,7 @@ button:focus-visible > .henira-row-caret {
   opacity: 1;
 }
 .henira-row-caret.is-open {
+  opacity: 1;
   transform: rotate(90deg);
 }
 

@@ -202,16 +202,19 @@ export function ToolRow(props: ToolRowProps): React.ReactNode {
         </span>
       ) : null}
       {props.diff !== undefined ? <span className="henira-row-diff">{props.diff}</span> : null}
-      {/* 右侧收口：状态词与展开箭头固定贴行尾（此前 status 跟着次要文本漂——R188） */}
+      {/* R232：展开箭头贴文字（8px，同组头/思考头；dsh chevron margin-left / ZCode
+          inline-flex 同构）——此前被 spacer 钉到行最右，与全站其余四种箭头打架。
+          悬停显形/展开常显规则见 00-motion.css；状态词仍由 spacer 钉行尾（R188 不推翻）。 */}
+      {expandable ? (
+        <span className={`henira-row-caret${open ? " is-open" : ""}`}>
+          <CaretGlyph size={16} />
+        </span>
+      ) : null}
+      {/* 右侧收口：状态词固定贴行尾（此前 status 跟着次要文本漂——R188） */}
       <span className="henira-row-spacer" />
       {props.status !== undefined ? (
         <span className="henira-row-status is-error" title={props.statusTitle}>
           {props.status}
-        </span>
-      ) : null}
-      {expandable ? (
-        <span className={`henira-row-caret${open ? " is-open" : ""}`}>
-          <CaretGlyph size={16} />
         </span>
       ) : null}
     </>
