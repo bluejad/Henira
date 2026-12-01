@@ -35,6 +35,8 @@ _无。M1 开工前的阻塞项已全部定稿。_
 - [ ] TUI 拓扑：**倾向 C1** 薄客户端连本地 server（终端"不起服务"的坑位由发布后 cli 聊天占住）——共同成本是 InteractionService 终端实现；发布后按需求定稿（[hosts.md](./20-architecture/hosts.md) §6）
 - [ ] 移动端层次：**倾向远程客户端先行**（复用①栈；第一步响应式网页 / PWA，原生壳后置）；proot 手机本地执行为执行环境课题单独立项；发布后按需求定稿（移动 UI 词表已随 D-033 推迟）
 - [ ] 本地沙箱插件设计：**倾向暂缓 + 容器过渡**（`henira serve` 跑进容器 / devcontainer 即得隔离；需 SandboxService 新槽位，开工时立 ADR）；与云已定不共用（D-036）
+- [ ] **bundle 分层（dsh 式产品组装）**——**2026-12-01 拍板：v0.1.0 不做**。dsh 的 base / web-app / headless / sdk-app / sdk-minimal 是同一内核的装配套餐（YAML patch 树）；我们的 `henira.config.ts` + defaultPreset 已能表达同一内核的不同组合，首发期加分层 = 多一层分发壳、零消费者。重开条件：出现第二种真实发行形态（headless-only / SDK 最小安装）或 1.0 后拆组时再评估（与版本拆组同议）。
+- [ ] **`henira plugin add` 最小安装口**——**2026-12-01 拍板：v0.1.0 不做**；《插件规范》写「手动安装」章（`~/.henira/plugins/<id>/<version>/` 放入即用、新会话生效），不做命令。理由：安装器要跑 postinstall / 拉依赖树，是新的安全面（信任闸 / 版本目录 / 失败回滚），值得独立 ADR；且 D-019 已定首发「无导入 / 市场入口」，跟市场 / registry 一起做才自洽。重开条件：M6 市场 / registry 设计时同批定（安装源 npm / git / path、信任门、目录布局）。
 - [ ] CI 矩阵（node 20/22/24 × win/linux/mac？）
 - [ ] 文档英文版时机（M4 判据已含 README 英文，docs 是否全翻）
 - [ ] 发布后的 backlog 排期（评测闭环、沙箱、ACP 等协议接入、进程边界 SDK、conformance 守护套件的再评估）
