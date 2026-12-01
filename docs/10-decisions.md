@@ -989,6 +989,8 @@
 
 - **后续修订（R227，2026-11-30）**：撤销「≥60s 改中性措辞『仍在等待模型响应』」。运行中恒「工作中 X 分 X 秒」，秒数照走、不变色。依据最新 ZCode（`ChatLoading` 底部「工作中」+ 秒级计时；顶部完成头被 `!turnRunning` 闸门挡着）与 dsh（`RunningStatus` 底部「深度求索中，用时 X」）——两家都不会把进行中改写成“等待”；长搜索/长思考时模型仍在出字，原措辞与事实不符。落点：`index.tsx`（删 `waitingLong`，恒 `conversation.working`）、`zh.ts`（删 `conversation.waitingModel`）、`00-motion.css`（删 `.henira-waiting`）、`parts.test.tsx`（R227 用例）。
 
+- **后续修订（R233，2026-12-01）**：四家停摆对照收口（ZCode/dsh/opencode/CC 源码取证三问：停摆判定 / 心跳消费 / 套接字收口）+ 默认看门狗 180s→300s。对照结论：①阈值光谱 = CC 90s（默认关，env 才开）/ Henira 180s / dsh 300s / ZCode 600s / opencode 900s（其注释引 DeepSeek 长推理 15min+ 无输出属正常）②「服务端 15s 心跳 + 客户端按字节判死重连」闭环五家只有 opencode 与我们同构（ZCode 协议链路无心跳、dsh 客户端看不见 WS ping、CC 仅旁路通道有）③模型 HTTP 出站五家都无 TCP keepalive/半开清理，悬挂全靠应用层超时收口——R193 五方向对照无缺项。拍板两笔：**维持不做自动重试**（未出字自动重试是四家唯一共同形态：ZCode ≤11 次/dsh 5 次+可见重试行/opencode ≤3 次仅未出字/CC ≤10 次整段重来；拒绝理由 = 罕见事件不值为它新增一类重试行与模糊错误语义，出过字后 opencode 与本实现同样直接报错）；**默认放宽 300s 对齐 dsh**（同族 provider 官方 harness 实践；误杀活思考流 = 丢整回合，代价不对称；Agnes 83s 实测余量 2×→3.6×）。落点：protocol 常量与注释、interfaces、llm README/service 注释；测试全引用常量零改。
+
 ## D-078 界面收口四件：思考跟底 / 设置铺满 / 左右栏开合（R194）
 
 - **状态**：已定 · 2026-11-23 · 用户实拍四处后拍板「第一个做；第二个铺满，所有设置页统一；footer 显示什么你决定；第四个要加，收起后不要再出现右侧窄条」；✓ 同日落码

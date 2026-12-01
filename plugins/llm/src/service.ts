@@ -37,7 +37,7 @@ export function llmPlugin(): ServiceDefinition<LlmService> {
             headers: sessionHeadersFor(req.model.baseUrl, req.sessionId),
           });
           const mapper = new StreamEventMapper();
-          // 空闲看门狗（R193）：provider 静默上限（settings 可配，默认 180s）。
+          // 空闲看门狗（R193）：provider 静默上限（settings 可配，默认 300s，R233 对齐 dsh）。
           // 掐流走 fused controller——用户中断（signal）与超时（看门狗）都汇到同一 abort 源
           const idleOptions = await config.get<{ streamIdleTimeoutMs?: number }>("plugin-llm");
           const idleTimeoutMs = resolveIdleTimeoutMs(idleOptions?.streamIdleTimeoutMs);

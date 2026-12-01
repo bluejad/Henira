@@ -207,7 +207,7 @@ interface LlmService {
   stream(req: LlmRequest, signal: AbortSignal): AsyncIterable<StreamEvent>;
 }
 // R193 空闲看门狗（官方 plugin-llm 实现）：每一次「等下一个 part」有上限，默认
-// DEFAULT_LLM_STREAM_IDLE_TIMEOUT_MS = 180_000（settings.plugins."plugin-llm".options
+// DEFAULT_LLM_STREAM_IDLE_TIMEOUT_MS = 300_000（R233 四家对照对齐 dsh；settings.plugins."plugin-llm".options
 // .streamIdleTimeoutMs 覆盖）。超时先通过 fused AbortController 掐底层请求，再抛
 // LlmError("LLM_STREAM_IDLE_TIMEOUT")——loop 只透传 name=LlmError 的 code 进 ErrorRow.code，
 // web-ui 据此本地化提示（英文原文折叠保留）。语义边界：只要还在吐 part（文本 / 推理 /

@@ -87,8 +87,10 @@ export const LLM_STREAM_IDLE_TIMEOUT_CODE = "LLM_STREAM_IDLE_TIMEOUT";
 
 /** 流空闲默认上限（毫秒）：任何一次 provider part 等待超过此值即判死。
  *  覆盖口 = settings.json plugins."plugin-llm".options.streamIdleTimeoutMs；
- *  180s 是「慢思考不误杀（Agnes 实测单段思考 83s）／真死能收口」的折中（ZCode 600s、dsh 300s） */
-export const DEFAULT_LLM_STREAM_IDLE_TIMEOUT_MS = 180_000;
+ *  R233 四家对照后 300s 对齐 dsh（DeepSeek 官方 harness 同族实践；opencode 900s 引
+ *  DeepSeek 长推理 15min+ 无输出属正常——误杀活思考流 = 丢整回合，代价不对称故取宽档；
+ *  ZCode 600s、CC 90s 默认关。Agnes 实测单段思考 83s，余量约 3.6×） */
+export const DEFAULT_LLM_STREAM_IDLE_TIMEOUT_MS = 300_000;
 
 // StreamEvent：封闭判别联合（不变量见 P3，测试锁定）：
 // ① tool_call 的 argsText 恒为模型原始 JSON 文本；② usage 先于 finish；③ tool_call 流末集中发。
