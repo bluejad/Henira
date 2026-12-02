@@ -1,6 +1,7 @@
 # 发布（0.1.1 起用；v0.1.0 由项目所有者本机手工发布，见 scripts/release.mjs）
-# 手动触发；构建与发布同一 job（发布物必须就是构建物）。需要仓库 secret NPM_TOKEN
-# （granular access token，publish 权限；或改用 npm trusted publishing 后删掉该 env）。
+# 手动触发；构建与发布同一 job（发布物必须就是构建物）。
+# 认证 = npm trusted publishing（OIDC，2026-12-02 配好，26 包均已绑定本仓库 + 本工作流）：
+# 不再需要 NPM_TOKEN secret；id-token: write 由 npm CLI 换短时凭证，自动带 provenance。
 # 发布后推 tag；GitHub Release 说明在仓库页手工补。
 name: Release
 
@@ -34,6 +35,9 @@ jobs:
           cache: pnpm
           registry-url: "https://registry.npmjs.org"
 
+      # trusted publishing 需要 npm CLI ≥ 11.5.1（Node 22 自带 10.x）
+      - run: npm install -g npm@^11.17.0
+
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm build:release
@@ -46,7 +50,6 @@ jobs:
         if: inputs.dry_run != 'true'
         run: pnpm changeset publish
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
 
       - name: Push tags

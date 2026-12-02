@@ -1380,7 +1380,7 @@
 - **决定**：
   1. **版本线 = 全仓 fixed 一个号**：`@henira/*` 全部包（含 private 的 examples / test-support）随同一条版本线走，v0.x 不拆组；首个 changeset 把全仓推到 `0.1.0`。依据 = dsh 同构实证（其 `release.yml` 注释「every package … all on one version」，`packages/core/agent` 与 `packages/bundle/base` 同为 `0.2.3-alpha.3`）。同仓同发同测的包拆独立版本号 = 假信息，版本差只表示「距上次改动多久」；1.0 后拆组再议。
   2. **工具 = changesets**（`fixed: [["@henira/*"]]`，glob 由 micromatch 展开；changelog = `@changesets/cli/changelog`）。四家参照均未用 changesets（dsh / opencode 自研发布，CC / ZCode 无发布流水线），选它是标准件与 fixed 语义成熟，不引自研发布机器。
-  3. **v0.1.0 手工发布**：项目所有者本机 `pnpm release`（`scripts/release.mjs` 强制 npmjs registry，绕开本机镜像 `.npmrc`；npm 2FA passkey 在手）。CI `release.yml` 为手动 dispatch，**0.1.1 起用**（`NPM_TOKEN` + provenance）；首发不把发布绑在 CI 上。
+  3. **v0.1.0 手工发布**：项目所有者本机 `pnpm release`（`scripts/release.mjs` 强制 npmjs registry，绕开本机镜像 `.npmrc`；npm 2FA passkey 在手）。CI `release.yml` 为手动 dispatch，**0.1.1 起用**（2026-12-02 起 = npm trusted publishing/OIDC：26 包均已绑定 `bluejad/Henira` + `release.yml`，工作流不再依赖 `NPM_TOKEN`，provenance 自动生成）；首发不把发布绑在 CI 上。
   4. **26 个可发布包统一元数据**：license / repository(directory) / homepage / description / `engines.node >=20.3` / `publishConfig { access: public, registry: npmjs }`；根 `LICENSE` 复制进每个包（npm 只收包内 LICENSE）。与 dsh 包元数据同形（其 `packages/core/agent/package.json:1-38`）。
   5. **web 产物随 server 包交付**：构建期 `packages/web/dist-web` → `packages/server/dist/web`；`locateWebDist` monorepo 优先、随包回退。**不新增 server→web 包依赖**——packages.md 规则 3 宿主互不依赖，「复用产物、不依赖包」是既有口径。修复 npm 安装形态下 `henira serve` 只有 API 无界面的缺口。
   6. **README = 根 README 双语单文件扩写**（安装 / 30 秒 demo / 能力 / 插件作者入口）；docs 不翻译（50-open「文档英文版时机」保持）。
@@ -1388,4 +1388,4 @@
   8. **范围**：不做 Docker 镜像、不做 bundle 分层、不建市场（均见 50-open 2026-12-01 裁决）。
 - **理由**：首发要的是「装得上、跑得起来、文档自洽」；版本/工具/发布权三件事一次定死，后续 0.1.x 只做内容。手工首发把 2FA 与回滚都留在人手里，CI 自动发布等第一轮真实发布暴露问题后再接。
 - **落点**：`.changeset/config.json` + `.changeset/v0-1-0.md`；`scripts/sync-publish-metadata.mjs` / `release.mjs` / `pack-all.mjs` / `copy-web-dist.mjs`；`.github/workflows/release.yml`；`packages/server/src/server.ts`（locateWebDist）+ `web-dist.test.ts`；26 包元数据与 LICENSE；`README.md`；`plugins.md` 定稿审（手动安装 / 版本兼容 / 状态模型 / 计数）；`interfaces.md`（defaultPreset 18 条 id-only / PluginInfo）；`packages.md`（30 包）。
-- **测试 / 验收**：七门禁 + bundle + e2e；`pnpm changeset status`；`pnpm pack:all` 26 tarball 清单（无 `workspace:` 残留、LICENSE 在内）；干净目录装全量 tarball → `henira serve --mock` 出 index.html + mock 回合；`npm publish --dry-run` 验元数据；真 publish 后 `npx @henira/cli@0.1.0 serve --mock` 冒烟由项目所有者执行。
+- **测试 / 验收**：七门禁 + bundle + e2e；`pnpm changeset status`；`pnpm pack:all` 26 tarball 清单（无 `workspace:` 残留、LICENSE 在内）；干净目录装全量 tarball → `henira serve --mock` 出 index.html + mock 回合；`npm publish --dry-run` 验元数据；真 publish 后 `npx @henira/cli@0.1.0 serve --mock` 冒烟已通过（2026-12-01，UI 200 + mock 回合）。
