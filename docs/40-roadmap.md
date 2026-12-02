@@ -86,7 +86,7 @@
 
 ## M5 官方插件二批
 
-**前置**：plugin-subagent 设计文档已出（[subagent.md](./20-architecture/subagent.md)，2026-12-02 工作稿 v1.4——四家亲证复核 + 两路独立盲审 + 本仓补读 + 所有者拍板「子代理审批/提问一律不问」（§3.9 改判）；改动面清单见 §4.1；落码按 §16 分批）；plugin-tasks 设计文档同批定稿；**plugin-compaction 已提前落码（2026-11-26，D-091，不再等 M5）**
+**前置**：plugin-subagent 设计文档已出（[subagent.md](./20-architecture/subagent.md)，2026-12-02 工作稿 v1.4——四家亲证复核 + 两路独立盲审 + 本仓补读 + 所有者拍板「子代理审批/提问一律不问」（§3.9 改判，2026-12-03 已批准）；改动面清单见 §4.1；落码按 §16 分批）；plugin-tasks 设计文档同批定稿；**plugin-compaction 已提前落码（2026-11-26，D-091，不再等 M5）**
 
 **内容**：plugin-subagent / 任务族三件（tasks / plan / todo）（D-041；服务化拆包 D-049——tasks / subagent 服务契约随本批设计文档定稿；plugin-compaction 已提前落码，D-091；**web 族四件（web / web-tools / web-search-deepseek / web-search-tavily）已提前落码（2026-11-28，D-096）替代原计划单件 plugin-fetch**）
 
