@@ -1,8 +1,8 @@
 # 子代理设计（`plugin-subagent`）
 
 > 依据原则 **P1（事件溯源）**、**P2（append-only + 发送投影）**、**P4（带外通道）**、**P6（loop 状态机）**、**P8（一切皆插件）**、**P9（红线）**。
-> 定位：`plugin-subagent` 是**官方外圈插件**（M5 二批；服务件 + 工具件，D-049）。不新增内核事件模式；kernel 包零改动；session / protocol / loop / interaction 有加法——**逐项清单见 §4.1**。
-> 状态：**工作稿 v1.3**（2026-12-02 起草；同日四家源码逐条亲读复核 → v1.1，修订见 §3.5；两路独立盲审后 → v1.2，修订见 §3.7；所有者追问后补读本仓承重代码 → v1.3，修订见 §3.8）。本文不是圣旨——边落码边修订；实施中查出的缺口回写本页。**待项目所有者批准。**
+> 定位：`plugin-subagent` 是**官方外圈插件**（M5 二批；服务件 + 工具件，D-049）。不新增内核事件模式；kernel 包零改动；session / protocol / loop 有加法，approval 插件加「永不问」装配选项——**逐项清单见 §4.1**。
+> 状态：**工作稿 v1.4**（2026-12-02 起草；同日四家源码逐条亲读复核 → v1.1，修订见 §3.5；两路独立盲审后 → v1.2，修订见 §3.7；所有者追问后补读本仓承重代码 → v1.3，修订见 §3.8；同日所有者拍板「子代理审批 / 提问一律不问、直接拒」→ v1.4，见 §3.9）。本文不是圣旨——边落码边修订；实施中查出的缺口回写本页。**待项目所有者批准（§3.9 改判系所有者拍板）。**
 > 事实来源：[dsh]、[opencode]、[ZCode] 公开源码（file:line 可公开对证，见附录 A）+ Claude Code（闭源，仅行为层，不引源码路径）+ 本仓现状。版本：dsh `0.2.3-alpha.3`、opencode V2 `2.4.3`（提交 2026-11-29）、ZCode `4.0.0`（提交 2026-11-23）。
 
 主代理在对话里通过工具把一整段任务派给一个**独立子代理**：子代理有自己的会话账本、自己的上下文窗口、自己的循环与工具面；父代理的上下文里只留一条委托记录和一份最终报告。子代理不是父会话的克隆，也不是线程——它是**同一内核上的另一个会话实例**。
@@ -13,7 +13,7 @@
 
 **是什么**
 
-- 一个官方插件族：`plugin-subagent`（服务件：派发/并发/深度/审批路由/结算）+ `plugin-subagent-tools`（工具件：模型看到的六个工具）。
+- 一个官方插件族：`plugin-subagent`（服务件：派发/并发/深度/结算）+ `plugin-subagent-tools`（工具件：模型看到的六个工具）。
 - 一个**运行时对象**：每次派发 = 新建一本子会话账本 + 一个子 Agent 实例；子代理用同一套 kernel / loop / tools / llm / approval / compaction 服务。
 - 一个**内容读者**：`agents/<名>.md` 工种定义（prompt + 工具白名单 + 模型 + 权限档），由服务件读取。
 
@@ -29,7 +29,7 @@
 
 - 子代理默认共享父会话的 cwd / workspace；不做 worktree 隔离（CC 独有，非四家共识；留 provider 缝）。
 - 子代理不能再派子代理（深度 1，结构性锁死）。
-- 子代理**可以** `ask_user`，但只能经父会话的交互面（带来源标注）；没有交互面时 fail-closed，把问题写进报告（§8）。
+- 子代理**不能** `ask_user`、审批**永不问**：快照内放行、快照外一律拒（v1.4 拍板，dsh / CC 同派；§8 / §3.9）；缺事实把问题写进报告。
 - 调用级 `model` 参数**提供**（可选；只接受可用 chat 模型，解析失败直接报错）；宿主可用设置整体关闭（§5.1）。
 - v1 不做外部后端（Codex / Claude Code / ACP）；provider 缝留好，作为独立包后加。
 
@@ -52,12 +52,12 @@
 父 session（sessions/<parent>/session.v1.jsonl）
   tool/call  subagent
   subagent/start ──────────────▶ 子 session（sessions/<parent>/subagents/<runId>/session.v1.jsonl）
-                                    turn/start … 工具调用 / 审批（转发父 UI）/ 压缩 …
+                                    turn/start … 工具调用 / 审批（快照外自动拒）/ 压缩 …
   subagent/settled ─────────────── 结算（状态 / usage / 谁停的 / settleId）
   user/message source=subagent-settled（经 loop 队列投递：忙时插话 / 闲时开回合）
 ```
 
-子会话和父会话是**同一物种**：同一套事件信封、同一套 JSONL 格式、同一套 derive/投影代码、**自己的会话目录**（`SessionStore` 按目录取单写者锁、账本路径写死 `<dir>/session.v1.jsonl`，一目录一会话是硬约束）。区别只在：子会话没有输入框（用户不直接往里输；审批与提问转发到父 UI；`send_message` 走子会话 loop 自己的插话队列）、工具面被工种定义裁剪、header 多一个父指针与 `subagent` 块。
+子会话和父会话是**同一物种**：同一套事件信封、同一套 JSONL 格式、同一套 derive/投影代码、**自己的会话目录**（`SessionStore` 按目录取单写者锁、账本路径写死 `<dir>/session.v1.jsonl`，一目录一会话是硬约束）。区别只在：子会话没有输入框（用户不直接往里输；审批永不问——快照外自动拒，§8；`send_message` 走子会话 loop 自己的插话队列）、工具面被工种定义裁剪、header 多一个父指针与 `subagent` 块。
 
 ---
 
@@ -90,22 +90,22 @@
 
 ### 3.3 五个原分歧与我们的选择（亲证后修订）
 
-| 分歧         | 四家                                                                                                                         | 我们的选择                                              | 理由                                                                                                                                                         |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 同步还是后台 | 3/4 默认后台（dsh / opencode 一律；ZCode 开关缺省开，关时才前台 + 可选自动转后台）；CC 同步缺省，120s 自动后台**门控默认关** | **一律后台 job**，工具立即返回 activation               | 一套执行模型；要“等”就 `wait_agent`（让出回合），不学 CC 的双通道 + 自动转后台                                                                               |
-| 结果通道     | 后台一律 user-role 通知；“按任务阻塞等结果”只有 ZCode 的 `TaskOutput(block=true)`——**已标 deprecated**                       | **单一轨道：notice**；`wait_agent` = 让出回合直到有输入 | v1 的“`wait_agent` 回报告 + 压掉通知”是双轨，且是 ZCode 试过又废弃的形态；改 dsh 形态后 `delivery` 标记 / 压通知逻辑整段消失                                 |
-| 后台审批     | CC 自动拒（拿不到 UI；`bubble` 例外）；ZCode / opencode 路由父 UI；dsh 全拒（沙箱内无事可问）                                | **按“有没有交互面”**：有 UI 就问，无 UI 才拒            | CC 自动拒的理由原文就是"can't show UI"——它是按交互面判的，只是 CC 的后台默认拿不到 UI；我们的 Web UI 一直在，后台 ≠ 无交互面（dsh 靠沙箱免问，我们没有沙箱） |
-| 父取消       | 后台普遍不传导（四家一致）；CC 同步例外                                                                                      | **不传导**；显式 `interrupt_agent` / UI 停止            | 子代理一旦 accepted 就是独立 job；CC 原文 "should survive when the user presses ESC"                                                                         |
-| 类型定义     | 三家 markdown；dsh preset                                                                                                    | **markdown 工种 + provider 缝**                         | 3:1；preset 的组合能力留给 provider（未来可接 dsh 式 preset）                                                                                                |
+| 分歧         | 四家                                                                                                                         | 我们的选择                                                                           | 理由                                                                                                                                                                                               |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 同步还是后台 | 3/4 默认后台（dsh / opencode 一律；ZCode 开关缺省开，关时才前台 + 可选自动转后台）；CC 同步缺省，120s 自动后台**门控默认关** | **一律后台 job**，工具立即返回 activation                                            | 一套执行模型；要“等”就 `wait_agent`（让出回合），不学 CC 的双通道 + 自动转后台                                                                                                                     |
+| 结果通道     | 后台一律 user-role 通知；“按任务阻塞等结果”只有 ZCode 的 `TaskOutput(block=true)`——**已标 deprecated**                       | **单一轨道：notice**；`wait_agent` = 让出回合直到有输入                              | v1 的“`wait_agent` 回报告 + 压掉通知”是双轨，且是 ZCode 试过又废弃的形态；改 dsh 形态后 `delivery` 标记 / 压通知逻辑整段消失                                                                       |
+| 后台审批     | CC 自动拒（拿不到 UI；`bubble` 例外）；ZCode / opencode 路由父 UI；dsh 全拒（沙箱内无事可问）                                | **一律不问**（v1.4 拍板）：快照内放行、快照外自动拒，前台后台同口径（dsh / CC 同派） | 子代理是提示注入高危上下文，「不可信上下文不得向用户发起交互」是比「有交互面就问」更干净的不变量；转发派曾按「按交互面」设计（v1.2–v1.3），v1.4 改判见 §3.9；沙箱挂账落地后与 dsh `never` 完全对齐 |
+| 父取消       | 后台普遍不传导（四家一致）；CC 同步例外                                                                                      | **不传导**；显式 `interrupt_agent` / UI 停止                                         | 子代理一旦 accepted 就是独立 job；CC 原文 "should survive when the user presses ESC"                                                                                                               |
+| 类型定义     | 三家 markdown；dsh preset                                                                                                    | **markdown 工种 + provider 缝**                                                      | 3:1；preset 的组合能力留给 provider（未来可接 dsh 式 preset）                                                                                                                                      |
 
 ### 3.4 亲证后新增的四个分歧（v1 写错或漏掉的）
 
-| 分歧              | 四家                                                                                                                                                           | 我们的选择                                                     | 理由                                                                                                                                                                          |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 调用级 `model`    | 3/4 有：dsh（宿主开关门控）、opencode（"NEVER set unless the user explicitly asks"）、CC；ZCode 无                                                             | **提供 `model?`**（可选、校验、宿主可整体关）                  | ZCode 的理由是“模型由 Settings / profile 统一决定，暴露调用级后历史 tool call 会持续生成旧 override”——那是它的配置模型；我们事件溯源、解析结果记进子会话 header，重放不重执行 |
-| 子代理 `ask_user` | 2:2——CC、dsh 禁；ZCode、opencode 允许且路由父 UI                                                                                                               | **允许，转发父 UI 带 origin；无交互面 fail-closed**            | 与审批同一原则（按交互面）；我们的 `ask_user` 本就走 `interaction.ask`，转发零增量；禁掉的代价是子代理缺一个事实就得整段作废回报                                              |
-| 工种信任层级      | ZCode 三层（用户级可放宽 / 项目级 `permissionMode` 整个忽略 / 插件只能收紧）；CC 插件忽略 `permissionMode`；opencode 每工种完整 `permissions` 规则集（可放宽） | **一律 restrict-only**（`approval: inherit \| ask`，只能收紧） | 最严的一档，P9；ZCode 自己的注释就是教训——内置 Explore 曾固定 yolo，提示注入后可经 Bash 逃逸                                                                                  |
-| 工种列表放哪      | CC / ZCode 走 `agent_listing_delta` attachment（CC 门控；保 tools-block 缓存）；opencode 拼进工具描述；dsh 用 schema enum                                      | **`system/message`**（账本内，追加写）                         | 与 attachment 同效：工具描述静态、列表变化只追加不改前缀                                                                                                                      |
+| 分歧              | 四家                                                                                                                                                           | 我们的选择                                                                                            | 理由                                                                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 调用级 `model`    | 3/4 有：dsh（宿主开关门控）、opencode（"NEVER set unless the user explicitly asks"）、CC；ZCode 无                                                             | **提供 `model?`**（可选、校验、宿主可整体关）                                                         | ZCode 的理由是“模型由 Settings / profile 统一决定，暴露调用级后历史 tool call 会持续生成旧 override”——那是它的配置模型；我们事件溯源、解析结果记进子会话 header，重放不重执行 |
+| 子代理 `ask_user` | 2:2——CC、dsh 禁；ZCode、opencode 允许且路由父 UI                                                                                                               | **禁**（v1.4 拍板）：从子工具面剔除（CC / dsh 同派）；缺事实写进报告                                  | 与审批同一原则（子代理不得向用户发起交互）；v1.2–v1.3 曾取「允许转发」，v1.4 改判见 §3.9；禁掉的代价是缺一个事实就得整段作废回报，v1.4 接受                                   |
+| 工种信任层级      | ZCode 三层（用户级可放宽 / 项目级 `permissionMode` 整个忽略 / 插件只能收紧）；CC 插件忽略 `permissionMode`；opencode 每工种完整 `permissions` 规则集（可放宽） | **一律 restrict-only**（`approval` 字段 v1.4 随「永不问」移除；`tools` / `disallowedTools` 只能收紧） | 最严的一档，P9；ZCode 自己的注释就是教训——内置 Explore 曾固定 yolo，提示注入后可经 Bash 逃逸                                                                                  |
+| 工种列表放哪      | CC / ZCode 走 `agent_listing_delta` attachment（CC 门控；保 tools-block 缓存）；opencode 拼进工具描述；dsh 用 schema enum                                      | **`system/message`**（账本内，追加写）                                                                | 与 attachment 同效：工具描述静态、列表变化只追加不改前缀                                                                                                                      |
 
 另有两处是我们的加法（四家没有），如实标注、不改：**FIFO 队列**（四家要么报错要么无上限；队列只是把 dsh 文案里的 "wait for an existing child to finish" 自动化——但 dsh 同时用指引劝退“满了别硬派”，我们照抄这段劝退，§5.7）与**重启后不自动续跑**（opencode 会自动续；我们记 `interrupted`，要续用 `send_message`，UI 明示可续）。
 
@@ -195,6 +195,23 @@
 | 7   | 修订 | §8 父侧镜像的**写入者**          | 原文「父的 approval / ask-user 插件经带 `origin` 的请求落父账本」机制不成立：插件跑在子 harness、只写子账本。改为「转发 broker 经父 `SessionService` 写镜像事件」；补父空闲合成锚 `turn="subagent:<runId>"` / `step=0`（校验见 #3）；补子中断 / 父销毁时镜像行按 `cancelled` 收口 |
 | 8   | 补记 | `send()` 直开路径不带 `queueId`  | 现 `send()` 闲时直开走 `startChain(prompt, opts)`，`executeTurn` 的 `queueId` 参数为空。notice 直开必须显式透传 `queueId = notice:<settleId>`（§12.3 已要求「无论冲刷还是插话进场都带」，非新决策，落码别漏）                                                                     |
 
+### 3.9 所有者拍板修订（2026-12-02，v1.3 → v1.4）
+
+所有者提议「和 dsh 一样禁止：子代理审批 / 提问一律不问、直接拒」，作者复核后同意，v1.4 据此改判。三条理由：①子代理是提示注入高危上下文（读不可信文件与网页），「不可信上下文不得向用户发起交互」是比「有交互面就问」更干净的不变量——origin 角标只是缓解，ask_user 的问题文本本身就由子上下文构造；②拒派是多数派，且两家最认真的实现（dsh 沙箱免问、CC 后台自动拒）都不让子代理问；③转发基建（broker / 父账本镜像 / 合成锚 / 取消收口）是批 1 最大新增件，移除后批 1 显著变小变稳。接受的两条代价：ask 模式下实现类子代理受快照限制（full 模式不受影响；父会话攒的会话级允许照常经快照播种）；`ask_user` 禁后缺事实只能写进报告（作废回报，dsh 同款）。
+
+| #   | 事项                             | v1.4 处置                                                                                                                                                                                                                  |
+| --- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 改判范围                         | §3.3「按交互面」、§3.4 ask_user「允许转发」两行已改写为现行选择                                                                                                                                                            |
+| 2   | 随之失效的旧判（历史记录不改写） | §3.5 #5（允许转发）、§3.6 D-039 行、§3.7 #6（父卡数据源）/ #8（`approval: ask`）/ #18（origin 形状）、§3.8 #7（镜像写入者）自 v1.4 起失效；§3.8 #2 / #3 是本仓代码事实（卡片行驱动、校验允许合成锚），照旧成立但暂无消费者 |
+| 3   | §8 重写                          | 快照 + 永不问 + `ask_user` 剔除；转发 broker / 镜像 / 合成锚 / 取消收口全章移除                                                                                                                                            |
+| 4   | 工种 frontmatter `approval` 字段 | 移除（「问」不存在后无收窄可谈）；旧文件按未知字段忽略 + 诊断的既有规则兜底                                                                                                                                                |
+| 5   | §4.1                             | #2 去掉 origin 载荷加法；#3 改为 approval 插件「永不问」装配选项；#5 去掉 `ApprovalRow` / `QuestionRow` 的 `origin?`；#9 的 D-039 修订方向改写                                                                             |
+| 6   | §5.4 `waitingForPermission`      | 删除（永不问 → 恒 false，字段失去意义）                                                                                                                                                                                    |
+| 7   | §16 批 1                         | 去「交互转发（origin）」与 UI 角标；其余不动                                                                                                                                                                               |
+| 8   | §17                              | 新增挂账「审批 / 提问转发父 UI」，写明回头条件                                                                                                                                                                             |
+
+**回头条件**（两条任一）：①内核沙箱落地后，「拒了重派」摩擦仍真实存在且用户要求；②ask 模式实现类委派的作废回报在真实使用中成为明显痛点。账本只加事件不改旧事件，转发将来加回是**纯增量**（旧子账本的 denied 审计对不受影响）。
+
 ---
 
 ## 4. 总体形态
@@ -205,7 +222,7 @@
 2. 服务校验工种、分配名字、检查深度/并发；满则入 FIFO 队列（状态 `queued`）。
 3. 拿到槽位 → 宿主 `agentHost.create()` 建子会话目录 + 子 harness → 写 `subagent/start` → 启动子 loop。
 4. 工具立即返回 `{name, childSessionId, agent, status}`。
-5. 子代理自己跑：模型请求、工具调用、审批与提问（转发父 UI）、压缩（自己的窗口）。
+5. 子代理自己跑：模型请求、工具调用、审批（快照外自动拒，永不问）、压缩（自己的窗口）。
 6. 结算：写 `subagent/settled`（审计事实，含 `settleId`）；包装报告经 **loop 既有队列**投递（`kind:"notice"` 条目）——父忙 = 插话（下一个 step 边界进场，不打断当前工具），父闲且未冻结 = 开新回合，父冻结 = 只入队；进场时落 `user/message source=subagent-settled`（带 `queueId`）。**只有这一条投递轨道。**
 7. UI：父时间线子代理卡片 + notice 行；点开看子会话完整账本。
 
@@ -225,17 +242,17 @@ completed / error / cancelled / interrupted →（send_message）→ running
 
 本批对既有协议与服务的全部加法，逐项列出（落码前在 interfaces.md 定稿）：
 
-| #   | 层                   | 加法                                                                                                                                                                                                                                                      |
-| --- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | SlotMap              | `subagents`（服务槽，`plugin-subagent` 提供）、`agentHost`（宿主槽，server / SDK runtime 提供）                                                                                                                                                           |
-| 2   | 会话事件             | `subagent/start` / `subagent/message` / `subagent/settled` 三变体由 session 包登记为基础变体（非保留域，`compaction/*` 同路）、**不标 `ignorable`**（委托与结算是事实）；`approval/asked` / `question/asked`（及其 decided / settled）载荷加可选 `origin` |
-| 3   | `InteractionService` | 请求可带 `origin` 跨会话转发（子 → 父），`requestId` 不变，答案按 `requestId` 回路由；`InteractionRequest.origin?`；父账本镜像事件由转发 broker 经父 `SessionService` 写入（§8）                                                                          |
-| 4   | `LoopService.send`   | 选项加 `source?` / `settleId?`；`QUEUED_KINDS` 加 `"notice"`（条目带 `source` / `settleId`）；合成投递不解冻；notice 条目不可 `remove` / `promote`；notice 进场一律落 `queueId`（用户插话不带，D-086 不变）                                               |
-| 5   | 行                   | `SubagentRow`、`NoticeRow`；`ApprovalRow` / `QuestionRow` 加 `origin?`                                                                                                                                                                                    |
-| 6   | 子会话 header        | 复用既有 `parentSession`（fork 已在用），加 `parentToolCallId` 与 `subagent{name, agent, model, depth}` 块                                                                                                                                                |
-| 7   | REST / SDK           | §13.3 五端点 + 门面四方法（双形态）；server 删除会话路径先 `disposeTree`                                                                                                                                                                                  |
-| 8   | 子 harness 工具面    | `ToolsService.project(filter)` 已有声明式过滤；补**执行侧强制**（被剔工具即使被调用也拒）与 agentHost 装配级接入                                                                                                                                          |
-| 9   | 既有文档修订         | session.md §2.3 / §2.5（`subagent/*` 路径与 ignorable 例外）、tools-approval.md §3.2 与 D-039（按交互面）、data-directory.md:86（子会话目录形状）                                                                                                         |
+| #   | 层                 | 加法                                                                                                                                                                                                        |
+| --- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | SlotMap            | `subagents`（服务槽，`plugin-subagent` 提供）、`agentHost`（宿主槽，server / SDK runtime 提供）                                                                                                             |
+| 2   | 会话事件           | `subagent/start` / `subagent/message` / `subagent/settled` 三变体由 session 包登记为基础变体（非保留域，`compaction/*` 同路）、**不标 `ignorable`**（委托与结算是事实）                                     |
+| 3   | approval 插件      | 「永不问」装配选项（子 harness 用）：规则链 + 会话允许快照 + 元数据自动放行走完后**不进 `interaction.ask`**，直接落 `approval/decided{decision:'denied', reason:'subagent-no-ask'}`（§8）                   |
+| 4   | `LoopService.send` | 选项加 `source?` / `settleId?`；`QUEUED_KINDS` 加 `"notice"`（条目带 `source` / `settleId`）；合成投递不解冻；notice 条目不可 `remove` / `promote`；notice 进场一律落 `queueId`（用户插话不带，D-086 不变） |
+| 5   | 行                 | `SubagentRow`、`NoticeRow`                                                                                                                                                                                  |
+| 6   | 子会话 header      | 复用既有 `parentSession`（fork 已在用），加 `parentToolCallId` 与 `subagent{name, agent, model, depth}` 块                                                                                                  |
+| 7   | REST / SDK         | §13.3 五端点 + 门面四方法（双形态）；server 删除会话路径先 `disposeTree`                                                                                                                                    |
+| 8   | 子 harness 工具面  | `ToolsService.project(filter)` 已有声明式过滤；补**执行侧强制**（被剔工具即使被调用也拒）与 agentHost 装配级接入                                                                                            |
+| 9   | 既有文档修订       | session.md §2.3 / §2.5（`subagent/*` 路径与 ignorable 例外）、tools-approval.md §3.2 与 D-039（子代理一律不问：快照外自动拒）、data-directory.md:86（子会话目录形状）                                       |
 
 kernel 包（装配 / 槽位机制）零改动；上表全部是词表与选项的加法，不改既有事件语义。
 
@@ -303,13 +320,12 @@ kernel 包（装配 / 槽位机制）零改动；上表全部是词表与选项�
     activity?: {                              // 仅运行中；与无进展提醒同一份事实（ZCode TaskOutput(block=false) 同款）
       lastProgressAt: number;                 // 最近一次“新模型请求或工具调用结束”
       runningTools: { tool: string; since: number; summary?: string }[];   // ≤5 条；summary ≤200 字符
-      waitingForPermission: boolean;          // 卡在审批 / 提问上
     };
   }[];
 }
 ```
 
-容量两项取自 dsh（“do not spawn more agents when capacity is limited”）；我们有队列，超了不会报错，但模型仍应知道何时该收手。`activity` 取自 ZCode：模型非阻塞地看一眼“它在干什么、是不是卡在等我/用户答卡”，比轮询子账本便宜；`waitingForPermission` 让父模型能替用户催一下。上限同 ZCode（在途工具 5 条、文本 200 字符），并行很多时列表与提醒不会无限变长。
+容量两项取自 dsh（“do not spawn more agents when capacity is limited”）；我们有队列，超了不会报错，但模型仍应知道何时该收手。`activity` 取自 ZCode：模型非阻塞地看一眼“它在干什么”，比轮询子账本便宜。上限同 ZCode（在途工具 5 条、文本 200 字符），并行很多时列表与提醒不会无限变长。
 
 ### 5.5 `wait_agent`
 
@@ -367,7 +383,6 @@ description: Reviews code changes for bugs # 必填；模型选择的唯一依�
 tools: [read, grep, glob] # 可选；缺省 * = 全部；[] = 无工具
 disallowedTools: [write, edit] # 可选；先 allow 后 deny，deny 胜
 model: inherit # 可选；inherit（缺省）或 provider/model
-approval: inherit # 可选；inherit（缺省）或 ask（只能收紧，不能放宽）
 maxTurns: 20 # 可选；缺省不设上限（D-045）
 skills: [] # 可选；plugin-skills 落码后生效（M6）
 mcpServers: [] # 可选；父 server 名列表，子代理借父连接（ZCode 同款）
@@ -378,7 +393,7 @@ mcpServers: [] # 可选；父 server 名列表，子代理借父连接（ZCode �
 - `name` 缺省用文件名去 `.md`；`description` 缺失 → **跳过该文件 + 诊断**，不产代理（opencode / CC 同）。
 - `tools` / `disallowedTools` 接受数组或逗号/空格分隔字符串；`*` 只在 `tools` 里表示全部；`disallowedTools` 始终生效。
 - `model: inherit` 用父会话当前模型；`provider/model` 只接受可用 chat 模型，解析失败直接报错（不静默回退父模型）。
-- `approval` 只允许 `inherit` / `ask`；`ask` = 即使父为 full 也强制走审批链（经 `PromptOptions.permissionMode` 传给子代理的每次 run，D-080 按次携带权威）。工种不能把父的 `full` 放宽成“更宽”。字段名避开 D-080 的会话 `permissionMode`（`ask | full`），工种档只有收窄两值。
+- ~~`approval`~~：v1.4 移除——子代理永不问（§8 / §3.9）后「问不问」无从收窄；旧文件里出现该字段按未知字段忽略 + 诊断。
 - `maxTurns` 为正整数；达到后子代理被要求以文本收尾，不再调工具。
 - `skills` 随 `plugin-skills`（M6）生效；`mcpServers` 待子代理 MCP 工具面方案落定（v1 先解析保存、不激活）。
 - `memory` / `hooks` / `color` / `isolation` / `background` 不进 v1；留 frontmatter 扩展位，未知字段忽略并诊断（不拖垮整份定义）。
@@ -386,7 +401,7 @@ mcpServers: [] # 可选；父 server 名列表，子代理借父连接（ZCode �
 ### 6.3 内置工种
 
 - `general-purpose`：`tools: ["*"]`（仍剔除子代理控制工具与 plan 工具），`model: inherit`，无 maxTurns。
-- `explore`：只读搜索工种——`read / grep / glob / web_fetch / web_search`，不写文件、不跑 shell；`model: inherit`、`approval: inherit`（**不**放宽——ZCode 的教训：内置 Explore 曾固定 yolo，提示注入后可经 Bash 逃逸；我们的 explore 连 shell 都不给）；系统提示要求“只报告发现，不改东西”。
+- `explore`：只读搜索工种——`read / grep / glob / web_fetch / web_search`，不写文件、不跑 shell；`model: inherit`；系统提示要求“只报告发现，不改东西”（ZCode 的教训：内置 Explore 曾固定 yolo，提示注入后可经 Bash 逃逸——我们的 explore 连 shell 都不给，v1.4 起子代理一律不问）。
 
 ### 6.4 提权闸：一律只能收紧
 
@@ -394,7 +409,7 @@ mcpServers: [] # 可选；父 server 名列表，子代理借父连接（ZCode �
 
 - `tools` 只能是父工具面的子集；声明父没有的工具 → 剔除 + 告警。
 - `disallowedTools` 照常生效。
-- `approval` 只能是 `inherit` 或 `ask`；不能写 `full`。
+- `approval` 字段已随 v1.4 移除（子代理永不问，§8）；旧文件出现按未知字段处理。
 - `model` 只能 `inherit` 或可用模型；不能绕过凭据/审批链。
 - `mcpServers` 只能引用父会话已声明的 server 名。
 
@@ -420,7 +435,6 @@ interface AgentHostService {
     systemPrompt: string;
     model?: { provider: string; id: string }; // 缺省继承父
     tools?: { allow?: string[]; deny?: string[] };
-    approval?: "inherit" | "ask";
     maxTurns?: number;
     forkAtSeq?: number; // fork provider
   }): Promise<ChildAgentHandle>;
@@ -448,7 +462,7 @@ interface ChildSettlement {
 ```
 
 - `agentHost` 由宿主提供，进 `SlotMap`；第三方宿主同权可实现（P8，无特权路径）。
-- 宿主负责：建子会话目录（`subagents/<runId>/`）/账本、装配同一官方 preset（settings.plugins 过滤，**不装** `plugin-subagent-tools`——子 harness 里没有注册面就是深度 1 的结构锁）、裁剪工具面、把 `interaction` 槽装成转发 broker（§8）、注入系统提示、跑子 loop、写子账本。
+- 宿主负责：建子会话目录（`subagents/<runId>/`）/账本、装配同一官方 preset（settings.plugins 过滤，**不装** `plugin-subagent-tools`——子 harness 里没有注册面就是深度 1 的结构锁）、裁剪工具面、按「永不问」装配子 harness 的 approval（§8；`interaction` 槽不接父）、注入系统提示、跑子 loop、写子账本。
 - **工具面裁剪是实现缺口**：`ToolsService.project(filter)` 已有声明式过滤（模型可见清单），缺的是**执行侧强制**（被剔工具即使被调用也拒）与装配级接入。`agentHost` 装配子 harness 时给 `tools` 槽套过滤视图——属宿主装配细节、不动 kernel；落码时在 interfaces.md 定稿。
 - 插件负责：工种解析、名字分配、并发/深度、队列、结算通知、`subagent/*` 事件、父 UI 投影数据。
 
@@ -472,7 +486,7 @@ interface SubagentSessionHeader extends SessionHeader {
 ### 7.3 新上下文 vs fork
 
 - **spawn**：子会话从空历史开始，只落：
-  - `system/message key=subagent/preamble`：你是被派发的子代理、不能派子代理、完成后交报告、cwd 规则、审批被拒不要重试、无交互面时把问题写进报告。
+  - `system/message key=subagent/preamble`：你是被派发的子代理、不能派子代理、完成后交报告、cwd 规则、审批被拒（快照外一律拒）不要重试、缺事实把问题写进报告。
   - `system/message key=subagent/role`：工种正文（为空则用内置默认 prompt）。
   - `user/message source=subagent-task`：`You are a subagent spawned by another session.` + 本次 `prompt`（opencode 同款首句）。
   - 再按常规 loop 装配环境/项目说明。
@@ -482,7 +496,7 @@ interface SubagentSessionHeader extends SessionHeader {
 ### 7.4 cwd / 工具面 / 模型 / 上限
 
 - cwd：派发时父会话的 workingDirectory；子会话之后有自己的目录值，父后续变化不影响。
-- 工具面：父官方工具全集 − `subagent` / `subagent_fork` / `send_message` / `list_agents` / `wait_agent` / `interrupt_agent` / plan 工具；再按工种 `tools` / `disallowedTools` 裁剪。**`ask_user` 保留**（转发父 UI，§8）。深度 1 由“工具面里没有 subagent”结构性保证（ZCode / CC 同款）。
+- 工具面：父官方工具全集 − `subagent` / `subagent_fork` / `send_message` / `list_agents` / `wait_agent` / `interrupt_agent` / plan 工具 / **`ask_user`**（v1.4 剔除，CC 全体子代理禁用表同款；缺事实写进报告，§8）；再按工种 `tools` / `disallowedTools` 裁剪。深度 1 由“工具面里没有 subagent”结构性保证（ZCode / CC 同款）。
 - 模型：调用级 `model` > 工种 `model` > 继承父。
 - maxTurns：工种可选；达到后子 loop 以文本收尾，不再调工具。
 - 压缩：子会话有自己的上下文窗口与 `plugin-compaction`；父会话不受影响。
@@ -496,28 +510,24 @@ interface SubagentSessionHeader extends SessionHeader {
 
 ## 8. 审批与提问
 
-**原则：按“有没有交互面”，不按前后台。**
+**原则：子代理永不问（v1.4 所有者拍板，dsh / CC 同派，改判记录见 §3.9）。**
 
-**权限语义：每次 activation 起点做一次快照，activation 内恒定**（dsh "capture synchronously before the child start's first await" 同款）。快照内容：
+子代理是提示注入高危上下文（读不可信文件与网页），不允许它向用户发起任何交互：审批不弹卡、`ask_user` 不进工具面。四家 2:2 里取「禁」派——dsh 固定 `never`（沙箱内无事可问）、CC 后台自动拒（理由原文 "can't show UI"）；ZCode / opencode 的转发父 UI 形态曾按「按交互面」设计（v1.2–v1.3），v1.4 改判：我们的 Web UI 虽常在，但「不可信上下文不得向用户发起交互」是比「有交互面就问」更干净的不变量，且省掉整套转发基建（v1.3 §8 的 broker / 父账本镜像 / 合成锚 / 取消收口全部移除）。转发父 UI 挪挂账（§17），回头条件见彼处。
 
-1. **PromptOptions**：`permissionMode` = min(父会话当前记忆, 工种 `approval`)（`ask` 更严；工种 `ask` 在父为 full 时即 `ask`）、`modelId` / `reasoningEffort`（解析后的模型 + 父的思考档）。随子代理每次 `run()` 携带，`turn/start` 落子账本（D-080 的按次权威，不改审批链）。
+**权限语义：每次 activation 起点做一次快照，activation 内恒定；快照之内放行，快照之外一律拒、永不问**（dsh "capture synchronously before the child start's first await" 与委托策略快照同款；快照就是我们没有沙箱之前的「规则沙箱」，沙箱落地后与 dsh `never` 完全对齐）。快照内容：
+
+1. **PromptOptions**：`permissionMode` = 父会话当前记忆（`ask` / `full`；工种不再有 `approval` 字段——「问」已不存在，收窄无从谈起）、`modelId` / `reasoningEffort`（解析后的模型 + 父的思考档）。随子代理每次 `run()` 携带，`turn/start` 落子账本（D-080 的按次权威，不改审批链）。父 `full` → 子走 full 的自动放行链（**实现类子代理照常干活**）；父 `ask` → 自动放行链照常（readOnly / concurrencySafe / 规则命中 / 凭据策略），**边界上不问、直接拒**。
 2. **父会话级允许规则**：父账本里仍生效的 `approval/decided{scope:'session', rule}`（扣除 `approval/revoked`）在子审批状态里**种入一份副本**，并以 `source:'delegation'` 的 `approval/decided` 事件落子账本——子账本单看即可重建“它被授予过什么”。项目 / 全局规则文件与凭据硬拒是策略源，照常活读；父后来再点“本会话允许”**不影响**在跑的子代理，只影响下一次 activation（`send_message` 续聊时重新快照、追加新事件，新策略胜旧快照）。
 
-**交互转发（子 harness 的 `interaction` 槽 = 转发 broker，ZCode 同款）**：
+**子 harness 装配（取代 v1.3 的转发 broker）**：
 
-- 子代理的 permission ask / `ask_user` → broker 调父会话 `InteractionService.ask(request, { origin })`，`requestId` 不变；`origin` 沿用 session.md 既有的 `{ kind: "subagent", id }`（`id` = 子会话 id）并扩三个可选字段 `name` / `agent` / `description`。
-- **父会话侧（镜像由 broker 写，父插件不在链上）**：子 harness 的 approval / ask-user 插件只跑在子侧、只记子账本——它不会把请求交给父插件。broker 在调父 `InteractionService.ask` 的同时，经父 `SessionService` 把 `approval/asked` / `question/asked`（结算时 decided / settled）落**父账本**并带 `origin` → 父投影器出 `ApprovalRow` / `QuestionRow` → **现有卡片路径**（`composer-dock` 从 pending 行取卡；`listPending` 不参与呈现——这是父 UI 能看到子代理请求的唯一方式）。父时间线上这张卡是父自己的行，带来源角标“哪个子代理、什么任务在请求”。
-- **父空闲也有锚点**：子代理后台跑时父可能已结算（无开回合）。镜像事件用合成锚 `turn = "subagent:<runId>"`、`step = 0`——账本校验只要求 `turn` 非空、`step ≥ 0`；两类行的 rowId 按 `requestId`，卡片与对话流都不按该 turn 分组。镜像 `approval/asked` 带子代理真实 `callId`（父账本无对应 tool 行，行内动词不改写，卡片按 `requestId` 工作）。
-- **取消收口**：子被 `interrupt_agent` / 父会话删除时，挂起的转发请求随 signal 取消，broker 把镜像行按 `cancelled` 收口（`approval/decided` / `question/settled outcome=cancelled`）——父卡不悬挂。
-- **子会话侧**：子 harness 的 approval / ask-user 插件拿到结果后照常落**子账本**自己的 asked / decided 对——转发只换“谁来答”，不并账：子账本照常记自己的一对，父账本记镜像的一对（给 UI 看）；子账本单看仍知道“它被问过、被拒过”。
-- 答案按 `requestId` 回路由到子会话的 `InteractionService`，子 loop 继续。`settle` 幂等、先答者赢（既有语义）。
-- 父时间线**不显示子代理的工具行**，只显示转发来的交互卡与子代理卡片状态（等待审批）。
+- approval 插件照常跑在子侧，但以「永不问」装配（§4.1 #3）：规则链 + 会话允许快照 + 元数据自动放行走完之后，**不进 `interaction.ask`，直接落 `approval/decided{decision:'denied', reason:'subagent-no-ask'}`**——子账本照常有 asked / decided 审计对，只是没有第二段「等人」。
+- `ask_user` 从子工具面**结构性剔除**（CC 全体子代理禁用表同款，比留着运行时报错干净）；缺事实 → 子代理把问题写进报告，用户看了再决定重派（dsh 同款「作废回报」成本，v1.4 接受）。
+- 子 harness 不接父 `InteractionService`：无跨会话交互、无父账本镜像事件；父 UI **不出**子代理的审批卡 / 提问卡。
 
-**无交互面**（headless / automation / SDK 未接 interaction）：审批与提问都 fail-closed——审批拒、`ask_user` 报工具错误“无交互面，把问题写进报告”；子代理系统提示明确“被拒时不要重试，报告限制”。
+**被拒的行为**：子代理系统提示明确「审批被拒（快照外）不要重试，把限制写进报告」；父看到的是子代理报告里的说明，不是原始审批卡（§11 被拒）。
 
-**审批超时**：沿用 `InteractionService` 的配置；无配置则一直挂起（不静默放行；opencode 同）。
-
-**D-039 修订**：tools-approval.md §3.2 现文“前台会问 / 后台永不问”改为“无交互面才拒”；“两种都继承父会话规则”补上快照机制；落码时同步改 D-039 条目（留修订痕）。
+**D-039 修订**：tools-approval.md §3.2 现文“前台会问 / 后台永不问”改为“交互面按会话算；子代理一律不问，快照外自动拒”；“两种都继承父会话规则”补上快照机制；落码时同步改 D-039 条目（留修订痕）。
 
 ---
 
@@ -560,7 +570,7 @@ interface SubagentSessionHeader extends SessionHeader {
 - **限长**：默认 32K 字符（可配）；超出按 **Unicode 码点**截断（不切代理对）+ `truncated: true` + 指向子账本完整记录。父账本只存截断后的文本；完整文本在子账本。
 - **usage**：子会话 `step/end` 汇总 `{inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens}`；结算带 `toolUseCount` / `durationMs`。父 UI 可汇总 family usage；父 token 预算不吸收。
 - **错误**：子 loop 失败 → `status:error` + `error` 文本 + 已产生的部分报告；启动失败（工种不存在、深度超限、模型不可用）→ 工具错误，不建子会话。
-- **被拒**：审批拒绝记录在子账本（父账本有镜像对）；子代理报告里说明限制；父看到的是子代理的说明，不是原始审批卡。
+- **被拒**：审批拒绝记录在子账本（asked / decided 审计对，永不问自动拒，§8）；子代理报告里说明限制；父看到的是子代理的说明，不是原始审批卡。
 - **通知载荷**：`user/message source=subagent-settled`，正文用：
 
   ```xml
@@ -664,7 +674,7 @@ interface NoticeRow {
 - `subagent/settled` → `NoticeRow`（每次结算一行，first-settle-wins 保证不重复）；`SubagentRow` 同步收口。
 - 投影器对 `user/message source=subagent-settled` **不**生成 `UserRow`（`projection.ts` 对 `source === "compaction"` 的跳过是现成先例）；`NoticeRow` 只由 `subagent/settled` 生成一次，user/message 只进 `deriveMessages`——一条通知只出现一行。
 - `deriveMessages` 读的是账本事件不是行：`user/message source=subagent-settled` 进模型历史成一条 user-role synthetic 消息；`NoticeRow` 只供 UI；`SubagentRow` 不进模型历史。
-- 转发进父账本的 `approval/asked` / `question/asked` 照常投影 `ApprovalRow` / `QuestionRow`，新增可选 `origin` 供卡片画来源角标。
+- 子代理的审批拒绝对只落**子账本**（§8 永不问）；父账本没有子代理的交互事件，父投影器不出子代理的 `ApprovalRow` / `QuestionRow`。
 - `Row` 联合扩两项；`interfaces.md` 行词表随落码更新；服务端投影器与 web-ui store 同批。
 
 ### 13.2 UI
@@ -672,7 +682,6 @@ interface NoticeRow {
 - 父时间线：子代理卡片（name / agent / description / 状态 / usage / 耗时 / 谁停的）；运行中可停止；点击打开子会话；`interrupted` 明示“已中断，可续聊”（不是死端）。
 - 子会话视图：右侧面板 tab（或全屏视图），读子账本的行；运行中走独立行订阅；已结算可续聊（`send_message`）。
 - 子代理面板：当前父会话树的运行中/已结算列表、状态、usage、停止、导航（ZCode / dsh 的 Subagents 区块同形）。
-- 审批卡 / 提问卡：转发来的卡走现有路径，带来源角标（子代理名 + 任务 description）。
 - 通知：notice 行（系统提示样式），不是用户气泡；展开可看报告，点进子会话看完整过程。排队卡里的 notice 条目只画一行“子代理结果待进场”，不渲染 XML，不可删、不可 promote。
 - 父时间线**不把子代理的工具调用当父自己的行**；ZCode 把子工具事件镜像进父事件流供卡片内折叠显示，我们不镜像（opencode / dsh / CC 同），卡片内的活动态由 `list_agents.activity` 与子会话行订阅喂。
 
@@ -703,7 +712,7 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
                          list_agents / wait_agent / interrupt_agent
 ```
 
-- 服务件 `inject = ['agentHost', 'config', 'session', 'loop', 'interaction']`（落码时按需收紧）；`waitInput(timeoutMs, signal)` 由服务件实现（包 `loop.pending()` 与 `queue/changed`）。
+- 服务件 `inject = ['agentHost', 'config', 'session', 'loop']`（落码时按需收紧；v1.4 起无交互转发，不再挂 `interaction`）；`waitInput(timeoutMs, signal)` 由服务件实现（包 `loop.pending()` 与 `queue/changed`）。
 - 工具件 `inject = ['subagents', 'session']`；`wait_agent` 调 `subagents.waitInput()`，工具件不直接 inject `loop`；工具调用把 `parentSessionId` / `parentToolCallId` 传给服务。
 - 子 harness **不装** `plugin-subagent-tools`（深度 1 的结构锁）；`plugin-subagent` 服务件只在父 harness 装一次。
 - 两者进 defaultPreset；spawn/fork 同包（第二种实现出现再拆 provider 包）；外部后端未来独立包（`plugin-subagent-codex` 等），不改内核。
@@ -720,7 +729,7 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 - [ ] 取消传导：父回合 abort 不杀已 accepted 子代理（运行中与排队中）；`interrupt_agent` / UI 停止会杀（`stoppedBy` 分别 model / user）；`wait_agent` 取消只是不等。
 - [ ] 后台完成注入：父忙 → step 边界 notice；父闲 → 新回合（带父的 PromptOptions）；父冻结 → 只入队不解冻，用户排队的消息不自动跑；父离线 → 队列/账本保留，重连可见；重启 running → interrupted。
 - [ ] 通知幂等：settle 与 interrupt 竞态只出一条 settled / 一条 NoticeRow；崩溃在各窗口（settled 后 / 入队后 / 进场前）重启后恰好投递一次。
-- [ ] 审批与提问转发：有 answerer → 父账本出带 origin 的 asked、父 UI 弹卡带角标、答案回到子代理、子账本有 asked/decided 对；无 answerer → 审批 fail-closed 拒、`ask_user` 报错，报告说明；`approval: ask` 在父 full 下仍问；权限快照：父中途改模式 / 加会话允许不影响在跑子代理、影响下一次 activation。
+- [ ] 审批永不问：父 `full` 下子代理自动放行链照常；父 `ask` 下 readOnly / 规则命中照常放行、快照外操作自动拒（子账本有 asked/decided 对，`reason=subagent-no-ask`）、报告说明、不重试；`ask_user` 不在子工具面、强行调用被拒；权限快照：父中途改模式 / 加会话允许不影响在跑子代理、影响下一次 activation。
 - [ ] 工种：name/description 必填；缺 description 跳过 + 诊断；所有来源只能收紧；模型解析顺序（调用级 > 工种 > 继承）与 `modelSelection=false` 关闭；maxTurns 收尾。
 - [ ] 结果：最后非空 assistant 文本；空结果文案；32K 按码点截断 + 子账本指针；usage 回传；通知全字段转义（报告含 `</subagent-result>` 不破界）；`stoppedBy` / `tool-use-id` / `still-running` 进通知。
 - [ ] `wait_agent`：有待进场插话条目立即返回；队列里只有普通排队 / compact 项时**不**返回；到时 `{timedOut:true}`；越界报错；不消费输入；报告仍走 notice。
@@ -731,37 +740,38 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 - [ ] 父压缩：压缩后 `subagents/state` 快照仍在模型视野；运行中子代理不丢。
 - [ ] 无进展提醒（第二批）：15min 首次、翻倍、上限 4h；提醒进 notice 通道；不杀。
 - [ ] 停用兼容：停用 `plugin-subagent` 后，含 `subagent/*` 的旧会话照常打开、卡片照常投影。
-- [ ] UI：父卡片（含“已中断，可续聊”）/ 子会话视图 / notice 行 / 审批与提问角标 / 子代理面板 / 排队卡 notice 一行；父时间线不出现子代理工具行。
+- [ ] UI：父卡片（含“已中断，可续聊”）/ 子会话视图 / notice 行 / 子代理面板 / 排队卡 notice 一行；父时间线不出现子代理工具行、不出子代理审批卡。
 - [ ] P8：两个插件只经公共注册路径；`check:deps` 同规则。
 
 **测试层**
 
 - 单测：工种解析/优先级/缺字段、名字分配、队列/深度、状态机（first-settle-wins）、报告提取/截断/转义、notice 投影、`settleId` 对账。
-- 集成：mock LLM 的子会话跑工具 + 审批转发 + 提问转发 + 压缩 + 结算；`agentHost` 桩；父忙/父闲/父冻结三态投递；`wait_agent` 语义；权限快照。
+- 集成：mock LLM 的子会话跑工具 + 审批自动拒链路 + 压缩 + 结算；`agentHost` 桩；父忙/父闲/父冻结三态投递；`wait_agent` 语义；权限快照。
 - server/SDK：REST + facade 双形态；子会话快照/翻页/续聊/停止；删除路径 `disposeTree`；fork 复制规则；重启恢复与对账。
-- 浏览器 e2e：spawn → 卡片 → 打开子会话 → 审批 / 提问角标 → 结算 notice → 续聊 → 停止；中断冻结下 notice 不解冻；明暗双主题截图。
-- 真 key：至少一家跑通 spawn + 工具 + 审批 + 结算（不挡 CI；按验证纪律留档）。
+- 浏览器 e2e：spawn → 卡片 → 打开子会话 → 快照外操作自动拒（无弹卡）→ 结算 notice → 续聊 → 停止；中断冻结下 notice 不解冻；明暗双主题截图。
+- 真 key：至少一家跑通 spawn + 工具 + 审批（含快照外自动拒）+ 结算（不挡 CI；按验证纪律留档）。
 
 ---
 
 ## 16. 落地分批（交付顺序，不是功能阉割）
 
-| 批         | 内容                                                                                                                                                                                                                                                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 核心** | `agentHost` 缝 + 子会话目录 + 服务件 + `subagent` 工具（含 `model?`）+ `subagent/start`/`settled` + notice（`kind:"notice"` 队列条目、转义、`settleId` 幂等与对账、不解冻）+ `wait_agent` / `list_agents` / `interrupt_agent` + 交互转发（origin）+ 权限快照 + 派发指引 + 8/队列 + 深度 1 + UI 卡片/子会话/角标 + 删除路径 + 重启恢复 |
-| **2 完整** | `send_message` 续聊 + `subagent_fork` + 父会话 fork 复制规则 + 子代理面板 + 无进展提醒 + 父压缩子代理快照 + usage 汇总 + 子会话续聊 composer                                                                                                                                                                                          |
-| **3 扩展** | 外部后端 provider（Codex / Claude Code / ACP）、worktree isolation、agent memory（各自独立包/选项，不动内核）                                                                                                                                                                                                                         |
+| 批         | 内容                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1 核心** | `agentHost` 缝 + 子会话目录 + 服务件 + `subagent` 工具（含 `model?`）+ `subagent/start`/`settled` + notice（`kind:"notice"` 队列条目、转义、`settleId` 幂等与对账、不解冻）+ `wait_agent` / `list_agents` / `interrupt_agent` + 审批永不问（快照 + 自动拒）+ 权限快照 + 派发指引 + 8/队列 + 深度 1 + UI 卡片/子会话 + 删除路径 + 重启恢复 |
+| **2 完整** | `send_message` 续聊 + `subagent_fork` + 父会话 fork 复制规则 + 子代理面板 + 无进展提醒 + 父压缩子代理快照 + usage 汇总 + 子会话续聊 composer                                                                                                                                                                                              |
+| **3 扩展** | 外部后端 provider（Codex / Claude Code / ACP）、worktree isolation、agent memory（各自独立包/选项，不动内核）                                                                                                                                                                                                                             |
 
-设计按三批全量写；第 1 批不是“玩具版”——它已包含后台执行、通知（幂等/转义/冻结语义）、控制、审批与提问转发、权限快照、恢复、UI，缺的是续聊/fork/面板这些第二批件。
+设计按三批全量写；第 1 批不是“玩具版”——它已包含后台执行、通知（幂等/转义/冻结语义）、控制、审批永不问（快照 + 自动拒）、权限快照、恢复、UI，缺的是续聊/fork/面板这些第二批件。
 
 ---
 
 ## 17. 非目标与挂账
 
 - **外部后端**（Codex / Claude Code / ACP）：provider 缝留好，独立包后加；不在 v1。
+- **审批 / 提问转发父 UI**（挂账，v1.4 撤销 v1.2–v1.3 的「按交互面」设计，改判记录见 §3.9）：子代理审批一律快照 + 永不问、`ask_user` 从子工具面剔除（§8）。回头条件（两条任一）：①内核沙箱落地后「拒了重派」摩擦仍真实存在且用户要求；②ask 模式实现类委派的作废回报在真实使用中成为明显痛点。账本只加事件不改旧事件，转发将来加回是纯增量。
 - **worktree 隔离**：只有 CC 有；`isolation` 不进 frontmatter，留 provider 选项。
 - **team / remote / depth > 1**：不做；深度 1 结构锁死。
-- **子代理向父发中途消息**：不做。四家 2:2（dsh `send_message` 双向、ZCode `RespondToCoordinator`；CC / opencode 无）；`ask_user` 转发已补掉主场景（缺事实时直接问），其余靠报告。
+- **子代理向父发中途消息**：不做。四家 2:2（dsh `send_message` 双向、ZCode `RespondToCoordinator`；CC / opencode 无）；子代理 `ask_user` 已随 v1.4 一并禁（§3.9），缺事实写进报告。
 - **派发按工种 deny 规则**（挂账）：opencode / ZCode 可用规则拒某个工种的派发并把被拒工种从列表里滤掉；我们的规则引擎目前是 shell 命令级（D-081），工具级参数规则落地后接入。
 - **`steps` / `effort` 上限**（挂账）：opencode 有 `steps`、dsh 有 `reasoning_effort`；我们只有 maxTurns，frontmatter 扩展位已留。
 - **ZCode 式子工具事件镜像**（挂账）：父事件流带 `source:"subagent"` 供卡片内折叠显示；本文取不镜像，卡片活动态走 `list_agents.activity` + 子会话订阅。
@@ -777,6 +787,7 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 | 参数               | 默认                             | 可配                                                     |
 | ------------------ | -------------------------------- | -------------------------------------------------------- |
 | 并发上限           | 8 / 父会话树                     | settings `subagent.maxActive`                            |
+| 子代理审批         | 永不问：快照内放行、快照外自动拒 | 不开放（v1.4 拍板，§17 挂账回头条件）                    |
 | 队列上限           | 32                               | settings `subagent.maxQueued`                            |
 | 深度               | 1                                | 不开放（结构锁死）                                       |
 | `wait_agent` 超时  | 30s（区间 10s–1h，越界报错）     | 调用参数                                                 |
@@ -796,7 +807,7 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 1. `agentHost` 的最终槽名与签名（`agentHost` vs `agents`）。
 2. 子会话行订阅是复用 `?subagent=<runId>` 还是新增 `subagent/row` 事件。
 3. `SubagentRow` / `NoticeRow` 的 rowId 形态与 `Row` 联合扩项细节。
-4. 交互转发的接线细节：带 `origin` 的请求在父 `InteractionService` 里如何登记、父 approval / ask-user 插件如何把镜像对落父账本而子侧照常落子账本（§8 的契约已定，接线归落码）。
+4. approval 插件「永不问」装配选项的形状：快照外自动拒在哪一层落 `decided`（链尾 vs 独立门）、`reason` 值的最终拼写（§8 契约已定，接线归落码）。
 5. 工具面执行侧强制的形状：`ToolsService` 被剔工具强行调用时在哪一层拒。
 6. `QueuedPrompt` 的 `notice` 形状与排队卡呈现（一行状态、不可删 / promote）。
 7. 子代理工种 `pluginId:name` 的裸名别名是否要（本文取“不要”）。
