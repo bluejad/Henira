@@ -2745,6 +2745,45 @@ describe("行级挂载点（D-057）", () => {
     expect(screen.getByText("已读取")).toBeDefined();
   });
 
+  it("审批挂起时工具行动词换「等待审批」：callId 精确匹配、结算即回原词（P3①）", () => {
+    const running: Row = {
+      kind: "tool",
+      rowId: "t:t-1:1:c-await",
+      rowSeq: 2,
+      turn: "t-1",
+      step: 1,
+      callId: "c-await",
+      name: "read",
+      status: "running",
+      input: JSON.stringify({ file_path: "a.ts" }),
+    };
+    const approval: ApprovalRow = {
+      kind: "approval",
+      rowId: "p:r-await",
+      rowSeq: 3,
+      turn: "t-1",
+      step: 1,
+      requestId: "r-await",
+      callId: "c-await",
+      toolName: "read",
+      status: "pending",
+    };
+    const slots = new Map<string, readonly SlotPart[]>([["tool.call.view.read", [ReadCard]]]);
+    const view = render(<Conversation {...ctxWithRows([running, approval], slots)} />);
+    expect(view.container.textContent).toContain("等待审批");
+    expect(view.container.textContent).not.toContain("正在读取");
+    // 结算（审批行不再 pending）→ 回原词
+    view.rerender(
+      <Conversation {...ctxWithRows([running, { ...approval, status: "settled" }], slots)} />,
+    );
+    expect(view.container.textContent).toContain("正在读取");
+    expect(view.container.textContent).not.toContain("等待审批");
+    // ApprovalRow.callId 缺失（>256KB args 丢弃路径）→ 不换词，保持现状
+    const noCallId: ApprovalRow = { ...approval, callId: undefined };
+    view.rerender(<Conversation {...ctxWithRows([running, noCallId], slots)} />);
+    expect(view.container.textContent).toContain("正在读取");
+  });
+
   it("MCP 工具路由（E5）：精确 wire 名无注册 → 查 tool.call.view.mcp 总缝渲染官方 MCP 卡", () => {
     const mcpRow: Row = {
       kind: "tool",

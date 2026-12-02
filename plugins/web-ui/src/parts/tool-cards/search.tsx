@@ -4,6 +4,7 @@
 // 数据源 = 工具结果 __meta（plugins/fs-search 产 matches/files/counts/totalSeen），
 // 字段窄化不过一律退回静态行（dsh「宁缺毋滥」纪律）。
 import { useState } from "react";
+import { useAwaitingApproval } from "../approval-pending.js";
 import { CopyButton } from "../copy-button.js";
 import { CaretGlyph } from "../icons.js";
 import { ToolRow } from "../row-chrome.js";
@@ -303,12 +304,19 @@ function searchPhrase(row: CardProps["row"], ctx: CardProps["ctx"]): string {
 }
 
 function SearchCard({ row, ctx }: CardProps): React.ReactNode {
+  const awaiting = useAwaitingApproval(row.callId);
   const running = row.status === "running";
   const data = row.output === undefined ? null : (grepData(row) ?? globData(row));
   return (
     <ToolRow
       icon={toolGlyph(row.name)}
-      kindLabel={ctx.t(running ? "tool.kind.searching" : "tool.kind.searched")}
+      kindLabel={ctx.t(
+        awaiting
+          ? "tool.kind.awaitingApproval"
+          : running
+            ? "tool.kind.searching"
+            : "tool.kind.searched",
+      )}
       primary={searchPhrase(row, ctx)}
       busy={running}
       rowTitle={`${row.name} (${row.callId})`}

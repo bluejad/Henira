@@ -9,6 +9,7 @@ import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { zh } from "../locales/zh.js";
 import type { WebPartContext } from "../types.js";
+import { PendingApprovalCallIds } from "./approval-pending.js";
 import {
   buildDiffRows,
   EditCard,
@@ -825,5 +826,59 @@ describe("ToolView（通用卡）", () => {
       }),
     );
     expect((view.container.textContent?.match(/执行失败/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("等待审批动词（P3①；2026-12-02 真 key 验收发现）", () => {
+  const withPending = (callIds: string[], el: ReactNode): ReactNode =>
+    createElement(PendingApprovalCallIds.Provider, { value: new Set(callIds) }, el);
+
+  it("审批挂起（callId 命中）→ 动词换「等待审批」；未命中 → 原词", () => {
+    const row = toolRow({
+      callId: "c-await",
+      status: "running",
+      input: JSON.stringify({ command: "rm -rf x" }),
+    });
+    const hit = renderHead(withPending(["c-await"], <TerminalCard row={row} ctx={ctx} />));
+    expect(hit).toContain("等待审批");
+    expect(hit).not.toContain("正在执行");
+    const miss = renderHead(withPending(["other"], <TerminalCard row={row} ctx={ctx} />));
+    expect(miss).toContain("正在执行");
+    expect(miss).not.toContain("等待审批");
+  });
+
+  it("通用兜底卡动词在 secondary 槽，同一口径替换", () => {
+    const row = toolRow({
+      callId: "c-await",
+      name: "custom_tool",
+      status: "running",
+      input: JSON.stringify({ a: 1 }),
+    });
+    const hit = renderHead(withPending(["c-await"], <ToolView row={row} ctx={ctx} />));
+    expect(hit).toContain("等待审批");
+    expect(hit).not.toContain("执行中");
+  });
+
+  it("edit 卡正常 diff 分支（第二个动词槽）同口径", () => {
+    const row = toolRow({
+      callId: "c-edit-await",
+      name: "edit",
+      status: "running",
+      input: JSON.stringify({ file_path: "a.ts", old_string: "a", new_string: "b" }),
+    });
+    const hit = renderHead(withPending(["c-edit-await"], <EditCard row={row} ctx={ctx} />));
+    expect(hit).toContain("等待审批");
+    expect(hit).not.toContain("正在编辑");
+  });
+
+  it("无 Provider（旧宿主/独立渲染）保持原词", () => {
+    const row = toolRow({
+      callId: "c-await",
+      status: "running",
+      input: JSON.stringify({ command: "rm -rf x" }),
+    });
+    const text = renderHead(<TerminalCard row={row} ctx={ctx} />);
+    expect(text).toContain("正在执行");
+    expect(text).not.toContain("等待审批");
   });
 });

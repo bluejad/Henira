@@ -3,6 +3,7 @@
 import { structuredPatch } from "diff";
 import { useEffect, useState } from "react";
 import type { WebPartContext } from "../../types.js";
+import { useAwaitingApproval } from "../approval-pending.js";
 import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import { ToolView } from "./fallback.js";
@@ -277,6 +278,7 @@ export function EditPreviewBody(props: {
 
 /** edit 卡：old/new 从行 input JSON 解析；行本身可展开看 diff。 */
 export function EditCard({ row, ctx }: CardProps): React.ReactNode {
+  const awaiting = useAwaitingApproval(row.callId);
   const [localPreview, setLocalPreview] = useState(false);
   const input = parseInput(row);
   const oldText = input === null ? null : str(input.old_string);
@@ -309,7 +311,13 @@ export function EditCard({ row, ctx }: CardProps): React.ReactNode {
       <>
         <ToolRow
           icon={toolGlyph(row.name)}
-          kindLabel={ctx.t(running ? "tool.kind.editing" : "tool.kind.edited")}
+          kindLabel={ctx.t(
+            awaiting
+              ? "tool.kind.awaitingApproval"
+              : running
+                ? "tool.kind.editing"
+                : "tool.kind.edited",
+          )}
           primary={<FileChip path={filePath} onOpen={openPreview} />}
           secondary={ctx.t("tool.noChanges")}
           busy={running}
@@ -330,7 +338,13 @@ export function EditCard({ row, ctx }: CardProps): React.ReactNode {
     <>
       <ToolRow
         icon={toolGlyph(row.name)}
-        kindLabel={ctx.t(running ? "tool.kind.editing" : "tool.kind.edited")}
+        kindLabel={ctx.t(
+          awaiting
+            ? "tool.kind.awaitingApproval"
+            : running
+              ? "tool.kind.editing"
+              : "tool.kind.edited",
+        )}
         primary={<FileChip path={filePath} onOpen={openPreview} />}
         diff={<DiffTotals added={diff.added} removed={diff.removed} />}
         busy={running}

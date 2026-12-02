@@ -1,5 +1,6 @@
 // 通用卡（R178）：keyed 缝查不到官方卡 / meta 校验不过 / 第三方工具的三路兜底。
 // 参数是键值表（扁平对象不露花括号），结果是文本/代码块；失败只给状态词不自动展开。
+import { useAwaitingApproval } from "../approval-pending.js";
 import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import {
@@ -53,6 +54,7 @@ function ParameterBlock({
 }
 
 export function ToolView({ row, ctx }: CardProps): React.ReactNode {
+  const awaiting = useAwaitingApproval(row.callId);
   const input = parseInput(row);
   const running = row.status === "running";
   const failed = row.status === "error" || row.output?.isError === true;
@@ -66,7 +68,7 @@ export function ToolView({ row, ctx }: CardProps): React.ReactNode {
     <ToolRow
       icon={toolGlyph(row.name)}
       kindLabel={kind}
-      secondary={running ? status : undefined}
+      secondary={awaiting ? ctx.t("tool.kind.awaitingApproval") : running ? status : undefined}
       busy={running}
       canToggle={input !== null || row.output !== undefined}
       persistKey={`${ctx.sessionId ?? "none"}:${row.callId}`}

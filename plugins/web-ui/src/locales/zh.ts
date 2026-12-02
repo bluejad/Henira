@@ -120,6 +120,7 @@ export const zh = {
   "tool.kind.searched": "已搜索",
   "tool.kind.running": "正在执行",
   "tool.kind.ran": "已执行",
+  "tool.kind.awaitingApproval": "等待审批",
   "tool.kind.editing": "正在编辑",
   "tool.kind.edited": "已编辑",
   "tool.noChanges": "无变更",

@@ -1,6 +1,7 @@
 // 写入卡（R178）：类别词「已写入/已更新」+ 文件链接 + +N；展开 = 全文 add diff（新建）
 // 或新内容（覆盖——服务不回传旧内容，不伪造 diff）。
 import { useState } from "react";
+import { useAwaitingApproval } from "../approval-pending.js";
 import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import { DIFF_FALLBACK_MAX_LINES, DiffRowsView, DiffTotals } from "./diff.js";
@@ -17,6 +18,7 @@ import {
 } from "./shell.js";
 
 export function WriteCard({ row, ctx }: CardProps): React.ReactNode {
+  const awaiting = useAwaitingApproval(row.callId);
   const [localPreview, setLocalPreview] = useState(false);
   const input = parseInput(row);
   const content = input === null ? null : str(input.content);
@@ -26,11 +28,13 @@ export function WriteCard({ row, ctx }: CardProps): React.ReactNode {
   const created = meta === null ? undefined : bool(meta.created);
   const lines = content.split("\n");
   const running = row.status === "running";
-  const kind = running
-    ? ctx.t("tool.kind.writing")
-    : created === false
-      ? ctx.t("tool.kind.updated")
-      : ctx.t("tool.kind.wrote");
+  const kind = awaiting
+    ? ctx.t("tool.kind.awaitingApproval")
+    : running
+      ? ctx.t("tool.kind.writing")
+      : created === false
+        ? ctx.t("tool.kind.updated")
+        : ctx.t("tool.kind.wrote");
   return (
     <>
       <ToolRow

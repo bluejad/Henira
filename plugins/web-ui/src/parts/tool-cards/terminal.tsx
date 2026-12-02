@@ -1,6 +1,7 @@
 // 终端卡（R178）：类别词「已执行/正在执行」+ 命令；展开卡 = 命令（3lh，可展开）+ 输出（5lh）。
 // 不显示单次耗时/退出码胶囊；失败用行尾状态词表达，详情仍在结果里。
 import { useLayoutEffect, useRef, useState } from "react";
+import { useAwaitingApproval } from "../approval-pending.js";
 import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import { ToolView } from "./fallback.js";
@@ -71,6 +72,7 @@ function CommandBlock({ command, t }: { command: string; t: CardProps["ctx"]["t"
 }
 
 export function TerminalCard({ row, ctx }: CardProps): React.ReactNode {
+  const awaiting = useAwaitingApproval(row.callId);
   const input = parseInput(row);
   const command = input === null ? null : str(input.command);
   const meta = row.output === undefined ? null : asMeta(row, "shell");
@@ -100,7 +102,9 @@ export function TerminalCard({ row, ctx }: CardProps): React.ReactNode {
   return (
     <ToolRow
       icon={toolGlyph(row.name)}
-      kindLabel={ctx.t(running ? "tool.kind.running" : "tool.kind.ran")}
+      kindLabel={ctx.t(
+        awaiting ? "tool.kind.awaitingApproval" : running ? "tool.kind.running" : "tool.kind.ran",
+      )}
       secondary={command ?? undefined}
       busy={running}
       canToggle

@@ -1,6 +1,7 @@
 // 对话面板主件（R177 拆分）：store 订阅 + 滚动裁决/翻页 + 时间线挂载。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { WebPart, WebPartContext } from "../../types.js";
+import { PendingApprovalCallIds } from "../approval-pending.js";
 import { ArrowDownGlyph } from "../icons.js";
 import { SlotBoundary } from "../slot-boundary.js";
 import { BOTTOM_EPSILON_PX, LOAD_OLDER_TRIGGER_PX, PAGE_SIZE } from "./constants.js";
@@ -17,6 +18,21 @@ export const Conversation: WebPart = (ctx: WebPartContext) => {
     () => ctx.store.getSession(ctx.sessionId),
   );
   const units = useMemo(() => buildTurnUnits(snapshot.rows), [snapshot.rows]);
+  // pending 审批 callId 集合（P3①「等待审批」动词）：按成员签名 memo——rows 每帧换引用，
+  // 直接 useMemo([rows]) 会让 Set 每帧换新、Provider 消费者（全体工具行）每帧重渲，
+  // 打穿 E2 流式冻结（R160）。签名只含成员，审批事件边界才换。
+  const pendingApprovalSignature = snapshot.rows
+    .flatMap((row) =>
+      row.kind === "approval" && row.status === "pending" && row.callId !== undefined
+        ? [row.callId]
+        : [],
+    )
+    .sort()
+    .join("\n");
+  const pendingApprovalCallIds = useMemo(
+    () => new Set(pendingApprovalSignature === "" ? [] : pendingApprovalSignature.split("\n")),
+    [pendingApprovalSignature],
+  );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null); // 内容层：高度变化（行内展开/回流）也贴底
   const wrapRef = useRef<HTMLDivElement | null>(null); // 手势/滚动监听挂这里——回底按钮是容器的兄弟，
@@ -220,14 +236,16 @@ export const Conversation: WebPart = (ctx: WebPartContext) => {
               列宽/内衬在这里，滚动视口铺满中列（滚动条贴最右） */}
           <div className="henira-conversation-content" ref={contentRef}>
             {/* 内层以 sessionId 为 React key：会话切换重挂 → 虚拟器测高缓存换代（turnId 跨会话可重复） */}
-            <ConversationTimeline
-              key={ctx.sessionId ?? "none"}
-              units={units}
-              ctx={ctx}
-              scrollRef={scrollRef}
-              turnTimings={snapshot.state.turnTimings}
-              runningTurn={busy ? snapshot.state.lastTurnId : undefined}
-            />
+            <PendingApprovalCallIds.Provider value={pendingApprovalCallIds}>
+              <ConversationTimeline
+                key={ctx.sessionId ?? "none"}
+                units={units}
+                ctx={ctx}
+                scrollRef={scrollRef}
+                turnTimings={snapshot.state.turnTimings}
+                runningTurn={busy ? snapshot.state.lastTurnId : undefined}
+              />
+            </PendingApprovalCallIds.Provider>
             {busy ? (
               <p className="henira-loading-dots">
                 <span>·</span>

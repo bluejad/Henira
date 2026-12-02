@@ -3,6 +3,7 @@
 // 正文不进卡片（正文进最终回答；[dsh] web_fetch 卡同口径——只给检索元信息，不给页面正文）。
 // R221：展开体挂线缩进（.henira-row-detail，样式基准 ZCode）；链接文字 = 完整 URL
 //（此前只有域名，[dsh] 同内容）。
+import { useAwaitingApproval } from "../approval-pending.js";
 import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import {
@@ -17,6 +18,7 @@ import {
 } from "./shell.js";
 
 function WebFetchCard({ row, ctx }: CardProps): React.ReactNode {
+  const awaiting = useAwaitingApproval(row.callId);
   const running = row.status === "running";
   const meta = row.output === undefined ? null : asMeta(row, "web_fetch");
   const input = parseInput(row);
@@ -59,7 +61,13 @@ function WebFetchCard({ row, ctx }: CardProps): React.ReactNode {
   return (
     <ToolRow
       icon={toolGlyph(row.name)}
-      kindLabel={ctx.t(running ? "tool.kind.webFetching" : "tool.kind.webFetched")}
+      kindLabel={ctx.t(
+        awaiting
+          ? "tool.kind.awaitingApproval"
+          : running
+            ? "tool.kind.webFetching"
+            : "tool.kind.webFetched",
+      )}
       kindDetail={status}
       primary={primary}
       busy={running}
