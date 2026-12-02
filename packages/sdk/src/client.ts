@@ -2,6 +2,7 @@
 // 每会话记 lastSeq，增量帧 seq !== lastSeq+1 时丢弃该帧并回拉快照换发（消费端永不猜中间态）；
 // 重连后 server 重发 connected + 全量快照，水位自然重置。
 
+import type { PluginDataUsage } from "@henira/config-loader";
 import type {
   CompactionResponse,
   DirBrowse,
@@ -374,6 +375,14 @@ export function createClient(opts: ClientOptions): HeniraFacade {
 
     async removePlugin(id) {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}`, { method: "DELETE" });
+    },
+
+    async getPluginData(id) {
+      return requestJson<PluginDataUsage>(`/api/plugins/${encodeURIComponent(id)}/data`);
+    },
+
+    async deletePluginData(id) {
+      await requestJson(`/api/plugins/${encodeURIComponent(id)}/data`, { method: "DELETE" });
     },
 
     async confirmPluginMcp(id) {

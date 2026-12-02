@@ -14,13 +14,16 @@ import {
   createConfigService,
   defaultPreset,
   expandMcpServers,
+  type PluginDataUsage,
   type PluginEntry,
   type PluginSettingsEntry,
   type PluginState,
   type PrepareResult,
   parseResourceAddress,
   preparePlugins,
+  pluginDataUsage as readPluginDataUsage,
   scrubSpawnEnv,
+  removePluginData as wipePluginData,
 } from "@henira/config-loader";
 import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
@@ -224,6 +227,7 @@ export class SessionRegistry {
       return {
         id: entry.id,
         version: serverVersion(),
+        versions: [],
         name: entry.id,
         source: "official",
         forms: ["engine"],
@@ -344,6 +348,16 @@ export class SessionRegistry {
     }
     this.#prepared = undefined;
     return "ok";
+  }
+
+  /** 数据区占用（D-029 管理面：plugins-data/<id>/ 的文件数/字节数；不跟 symlink） */
+  async pluginDataUsage(id: string): Promise<PluginDataUsage> {
+    return readPluginDataUsage(this.#opts.dataDir, id);
+  }
+
+  /** 显式删除数据区（卸载默认保留，只有这个动作才清；D-029） */
+  async removePluginData(id: string): Promise<"ok" | "missing"> {
+    return wipePluginData(this.#opts.dataDir, id);
   }
 
   /** 基础清单解析（§5 装配三步①）：config.plugins 非空听它的，否则出厂清单；

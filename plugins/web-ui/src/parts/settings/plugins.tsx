@@ -3,10 +3,11 @@
 // D-096：plugin-web 行内搜索源 / 抓取源下拉——只列真实源（「自动」非真实模式，R218 退场），
 // 显示值走 resolved 解析面；缺 key 项灰样式可点，点击展开行内填 key 表单（putCredential）。
 import { type ReactNode, useEffect, useState } from "react";
-import type { WebPartContext } from "../../types.js";
+import type { PluginDataUsage, WebPartContext } from "../../types.js";
 import { HeniraSelect } from "../dropdown.js";
 
-// ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 卸载 + 装载告警 ──
+// ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 版本切换 / 卸载 / 数据区 +
+// 装载告警 ──（2026-12-02 补版本下拉与数据区展示/删除，D-029）
 // 状态模型见 §5（enabled 只是选择；loaded/failed/awaiting-confirm 才是装载结果）。
 // 官方五件只读展示（不给关、不给版本钉、不可卸载——§5 :222）；分段与卸载可见性按
 // 服务端 source 判定（R188 审查 P2：外圈官方件曾被误分到「可管理」并给出必 404 的卸载）。
@@ -35,6 +36,18 @@ function pluginStateKey(state: PluginRow["state"]): "loaded" | "disabled" | "fai
   if (state === "failed") return "failed";
   if (state === "awaiting-confirm") return "confirm";
   return "disabled";
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** 数据区占用文案（D-029：文件数 + 字节数；达扫描上限时明示数字是下界） */
+function formatPluginData(usage: PluginDataUsage, t: (key: string) => string): string {
+  const base = `${usage.files} ${t("settings.plugins.dataFiles")} · ${formatBytes(usage.bytes)}`;
+  return usage.truncated === true ? `${base}${t("settings.plugins.dataTruncated")}` : base;
 }
 
 // ── web 源设置（D-096）：搜索源 / 抓取源下拉（plugin-web 行内）────────────
@@ -214,6 +227,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [webSources, setWebSources] = useState<WebSources | null>(null);
   // 行内填 key 表单展开中的源 id（null = 收起；D-096 续：点缺 key 项打开）
   const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
+  // 数据区占用（D-029）：按 managed 行 id 缓存——2s 列表轮询不重拉占用
+  const [dataUsage, setDataUsage] = useState<Record<string, PluginDataUsage>>({});
   const listPlugins = ctx.client.listPlugins;
   const canManage = listPlugins !== undefined;
 
@@ -261,6 +276,28 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     };
   }, [ctx.client]);
 
+  // 数据区占用（D-029）：只在 managed 行集合变化时拉一次——2s 列表轮询不重拉（占用统计要
+  // 遍历目录，别跟轮询同频）；删除数据后由 deleteData 单独刷新该行
+  const managedIdsSignature = (rows ?? [])
+    .filter((row) => !isOfficialRow(row))
+    .map((row) => row.id)
+    .sort()
+    .join(",");
+  const getPluginData = ctx.client.getPluginData;
+  useEffect(() => {
+    if (getPluginData === undefined || managedIdsSignature === "") return;
+    const ids = managedIdsSignature.split(",");
+    const device = { alive: true };
+    void Promise.all(ids.map(async (id) => [id, await getPluginData(id)] as const))
+      .then((entries) => {
+        if (device.alive) setDataUsage(Object.fromEntries(entries));
+      })
+      .catch(() => {});
+    return () => {
+      device.alive = false;
+    };
+  }, [managedIdsSignature, getPluginData]);
+
   const act = async (id: string, fn: () => Promise<void>): Promise<void> => {
     setBusy(id);
     setError(null);
@@ -291,6 +328,22 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     }
   };
 
+  // 数据区显式删除（D-029：二次确认，文案带占用；卸载默认保留数据）
+  const deleteData = (id: string, usage: PluginDataUsage): void => {
+    const remove = ctx.client.deletePluginData;
+    if (remove === undefined) return;
+    const message = `${ctx.t("settings.plugins.dataDeleteConfirm")}\n${formatPluginData(usage, ctx.t)}`;
+    if (!window.confirm(message)) return;
+    void act(id, async () => {
+      await remove(id);
+      const get = ctx.client.getPluginData;
+      if (get !== undefined) {
+        const next = await get(id);
+        setDataUsage((prev) => ({ ...prev, [id]: next }));
+      }
+    });
+  };
+
   if (!canManage) {
     return <div className="henira-field-hint">{ctx.t("settings.plugins.unsupported")}</div>;
   }
@@ -300,6 +353,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     // 外圈官方件（fs / shell / breaker / ask-user / mcp）：可停用，不给卸载
     const builtin = isOfficialRow(row);
     const stateKey = pluginStateKey(row.state);
+    const data = builtin ? undefined : dataUsage[row.id];
     return (
       <div
         key={row.id}
@@ -317,7 +371,29 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             ) : null}
           </div>
           <div className="henira-plugin-meta">
-            <span>v{row.version}</span>
+            {!builtin &&
+            (row.versions?.length ?? 0) > 1 &&
+            ctx.client.setPluginVersion !== undefined ? (
+              <span className="henira-plugin-version">
+                <HeniraSelect
+                  variant="ghost"
+                  ariaLabel={ctx.t("settings.plugins.version")}
+                  value={row.version}
+                  valueLabel={`v${row.version}`}
+                  options={(row.versions ?? []).map((version) => ({
+                    value: version,
+                    label: `v${version}`,
+                  }))}
+                  disabled={busy === row.id}
+                  onChange={(version) => {
+                    const set = ctx.client.setPluginVersion;
+                    if (set !== undefined) void act(row.id, () => set(row.id, version));
+                  }}
+                />
+              </span>
+            ) : (
+              <span>v{row.version}</span>
+            )}
             {row.forms.map((form) => (
               <span key={form} className="henira-plugin-form">
                 {form}
@@ -390,6 +466,23 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 </button>
               ) : null}
               <span className="henira-field-hint">{ctx.t("settings.plugins.mcpHint")}</span>
+            </div>
+          ) : null}
+          {data?.exists === true ? (
+            <div className="henira-plugin-data" data-plugin-data={row.id}>
+              <span className="henira-plugin-data-usage">
+                {`${ctx.t("settings.plugins.dataLabel")}：${formatPluginData(data, ctx.t)}`}
+              </span>
+              {ctx.client.deletePluginData !== undefined ? (
+                <button
+                  type="button"
+                  className="henira-plugin-data-remove"
+                  disabled={busy === row.id}
+                  onClick={() => deleteData(row.id, data)}
+                >
+                  {ctx.t("settings.plugins.dataDelete")}
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

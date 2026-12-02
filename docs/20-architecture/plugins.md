@@ -55,7 +55,7 @@
 
 - **安装 = 版本目录在盘上**：把插件包放到 `~/.henira/plugins/<id>/<version>/`（目录内直接是 `plugin.json` 与各槽位目录）即完成安装；目录出现后按 §5 装配规则**对新会话生效**，无需重启服务。AI 用文件工具写版本目录与用户手动解压 / 拷贝目录是**同一语义**（D-017）。
 - **没有安装命令**：v0.1.0 不提供 `henira plugin add`、安装器、市场或 zip 导入入口（D-019；2026-12-01 拍板）。安装器要执行 postinstall、拉依赖树，是独立安全面，须单独 ADR；重开条件 = 随 M6 市场 / registry 同批设计（见 [50-open.md](../50-open.md) 🟢）。
-- **卸载 = 删版本目录**：删除 `~/.henira/plugins/<id>/`；`plugins-data/<id>/` 默认保留，显式删除才清数据（D-029；**数据区展示 / 删除未落码**，随 M5 的 data-directory 计划件落地，见 [data-directory.md](./data-directory.md) §1 落码现状）。停用（`enabled:false`）只影响装配，不删文件。
+- **卸载 = 删版本目录**：删除 `~/.henira/plugins/<id>/`；`plugins-data/<id>/` 默认保留，数据区可单独显式删除（D-029；展示 / 删除已落码，见 [data-directory.md](./data-directory.md) §1 落码现状）。停用（`enabled:false`）只影响装配，不删文件。
 - **升级 = 新版本目录**：版本级不可变；旧版本保留可回滚；`settings.plugins.<id>.version` 钉版本，缺省取最高（D-024，见 §6.2）。
 - **校验与确认照常**：清单缺失 / 损坏 → 跳过并告警、不挡启动（§3）；带 `engine/` 的包首次生效（及升级）仍走确认卡（D-048）；`enabled` 缺省为启用（§5）。
 

@@ -87,6 +87,30 @@ describe("scanPlugins（plugin.json 发现与校验）", () => {
     expect(missing.warnings.some((w) => w.includes("9.9.9"))).toBe(true);
     await fs.rm(root, { recursive: true, force: true });
   });
+
+  it("versions 列表：全部合法清单、降序、选中版本也在内；坏清单不进列表", async () => {
+    const root = await makeRoot();
+    await writePlugin(root, "pack-v", "1.0.0", { name: "pack-v" });
+    await writePlugin(root, "pack-v", "1.10.0", { name: "pack-v" });
+    await writePlugin(root, "pack-v", "2.0.0", { name: "pack-v" });
+    // 清单非法（name 与目录不符）→ 告警跳过，不进可切版本列表
+    await writePlugin(root, "pack-v", "3.0.0", { name: "other" });
+    const out = await scanPlugins(root, { pinned: { "pack-v": "1.0.0" } });
+    expect(out.plugins[0]?.version).toBe("1.0.0");
+    expect(out.versions["pack-v"]).toEqual(["2.0.0", "1.10.0", "1.0.0"]);
+    // 装配状态同样带版本列表（管理面读面）
+    const prepared = await preparePlugins({
+      pluginRoot: root,
+      engineAlias: {},
+      hostVersion: "0.1.0",
+    });
+    expect(prepared.states.find((state) => state.id === "pack-v")?.versions).toEqual([
+      "2.0.0",
+      "1.10.0",
+      "1.0.0",
+    ]);
+    await fs.rm(root, { recursive: true, force: true });
+  });
 });
 
 describe("loadEngineModule（jiti 装载 + 硬规矩）", () => {

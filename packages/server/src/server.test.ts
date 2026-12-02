@@ -2732,6 +2732,15 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         );
       }
 
+      // 列表：managed 行带全部合法版本（降序）；官方行无版本目录 = 空数组
+      const listed = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{ id: string; version: string; versions: string[] }>;
+      };
+      const admin = listed.plugins.find((plugin) => plugin.id === "admin-pack");
+      expect(admin?.version).toBe("2.0.0");
+      expect(admin?.versions).toEqual(["2.0.0", "1.0.0"]);
+      expect(listed.plugins.find((plugin) => plugin.id === "plugin-loop")?.versions).toEqual([]);
+
       // 启停：写 settings.plugins.<id>.enabled；官方五件拒绝
       expect((await putJson("/api/plugins/admin-pack/enabled", { enabled: false })).status).toBe(
         200,
@@ -2757,8 +2766,9 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
 
       // 卸载：官方件 403；删 plugins/<id> 整目录；plugins-data 保留；重复卸载 404
       const pluginData = path.join(dataDir, "plugins-data", "admin-pack");
-      await fs.mkdir(pluginData, { recursive: true });
+      await fs.mkdir(path.join(pluginData, "sub"), { recursive: true });
       await fs.writeFile(path.join(pluginData, "state.json"), "{}", "utf8");
+      await fs.writeFile(path.join(pluginData, "sub", "more.txt"), "abcd", "utf8");
       expect((await fetch(`${base}/api/plugins/plugin-loop`, { method: "DELETE" })).status).toBe(
         403,
       );
@@ -2770,6 +2780,26 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       expect((await fetch(`${base}/api/plugins/admin-pack`, { method: "DELETE" })).status).toBe(
         404,
       );
+
+      // 数据区：占用（递归计数）→ 非法 id 400 → 显式删除 → 再删 404
+      const usage = (await (await fetch(`${base}/api/plugins/admin-pack/data`)).json()) as {
+        exists: boolean;
+        files: number;
+        bytes: number;
+      };
+      expect(usage).toMatchObject({ exists: true, files: 2, bytes: 6 });
+      expect((await fetch(`${base}/api/plugins/.bad/data`)).status).toBe(400);
+      expect(
+        (await fetch(`${base}/api/plugins/admin-pack/data`, { method: "DELETE" })).status,
+      ).toBe(200);
+      await expect(fs.access(pluginData)).rejects.toThrow();
+      const gone = (await (await fetch(`${base}/api/plugins/admin-pack/data`)).json()) as {
+        exists: boolean;
+      };
+      expect(gone.exists).toBe(false);
+      expect(
+        (await fetch(`${base}/api/plugins/admin-pack/data`, { method: "DELETE" })).status,
+      ).toBe(404);
     } finally {
       await cleanup();
     }

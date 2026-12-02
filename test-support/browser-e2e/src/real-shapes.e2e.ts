@@ -206,7 +206,7 @@ const results: Result[] = [];
 function record(provider: string, shape: string, ok: boolean, note?: string): void {
   results.push({ provider, shape, ok, ...(note === undefined ? {} : { note }) });
   console.log(
-    `  ${ok ? "ok  " : "MISS"} ${provider}/${shape}${note === undefined ? "" : " — " + note}`,
+    `  ${ok ? "ok  " : "MISS"} ${provider}/${shape}${note === undefined ? "" : ` — ${note}`}`,
   );
 }
 

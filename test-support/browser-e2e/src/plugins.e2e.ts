@@ -191,3 +191,89 @@ test("管理面：设置 → 插件页 → 停用 → 插件从界面消失", as
     await stop();
   }
 });
+
+test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", async ({ page }) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
+    await writeUiPlugin(dataDir, "hello-pack", "2.0.0", "HELLO-V2");
+    // 数据区：两文件共 7 字节（管理面显示占用，删除为独立动作）
+    const pluginData = path.join(dataDir, "plugins-data", "hello-pack");
+    await fs.mkdir(path.join(pluginData, "sub"), { recursive: true });
+    await fs.writeFile(path.join(pluginData, "a.txt"), "12345", "utf8");
+    await fs.writeFile(path.join(pluginData, "sub", "b.txt"), "12", "utf8");
+
+    await page.goto(server.url);
+    // 缺省 = 最高版本
+    await expect(page.locator('[data-ui-plugin="hello-pack"][data-version="2.0.0"]')).toBeVisible({
+      timeout: 12000,
+    });
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    const row = page.locator('[data-plugin-id="hello-pack"]');
+    await expect(row).toBeVisible({ timeout: 8000 });
+    // 数据区占用可见
+    await expect(row.getByText(/2 个文件/)).toBeVisible({ timeout: 8000 });
+    await shot(page, "08-admin-version-data.png");
+
+    // 版本下拉 → 切 1.0.0（钉 settings；新装配生效）
+    await row.locator(".henira-plugin-version .henira-select-trigger").click();
+    await page.locator('[role="option"]').filter({ hasText: "v1.0.0" }).click();
+    await expect(row.getByText("v1.0.0")).toBeVisible({ timeout: 8000 });
+    // 指纹轮询 → 界面插件换到 1.0.0（不刷新页面）
+    await expect(page.locator('[data-ui-plugin="hello-pack"][data-version="1.0.0"]')).toBeVisible({
+      timeout: 12000,
+    });
+    await shot(page, "09-admin-version-switched.png");
+
+    // 删除数据（二次确认）→ API 查 exists=false
+    page.on("dialog", (dialog) => void dialog.accept());
+    await row.getByRole("button", { name: zh["settings.plugins.dataDelete"] }).click();
+    await expect
+      .poll(
+        async () => {
+          const info = (await (
+            await fetch(`${server.url}/api/plugins/hello-pack/data`)
+          ).json()) as { exists: boolean };
+          return info.exists;
+        },
+        { timeout: 8000 },
+      )
+      .toBe(false);
+    await shot(page, "10-admin-data-deleted.png");
+  } finally {
+    await stop();
+  }
+});
+
+test("管理面：卸载默认保留数据区（D-029）", async ({ page }) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
+    const pluginData = path.join(dataDir, "plugins-data", "hello-pack");
+    await fs.mkdir(pluginData, { recursive: true });
+    await fs.writeFile(path.join(pluginData, "state.json"), "{}", "utf8");
+
+    await page.goto(server.url);
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    const row = page.locator('[data-plugin-id="hello-pack"]');
+    await expect(row).toBeVisible({ timeout: 8000 });
+    page.on("dialog", (dialog) => void dialog.accept());
+    await row.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+    await expect(row).toHaveCount(0, { timeout: 8000 });
+    // 卸载只删版本目录；数据区仍在
+    const info = (await (await fetch(`${server.url}/api/plugins/hello-pack/data`)).json()) as {
+      exists: boolean;
+    };
+    expect(info.exists).toBe(true);
+    // 显式删数据（独立动作）
+    const removed = await fetch(`${server.url}/api/plugins/hello-pack/data`, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+    await shot(page, "11-admin-uninstall-keep-data.png");
+  } finally {
+    await stop();
+  }
+});

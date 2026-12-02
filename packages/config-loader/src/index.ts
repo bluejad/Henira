@@ -45,6 +45,13 @@ export {
   removePermissionRule,
   sanitizePermissionRules,
 } from "./permissions.js";
+export {
+  PLUGIN_DATA_MAX_ENTRIES,
+  type PluginDataUsage,
+  pluginDataDir,
+  pluginDataUsage,
+  removePluginData,
+} from "./plugin-data.js";
 export { bundledSkillDirs, defaultPreset, type PluginEntry } from "./preset.js";
 export {
   scanUiAssets,

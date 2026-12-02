@@ -34,6 +34,15 @@ import type {
 } from "@henira/protocol";
 import type { ReactNode } from "react";
 
+/** 插件数据区占用（管理面；GET /api/plugins/:id/data）——旧宿主无此能力 */
+export interface PluginDataUsage {
+  exists: boolean;
+  files: number;
+  bytes: number;
+  /** 条目超过扫描上限（数字是下界） */
+  truncated?: boolean;
+}
+
 /** 件消费的 client 最小结构面（@henira/sdk 门面的结构子集——插件不依赖宿主包，结构化声明） */
 export interface HeniraClientLike {
   createSession(opts?: { cwd?: string }): Promise<SessionSummary>;
@@ -168,6 +177,8 @@ export interface HeniraClientLike {
     plugins: Array<{
       id: string;
       version: string;
+      /** 已装合法版本（降序；旧服务器缺省 = 不可切版本，只显示当前） */
+      versions?: string[];
       name: string;
       /** 来源（R188 起；旧服务器缺省 = 按内核五件 id 表回落判定） */
       source?: "official" | "managed";
@@ -191,6 +202,10 @@ export interface HeniraClientLike {
   setPluginVersion?(id: string, version: string): Promise<void>;
   /** 卸载插件（可选——删 plugins/<id>；plugins-data 保留；官方件拒绝） */
   removePlugin?(id: string): Promise<void>;
+  /** 插件数据区占用（可选——D-029：plugins-data/<id>/ 文件数/字节数；旧服务器无此能力） */
+  getPluginData?(id: string): Promise<PluginDataUsage>;
+  /** 显式删除插件数据区（可选——卸载默认保留，只有这个动作才清；D-029） */
+  deletePluginData?(id: string): Promise<void>;
   /** 插件 options 写入（可选——D-096：整对象替换；新会话生效） */
   setPluginOptions?(id: string, options: Record<string, unknown>): Promise<void>;
   /** web 源清单（可选——D-096：搜索源 / 抓取源下拉数据源 + resolved 解析显示值；旧宿主无此能力） */

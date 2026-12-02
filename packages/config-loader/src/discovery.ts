@@ -36,6 +36,8 @@ export interface PluginManifest {
 export interface PluginDiscovery {
   /** 每 id 一条 = 选中版本（pin ?? 最高合法版本） */
   plugins: PluginManifest[];
+  /** 每 id 的全部合法清单版本（管理面版本切换用；compareVersions 降序，选中版本也在内） */
+  versions: Record<string, string[]>;
   warnings: string[];
 }
 
@@ -175,11 +177,12 @@ export async function scanPlugins(
 ): Promise<PluginDiscovery> {
   const warnings: string[] = [];
   const plugins: PluginManifest[] = [];
+  const versionsByPlugin: Record<string, string[]> = {};
   let ids: string[] = [];
   try {
     ids = (await fs.readdir(pluginRoot)).sort();
   } catch {
-    return { plugins, warnings }; // 无插件根 = 空
+    return { plugins, versions: versionsByPlugin, warnings }; // 无插件根 = 空
   }
   for (const id of ids) {
     if (!SAFE_SEG.test(id)) {
@@ -201,6 +204,8 @@ export async function scanPlugins(
       if (parsed !== undefined) candidates.set(version, parsed);
     }
     if (candidates.size === 0) continue;
+    // 管理面版本切换要看到全部合法版本（选中以外的也列；排序降序 = 最新在前）
+    versionsByPlugin[id] = [...candidates.keys()].sort(compareVersions).reverse();
     const pin = opts?.pinned?.[id];
     let chosen: PluginManifest | undefined;
     if (pin !== undefined) {
@@ -215,7 +220,7 @@ export async function scanPlugins(
     }
     if (chosen !== undefined) plugins.push(chosen);
   }
-  return { plugins, warnings };
+  return { plugins, versions: versionsByPlugin, warnings };
 }
 
 export interface EngineModuleLoad {
@@ -354,6 +359,8 @@ export interface McpServerDecl {
 export interface PluginState {
   id: string;
   version: string;
+  /** 已装合法版本（compareVersions 降序；official = 空数组——无版本目录、不可钉版） */
+  versions: string[];
   name: string;
   description?: string;
   /** 来源（R188 审查 P2）：official = defaultPreset 官方件（含外圈 fs/shell/breaker/ask-user/mcp），
@@ -530,6 +537,7 @@ export async function preparePlugins(opts: {
     const state: PluginState = {
       id: manifest.id,
       version: manifest.version,
+      versions: discovery.versions[manifest.id] ?? [],
       name: manifest.name,
       source: "managed",
       forms,

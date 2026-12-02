@@ -454,7 +454,8 @@ export const zh = {
     "还没有已装插件——插件由 AI 创建在 ~/.henira/plugins/<id>/<版本>/（格式见 plugins.md）",
   "settings.plugins.unsupported": "当前宿主不支持插件管理",
   "settings.plugins.pageTitle": "插件",
-  "settings.plugins.pageHint": "启停与卸载；内置核心件由引擎护住，不在此停用。",
+  "settings.plugins.pageHint":
+    "启停、版本切换与卸载；数据区可单独清理。内置核心件由引擎护住，不在此停用。",
   "settings.plugins.installed": "已安装",
   "settings.plugins.builtin": "内置",
   "settings.plugins.builtinSection": "内置插件",
@@ -478,9 +479,17 @@ export const zh = {
   "settings.plugins.webKeyHintShared": "与模型管理共用 DeepSeek key——保存后模型管理页同步可用。",
   "settings.plugins.webKeySignupTavily": "没有 key？注册获取（免费档）：",
   "settings.plugins.enabled": "启用",
+  "settings.plugins.version": "版本",
+  "settings.plugins.dataLabel": "数据区",
+  "settings.plugins.dataFiles": "个文件",
+  "settings.plugins.dataTruncated": "（已达统计上限）",
+  "settings.plugins.dataDelete": "删除数据",
+  "settings.plugins.dataDeleteConfirm":
+    "确认删除该插件的数据区？此操作不可撤销（卸载插件本身不会删数据）。",
   "settings.plugins.confirm": "确认并启用",
   "settings.plugins.remove": "卸载",
-  "settings.plugins.removeConfirm": "卸载该插件？版本目录将被删除（plugins-data 数据保留）。",
+  "settings.plugins.removeConfirm":
+    "卸载该插件？版本目录将被删除；数据区默认保留，可在「删除数据」里单独清理。",
   "settings.plugins.mcpConfirmed": "已确认",
   "settings.plugins.mcpAwaiting": "待确认",
   "settings.plugins.mcpConfirm": "确认连接",

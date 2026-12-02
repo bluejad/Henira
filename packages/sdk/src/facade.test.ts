@@ -625,6 +625,21 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
     expect(snapshot.fingerprint).toMatch(/^[0-9a-f]{12}$/);
   });
 
+  it("插件数据区（双形态）：占用递归计数 / 显式删除 / 无数据 exists=false", async () => {
+    const { facade, dataDir } = await form.make([]);
+    const id = "data-pack";
+    const dir = path.join(dataDir, "plugins-data", id);
+    await fs.mkdir(path.join(dir, "sub"), { recursive: true });
+    await fs.writeFile(path.join(dir, "a.txt"), "12345", "utf8");
+    await fs.writeFile(path.join(dir, "sub", "b.txt"), "12", "utf8");
+    expect(await facade.getPluginData(id)).toMatchObject({ exists: true, files: 2, bytes: 7 });
+    await facade.deletePluginData(id);
+    expect(await facade.getPluginData(id)).toMatchObject({ exists: false, files: 0, bytes: 0 });
+    await expect(facade.deletePluginData(id)).rejects.toThrow(/not found/);
+    // 官方件无数据目录
+    expect((await facade.getPluginData("plugin-loop")).exists).toBe(false);
+  });
+
   it("deleteSession：闲删后列表移除 + snapshot 拒绝；回合悬挂时拒绝（busy 保护）", async () => {
     const { facade } = await form.make(["hang"]);
     const session = await facade.createSession();

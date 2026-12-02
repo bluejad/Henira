@@ -22,10 +22,12 @@ import {
   preparePlugins,
   projectPermissionsPath,
   readPermissionRules,
+  pluginDataUsage as readPluginDataUsage,
   removePermissionRule,
   SNAPSHOT,
   scanUiAssets,
   scrubSpawnEnv,
+  removePluginData as wipePluginData,
 } from "@henira/config-loader";
 import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
@@ -1046,6 +1048,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         return {
           id: entry.id,
           version: sdkVersion(),
+          versions: [],
           name: entry.id,
           source: "official",
           forms: ["engine"],
@@ -1192,6 +1195,15 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         delete plugins[id];
         await writeSettings(globalDir, { plugins });
       }
+    },
+
+    async getPluginData(id) {
+      return readPluginDataUsage(dataDir, id);
+    },
+
+    async deletePluginData(id) {
+      const result = await wipePluginData(dataDir, id);
+      if (result === "missing") throw new Error("plugin data not found");
     },
 
     async listDir(sessionId, dirPath) {

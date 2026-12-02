@@ -99,6 +99,32 @@
 .henira-plugin-form {
   color: var(--henira-text-muted);
 }
+.henira-plugin-version {
+  display: inline-flex;
+  align-items: center;
+}
+.henira-plugin-data {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  margin-top: 2px;
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text-subtlest);
+}
+.henira-app button.henira-plugin-data-remove {
+  padding: 2px 6px;
+  border: none;
+  background: none;
+  color: var(--henira-text-muted);
+  font: inherit;
+  font-size: var(--henira-fs-sm);
+  cursor: pointer;
+  border-radius: var(--henira-radius);
+}
+.henira-app button.henira-plugin-data-remove:hover:not(:disabled) {
+  color: var(--henira-danger-text);
+  background: var(--henira-surface-hover);
+}
 .henira-plugin-actions {
   display: flex;
   align-items: center;

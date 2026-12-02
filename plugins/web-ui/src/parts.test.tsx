@@ -4878,6 +4878,84 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     confirmSpy.mockRestore();
   });
 
+  it("版本切换下拉 + 数据区展示/删除（D-029）", async () => {
+    const base = fixtureCtx();
+    const calls: string[] = [];
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "multi-pack",
+              version: "2.0.0",
+              versions: ["2.0.0", "1.0.0"],
+              name: "multi-pack",
+              source: "managed" as const,
+              forms: ["ui"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+            {
+              id: "solo-pack",
+              version: "1.0.0",
+              versions: ["1.0.0"],
+              name: "solo-pack",
+              source: "managed" as const,
+              forms: ["ui"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        setPluginVersion: async (id, version) => {
+          calls.push(`version:${id}:${version}`);
+        },
+        getPluginData: async (id) =>
+          id === "multi-pack"
+            ? { exists: true, files: 3, bytes: 2048 }
+            : { exists: false, files: 0, bytes: 0 },
+        deletePluginData: async (id) => {
+          calls.push(`data-remove:${id}`);
+        },
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain("multi-pack"));
+    const multi = container.querySelector('[data-plugin-id="multi-pack"]') as HTMLElement;
+    const solo = container.querySelector('[data-plugin-id="solo-pack"]') as HTMLElement;
+    // 多版本 → 下拉；单版本 → 纯文本，没有下拉
+    expect(multi.querySelector(".henira-plugin-version .henira-select-trigger")).not.toBeNull();
+    expect(solo.querySelector(".henira-plugin-version")).toBeNull();
+    // 数据区占用只出现在有数据的行
+    await waitFor(() => expect(multi.textContent).toContain("3 个文件"));
+    expect(multi.textContent).toContain("2.0 KB");
+    expect(solo.querySelector("[data-plugin-data]")).toBeNull();
+    // 切版本 → setPluginVersion
+    fireEvent.click(
+      multi.querySelector(".henira-plugin-version .henira-select-trigger") as HTMLElement,
+    );
+    const option = [...document.querySelectorAll('[role="option"]')].find(
+      (el) => el.textContent === "v1.0.0",
+    );
+    expect(option).toBeDefined();
+    fireEvent.click(option as HTMLElement);
+    await waitFor(() => expect(calls).toContain("version:multi-pack:1.0.0"));
+    // 删除数据（window.confirm 后）→ deletePluginData
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const dataButton = [...multi.querySelectorAll("button")].find(
+      (b) => b.textContent === zh["settings.plugins.dataDelete"],
+    );
+    expect(dataButton).toBeDefined();
+    fireEvent.click(dataButton as HTMLButtonElement);
+    await waitFor(() => expect(calls).toContain("data-remove:multi-pack"));
+    confirmSpy.mockRestore();
+  });
+
   it("source 驱动分段（R189）：外圈官方件进内置段、可停用不可卸载", async () => {
     const base = fixtureCtx();
     const ctx: WebPartContext = {

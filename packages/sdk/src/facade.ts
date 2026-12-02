@@ -2,7 +2,7 @@
 // 吐同一 ServerEvent 词表——"进程内与远程行为一致"由同一测试套件对双形态跑锁。
 // 纯 TS 零 React（sdk 不携带界面，D-037）。
 
-import type { PluginState, UiAssets } from "@henira/config-loader";
+import type { PluginDataUsage, PluginState, UiAssets } from "@henira/config-loader";
 import type {
   CompactionResponse,
   Decision,
@@ -220,6 +220,10 @@ export interface HeniraFacade {
   setPluginVersion(id: string, version: string): Promise<void>;
   /** 卸载插件（删 plugins/<id> 整目录；plugins-data 默认保留；官方件拒绝） */
   removePlugin(id: string): Promise<void>;
+  /** 插件数据区占用（plugins-data/<id>/：文件数/字节数；不跟 symlink，超上限 truncated） */
+  getPluginData(id: string): Promise<PluginDataUsage>;
+  /** 显式删除插件数据区（卸载默认保留，只有这个动作才清；D-029） */
+  deletePluginData(id: string): Promise<void>;
   /** MCP 变更确认放行（D-030/D-064：写 settings.plugins.<id>.mcpFingerprint，新会话 spawn） */
   confirmPluginMcp(id: string): Promise<void>;
   /** useResource 数据泵单跳（plugins.md §4：地址 = henira-data://<pluginId>/<server>/<tool>?args=…；

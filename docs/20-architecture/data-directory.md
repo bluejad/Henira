@@ -4,7 +4,7 @@
 > 回答一个问题：Henira 跑起来以后，数据放哪、谁写、能不能删。
 > 设计输入：公开实现的存储层对照——Claude Code 的 per-cwd 项目目录、dsh 会话存储、OpenCode 全局 + 项目分家（D-004 / D-047）。
 >
-> **落码现状（2026-11-24 反向核对）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/<version>/`。**计划未落码** = `meta.json`（预留）、`attachments/`、`subagents/`、`sidechats/`、`plans/`、`tasks/`、`memory/`、`checkpoints/`（只读删不写）、`plugins-data/`、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读；当前无生产写者。
+> **落码现状（2026-12-02 反向核对）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/<version>/`、`plugins-data/<id>/`（管理面占用展示 / 显式删除；仍无生产写者）。**计划未落码** = `meta.json`（预留）、`attachments/`、`subagents/`、`sidechats/`、`plans/`、`tasks/`、`memory/`、`checkpoints/`（只读删不写）、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读；当前无生产写者。
 
 ---
 
@@ -65,7 +65,8 @@
 │       └─ scan-cache.json
 ├─ plugins/<id>/<version>/          # 插件（AI 创建；版本级不可变；不得存凭据，D-030；
 │                                   #   engine/ 槽可带 package.json + node_modules + lockfile，D-048）
-├─ plugins-data/<id>/               # 插件可变数据（计划：卸载默认保留语义未落码，D-029）
+├─ plugins-data/<id>/               # 插件可变数据（D-029；管理面展示/显式删除已落码，
+│                                   #   卸载默认保留；仍无生产写者）
 ├─ agents/<name>.md                   # 用户级子代理定义（计划）
 ├─ memory/MEMORY.md                   # 全局记忆（计划）
 ├─ state/                             # 运行时状态（server.json、ui.json 全局界面态——上次选中，D-063）
@@ -224,7 +225,7 @@
 
 ## 5. 每类数据的写者与生命周期
 
-> **落码状态**：`meta.json` / `attachments/` / `subagents/` / `sidechats/` / `plans/` / `tasks/` / `memory/` / `checkpoints/` / `plugins-data/` / `logs/` / `cache/` 当前无生产写者（计划件，随 M5/M6 或发布后落地）；已落码行见 §1 顶部注。
+> **落码状态**：`meta.json` / `attachments/` / `subagents/` / `sidechats/` / `plans/` / `tasks/` / `memory/` / `checkpoints/` / `logs/` / `cache/` 当前无生产写者（计划件，随 M5/M6 或发布后落地）；`plugins-data/` 管理面读面/删除已落码、仍无生产写者；已落码行见 §1 顶部注。
 
 | 数据                | 写者                                                       | 变不变                      | 删除影响                                      |
 | ------------------- | ---------------------------------------------------------- | --------------------------- | --------------------------------------------- |
@@ -261,7 +262,7 @@
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | 删除项目         | `projects/<key>/` + `checkpoints/<key>/` + `projects.json` 条目                                                              | 插件、全局配置、全局记忆             |
 | 删除会话         | `projects/<key>/sessions/<sessionId>/` 整个目录（含 meta、attachments、subagents、sidechats、plans、tasks、queue、ui-state） | 其他会话、项目记忆                   |
-| 卸载插件         | `plugins/<id>/`（用户级或项目级）；`plugins-data/<id>/` 仅显式勾选时删（D-029；**数据区删除未落码**）                        | 其他插件、配置、插件数据（默认保留） |
+| 卸载插件         | `plugins/<id>/`（用户级或项目级）；`plugins-data/<id>/` 默认保留，数据区可单独显式删除（D-029）                              | 其他插件、配置、插件数据（默认保留） |
 | 清空缓存         | `cache/`（**未落码**；无该目录与操作）                                                                                       | 一切用户数据                         |
 | 回收检查点       | `checkpoints/<key>/objects/` 中无引用的 blob（**未落码**；当前只随项目删除清理）                                             | 会话、manifest 引用的 blob           |
 

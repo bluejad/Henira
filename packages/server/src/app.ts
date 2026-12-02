@@ -1201,6 +1201,32 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ ok: true });
   });
 
+  // ── 插件数据区（D-029）：展示占用 / 显式删除（卸载默认保留；不做文件浏览）──
+  app.get("/api/plugins/:id/data", async (c) => {
+    const id = c.req.param("id");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
+      return c.json({ error: "invalid plugin id" }, 400);
+    }
+    return c.json(await deps.registry.pluginDataUsage(id));
+  });
+
+  app.delete("/api/plugins/:id/data", async (c) => {
+    const id = c.req.param("id");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
+      return c.json({ error: "invalid plugin id" }, 400);
+    }
+    try {
+      const result = await deps.registry.removePluginData(id);
+      if (result === "missing") return c.json({ error: "plugin data not found" }, 404);
+      return c.json({ ok: true });
+    } catch (error) {
+      return c.json(
+        { error: "delete failed", detail: error instanceof Error ? error.message : String(error) },
+        500,
+      );
+    }
+  });
+
   // MCP 变更确认放行（D-030/D-064）：写 settings.plugins.<id>.mcpFingerprint（新会话 spawn）
   app.post("/api/plugins/:id/confirm-mcp", async (c) => {
     const id = c.req.param("id");
