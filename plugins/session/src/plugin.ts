@@ -4,6 +4,7 @@
 // 校验器注册随包导入生效（index.ts 顶部对 validators.js 的副作用导入，session.md §3）。
 
 import type { ServiceDefinition } from "@henira/kernel";
+import type { PermissionRule } from "@henira/protocol";
 import "./validators.js"; // 官方 15 变体随本包装载注册进开放注册表（session.md §3）——插件自足，不走 index 也在场
 import { createSession, type SessionHandle } from "./service.js";
 
@@ -14,6 +15,19 @@ export interface SessionPluginOptions {
   cwd: string;
   /** 会话 id（宿主指定身份——目录名 / 账本 header.id / 注册表键三方一致；缺省 store 自生成） */
   id?: string;
+  /** fork / 侧问 / 子代理指向源会话（SessionHeader.parentSession） */
+  parentSession?: string;
+  /** 子代理会话（M5 批 1）：派发 tool/call id 与身份块（SessionHeader 同名字段） */
+  parentToolCallId?: string;
+  subagent?: {
+    name: string;
+    agent: string;
+    model: string;
+    depth: 1;
+  };
+  /** 父会话级允许快照种子（M5 批 1，subagent.md §8）：开档时落 `source:"delegation"` 的
+   *  approval/decided 事件（规则级 + 工具级）；agentHost 建子会话时喂入 */
+  delegation?: { rules: PermissionRule[]; tools: string[] };
   /** 云端归属（D-036）：部署时写入的用户标识，本地缺省 */
   user?: string;
 }
@@ -28,6 +42,10 @@ export function sessionPlugin(options: SessionPluginOptions): ServiceDefinition<
         dir: options.directory,
         cwd: options.cwd,
         id: options.id,
+        parentSession: options.parentSession,
+        parentToolCallId: options.parentToolCallId,
+        subagent: options.subagent,
+        delegation: options.delegation,
         user: options.user,
       });
     },

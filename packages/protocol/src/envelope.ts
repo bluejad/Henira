@@ -21,8 +21,18 @@ export interface SessionHeader {
   id: string;
   createdAt: number;
   cwd: string;
-  /** fork / 侧问指向源会话 */
+  /** fork / 侧问指向源会话；子代理会话同用本字段指父（subagent.md §7.2） */
   parentSession?: string;
+  /** 子代理会话：派发它的 tool/call id（subagent.md §7.2；fork 会话不带） */
+  parentToolCallId?: string;
+  /** 子代理会话身份块（解析后的终值；续聊沿用，不从历史 tool call 重新推导） */
+  subagent?: {
+    name: string;
+    agent: string;
+    /** provider/model */
+    model: string;
+    depth: 1;
+  };
   /** 云端归属（D-036）：部署时写入的用户标识，本地缺省；写入后不改 */
   user?: string;
 }

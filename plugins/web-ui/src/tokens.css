@@ -12,6 +12,7 @@
 @import "./styles/conversation/40-turn.css";
 @import "./styles/conversation/45-compaction.css";
 @import "./styles/conversation/50-empty.css";
+@import "./styles/conversation/55-subagent.css";
 @import "./styles/06-controls.css";
 @import "./styles/07-conversation-shell.css";
 @import "./styles/composer/00-shell.css";

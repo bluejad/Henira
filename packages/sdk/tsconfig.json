@@ -64,6 +64,12 @@
     },
     {
       "path": "../../plugins/compaction"
+    },
+    {
+      "path": "../../plugins/subagent"
+    },
+    {
+      "path": "../../plugins/subagent-tools"
     }
   ],
   "include": ["src"]

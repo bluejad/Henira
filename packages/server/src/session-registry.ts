@@ -8,6 +8,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, promises as fs, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -27,7 +28,7 @@ import {
 } from "@henira/config-loader";
 import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
-import { approvalPlugin } from "@henira/plugin-approval";
+import { approvalPlugin, sessionAllowance } from "@henira/plugin-approval";
 import { askUserPlugin } from "@henira/plugin-ask-user";
 import { breakerPlugin } from "@henira/plugin-breaker";
 import { compactionPlugin } from "@henira/plugin-compaction";
@@ -48,17 +49,26 @@ import {
 } from "@henira/plugin-session";
 import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
+import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
+import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
 import { toolsPlugin } from "@henira/plugin-tools";
 import { webPlugin } from "@henira/plugin-web";
 import { deepseekSearchPlugin } from "@henira/plugin-web-search-deepseek";
 import { tavilySearchPlugin } from "@henira/plugin-web-search-tavily";
 import { webToolsPlugin } from "@henira/plugin-web-tools";
-import type { LlmService, McpServerSpec, McpService, QueuedPrompt } from "@henira/protocol";
+import type {
+  AgentHostService,
+  LlmService,
+  McpServerSpec,
+  McpService,
+  QueuedPrompt,
+} from "@henira/protocol";
 import {
   asHeniraContext,
   deriveSessionTitle,
   formatSessionTitle,
   type LoopEvent,
+  type PermissionRule,
   Projection,
   type Row,
   rebuildProjection,
@@ -66,6 +76,7 @@ import {
   type SessionPendingInteraction,
   type SessionState,
   type SessionSummary,
+  type SubagentSnapshot,
   SYNTHETIC_USER_SOURCES,
   sliceRowsPage,
 } from "@henira/protocol";
@@ -78,6 +89,7 @@ import {
   setPluginSetting,
   writeSettings,
 } from "./settings-store.js";
+import { readSessionUiState } from "./ui-state-store.js";
 
 export { projectKey }; // @henira/server 公共面保持（既有出口，实现下沉 plugin-session）
 
@@ -87,9 +99,12 @@ export interface SessionEntry {
   directory: string;
   harness: ReturnType<typeof createHarness>;
   ctx: ReturnType<typeof asHeniraContext>;
-  interaction: ServerInteraction;
+  /** 子代理子会话没有交互面（§8：子 harness 不接父 InteractionService）——可选项自此而来 */
+  interaction?: ServerInteraction;
   projection: Projection;
   createdAt: number;
+  /** 子代理子会话标记（M5 批 1）：父会话 id + 深度恒 1 的身份块 */
+  childOf?: { parentSessionId: string };
 }
 
 export interface RegistryOptions {
@@ -151,6 +166,8 @@ const CORE_SLOT_NAMES = new Set([
   "mcp",
   "fs",
   "shell",
+  "subagents",
+  "agentHost",
 ]);
 
 /** useResource 数据泵单跳的截断上限（plugins.md §4：200 × 1024 字符） */
@@ -195,6 +212,10 @@ export class SessionRegistry {
   #prepared: PrepareResult | undefined;
   /** 会话标题缓存（首次 user/message 即成定局；磁盘列表每条只读一次有界前缀） */
   readonly #titleCache = new Map<string, string>();
+  /** 子代理子会话（M5 批 1）：runId → 在订子会话。不进 #entries（子代理不进顶层会话列表，
+   *  subagent.md §12.2）；子投影增量经 fanout 按 runId 编发（SSE 帧自带 sessionId，客户端
+   *  子会话视图按 id 过滤——§19 #2 拍板：复用既有 SSE，不加新传输事件） */
+  readonly #children = new Map<string, { entry: SessionEntry; parentSessionId: string }>();
 
   constructor(opts: RegistryOptions) {
     this.#opts = opts;
@@ -371,6 +392,15 @@ export class SessionRegistry {
     mcpServers: McpServerSpec[];
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
+    /** 子 harness 形态（M5 批 1，subagent.md §7.1）：审批「永不问」装配 + 工具注册面
+     *  白名单 + 不挂 interaction 槽（注入 interaction 的件跳过——子代理永不向用户发起交互）；
+     *  maxTurns = 工种步上限（映射 loop maxStepsPerTurn，subagent.md §7.4）；delegation =
+     *  父会话级允许快照种子（§8，session 开档落审计事件） */
+    child?: {
+      registerAllow: readonly string[];
+      maxTurns?: number;
+      delegation?: { rules: PermissionRule[]; tools: string[] };
+    };
   }): ServiceDefinition<unknown>[] {
     const configured = this.#opts.plugins;
     const entries = configured !== undefined && configured.length > 0 ? configured : defaultPreset;
@@ -380,6 +410,13 @@ export class SessionRegistry {
     for (const entry of entries) {
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
+      // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
+      if (
+        ctx.child !== undefined &&
+        (entry.id === "plugin-subagent" || entry.id === "plugin-subagent-tools")
+      ) {
+        continue;
+      }
       // 外圈官方件停用真生效（D-064：plugin-mcp 可停用）；内圈五件照旧保护——关也装
       if (
         usingPreset &&
@@ -393,7 +430,9 @@ export class SessionRegistry {
     }
     // D-049 装配层预检（官方 preset 条目同规，目录件已在 preparePlugins 做过）：
     // 声明注入的槽位无提供者 → 该件不装载 + 告警，不挡其他件（kernel start() 静态检查是最后防线）
-    const provided = new Set<string>(["interaction", "config"]); // #mount 随后挂载的宿主槽
+    const provided = new Set<string>(
+      ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost"],
+    ); // #mount 随后挂载的宿主槽
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
     }
@@ -401,6 +440,11 @@ export class SessionRegistry {
     for (const item of out) {
       const missing = (item.def.inject ?? []).filter((slot) => !provided.has(slot));
       if (missing.length > 0) {
+        if (ctx.child !== undefined && missing.includes("interaction")) {
+          // 子 harness 无跨会话交互（§8）：注入 interaction 的件整体跳过（ask-user 等），
+          // 其工具面本来就进不来（注册白名单）
+          continue;
+        }
         console.warn(
           `[server] 插件：${item.id} 注入的槽位无提供者（${missing.join(", ")}）——不装载`,
         );
@@ -420,6 +464,18 @@ export class SessionRegistry {
       directory: string;
       onAppend: (event: SessionEvent) => void;
       mcpServers: McpServerSpec[];
+      child?: {
+        registerAllow: readonly string[];
+        maxTurns?: number;
+        /** 父会话级允许快照种子（§8）：agentHost 在子会话开档时喂入 */
+        delegation?: { rules: PermissionRule[]; tools: string[] };
+      };
+      parentSession?: string;
+      parentToolCallId?: string;
+      subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
+      agentSources?: unknown;
+      promptOptions?: () => Promise<SubagentSnapshot>;
+      parentTools?: () => string[];
     },
   ): ServiceDefinition<unknown> | undefined {
     switch (entry.id) {
@@ -430,17 +486,37 @@ export class SessionRegistry {
           );
         }
         return observedSession(
-          sessionPlugin({ directory: ctx.directory, cwd: ctx.cwd, id: ctx.id }),
+          sessionPlugin({
+            directory: ctx.directory,
+            cwd: ctx.cwd,
+            id: ctx.id,
+            ...(ctx.parentSession !== undefined ? { parentSession: ctx.parentSession } : {}),
+            ...(ctx.parentToolCallId !== undefined
+              ? { parentToolCallId: ctx.parentToolCallId }
+              : {}),
+            ...(ctx.subagentHeader !== undefined ? { subagent: ctx.subagentHeader } : {}),
+            ...(ctx.child?.delegation !== undefined ? { delegation: ctx.child.delegation } : {}),
+          }),
           ctx.onAppend,
         );
       case "plugin-tools":
-        return entry.definition ?? toolsPlugin({});
+        return (
+          entry.definition ??
+          toolsPlugin(ctx.child !== undefined ? { registerAllow: ctx.child.registerAllow } : {})
+        );
       case "plugin-llm":
         return entry.definition ?? this.#opts.llm ?? llmPlugin();
       case "plugin-approval":
-        return entry.definition ?? approvalPlugin();
+        return (
+          entry.definition ?? approvalPlugin(ctx.child !== undefined ? { neverAsk: true } : {})
+        );
       case "plugin-loop":
-        return entry.definition ?? loopPlugin();
+        return (
+          entry.definition ??
+          loopPlugin(
+            ctx.child?.maxTurns !== undefined ? { maxStepsPerTurn: ctx.child.maxTurns } : {},
+          )
+        );
       case "plugin-fs":
         return entry.definition ?? fsPlugin();
       case "plugin-fs-tools":
@@ -476,6 +552,58 @@ export class SessionRegistry {
             warn: (message) => console.warn(`[server] MCP：${message}`),
           })
         );
+      case "plugin-subagent": {
+        // 子代理服务件（M5 批 1）：工种来源（项目/用户独立 + 已装载目录件 agents/）+
+        // 父工具面（提权闸基准，懒供给——装配时 ctx 未就绪）+ 父会话记忆（ui-state 与
+        // 输入框提交同源）。子 harness 不装本件（#baseDefinitions 已拦）
+        const pluginAgentDirs = (this.#prepared?.states ?? [])
+          .filter(
+            (state) =>
+              state.source === "managed" &&
+              state.state === "loaded" &&
+              state.forms.includes("engine"),
+          )
+          .map((state) => ({
+            pluginId: state.id,
+            dir: path.join(this.#pluginRoot, state.id, state.version, "agents"),
+          }));
+        return (
+          entry.definition ??
+          subagentPlugin({
+            sources: {
+              projectDir: path.join(ctx.cwd, ".henira", "agents"),
+              userDir: path.join(os.homedir(), ".henira", "agents"),
+              plugins: pluginAgentDirs,
+            },
+            parentTools: () => {
+              // 派发时才调用（远晚于挂载）——从注册表取父会话，注册表此刻必然在册
+              const parent = this.get(ctx.id);
+              if (parent === undefined) return [];
+              try {
+                return parent.ctx
+                  .get("tools")
+                  .project()
+                  .map((tool) => tool.name);
+              } catch {
+                return [];
+              }
+            },
+            promptOptions: async () => {
+              const ui = await readSessionUiState(ctx.directory);
+              return {
+                ...(ui.model !== undefined ? { modelId: ui.model } : {}),
+                ...(ui.reasoningEffort !== undefined
+                  ? { reasoningEffort: ui.reasoningEffort }
+                  : {}),
+                ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
+              };
+            },
+            warn: (message) => console.warn(`[server] 子代理：${message}`),
+          })
+        );
+      }
+      case "plugin-subagent-tools":
+        return entry.definition ?? subagentToolsPlugin();
       default:
         if (entry.definition !== undefined) return entry.definition;
         console.warn(`[server] 插件：清单条目 "${entry.id}" 无 definition——跳过`);
@@ -753,15 +881,38 @@ export class SessionRegistry {
     }
     // 余量恢复（compaction.md §4.11）：重启后从账本重算一次——监听已挂，读数随快照送达
     await this.#restoreContext(entry);
+    // 子代理恢复对账（subagent.md §12.3）：未收口条目按子账本收口 + 通知补投（只入队）。
+    // 子代理件缺席 = 静默跳过（增强项约定，同 restoreContext）
+    try {
+      await entry.ctx.get("subagents").reconcile();
+    } catch {
+      // 缺席 / 失败不影响挂载
+    }
     this.#entries.set(id, entry);
     this.#announce(entry);
     return entry;
   }
 
-  /** 共享装配（create 新建 / attach 懒挂载同一条路）：interaction + 投影 + harness 七件 + delta 订阅 */
-  async #mount(input: { id: string; cwd: string; directory: string }): Promise<SessionEntry> {
+  /** 共享装配（create 新建 / attach 懒挂载 / agentHost 子会话同一条路）：投影 + harness +
+   *  delta 订阅。子形态（M5 批 1，subagent.md §7.1）：不挂 interaction 槽、审批「永不问」
+   *  装配、工具注册面白名单、session header 带子代理身份块、maxTurns 映射 loop 步上限。 */
+  async #mount(input: {
+    id: string;
+    cwd: string;
+    directory: string;
+    child?: {
+      parentSession: string;
+      parentToolCallId: string;
+      subagent: { name: string; agent: string; model: string; depth: 1 };
+      registerAllow: readonly string[];
+      maxTurns?: number;
+      /** 父会话级允许快照种子（§8）：开档时落 delegation 审计事件 */
+      delegation?: { rules: PermissionRule[]; tools: string[] };
+    };
+  }): Promise<SessionEntry> {
     const { id, cwd, directory } = input;
-    const interaction = new ServerInteraction();
+    const child = input.child;
+    const interaction = child === undefined ? new ServerInteraction() : undefined;
     const projection = new Projection();
     const entry: SessionEntry = {
       id,
@@ -769,9 +920,10 @@ export class SessionRegistry {
       directory,
       harness: undefined as never,
       ctx: undefined as never,
-      interaction,
+      ...(interaction !== undefined ? { interaction } : {}),
       projection,
       createdAt: Date.now(),
+      ...(child !== undefined ? { childOf: { parentSessionId: child.parentSession } } : {}),
     };
 
     const onAppend = (event: SessionEvent): void => {
@@ -811,10 +963,21 @@ export class SessionRegistry {
       onAppend,
       mcpServers,
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settings, entryId),
+      ...(child !== undefined
+        ? {
+            child: {
+              registerAllow: child.registerAllow,
+              ...(child.maxTurns !== undefined ? { maxTurns: child.maxTurns } : {}),
+              ...(child.delegation !== undefined ? { delegation: child.delegation } : {}),
+            },
+          }
+        : {}),
     })) {
       harness.use(definition);
     }
-    harness.use({ name: "interaction", start: () => interaction });
+    if (interaction !== undefined) {
+      harness.use({ name: "interaction", start: () => interaction });
+    }
     harness.use({
       name: "config",
       start: () =>
@@ -828,6 +991,10 @@ export class SessionRegistry {
             : {}),
         }),
     });
+    if (child === undefined) {
+      // 宿主能力缝 agentHost（M5 批 1）：父会话才有——子 harness 不装子代理族（深度 1）
+      harness.use(this.#agentHostDefinition({ id, directory }));
+    }
     for (const item of prepared.definitions) {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
@@ -1050,12 +1217,19 @@ export class SessionRegistry {
     return { scanned, repaired };
   }
 
-  /** 全部会话收尾（server stop）：harness dispose（各插件 stop：锁/句柄）+ 挂起审批 cancelled 收口 */
+  /** 全部会话收尾（server stop）：父会话先行——插件 stop→disposeTree 在子 harness 还活着
+   *  时把运行中子代理写成 interrupted（§9 宿主 shutdown）；随后扫残余在订子会话（收口已
+   *  写、锁释放），最后父 harness dispose 早已在上一步完成 */
   async disposeAll(): Promise<void> {
     for (const entry of [...this.#entries.values()]) {
-      entry.interaction.dispose();
+      entry.interaction?.dispose();
       await entry.harness.dispose().catch(() => {});
       this.#entries.delete(entry.id);
+    }
+    for (const [runId, child] of [...this.#children.entries()]) {
+      child.entry.interaction?.dispose();
+      await child.entry.harness.dispose().catch(() => {});
+      this.#children.delete(runId);
     }
   }
 
@@ -1067,12 +1241,28 @@ export class SessionRegistry {
     const entry = this.#entries.get(id);
     const dir = entry?.directory ?? (await this.#findSessionDir(id));
     if (dir === undefined) return false;
+    // 子代理先行（§13.3）：interrupt 运行中、丢弃排队、等子 harness 收尾（有界），再删整树——
+    // 否则子 harness 的写句柄悬空（目录删了锁还在）。子代理件停用 / 不在册 = 无树可收，跳过
+    if (entry !== undefined) {
+      try {
+        await entry.ctx.get("subagents").disposeTree();
+      } catch {
+        // 子代理件缺席（MissingSlotError）或收尾失败都不挡删除
+      }
+    }
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     this.#titleCache.delete(id); // 缓存按会话 id 记成功；删了不摘 = 同 id 复用脏标题
     if (entry !== undefined) {
-      entry.interaction.dispose();
+      entry.interaction?.dispose();
       await entry.harness.dispose().catch(() => {});
       this.#entries.delete(id);
+    }
+    // 已删父会话的在订子会话随树收尾（锁释放、投影丢弃）
+    for (const [runId, child] of [...this.#children.entries()]) {
+      if (child.parentSessionId !== id) continue;
+      child.entry.interaction?.dispose();
+      await child.entry.harness.dispose().catch(() => {});
+      this.#children.delete(runId);
     }
     this.#opts.fanout.sessionsChanged(); // 列表事实变（R176）
     return true;
@@ -1088,7 +1278,7 @@ export class SessionRegistry {
     }
     for (const entry of [...this.#entries.values()]) {
       if (projectKey(entry.cwd) !== key) continue;
-      entry.interaction.dispose();
+      entry.interaction?.dispose();
       await entry.harness.dispose().catch(() => {});
       this.#entries.delete(entry.id);
     }
@@ -1142,6 +1332,200 @@ export class SessionRegistry {
       const cwd: unknown = header.cwd;
       if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return undefined;
       return cwd;
+    } catch {
+      return undefined;
+    }
+  }
+
+  // ── 子代理宿主缝（M5 批 1，subagent.md §7.1）──────────────────────────
+
+  /** 子代理系统提示（§7.3 spawn preamble，key=subagent/preamble）：被派发的身份、永不问、
+   *  报告纪律、cwd 规则。role（工种正文）由宿主另行写入 key=subagent/role */
+  static readonly CHILD_PREAMBLE = [
+    "You are a subagent spawned by another session (the parent).",
+    "- You cannot spawn further subagents; the subagent tools are not available to you.",
+    "- You cannot interact with the user: approval requests outside your granted snapshot are auto-denied (do not retry them), and there is no question tool. Write missing facts and limitations into your final report instead.",
+    "- Work inside your working directory; use paths relative to it.",
+    "- Finish with a clear final report as your last assistant message.",
+  ].join("\n");
+
+  /** 宿主能力缝 agentHost：子代理插件的唯一装配通道。建子会话目录/账本（subagents/<runId>/
+   *  一目录一会话）、装配同一官方 preset（settings.plugins 过滤；不装 plugin-subagent(-tools)
+   *  = 深度 1 的结构锁）、审批「永不问」+ 不挂 interaction 槽、工具注册面白名单（被剔工具
+   *  强行调用报 unknown tool——执行侧强制）、跑子 loop、维护活动快照。第三方宿主同权实现。 */
+  #agentHostDefinition(parent: {
+    id: string;
+    directory: string;
+  }): ServiceDefinition<AgentHostService> {
+    const registry = this;
+    return {
+      name: "agentHost",
+      async start() {
+        const service: AgentHostService = {
+          async create(input) {
+            const parentEntry = registry.get(parent.id);
+            if (parentEntry === undefined) {
+              throw new Error("parent session is not mounted");
+            }
+            // 父会话级允许快照（§8）：父账本里仍生效的 scope:"session" 允许（扣除 revoked）
+            // 在此刻种入子账本——子账本单看即可重建「它被授予过什么」（source:"delegation"）。
+            // 快照点 = 本 activation 起点（直接启动路径即派发时刻；排队项沿用派发时快照）
+            const allowance = sessionAllowance(parentEntry.ctx.get("session").events());
+            const delegation =
+              allowance.rules.length > 0 || allowance.tools.size > 0
+                ? { rules: allowance.rules, tools: [...allowance.tools] }
+                : undefined;
+            const directory = path.join(parent.directory, "subagents", input.runId);
+            const entry = await registry.#mount({
+              id: input.runId,
+              cwd: input.cwd,
+              directory,
+              child: {
+                parentSession: parent.id,
+                parentToolCallId: input.parentToolCallId,
+                subagent: {
+                  name: input.name,
+                  agent: input.agent,
+                  model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
+                  depth: 1,
+                },
+                registerAllow: input.tools.allow,
+                ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
+                ...(delegation !== undefined ? { delegation } : {}),
+              },
+            });
+            registry.#children.set(input.runId, { entry, parentSessionId: parent.id });
+
+            // spawn 前导（§7.3）：system/message preamble + role（工种正文非空才写）。
+            // turn 锚用 "spawn"——首个 activation 的 turn 由 loop 自己开
+            const childSession = entry.ctx.get("session");
+            await childSession.append({
+              type: "system/message",
+              data: {
+                turn: "spawn",
+                step: 0,
+                content: SessionRegistry.CHILD_PREAMBLE,
+                key: "subagent/preamble",
+              },
+            });
+            if (input.systemPrompt.trim() !== "") {
+              await childSession.append({
+                type: "system/message",
+                data: { turn: "spawn", step: 0, content: input.systemPrompt, key: "subagent/role" },
+              });
+            }
+
+            // 活动快照（list_agents.activity 数据源）：子总线 step/start·end + 工具事件维护。
+            // 「新模型请求或工具调用结束」= step 边界（请求前）+ 工具起止
+            const activity = {
+              lastProgressAt: Date.now(),
+              runningTools: new Map<string, { since: number }>(),
+            };
+            const markProgress = (): void => {
+              activity.lastProgressAt = Date.now();
+            };
+            entry.ctx.events.on("step/start", markProgress);
+            entry.ctx.events.on("step/end", markProgress);
+            entry.ctx.events.on("loop/event", (payload: unknown) => {
+              const event = payload as LoopEvent;
+              if (event.type === "tool-started") {
+                activity.runningTools.set(event.callId, { since: Date.now() });
+                markProgress();
+              } else if (event.type === "tool-finished") {
+                activity.runningTools.delete(event.callId);
+                markProgress();
+              }
+            });
+
+            // 单 activation 执行缝：run 期间 abort controller 可被 interrupt 打断；
+            // 结算从本 activation 的事件切片提取（宿主与插件共用一份提取实现）
+            let controller: AbortController | undefined;
+            let interruptReason: "user" | "model" | "system" | undefined;
+            const handle: import("@henira/protocol").ChildAgentHandle = {
+              sessionId: input.runId,
+              directory,
+              async run(prompt, options, signal) {
+                if (controller !== undefined) {
+                  throw new Error("child agent already has an activation in flight");
+                }
+                const baseline = childSession.events().length;
+                const activation = new AbortController();
+                controller = activation;
+                interruptReason = undefined;
+                signal?.addEventListener("abort", () => activation.abort(signal.reason), {
+                  once: true,
+                });
+                try {
+                  const stream = entry.ctx.get("loop").run(prompt, activation.signal, {
+                    source: "subagent-task",
+                    ...(options?.modelId !== undefined ? { modelId: options.modelId } : {}),
+                    ...(options?.reasoningEffort !== undefined
+                      ? { reasoningEffort: options.reasoningEffort }
+                      : {}),
+                    ...(options?.permissionMode !== undefined
+                      ? { permissionMode: options.permissionMode }
+                      : {}),
+                  });
+                  for await (const event of stream) {
+                    void event; // 子事件已落账本 + 进子投影；宿主不消费
+                  }
+                } finally {
+                  controller = undefined;
+                }
+                return childSettlementFromEvents(
+                  childSession.events().slice(baseline),
+                  interruptReason,
+                );
+              },
+              async send(message) {
+                // 插话进子 loop（step 边界进场）；批 2 send_message 工具消费同一路径
+                await entry.ctx.get("loop").send(message, { steer: true });
+              },
+              async interrupt(reason) {
+                interruptReason = reason;
+                controller?.abort();
+              },
+              activity(): import("@henira/protocol").SubagentActivity {
+                return {
+                  lastProgressAt: activity.lastProgressAt,
+                  runningTools: [...activity.runningTools.entries()]
+                    .slice(0, 5)
+                    .map(([tool, meta]) => ({ tool, since: meta.since })),
+                };
+              },
+              async dispose() {
+                controller?.abort();
+                controller = undefined;
+                await entry.harness.dispose().catch(() => {});
+                registry.#children.delete(input.runId);
+              },
+            };
+            return handle;
+          },
+        };
+        return service;
+      },
+    };
+  }
+
+  /** 在订子会话（REST snapshot/rows 的活态源） */
+  childEntry(runId: string): SessionEntry | undefined {
+    return this.#children.get(runId)?.entry;
+  }
+
+  /** 子会话账本读取（历史 / 未在订兜底）：父目录下 subagents/<runId>/，与顶层 ledgerEvents
+   *  同构；找不到 / 读不了返回 undefined */
+  async childLedgerEvents(
+    parentSessionId: string,
+    runId: string,
+  ): Promise<SessionEvent[] | undefined> {
+    const parentDir =
+      this.get(parentSessionId)?.directory ?? (await this.#findSessionDir(parentSessionId));
+    if (parentDir === undefined) return undefined;
+    const file = path.join(parentDir, "subagents", runId, SESSION_LOG_FILE);
+    try {
+      const lines = (await fs.readFile(file, "utf8")).split("\n").filter((l) => l.trim() !== "");
+      return lines.slice(1).map((line) => JSON.parse(line) as SessionEvent);
     } catch {
       return undefined;
     }

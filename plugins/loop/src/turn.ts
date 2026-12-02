@@ -59,7 +59,9 @@ export interface TurnCallbacks {
 /** 单回合（含步循环与全部落账）；返回终局原因。队列冲刷由外层驱动。
  * opts = 模型/思考按次覆盖（每次提问绑定；插话条目进场不换档——回合档位在
  * 回合开始即定，steer 只进文本）。
- * queueId = 队列条目 id（D-086：只由冲刷路径传入，落进 user/message 供客户端对账）。 */
+ * queueId = 队列条目 id（D-086：只由冲刷路径传入，落进 user/message 供客户端对账）。
+ * source = 开场 user/message 来源词（M5 批 1：子 harness 任务 = "subagent-task"；
+ * 缺省 "send"）。 */
 export async function runTurnCore(
   prompt: string,
   deps: LoopDeps,
@@ -67,6 +69,7 @@ export async function runTurnCore(
   signal: AbortSignal,
   opts?: PromptOptions,
   queueId?: string,
+  source?: string,
 ): Promise<TurnEndReason> {
   const { session, ctx } = deps; // llm / tools / approval / config 由 runStep 经 deps 取用
   const turn = `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
@@ -95,7 +98,7 @@ export async function runTurnCore(
       turn,
       step: 0,
       content: prompt,
-      source: "send",
+      source: source ?? "send",
       ...(queueId !== undefined ? { queueId } : {}),
     },
   });
@@ -139,7 +142,16 @@ export async function runTurnCore(
       for (const s of steers) {
         await session.append({
           type: "user/message",
-          data: { turn, step, content: s.text, source: "steer" },
+          data: {
+            turn,
+            step,
+            content: s.text,
+            // notice 条目带自己的来源词（M5 批 1：subagent-settled）；普通插话恒 steer
+            source: s.kind === "notice" ? (s.source ?? "subagent-settled") : "steer",
+            // notice 进场一律落 queueId（无论冲刷还是插话进场——对账键，subagent.md §12.3；
+            // D-086 原口径不变：普通插话不带）
+            ...(s.kind === "notice" ? { queueId: s.id } : {}),
+          },
         });
         // 总线广播（D-065 插话重置的观察口）：观察者据此重置回合内累积状态
         ctx.events.emit("user/steer", { turn, step });

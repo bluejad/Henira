@@ -123,12 +123,11 @@ function requestPermission(req: PermissionRequest): Promise<{
 - 项目规则文件**存在但读不了 / 不是 JSON 对象**（手改语法错）→ 写盘拒绝、原文件不动，本次审批降级为一次放行——整份重写会把用户其他规则静默丢掉；只有文件缺失才新建；
 - 规则身份（R199）= protocol canonical key（decision + tool + 命令/路径约束；键序/未知字段无关）：添加幂等、文件删除、账本撤销、UI key 共用；管理面删除命中全部相同条目、未命中不写盘、保留其余原始条目与顶层字段。
 
-### 3.2 子代理的审批（定稿 · 2026-11-13，D-039）
+### 3.2 子代理的审批（定稿 · 2026-11-13，D-039；**2026-12-03 v1.4 改判——一律不问**，见 [subagent.md](./subagent.md) §3.9 / §8）
 
-- **前台子代理会问**：审批请求经父会话的交互通道送到用户面前，卡片标注来源——事件 `origin` 字段现成（`{kind:'subagent', id}`）；ZCode（路由父 UI，`subagent-interaction-broker.ts:26-27`）、Claude Code 前台子代理同款；
-- **后台子代理永不问**：无交互面 → fail-closed 一律拒，把"被拒了、为什么"写进报告回灌（Claude Code 后台子代理同款，自动 deny）；
-- **两种都继承父会话规则**：判定链的规则层照常生效——父会话里点过的"本会话允许"，子代理直接可用（ZCode 同款：子代理继承同一权限服务，`subagent.ts:402-404`）；
-- 与 dsh 的差异留档：dsh 把子代理审批钉死 `never` 并收紧工具面（`child-agent.ts:247-254`）；我们不采用——前台子代理保有完整能力，后台以"拒 + 报告"兜底。
+- **~~前台子代理会问 / 后台永不问~~ → 一律不问（2026-12-03 所有者拍板）**：子代理是提示注入高危上下文，不允许向用户发起任何交互——每次 activation 起点做一次**权限快照**（PromptOptions = 父会话当前记忆 + 父会话级允许集以 `source:'delegation'` 种入子账本），activation 内恒定；**快照之内放行、快照之外一律拒、永不问**（dsh 固定 `never` / CC 后台自动拒同派）。审批插件以「永不问」装配（`approvalPlugin({ neverAsk: true })`，不接 interaction 槽）：规则链 + 会话允许快照 + 元数据自动放行 + full 模式照常走完，边界上直接落 `approval/decided{decision:'rejected', reason:'subagent-no-ask'}`——审计对只有 decided、没有 asked 等人段；
+- **继承父会话规则（快照形态）**：父会话里点过的"本会话允许"在子代理起点种入一份副本（子账本单看即可重建"它被授予过什么"）；父后来再点不影响在跑的子代理，只影响下一次 activation（续聊重新快照）；
+- ~~与 dsh 的差异留档~~（已消解）：v1.4 改判后与 dsh `never`（`child-agent.ts:247-254`）同派；转发父 UI 的旧设计挪 [subagent.md](./subagent.md) §17 挂账（回头条件见彼处）。
 
 ### 3.3 PermissionRequest 载荷（定稿 · 2026-11-14，D-046）
 

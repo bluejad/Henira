@@ -3310,7 +3310,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(18); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp
+      expect(list.plugins).toHaveLength(20); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",

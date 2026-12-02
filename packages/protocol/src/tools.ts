@@ -34,6 +34,9 @@ export interface ToolContext {
   config: ConfigService;
   /** 工具输出超限落盘目录（截断 spill；loop 传会话目录 artifacts/——随会话同生共死，M4 批 A） */
   artifactsDir?: string;
+  /** 本次调用的 tool/call id（M5 批 1：管线按调用逐个注入——批内各调用各拿各的；
+   *  子代理派发用它回指 tool/call，落 subagent/start.callId 与通知 tool-use-id） */
+  callId?: string;
 }
 
 export interface ToolResult {

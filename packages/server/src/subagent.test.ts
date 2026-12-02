@@ -1,0 +1,561 @@
+// 子代理集成（M5 批 1，subagent.md §15 判据的 server 层）：真 HTTP + mock LLM 全引擎装配。
+// 四景：A 派发→子跑→审批永不问拒→结算→通知进场（父闲开新回合）→REST 三端点；
+// B interrupt 运行中（hang 流被 abort 掐停 → cancelled/user）；C 删除父会话级联（disposeTree
+// 先行、整树消失）；D 重启恢复对账（崩溃窗口：子账本已收尾、父 settled 缺席 → 懒挂载补收口 +
+// 通知补入队并在下一回合进场）。
+
+import { promises as fs } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { ServiceDefinition } from "@henira/kernel";
+import {
+  type MockEntry,
+  mockFinish,
+  mockLlm,
+  mockText,
+  mockToolCall,
+  mockUsage,
+} from "@henira/llm-mock";
+import { projectKey, SESSION_LOG_FILE } from "@henira/plugin-session";
+import type { LlmService } from "@henira/protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createServer, type HeniraServer } from "./server.js";
+
+let root: string;
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(tmpdir(), "henira-subagent-test-"));
+});
+
+afterEach(async () => {
+  await fs.rm(root, { recursive: true, force: true }).catch(() => {});
+});
+
+const llmStub = (service: LlmService): ServiceDefinition<LlmService> => ({
+  name: "llm",
+  start: () => service,
+});
+
+/** 固定 dataDir 版（重启景 D 两次装配同一数据目录） */
+async function makeServerAt(
+  dataDir: string,
+  script: readonly MockEntry[],
+): Promise<{ server: HeniraServer; base: string; close: () => Promise<void> }> {
+  const globalDir = path.join(dataDir, "config");
+  await fs.mkdir(globalDir, { recursive: true });
+  const settingsPath = path.join(globalDir, "settings.json");
+  const existing = await fs.readFile(settingsPath, "utf8").catch(() => undefined);
+  if (existing === undefined) {
+    // mock 模型默认配置（无它回合死于 NoDefaultModelError）
+    await fs.writeFile(settingsPath, JSON.stringify({ version: 1, model: "mock/mock-1" }), "utf8");
+  }
+  const mock = mockLlm(script);
+  const server = await createServer({
+    dataDir,
+    globalDir,
+    llm: llmStub(mock.service),
+  });
+  return { server, base: server.url, close: () => server.stop() };
+}
+
+async function createSession(base: string, cwd: string): Promise<string> {
+  const res = await fetch(`${base}/api/sessions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ cwd }),
+  });
+  return ((await res.json()) as { id: string }).id;
+}
+
+async function prompt(base: string, id: string, text: string): Promise<void> {
+  await fetch(`${base}/api/sessions/${id}/prompt`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+}
+
+interface SubagentListRow {
+  name: string;
+  status: string;
+  childSessionId: string;
+}
+
+async function listSubagents(base: string, id: string): Promise<SubagentListRow[]> {
+  const res = await fetch(`${base}/api/sessions/${id}/subagents`);
+  const body = (await res.json()) as { agents?: SubagentListRow[] };
+  return body.agents ?? [];
+}
+
+async function ledger(
+  sessionDir: string,
+): Promise<Array<{ type: string; data: Record<string, unknown>; seq: number }>> {
+  const raw = await fs.readFile(path.join(sessionDir, SESSION_LOG_FILE), "utf8");
+  return raw
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .slice(1)
+    .map(
+      (line) => JSON.parse(line) as { type: string; data: Record<string, unknown>; seq: number },
+    );
+}
+
+async function waitFor(fn: () => Promise<boolean>, timeoutMs = 8000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (await fn()) return;
+    if (Date.now() > deadline) throw new Error("waitFor timed out");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+}
+
+/** 派发 → 子代理跑一步越界命令（被永不问拒）→ 子代理报告限制 → 父闲通知开新回合 */
+const SCENARIO_A: readonly MockEntry[] = [
+  [
+    mockToolCall(
+      "call-1",
+      "subagent",
+      JSON.stringify({ description: "probe", prompt: "run the risky thing" }),
+    ),
+    mockFinish("tool-calls"),
+  ],
+  [mockText("dispatched"), mockFinish()],
+  // 子 activation step1：越界命令（ask 模式边界 → 永不问自动拒）
+  [
+    mockToolCall("child-call-1", "bash", JSON.stringify({ command: "rm -rf /tmp/x" })),
+    mockFinish("tool-calls"),
+  ],
+  // 子 activation step2：报告限制（结算报告）
+  [
+    mockText("could not run the command; permission was denied"),
+    mockUsage({ inputTokens: 100, outputTokens: 20 }),
+    mockFinish(),
+  ],
+  // 父通知回合
+  [mockText("acknowledged"), mockFinish()],
+];
+
+describe("subagent server integration（M5 批 1）", () => {
+  it("A: 派发→永不问拒→结算通知进场→REST；子工具面无控制工具；父账本无子审批卡", async () => {
+    const dataDir = path.join(root, "data-a");
+    const { server, base, close } = await makeServerAt(dataDir, SCENARIO_A);
+    try {
+      const cwd = path.join(root, "proj-a");
+      await fs.mkdir(cwd, { recursive: true });
+      const id = await createSession(base, cwd);
+      await prompt(base, id, "start work");
+
+      await waitFor(async () => {
+        const agents = await listSubagents(base, id);
+        return agents[0]?.status === "completed";
+      });
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+      await waitFor(async () => {
+        const events = await ledger(parentDir);
+        return events.some(
+          (e) => e.type === "user/message" && e.data.source === "subagent-settled",
+        );
+      });
+
+      const events = await ledger(parentDir);
+      const start = events.find((e) => e.type === "subagent/start");
+      expect(start).toBeDefined();
+      expect(start?.data).toMatchObject({
+        name: "agent-1",
+        agent: "general-purpose",
+        status: "running",
+        callId: "call-1",
+      });
+      const settled = events.filter((e) => e.type === "subagent/settled");
+      expect(settled).toHaveLength(1);
+      expect(settled[0]?.data).toMatchObject({ status: "completed", name: "agent-1" });
+      expect(String(settled[0]?.data.report)).toContain("permission was denied");
+      const runId = String(start?.data.childSessionId);
+      expect(settled[0]?.data.settleId).toBe(`${runId}#1`);
+      // 通知进场：user/message 带 source + queueId（对账键）
+      const noticeMessage = events.find(
+        (e) => e.type === "user/message" && e.data.source === "subagent-settled",
+      );
+      expect(noticeMessage?.data.queueId).toBe(`notice:${runId}#1`);
+      // 父账本没有子代理的审批卡（永不问：拒绝对只落子账本）
+      expect(events.some((e) => e.type === "approval/asked")).toBe(false);
+
+      // 子账本：preamble + role + 任务消息 + 永不问拒审计对 + 工具面无控制工具
+      const childDir = path.join(parentDir, "subagents", runId);
+      const childEvents = await ledger(childDir);
+      const systemKeys = childEvents
+        .filter((e) => e.type === "system/message")
+        .map((e) => String(e.data.key));
+      expect(systemKeys).toContain("subagent/preamble");
+      // general-purpose 无工种正文（内置 prompt=""）→ 无 role 键（宿主非空才写）
+      expect(systemKeys).not.toContain("subagent/role");
+      expect(systemKeys).toContain("loop/base"); // 常规 loop 装配（基底系统块）
+      expect(
+        childEvents.some((e) => e.type === "user/message" && e.data.source === "subagent-task"),
+      ).toBe(true);
+      const childAsked = childEvents.filter((e) => e.type === "approval/asked");
+      const childDecided = childEvents.filter((e) => e.type === "approval/decided");
+      expect(childAsked).toHaveLength(0);
+      expect(childDecided).toHaveLength(1);
+      expect(childDecided[0]?.data).toMatchObject({
+        decision: "rejected",
+        reason: "subagent-no-ask",
+      });
+      const toolNames = childEvents
+        .filter((e) => e.type === "request/header")
+        .flatMap((e) => e.data.toolNames as string[]);
+      expect(toolNames.length).toBeGreaterThan(0);
+      expect(new Set(toolNames)).not.toContain("subagent");
+      expect(new Set(toolNames)).not.toContain("ask_user");
+      expect(new Set(toolNames)).toContain("bash");
+
+      // REST：列表 / 快照 / 行翻页 / 已结算 interrupt no-op
+      const agents = await listSubagents(base, id);
+      expect(agents).toHaveLength(1);
+      expect(agents[0]).toMatchObject({ name: "agent-1", status: "completed" });
+      const snapRes = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/snapshot`);
+      expect(snapRes.status).toBe(200);
+      const snap = (await snapRes.json()) as { rows: Array<{ kind: string }> };
+      // 子会话快照 = 子账本行（preamble/assistant），不含父的子代理卡（卡片住父账本）
+      expect(snap.rows.some((row) => row.kind === "assistant")).toBe(true);
+      expect(snap.rows.some((row) => row.kind === "subagent")).toBe(false);
+      const parentSnapRes = await fetch(`${base}/api/sessions/${id}/snapshot`);
+      const parentSnap = (await parentSnapRes.json()) as { rows: Array<{ kind: string }> };
+      expect(parentSnap.rows.some((row) => row.kind === "subagent")).toBe(true);
+      expect(parentSnap.rows.some((row) => row.kind === "notice")).toBe(true);
+      const rowsRes = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/rows`);
+      expect(rowsRes.status).toBe(200);
+      const interruptRes = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/interrupt`, {
+        method: "POST",
+      });
+      expect(((await interruptRes.json()) as { ok: boolean }).ok).toBe(true);
+    } finally {
+      await close();
+    }
+  }, 20000);
+
+  it("B: interrupt 运行中（hang 流被 abort 掐停）→ cancelled/stoppedBy=user + 通知", async () => {
+    const dataDir = path.join(root, "data-b");
+    const { server, base, close } = await makeServerAt(dataDir, [
+      [
+        mockToolCall(
+          "call-1",
+          "subagent",
+          JSON.stringify({ description: "slow", prompt: "take forever" }),
+        ),
+        mockFinish("tool-calls"),
+      ],
+      [mockText("dispatched"), mockFinish()],
+      "hang", // 子 activation 挂起，直至 interrupt abort
+      [mockText("ack stop"), mockFinish()], // 通知回合
+    ]);
+    try {
+      const cwd = path.join(root, "proj-b");
+      await fs.mkdir(cwd, { recursive: true });
+      const id = await createSession(base, cwd);
+      await prompt(base, id, "go");
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "running");
+      const runId = (await listSubagents(base, id))[0]?.childSessionId as string;
+      const res = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/interrupt`, {
+        method: "POST",
+      });
+      expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "cancelled");
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+      const events = await ledger(parentDir);
+      const settled = events.find((e) => e.type === "subagent/settled");
+      expect(settled?.data).toMatchObject({ status: "cancelled", stoppedBy: "user" });
+    } finally {
+      await close();
+    }
+  }, 20000);
+
+  it("C: 删除父会话级联——disposeTree 先行、整树消失", async () => {
+    const dataDir = path.join(root, "data-c");
+    const { server, base, close } = await makeServerAt(dataDir, [
+      [
+        mockToolCall(
+          "call-1",
+          "subagent",
+          JSON.stringify({ description: "doomed", prompt: "hold" }),
+        ),
+        mockFinish("tool-calls"),
+      ],
+      [mockText("dispatched"), mockFinish()],
+      "hang", // 删除时子代理仍在跑
+    ]);
+    try {
+      const cwd = path.join(root, "proj-c");
+      await fs.mkdir(cwd, { recursive: true });
+      const id = await createSession(base, cwd);
+      await prompt(base, id, "go");
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "running");
+      // 父回合收尾（dispatch 回执回合可能还在跑）——busy 闸对进行中的删除本就该拒
+      await waitFor(async () => {
+        const snap = (await fetch(`${base}/api/sessions/${id}/snapshot`).then((r) => r.json())) as {
+          state: { busy?: boolean };
+        };
+        return snap.state.busy !== true;
+      });
+      const childId = (await listSubagents(base, id))[0]?.childSessionId as string;
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+      expect(
+        await fs
+          .stat(path.join(parentDir, "subagents", childId))
+          .then(() => true)
+          .catch(() => false),
+      ).toBe(true);
+      const res = await fetch(`${base}/api/sessions/${id}`, { method: "DELETE" });
+      expect(res.status).toBe(200);
+      expect(
+        await fs
+          .stat(parentDir)
+          .then(() => true)
+          .catch(() => false),
+      ).toBe(false);
+      expect(server.registry.childEntry(childId)).toBeUndefined();
+    } finally {
+      await close();
+    }
+  }, 20000);
+
+  it("D: 重启恢复对账——崩溃窗口（子已收尾、父 settled 缺席）懒挂载补收口 + 通知补投", async () => {
+    const dataDir = path.join(root, "data-d");
+    const cwd = path.join(root, "proj-d");
+    await fs.mkdir(cwd, { recursive: true });
+    let parentSessionId = "";
+    // 第一程：跑 A 景产生完整事实（server1 关闭后做账本手术）
+    {
+      const { base, close } = await makeServerAt(dataDir, SCENARIO_A);
+      parentSessionId = await createSession(base, cwd);
+      await prompt(base, parentSessionId, "start work");
+      await waitFor(async () => {
+        const agents = await listSubagents(base, parentSessionId);
+        return agents[0]?.status === "completed";
+      }, 15000);
+      await close();
+    }
+    // 账本手术：向父账本追加一条「start 无 settled」的合成委托（runId=uuid-d），并造一份
+    // 已收尾的子账本（崩溃窗口：子 activation 完成、父 settled 未写就死了）
+    const parentDir = path.join(dataDir, "projects", projectKey(cwd), "sessions", parentSessionId);
+    const raw = await fs.readFile(path.join(parentDir, SESSION_LOG_FILE), "utf8");
+    const lines = raw.split("\n").filter((line) => line.trim() !== "");
+    const lastSeq = JSON.parse(lines[lines.length - 1] as string) as { seq: number };
+    const runId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const appendLine = `${JSON.stringify({
+      type: "subagent/start",
+      seq: lastSeq.seq + 1,
+      time: Date.now(),
+      data: {
+        turn: "t-crafted",
+        step: 1,
+        name: "agent-2",
+        childSessionId: runId,
+        agent: "explore",
+        model: "mock/mock-1",
+        description: "crashed before settle",
+        callId: "call-9",
+        depth: 1,
+        status: "running",
+      },
+    })}\n`;
+    await fs.appendFile(path.join(parentDir, SESSION_LOG_FILE), appendLine, "utf8");
+    const childDir = path.join(parentDir, "subagents", runId);
+    await fs.mkdir(childDir, { recursive: true });
+    const childLedger = `${[
+      JSON.stringify({
+        version: 1,
+        id: runId,
+        createdAt: Date.now(),
+        cwd,
+        parentSession: parentSessionId,
+        parentToolCallId: "call-9",
+        subagent: { name: "agent-2", agent: "explore", model: "mock/mock-1", depth: 1 },
+      }),
+      JSON.stringify({
+        type: "system/message",
+        seq: 1,
+        time: Date.now(),
+        data: { turn: "spawn", step: 0, content: "pre", key: "subagent/preamble" },
+      }),
+      JSON.stringify({
+        type: "user/message",
+        seq: 2,
+        time: Date.now(),
+        data: {
+          turn: "t1",
+          step: 0,
+          content: "You are a subagent spawned by another session.\n\ntask",
+          source: "subagent-task",
+        },
+      }),
+      JSON.stringify({
+        type: "assistant/message",
+        seq: 3,
+        time: Date.now(),
+        data: {
+          turn: "t1",
+          step: 1,
+          content: "crash-recovered report",
+          model: "mock/mock-1",
+          finishReason: "stop",
+        },
+      }),
+      JSON.stringify({ type: "turn/start", seq: 4, time: Date.now(), data: { turn: "t1" } }),
+      JSON.stringify({
+        type: "step/end",
+        seq: 5,
+        time: Date.now(),
+        data: { turn: "t1", step: 1, usage: { inputTokens: 7, outputTokens: 3 } },
+      }),
+      JSON.stringify({
+        type: "turn/end",
+        seq: 6,
+        time: Date.now(),
+        data: { turn: "t1", reason: "completed" },
+      }),
+    ].join("\n")}`;
+    await fs.writeFile(path.join(childDir, SESSION_LOG_FILE), childLedger, "utf8");
+
+    // 第二程：重启 → 懒挂载（prompt 触发 attach）→ reconcile 补收口 + 通知补入队 → 本回合进场
+    {
+      const { base, close } = await makeServerAt(dataDir, [
+        [mockText("restarted and drained"), mockFinish()],
+      ]);
+      try {
+        await prompt(base, parentSessionId, "resume");
+        await waitFor(async () => {
+          const events = await ledger(parentDir);
+          return events.some((e) => e.type === "subagent/settled" && e.data.name === "agent-2");
+        }, 15000);
+        await waitFor(async () => {
+          const events = await ledger(parentDir);
+          return events.some(
+            (e) =>
+              e.type === "user/message" &&
+              e.data.source === "subagent-settled" &&
+              e.data.queueId === `notice:${runId}#1`,
+          );
+        }, 15000);
+        const events = await ledger(parentDir);
+        const recovered = events.find(
+          (e) => e.type === "subagent/settled" && e.data.name === "agent-2",
+        );
+        expect(recovered?.data).toMatchObject({ status: "completed", name: "agent-2" });
+        expect(String(recovered?.data.report)).toBe("crash-recovered report");
+        expect(recovered?.data.usage).toMatchObject({ inputTokens: 7, outputTokens: 3 });
+        // 通知补投进场已由上方 waitFor 断言（queueId 对账键）
+      } finally {
+        await close();
+      }
+    }
+  }, 60000);
+
+  it("E: 父会话允许快照播种——scope:session 允许落子账本 delegation 种子，子代理照常免问", async () => {
+    const dataDir = path.join(root, "data-e");
+    const cwd = path.join(root, "proj-e");
+    await fs.mkdir(cwd, { recursive: true });
+    let parentSessionId = "";
+    // 第一程：只建会话（写 header），随后停机做账本手术（追加会话级允许的审计对）
+    {
+      const { base, close } = await makeServerAt(dataDir, []);
+      parentSessionId = await createSession(base, cwd);
+      await close();
+    }
+    const parentDir = path.join(dataDir, "projects", projectKey(cwd), "sessions", parentSessionId);
+    const lines = (await fs.readFile(path.join(parentDir, SESSION_LOG_FILE), "utf8"))
+      .split("\n")
+      .filter((line) => line.trim() !== "");
+    // 第一程只建了会话（账本仅有 header 行）——seq 从 0 起算
+    const lastSeq = (() => {
+      const last = JSON.parse(lines[lines.length - 1] as string) as { seq?: number };
+      return typeof last.seq === "number" ? last.seq : 0;
+    })();
+    // 父会话曾点过「本会话允许 bash」（asked + decided{scope:"session"} 审计对）
+    const seedEvents = [
+      {
+        type: "approval/asked",
+        seq: lastSeq + 1,
+        time: Date.now(),
+        data: {
+          turn: "t-old",
+          step: 1,
+          requestId: "seed-1",
+          tool: "bash",
+          argsDigest: "{}",
+        },
+      },
+      {
+        type: "approval/decided",
+        seq: lastSeq + 2,
+        time: Date.now(),
+        data: {
+          turn: "t-old",
+          step: 1,
+          requestId: "seed-1",
+          decision: "allowed-once",
+          scope: "session",
+        },
+      },
+    ];
+    await fs.appendFile(
+      path.join(parentDir, SESSION_LOG_FILE),
+      `${seedEvents.map((event) => JSON.stringify(event)).join("\n")}\n`,
+      "utf8",
+    );
+
+    // 第二程：派发子代理 → 子 bash 命令命中父会话允许（先于永不问闸）→ 子照常执行
+    {
+      const { base, close } = await makeServerAt(dataDir, [
+        [
+          mockToolCall(
+            "call-1",
+            "subagent",
+            JSON.stringify({ description: "seeded", prompt: "run the seeded command" }),
+          ),
+          mockFinish("tool-calls"),
+        ],
+        [mockText("dispatched"), mockFinish()],
+        [
+          mockToolCall("child-call-1", "bash", JSON.stringify({ command: "echo seeded-ok" })),
+          mockFinish("tool-calls"),
+        ],
+        [mockText("seeded command completed"), mockFinish()],
+        [mockText("ack"), mockFinish()],
+      ]);
+      try {
+        await prompt(base, parentSessionId, "start work");
+        await waitFor(async () => {
+          const agents = await listSubagents(base, parentSessionId);
+          return agents[0]?.status === "completed";
+        }, 15000);
+        const runId = (await listSubagents(base, parentSessionId))[0]?.childSessionId as string;
+        const childEvents = await ledger(path.join(parentDir, "subagents", runId));
+        // 种子在子账本：工具级允许带 source:"delegation" + tool（首回合之前落账）
+        const seeds = childEvents.filter(
+          (event) => event.type === "approval/decided" && event.data.source === "delegation",
+        );
+        expect(seeds).toHaveLength(1);
+        expect(seeds[0]?.data).toMatchObject({
+          decision: "allowed-once",
+          scope: "session",
+          tool: "bash",
+          turn: "spawn",
+        });
+        // bash 命中允许：没有 subagent-no-ask 拒审计；工具结果非错误
+        expect(
+          childEvents.some(
+            (event) => event.type === "approval/decided" && event.data.reason === "subagent-no-ask",
+          ),
+        ).toBe(false);
+        const result = childEvents.find(
+          (event) => event.type === "tool/result" && event.data.callId === "child-call-1",
+        );
+        expect(result?.data.isError).not.toBe(true);
+        expect(String(result?.data.content)).toContain("seeded-ok");
+      } finally {
+        await close();
+      }
+    }
+  }, 60000);
+});

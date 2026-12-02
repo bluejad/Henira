@@ -431,13 +431,14 @@
 
 ## D-039 审批判定链补默认放行层、灾难硬拒与子代理审批规则
 
-- **状态**：已定 · 2026-11-13
+- **状态**：已定 · 2026-11-13；**第 4 条 2026-12-03 v1.4 改判**（子代理一律不问，所有者拍板——见下「修订」与 [subagent.md](./20-architecture/subagent.md) §3.9 / §8；落码 M5 批 1）
 - **背景**：判定链原止于"无规则命中 → 宿主 answerer"，缺"哪些工具不用问就能用"的默认层——照旧文档连读文件都要弹卡，headless 首跑什么都干不了。各家公开实现（ZCode / Claude Code / OpenCode）全部有此层。
 - **决定**：
   1. **默认放行层**：无规则命中时 `isConcurrencySafe: true`（只读标记）自动放行、照常落 `approval/decided` 审计；web_fetch 类只读工具因此免问；`deny` 压倒一切（链首）；headless 开箱可跑只读任务，写类靠 `permissions.json` 规则；
   2. **灾难操作硬拒**：灾难性命令（`rm -rf /`、格式化、`dd`、shutdown 等）与凭据同列链外，任何规则、任何标记都放不了行；清单由官方 approval 插件承担，官方 shell 工具执行前内置检查；
   3. **路径围栏在工具内部**：默认层只看工具标记；工作区内直接执行、区外调 `requestPermission`、凭据与灾难仍硬拒；
-  4. **子代理审批**：前台问（经父会话 UI、`origin` 标注来源）/ 后台永不问（fail-closed 拒、写进报告）/ 两种都继承父会话规则；不采用 dsh"钉死 never + 工具面收紧"案。
+  4. **子代理审批**：~~前台问（经父会话 UI、`origin` 标注来源）/ 后台永不问（fail-closed 拒、写进报告）/ 两种都继承父会话规则；不采用 dsh"钉死 never + 工具面收紧"案~~
+     - **修订（2026-12-03，v1.4 所有者拍板）**：子代理一律不问——提示注入高危上下文不得向用户发起交互。每次 activation 起点做权限快照（PromptOptions = 父会话当前记忆；父会话级允许集以 `source:'delegation'` 种入子账本），快照之内放行、快照之外一律拒、永不问；审批插件以「永不问」装配（不接 interaction 槽），边界直接落 `approval/decided{decision:'rejected', reason:'subagent-no-ask'}`；`ask_user` 从子工具面结构性剔除。改判记录与回头条件见 [subagent.md](./20-architecture/subagent.md) §3.9 / §17（内核沙箱落地后"拒了重派"摩擦仍真实存在且用户要求时再加回转发——账本只加事件，纯增量）。
 - **理由**：主流一致——读类免问 + deny 压倒一切 + 灾难硬拦（ZCode `service.ts:565-576`；Claude Code 同构）；子代理"前台问 / 后台拒"取 Claude Code 分法（后台子代理自动拒），各家多取前台问。
 - **修订**：principles.md P5 补"灾难操作与凭据同列链外"；D-027 的 `approval/request` 缝表述更新为"规则链（含默认放行层）未命中后"。
 - **备注**：[tools-approval.md](./20-architecture/tools-approval.md) §3 / §3.2；principles.md P5；40-roadmap.md M2 判据。

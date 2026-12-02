@@ -19,6 +19,7 @@ import { Pill } from "../row-chrome.js";
 import { SlotBoundary } from "../slot-boundary.js";
 import { formatTurnClock } from "./format.js";
 import { ReasoningView } from "./reasoning.js";
+import { NoticeView, SubagentCardView } from "./subagent.js";
 import { ToolRowView } from "./tool-row.js";
 
 const RowView = memo(
@@ -47,6 +48,12 @@ const RowView = memo(
         return null;
       case "compaction":
         return <CompactionView row={row} ctx={ctx} />;
+      case "subagent":
+        // 子代理卡片（M5 批 1）：派发的 ToolRow 已被轮布局滤除——本卡即该次派发的呈现
+        return <SubagentCardView row={row} ctx={ctx} />;
+      case "notice":
+        // 结算通知行（M5 批 1）：系统提示样式；user/message（subagent-settled）不投影
+        return <NoticeView row={row} ctx={ctx} />;
       case "error":
         return <ErrorView row={row} ctx={ctx} />;
     }

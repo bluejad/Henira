@@ -1,0 +1,42 @@
+{
+  "name": "@henira/plugin-subagent",
+  "version": "0.1.0",
+  "description": "子代理编排服务件：工种发现 / 派发队列 / 结算通知 / 恢复对账（占 subagents 槽）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/subagent"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "yaml": "^2.6.1"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@types/node": "^24.0.0"
+  }
+}

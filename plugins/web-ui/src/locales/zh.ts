@@ -511,6 +511,31 @@ export const zh = {
   "footer.localService": "本地服务",
   "footer.connected": "已连接",
   "footer.reconnecting": "重连中",
+
+  // 子代理（M5 批 1）
+  "subagent.status.queued": "排队中",
+  "subagent.status.running": "运行中",
+  "subagent.status.completed": "已完成",
+  "subagent.status.error": "出错",
+  "subagent.status.cancelled": "已取消",
+  "subagent.status.interrupted": "已中断",
+  "subagent.stoppedBy.user": "由用户停止",
+  "subagent.stoppedBy.model": "由模型停止",
+  "subagent.stoppedBy.system": "服务收尾",
+  "subagent.usage": "tokens",
+  "subagent.duration": "耗时",
+  "subagent.truncated": "报告已截断，完整内容在子会话",
+  "subagent.stop": "停止此子代理",
+  "subagent.open": "打开子会话",
+  "subagent.openResumable": "已中断 · 打开子会话可续",
+  "subagent.report": "查看报告",
+  "subagent.notice": "子代理结果",
+  "subagent.tab": "子会话",
+  "subagent.viewUnavailable": "当前服务不支持子会话视图（需升级服务端）。",
+  "subagent.loadOlder": "加载更早",
+  "subagent.empty": "此子代理还没有可见活动。",
+  "composer.queue.badgeNotice": "子代理结果",
+  "composer.queue.noticeText": "子代理结果待进场（下一回复自动带上）",
 } as const;
 
 export type Dict = Record<string, string>;

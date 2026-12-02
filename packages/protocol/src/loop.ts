@@ -35,9 +35,10 @@ export interface PromptOptions {
   permissionMode?: PermissionMode;
 }
 
-/** 队列条目类型（D-092）：prompt = 普通消息；compact = 手动压缩维护意图。
- *  两者共用同一条 FIFO 与同一个冲刷链——压缩不是旁路 RPC。 */
-export const QUEUED_KINDS = ["prompt", "compact"] as const;
+/** 队列条目类型（D-092）：prompt = 普通消息；compact = 手动压缩维护意图；notice =
+ *  子代理结算通知（M5 批 1，subagent.md §12.3）——插话身份（step 边界进场）、不可删除
+ *  / 提升、合成投递不解冻中断冻结。三者共用同一条 FIFO 与同一个冲刷链。 */
+export const QUEUED_KINDS = ["prompt", "compact", "notice"] as const;
 export type QueuedKind = (typeof QUEUED_KINDS)[number];
 
 /** 手动压缩的提交形状（D-092）：输入框里的一行命令——首词即本串，其后为说明（可空）。
@@ -67,6 +68,10 @@ export interface QueuedPrompt {
   permissionMode?: PermissionMode;
   /** compact 项的用户说明（≤ COMPACTION_INSTRUCTIONS_MAX；prompt 不带） */
   instructions?: string;
+  /** notice 项：投递来源（v1 恒 "subagent-settled"；进场落 user/message.source）与
+   *  对账键（settleId；条目 id = `notice:<settleId>`）。仅 notice 条目带 */
+  source?: string;
+  settleId?: string;
 }
 
 /** loop/pre-step 载荷（waterfall；compaction.md §4.1）：在 runStep 内、派生之后
@@ -124,32 +129,53 @@ export type LoopEvent =
   | { type: "error"; message: string };
 
 export interface LoopService {
-  /** 开启一回合并流出事件（opts = 模型/思考按次覆盖） */
-  run(prompt: string, signal?: AbortSignal, opts?: PromptOptions): AsyncIterable<LoopEvent>;
+  /** 开启一回合并流出事件（opts = 模型/思考按次覆盖；source 可改写开场 user/message
+   *  的来源词——子 harness 首个 activation 用 "subagent-task"，缺省 "send"） */
+  run(
+    prompt: string,
+    signal?: AbortSignal,
+    opts?: PromptOptions & { source?: string },
+  ): AsyncIterable<LoopEvent>;
   /**
    * 闲时 = 直接开新回合（事件照常落账本；无返回 iterable——消费者经总线 / 会话事件观察）；
-   * 忙时入队（queue.json 持久化，D-045，模型/思考覆盖随条目持久化）
+   * 忙时入队（queue.json 持久化，D-045，模型/思考覆盖随条目持久化）。
+   * settleId 在场 = notice 语义（M5 批 1）：条目 kind="notice"、id=`notice:<settleId>`、
+   * 插话身份；闲时未冻结照常直接开新回合、冻结时只入队不解冻
    */
-  send(prompt: string, opts?: { steer?: boolean } & PromptOptions): Promise<QueuedPrompt>;
+  send(
+    prompt: string,
+    opts?: { steer?: boolean; source?: string; settleId?: string } & PromptOptions,
+  ): Promise<QueuedPrompt>;
   /** 当前排队条目快照（排队卡 UI 数据源；投影态——非账本事实，P9-1 不变） */
   pending(): QueuedPrompt[];
   /** 手动压缩作为队列意图入队（D-092，compaction.md §4.10）：追加队尾，与 send() 同一条
    *  FIFO；队列空且冲刷链不在跑时入队即消费。重复检查/说明校验归 compaction 槽（本方法
    *  只负责投递）。可选：自定义 loop 不实现时压缩槽返回 compaction-unavailable。 */
   enqueueCompact?(instructions?: string): Promise<QueuedPrompt>;
+  /**
+   * notice 条目只入队不开回合（M5 批 1，subagent.md §12.3 挂载对账专用）：崩溃窗口
+   * （已写 settled、通知未进场）重启后补投——只入队，等下一次回合的 step 边界进场，
+   * 不在挂载时自发开新回合。幂等 id = `notice:<settleId>`。可选：与 enqueueCompact
+   * 同为增强项；缺省实现可回落 send(settleId) 语义
+   */
+  enqueueNotice?(
+    text: string,
+    opts: { source: string; settleId: string } & PromptOptions,
+  ): Promise<QueuedPrompt>;
   /** 压缩队列项的执行口：压缩插件启动时注册；未注册时队头 compact 项被丢弃并广播
    *  （持久队列跨插件启停的边角——不把队列悬死） */
   registerCompactWorker?(worker: CompactQueueWorker): void;
-  /** 队列条目"立即发送" = 插话升格；compact 项不适用（返回 false） */
+  /** 队列条目"立即发送" = 插话升格；compact / notice 项不适用（返回 false） */
   steer(entryId: string): Promise<boolean>;
   /**
    * 立即发送（抢占式升格）：中止当前回合并等待其收尾，然后以该条原文（模型/思考覆盖随行）
    * 开新回合，此刻才从队列摘除（条目不存在返回 false）。剩余条目原位不动、原序保留，
    * 提升回合结束后照常自动续冲；本动作不产生冻结态。与 steer() 分工：steer = 不打断当前、
-   * step 边界插话；promote = 打断 + 立即独占新回合
+   * step 边界插话；promote = 打断 + 立即独占新回合。notice 项不可提升（返回 false）——
+   * 子代理结果只按插话身份进场，抢占会把用户排队的真消息甩在身后
    */
   promote(entryId: string): Promise<boolean>;
-  /** 删除排队条目；条目不存在返回 false */
+  /** 删除排队条目；条目不存在返回 false。notice 项不可删（子代理结算不是可丢弃的用户意图） */
   remove(entryId: string): Promise<boolean>;
   /** 队列是否处于「中断冻结」态（中断后不自动冲刷，等显式恢复；UI 暂停横幅判据） */
   paused(): boolean;

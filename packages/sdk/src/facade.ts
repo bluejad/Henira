@@ -27,6 +27,7 @@ import type {
   SessionSnapshot,
   SessionSummary,
   SessionUiState,
+  SubagentInfo,
   WorkspaceFileContent,
 } from "@henira/protocol";
 
@@ -172,6 +173,24 @@ export interface HeniraFacade {
   snapshot(sessionId: string): Promise<SessionSnapshot>;
   /** 行翻页（长会话历史：before = rowSeq 排他游标；页不切轮；缺省 = 尾部一页） */
   sessionRows(sessionId: string, opts?: { before?: number; limit?: number }): Promise<RowsPage>;
+  /** 子代理列表 + 容量（M5 批 1，subagent.md §13.3；运行中优先，≤50 条） */
+  listSubagents(sessionId: string): Promise<{
+    running: number;
+    limit: number;
+    queued: number;
+    queueLimit: number;
+    agents: SubagentInfo[];
+  }>;
+  /** 子会话快照（子会话视图初始渲染；在订从活态投影，历史从账本重建） */
+  readSubagentSnapshot(sessionId: string, runId: string): Promise<SessionSnapshot>;
+  /** 子会话行翻页（与 sessionRows 同参语义） */
+  subagentRows(
+    sessionId: string,
+    runId: string,
+    opts?: { before?: number; limit?: number },
+  ): Promise<RowsPage>;
+  /** 停止子代理（= interrupt_agent，stoppedBy=user；已结算 no-op） */
+  interruptSubagent(sessionId: string, runId: string): Promise<{ ok: boolean }>;
   /** 设置读（settings.json；凭据永不出现，D-030） */
   getSettings(): Promise<SettingsData>;
   /** 设置写（程序写；data-directory §2.3） */

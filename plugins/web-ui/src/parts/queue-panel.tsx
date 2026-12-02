@@ -81,29 +81,37 @@ export function QueuePanel({
               <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeCompact")}>
                 {ctx.t("composer.queue.badgeCompact")}
               </span>
+            ) : entry.kind === "notice" ? (
+              // 子代理结算通知（M5 批 1）：一行状态、不渲染 XML 正文（进场后在流里看通知行）；
+              // 不可删 / 不可 promote / 不可编辑——服务端同样拒（loop 守卫），按钮不渲染
+              <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeNotice")}>
+                {ctx.t("composer.queue.badgeNotice")}
+              </span>
             ) : entry.steer ? (
               <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeSteer")}>
                 {ctx.t("composer.queue.badgeSteer")}
               </span>
             ) : null}
             <span className="henira-queue-text" title={entry.instructions ?? entry.text}>
-              {entry.text}
+              {entry.kind === "notice" ? ctx.t("composer.queue.noticeText") : entry.text}
             </span>
             <span className="henira-queue-actions">
-              <button
-                type="button"
-                className="henira-iconbtn"
-                aria-label={ctx.t("composer.queue.sendNow")}
-                title={ctx.t("composer.queue.sendNow")}
-                disabled={!canPromote}
-                onClick={() => {
-                  void ctx.client.promoteQueueEntry?.(ctx.sessionId as string, entry.id);
-                }}
-              >
-                <SendNowGlyph size={14} />
-              </button>
+              {entry.kind === "notice" ? null : (
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  aria-label={ctx.t("composer.queue.sendNow")}
+                  title={ctx.t("composer.queue.sendNow")}
+                  disabled={!canPromote}
+                  onClick={() => {
+                    void ctx.client.promoteQueueEntry?.(ctx.sessionId as string, entry.id);
+                  }}
+                >
+                  <SendNowGlyph size={14} />
+                </button>
+              )}
               {/* D-092：压缩项不可编辑（没有可回填的正文；说明随条目原样执行）*/}
-              {entry.kind === "compact" ? null : (
+              {entry.kind === "compact" || entry.kind === "notice" ? null : (
                 <button
                   type="button"
                   className="henira-iconbtn"
@@ -120,18 +128,20 @@ export function QueuePanel({
                   <PencilGlyph size={14} />
                 </button>
               )}
-              <button
-                type="button"
-                className="henira-iconbtn"
-                aria-label={ctx.t("composer.queue.delete")}
-                title={ctx.t("composer.queue.delete")}
-                disabled={!canRemove}
-                onClick={() => {
-                  remove(entry.id);
-                }}
-              >
-                <XGlyph size={14} />
-              </button>
+              {entry.kind === "notice" ? null : (
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  aria-label={ctx.t("composer.queue.delete")}
+                  title={ctx.t("composer.queue.delete")}
+                  disabled={!canRemove}
+                  onClick={() => {
+                    remove(entry.id);
+                  }}
+                >
+                  <XGlyph size={14} />
+                </button>
+              )}
             </span>
           </li>
         ))}

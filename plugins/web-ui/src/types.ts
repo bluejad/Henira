@@ -26,9 +26,11 @@ import type {
   Row,
   RowsPage,
   ServerFrame,
+  SessionSnapshot,
   SessionState,
   SessionSummary,
   SessionUiState,
+  SubagentInfo,
   ToolRow,
   WorkspaceFileContent,
 } from "@henira/protocol";
@@ -172,6 +174,24 @@ export interface HeniraClientLike {
   deleteSession?(id: string): Promise<void>;
   /** 行翻页（可选——长会话历史前插；宿主缺方法 = 不渲染「加载更早」，静态窗口） */
   sessionRows?(sessionId: string, opts?: { before?: number; limit?: number }): Promise<RowsPage>;
+  /** 子代理列表 + 容量（可选，M5 批 1；宿主缺方法 = 卡片不显示停止钮 / 子会话视图降级只读拉取） */
+  listSubagents?(sessionId: string): Promise<{
+    running: number;
+    limit: number;
+    queued: number;
+    queueLimit: number;
+    agents: SubagentInfo[];
+  }>;
+  /** 子会话快照（可选，M5 批 1：子会话视图初始装载；历史会话走账本重建） */
+  readSubagentSnapshot?(sessionId: string, runId: string): Promise<SessionSnapshot>;
+  /** 子会话行翻页（可选，M5 批 1） */
+  subagentRows?(
+    sessionId: string,
+    runId: string,
+    opts?: { before?: number; limit?: number },
+  ): Promise<RowsPage>;
+  /** 停止子代理（可选，M5 批 1：= interrupt_agent，stoppedBy=user） */
+  interruptSubagent?(sessionId: string, runId: string): Promise<{ ok: boolean }>;
   /** 插件清单（可选——设置弹窗插件页数据源；批 C：状态 enabled≠loaded + 指纹；C5 起 mcp 槽信息） */
   listPlugins?(): Promise<{
     plugins: Array<{
@@ -234,6 +254,12 @@ export interface RowStoreLike {
   has?(sessionId: string): boolean;
   /** 历史前插（loadOlder）：页行按 rowSeq 过滤+去重后前插；无新行返回 false（可选——宿主缺 = 不翻页） */
   mergeOlderRows?(sessionId: string, page: readonly Row[]): boolean;
+  /**
+   * 外部会话快照装载（可选，M5 批 1）：子会话视图把 readSubagentSnapshot 的结果灌进 store
+   * ——子会话不在顶层列表（无连接快照帧），初始历史经此入口进 store，此后该 runId 的增量
+   * 帧照常续播（seq 连续性由快照 seq 保证）。帧形状与连接快照帧同构
+   */
+  applySnapshot?(frame: { kind: "snapshot"; sessionId: string; snapshot: SessionSnapshot }): void;
 }
 
 /** 界面资产（D-059 语言包/主题包清单）——与 sdk/config-loader 的 UiAssets 结构同形（结构化声明，

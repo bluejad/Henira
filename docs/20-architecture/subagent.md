@@ -802,7 +802,7 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 
 ## 19. 待落码时定稿的点
 
-以下不阻塞设计，落码前在 interfaces.md / 实现里拍：
+**（2026-12-03 全部随 M5 批 1 落码定稿——逐项拍板记录见 [interfaces.md](./interfaces.md) subagent 段；本节保留原始问题清单作历史。）**
 
 1. `agentHost` 的最终槽名与签名（`agentHost` vs `agents`）。
 2. 子会话行订阅是复用 `?subagent=<runId>` 还是新增 `subagent/row` 事件。

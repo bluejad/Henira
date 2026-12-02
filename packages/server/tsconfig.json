@@ -34,7 +34,9 @@
     { "path": "../../plugins/web" },
     { "path": "../../plugins/web-tools" },
     { "path": "../../plugins/web-search-deepseek" },
-    { "path": "../../plugins/web-search-tavily" }
+    { "path": "../../plugins/web-search-tavily" },
+    { "path": "../../plugins/subagent" },
+    { "path": "../../plugins/subagent-tools" }
   ],
   "include": ["src"]
 }

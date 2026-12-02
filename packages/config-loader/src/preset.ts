@@ -43,6 +43,11 @@ export const defaultPreset: PluginEntry[] = [
   // MCP 读者（D-064，C5）：外圈官方件——可停用（settings.plugins["plugin-mcp"].enabled:false），
   // 不可卸载（官方 npm 包无盘上目录，卸载端点天然 404）；无 mcp 槽位时零开销
   { id: "plugin-mcp" },
+  // 子代理族（M5 批 1，subagent.md §14）：服务件（subagents 槽：工种/派发/结算/恢复）+
+  // 工具件（父 harness 四工具）。子 harness 不装本族（深度 1 结构锁）；agentHost 槽由
+  // 宿主提供（server / SDK runtime）。两者可停用（外圈官方件同规）
+  { id: "plugin-subagent" },
+  { id: "plugin-subagent-tools" },
 ];
 
 /** 官方随包技能目录清单（D-026；官方技能随 M6 plugin-skills 落地，此前为空） */

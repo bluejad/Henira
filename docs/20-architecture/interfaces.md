@@ -102,6 +102,8 @@ interface SlotMap {
   shell: ShellService; // ✓ 落码（D-065）
   compaction: CompactionService; // ✓ 落码（压缩批；占槽官方件，可停用）
   web: WebService; // ✓ 落码（D-096）
+  subagents: SubagentService; // ✓ 落码（M5 批 1；plugin-subagent 提供）
+  agentHost: AgentHostService; // ✓ 落码（M5 批 1；宿主 server / SDK runtime 提供——装配权属宿主 D-016）
 }
 // commands 槽随 plugin-commands 落码（M6）进入 SlotMap（D-025；接口形状已定稿于 protocol 段）
 type HeniraContext = Omit<HarnessContext, "get"> & {
@@ -582,18 +584,18 @@ applyConfig(harness: Harness, cfg: HeniraConfig): void;   // 翻译成 .use() �
 - 替换两级粒度：换工具件或换服务件（全体工具件跟着换实现），同一套 D-048 确认卡与回落；
 - `SlotMap` 随各服务契约定稿扩项；服务清单开放不封顶。
 
-| 服务                                                   | 提供者                                                                                                                                                   | 契约定稿时点                                                                                                                                                      |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fs`（文件能力 + 路径围栏）                            | `plugin-fs`（服务件）                                                                                                                                    | ✓ 已定（D-065，批 B）                                                                                                                                             |
-| `shell`（命令执行能力）                                | `plugin-shell`（服务件）                                                                                                                                 | ✓ 已定（D-065，批 B）                                                                                                                                             |
-| `workingDirectory`（每会话 cwd）                       | **不设独立件（D-065）**——cwd 链路已通（SessionHeader → ConfigService → ToolContext），fs / shell 服务 inject config 取 cwd；shell cwd 持久化需求出现再立 | —                                                                                                                                                                 |
-| `tasks`（计划 / 任务状态，`plans/` `tasks/` 唯一写者） | `plugin-tasks`（服务件）                                                                                                                                 | M5 落码前                                                                                                                                                         |
-| `subagents`（子代理编排）                              | `plugin-subagent`（服务件；工具件 `plugin-subagent-tools`）                                                                                              | 📝 设计工作稿 v1.4（2026-12-02，四家亲证复核 + 独立盲审 + 本仓补读 + 所有者拍板审批/提问一律不问；[subagent.md](./subagent.md)）；已批准（2026-12-03），落码随 M5 |
-| `agentHost`（子代理运行时工厂）                        | 宿主（server / SDK runtime；非官方插件）                                                                                                                 | 📝 设计工作稿（同 subagent.md §7.1）；落码随 M5                                                                                                                   |
-| `web`（搜索 / 抓取）                                   | `plugin-web`（服务件，内置 http 抓取 provider；搜索源在 web-search-deepseek / web-search-tavily / 第三方 provider）                                      | ✓ 已定（D-096，2026-11-28 提前批）                                                                                                                                |
-| `skills`（技能目录）                                   | `plugin-skills`                                                                                                                                          | M6 随设计文档                                                                                                                                                     |
-| `commands`                                             | `plugin-commands`（D-025 已是服务）                                                                                                                      | 已定                                                                                                                                                              |
-| `mcp`（MCP 连接与工具转接）                            | `plugin-mcp`（服务件，D-064）                                                                                                                            | 已定（C5 批）                                                                                                                                                     |
+| 服务                                                   | 提供者                                                                                                                                                   | 契约定稿时点                                                                                                                                                     |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fs`（文件能力 + 路径围栏）                            | `plugin-fs`（服务件）                                                                                                                                    | ✓ 已定（D-065，批 B）                                                                                                                                            |
+| `shell`（命令执行能力）                                | `plugin-shell`（服务件）                                                                                                                                 | ✓ 已定（D-065，批 B）                                                                                                                                            |
+| `workingDirectory`（每会话 cwd）                       | **不设独立件（D-065）**——cwd 链路已通（SessionHeader → ConfigService → ToolContext），fs / shell 服务 inject config 取 cwd；shell cwd 持久化需求出现再立 | —                                                                                                                                                                |
+| `tasks`（计划 / 任务状态，`plans/` `tasks/` 唯一写者） | `plugin-tasks`（服务件）                                                                                                                                 | M5 落码前                                                                                                                                                        |
+| `subagents`（子代理编排）                              | `plugin-subagent`（服务件；工具件 `plugin-subagent-tools`）                                                                                              | ✓ 批 1 已落码（2026-12-03；设计 [subagent.md](./subagent.md) v1.4 已批准——四家亲证复核 + 独立盲审 + 所有者拍板审批/提问一律不问 §3.9；契约见本文件 subagent 段） |
+| `agentHost`（子代理运行时工厂）                        | 宿主（server / SDK runtime；非官方插件）                                                                                                                 | ✓ 批 1 已落码（2026-12-03，双形态同构；契约见本文件 subagent 段）                                                                                                |
+| `web`（搜索 / 抓取）                                   | `plugin-web`（服务件，内置 http 抓取 provider；搜索源在 web-search-deepseek / web-search-tavily / 第三方 provider）                                      | ✓ 已定（D-096，2026-11-28 提前批）                                                                                                                               |
+| `skills`（技能目录）                                   | `plugin-skills`                                                                                                                                          | M6 随设计文档                                                                                                                                                    |
+| `commands`                                             | `plugin-commands`（D-025 已是服务）                                                                                                                      | 已定                                                                                                                                                             |
+| `mcp`（MCP 连接与工具转接）                            | `plugin-mcp`（服务件，D-064）                                                                                                                            | 已定（C5 批）                                                                                                                                                    |
 
 ## mcp（官方插件；对外形状 = McpService，D-064）
 
@@ -693,6 +695,30 @@ interface ShellService {
 - **超时 / 中断都杀进程树**：win32 `taskkill /T /F`；posix detached + 负 pid（TERM → 3s → KILL——吞 SIGTERM 的进程不会让调用挂死）；超时结果 `timedOut: true` + 已有输出照返；
 - **非零退出码不是 isError**：`[exit code: N]` 计入内容由模型判读；spawn 级失败（命令不存在等）→ isError；
 - **env**：父环境 + 输出净化覆盖（`NO_COLOR/TERM/PAGER/GIT_PAGER`）+ `HENIRA_PROJECT_DIR`，spec.env 显式项总赢；**不洗敏感名**——shell 以用户身份跑（审批链是闸），与 MCP stdio 的清洗（防外部 server 侧信道）是两个场景。
+
+## subagent（官方插件族；对外形状 = SubagentService + AgentHostService，M5 批 1 定稿落码）
+
+> 设计依据 [subagent.md](./subagent.md) v1.4（已批准 2026-12-03）；本节 = §19 八项的落码定稿记录。两个槽：`subagents`（plugin-subagent 服务件）与 `agentHost`（宿主 server / SDK runtime 双形态同构提供）。深度 1 是结构锁：子 harness 不装 plugin-subagent(-tools)，工具注册面白名单（`toolsPlugin({ registerAllow })`）= 执行侧强制（被剔工具强行调用报 unknown tool）。审批永不问：`approvalPlugin({ neverAsk: true })` 不接 interaction 槽，边界自动拒 `reason:"subagent-no-ask"`（§8 / D-039 修订）。
+
+```ts
+// ── §19 拍板记录（2026-12-03 落码定稿）──
+// 1. agentHost 槽名与签名：槽名 `agentHost`（§7.1 原样）；ChildAgentHandle 增 `activity()`（list_agents.activity 数据源，宿主从子 loop step/start·end + tool-started/finished 维护）。
+// 2. 子会话行订阅：复用既有 SSE——子投影增量按 runId 走同一 fanout（帧自带 sessionId，客户端子会话视图按 id 过滤）；不加新传输事件。子会话初始历史经 client.readSubagentSnapshot → store.applySnapshot 装载（子会话无连接快照帧）。
+// 3. rowId：SubagentRow `s:{turn}:{callId}`（start 二次落账 = queued→running 原位翻转，投影 upsert）；NoticeRow `n:{settleId}`（确定性派生 → 恢复重放幂等）。settled 事件载荷含 turn/step/callId/agent/report（设计 §12.1 表的落码补全——卡片与通知行唯一数据源）。
+// 4. 永不问装配：`approvalPlugin({ neverAsk?: boolean })`——neverAsk 时 inject 收窄掉 interaction；自动拒落在 answerer 位（自动放行层 + full 模式照常走完之后），`decided{decision:"rejected", reason:"subagent-no-ask"}`。approval/decided 增可选 `reason` / `source` / `tool`（v1 只写 "subagent-no-ask" / "delegation"；`tool` 仅 delegation 种子的工具级允许带——规则级走 `rule`）；delegation 种子 = agentHost 取父会话 `sessionAllowance()` 后经 session 开档参数 `delegation` 落子账本 `decided{scope:"session", source:"delegation"}`（首个回合之前，锚 `turn:"spawn"` + repair 通道绕回合包裹闸；幂等 = 账本已有 delegation 事件即不重写；sessionAllowance 照常折叠）。
+// 5. 执行侧强制：`toolsPlugin({ registerAllow?: readonly string[] })`——白名单外静默不注册；模型不可见 + 强行调用报 unknown tool（结构性不可达）。
+// 6. QueuedPrompt notice：`QUEUED_KINDS` 加 "notice"；条目 id = `notice:<settleId>`（对账键 + 幂等）、带 `source` / `settleId`；插话身份（claimSteers 认领）；不可 remove / promote（loop 守卫）；合成投递不解冻中断冻结（send(settleId) 路径跳过 clearPause）；进场落 user/message{source:"subagent-settled", queueId}（冲刷与插话两路都带）；`LoopService.send` 选项加 `source?` / `settleId?`、`run` 选项加 `source?`（子 harness 任务 = "subagent-task"）；`enqueueNotice?` = 只入队不开回合（挂载对账专用）。
+// 7. pluginId:name 裸名别名：不要（设计原判）。插件工种注册名强制 `pluginId:<name||文件名>` 前缀。
+// 8. UI 停止按钮：子代理卡片自带停止（= interrupt_agent，stoppedBy=user）；父会话停止/Esc 不级联杀子代理（§9 取消不杀）；「还有 N 个在跑」级联提示挂后续批。
+```
+
+| REST / SDK（批 1 四端点 + 门面四方法，双形态）               | 说明                                                    |
+| ------------------------------------------------------------ | ------------------------------------------------------- |
+| `GET /api/sessions/:id/subagents`                            | 列表 + 容量（`facade.listSubagents`）                   |
+| `GET /api/sessions/:id/subagents/:runId/snapshot`            | 子会话快照（在订取活态投影；历史从子账本重建）          |
+| `GET /api/sessions/:id/subagents/:runId/rows?before=&limit=` | 子会话行翻页（`sliceRowsPage` 同参语义）                |
+| `POST /api/sessions/:id/subagents/:runId/interrupt`          | 停止（= interrupt_agent，stoppedBy=user；已结算 no-op） |
+| `POST /api/sessions/:id/subagents/:runId/messages`           | 续聊——随批 2 send_message 落                            |
 
 ## web（官方插件；对外形状 = WebService，D-096）
 
@@ -1113,7 +1139,50 @@ interface CompactionRow {
   omittedTurns?: number; // 第 3/4 档未纳入摘要的轮次
   digestUnits?: number; // 无模型摘要替换的步单元数
 }
-type Row = UserRow | AssistantRow | ToolRow | ApprovalRow | QuestionRow | CompactionRow | ErrorRow;
+interface SubagentRow {
+  kind: "subagent";
+  rowId: RowId; // s:{turn}:{callId}（start 落账事件的回合锚 + 派发 tool/call id）
+  rowSeq: number;
+  turn: string;
+  step: number;
+  callId: string; // 派发它的 tool/call id（通知 tool-use-id 同源）
+  name: string;
+  agent: string;
+  description: string;
+  childSessionId: string; // = runId（子会话目录名）
+  status: "queued" | "running" | "completed" | "error" | "cancelled" | "interrupted";
+  stoppedBy?: "user" | "model" | "system";
+  usage?: TokenUsage;
+  durationMs?: number;
+  report?: string; // 结算报告（截断后；settled 填充）
+  truncated?: boolean;
+  error?: string;
+}
+interface NoticeRow {
+  kind: "notice";
+  rowId: RowId; // n:{settleId}——确定性派生：恢复重放幂等（重复喂同一条 settled 不长第二行）
+  rowSeq: number;
+  turn?: string;
+  step?: number;
+  source: string; // v1 恒 "subagent-settled"
+  name: string;
+  childSessionId: string;
+  status: SubagentRow["status"];
+  stoppedBy?: SubagentRow["stoppedBy"];
+  text: string; // 结算报告原文（截断后）；模型可见的 XML 包装走 deriveMessages 的 user/message
+  usage?: TokenUsage;
+  settleId: string; // 对账键（= 通知条目 id notice:<settleId>，与 user/message.queueId 同源）
+}
+type Row =
+  | UserRow
+  | AssistantRow
+  | ToolRow
+  | ApprovalRow
+  | QuestionRow
+  | CompactionRow
+  | SubagentRow // ✓ 落码（M5 批 1）——派发的 tool/call 照常出 ToolRow，UI 折叠进卡片
+  | NoticeRow // ✓ 落码（M5 批 1）——user/message{source:"subagent-settled"} 不投影 UserRow
+  | ErrorRow;
 
 interface SessionState {
   busy: boolean;

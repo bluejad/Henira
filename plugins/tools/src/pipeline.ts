@@ -175,8 +175,10 @@ export async function runOne(
   const denied = await gateAndPermission(call, parsed.args, ctx, deps);
   if (denied) return denied;
 
+  // 逐调用 ctx 视图：callId 注入（M5 批 1）——批内各调用各拿各的 id（其余字段共享）
+  const callCtx: ToolContext = { ...ctx, callId: call.callId };
   let outcome = await executeTool(
-    ctx,
+    callCtx,
     deps,
     tool.def.execute,
     parsed.args as Record<string, unknown>,

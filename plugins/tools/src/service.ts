@@ -11,13 +11,17 @@ import { ToolRegistry } from "./registry.js";
 export interface ToolsPluginOptions extends PipelineOptions {
   /** 工具执行超时（ms）；缺省不设——abort 是唯一取消出口 */
   defaultTimeoutMs?: number;
+  /** 注册面白名单（M5 批 1，subagent.md §7.1）：给定 = 只有名单内的工具进注册表。
+   *  子 harness 装配用——深度 1 结构锁（六控制工具不装）与工种裁剪的执行侧强制：
+   *  被剔工具模型不可见、强行调用报 unknown tool */
+  registerAllow?: readonly string[];
 }
 
 export function toolsPlugin(options: ToolsPluginOptions = {}): ServiceDefinition<ToolsService> {
   return {
     name: "tools",
     start(ctx) {
-      const registry = new ToolRegistry();
+      const registry = new ToolRegistry(options.registerAllow);
       const deps: PipelineDeps = {
         registry,
         events: ctx.events,

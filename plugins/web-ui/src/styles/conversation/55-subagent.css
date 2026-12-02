@@ -1,0 +1,192 @@
+/* 子代理三视图（M5 批 1，subagent.md §13.2）：父时间线卡片 / 结算通知行 / 右栏子会话视图。
+   视觉对齐既有行语言：卡片 = 40-turn 的行卡基线 + 状态色 pill；通知行 = 45-compaction 的
+   分隔线形态（系统提示样式，非用户气泡）。所有选择器 .henira-app 前缀起头（按钮基线纪律）。 */
+
+.henira-app .henira-subagent-card {
+  border: 1px solid var(--henira-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 4px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--henira-bg-elev, transparent);
+}
+
+.henira-app .henira-subagent-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.henira-app .henira-subagent-name {
+  font-family: var(--henira-mono, monospace);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.henira-app .henira-subagent-kind {
+  font-size: 11px;
+  color: var(--henira-text-dim);
+  border: 1px solid var(--henira-border);
+  border-radius: 999px;
+  padding: 0 8px;
+  line-height: 18px;
+}
+
+.henira-app .henira-subagent-status {
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 0 8px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.henira-app .henira-subagent-status--ok {
+  background: var(--henira-ok-bg, var(--henira-info-bg));
+  color: var(--henira-ok-text, var(--henira-info-text));
+}
+
+.henira-app .henira-subagent-status--run {
+  background: var(--henira-info-bg);
+  color: var(--henira-info-text);
+}
+
+.henira-app .henira-subagent-status--err {
+  background: var(--henira-danger-bg, var(--henira-info-bg));
+  color: var(--henira-danger-text, var(--henira-info-text));
+}
+
+.henira-app .henira-subagent-status--off {
+  background: var(--henira-bg-dim, transparent);
+  color: var(--henira-text-dim);
+}
+
+.henira-app .henira-subagent-stoppedby {
+  font-size: 11px;
+  color: var(--henira-text-dim);
+}
+
+.henira-app .henira-subagent-desc {
+  font-size: 12px;
+  color: var(--henira-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.henira-app .henira-subagent-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--henira-text-dim);
+}
+
+.henira-app .henira-subagent-error {
+  font-size: 12px;
+  color: var(--henira-danger-text, var(--henira-danger));
+}
+
+.henira-app .henira-subagent-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.henira-app .henira-subagent-stop,
+.henira-app .henira-subagent-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  border: 1px solid var(--henira-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--henira-text);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.henira-app .henira-subagent-stop:hover {
+  color: var(--henira-danger-text, var(--henira-danger));
+  border-color: var(--henira-danger-text, var(--henira-danger));
+}
+
+.henira-app .henira-subagent-open:hover {
+  border-color: var(--henira-text-dim);
+}
+
+.henira-app .henira-subagent-report summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--henira-text-dim);
+}
+
+.henira-app .henira-subagent-report-body {
+  margin-top: 4px;
+  font-size: 12px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+/* 通知行：压缩行同款分隔线形态（系统提示样式，非用户气泡） */
+.henira-app .henira-notice-row {
+  margin: 4px 0;
+}
+
+.henira-app .henira-notice-row summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+  color: var(--henira-text-dim);
+}
+
+.henira-app .henira-notice-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.henira-app .henira-notice-label {
+  white-space: nowrap;
+}
+
+.henira-app .henira-notice-name {
+  font-family: var(--henira-mono, monospace);
+}
+
+.henira-app .henira-notice-body {
+  margin: 4px 0 0 16px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--henira-border);
+  font-size: 12px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+/* 右栏子会话视图 */
+.henira-app .henira-right-subagent,
+.henira-app .henira-subagent-session {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+
+.henira-app .henira-subagent-older {
+  align-self: center;
+  font-size: 12px;
+  color: var(--henira-text-dim);
+  background: transparent;
+  border: 1px solid var(--henira-border);
+  border-radius: 999px;
+  padding: 2px 12px;
+  cursor: pointer;
+}

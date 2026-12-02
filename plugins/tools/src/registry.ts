@@ -32,9 +32,19 @@ interface RegisteredTool {
 export class ToolRegistry {
   readonly #tools = new Map<string, RegisteredTool>();
   readonly #ajv = new Ajv({ allErrors: true });
+  /** 注册面白名单（M5 批 1，subagent.md §4.1 #8 / §19#5）：在册 = 可见 = 可执行——
+   *  被剔工具根本不进注册表，模型不可见、强行调用报 unknown tool（执行侧强制） */
+  readonly #allow: ReadonlySet<string> | undefined;
+
+  constructor(allow?: readonly string[]) {
+    this.#allow = allow === undefined ? undefined : new Set(allow);
+  }
 
   register(def: ToolDefinition): Disposable {
     if (this.#tools.has(def.name)) throw new DuplicateToolError(def.name);
+    if (this.#allow !== undefined && !this.#allow.has(def.name)) {
+      return () => {}; // 白名单外：静默不注册（子 harness 工具面裁剪的机制本体）
+    }
     let validate: ValidateArgs;
     try {
       // 装载期校验 = 编译期校验：schema 非法在这里就炸（调用方是装配层）

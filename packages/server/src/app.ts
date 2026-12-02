@@ -42,6 +42,8 @@ import {
   type ServerFrame,
   type SessionEvent,
   type SessionUiState,
+  type SubagentService,
+  sliceRowsPage,
   WORKSPACE_FILE_MAX_BYTES,
   type WorkspaceFileContent,
 } from "@henira/protocol";
@@ -383,6 +385,82 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
 
+  // ── 子代理（M5 批 1，subagent.md §13.3）：列表 / 子会话快照 / 行翻页 / 停止 ──
+  // （messages 续聊端点随批 2 send_message 一并落）。子会话 id = UUID（runId）。
+  const SUBAGENT_RUN_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+  const subagentsOf = async (c: Context): Promise<SubagentService | undefined> => {
+    const entry = await requireEntry(c, deps);
+    if (entry === undefined) return undefined;
+    try {
+      return entry.ctx.get("subagents");
+    } catch {
+      return undefined; // 子代理件停用 / 自定义清单未列
+    }
+  };
+
+  app.get("/api/sessions/:id/subagents", async (c) => {
+    const subagents = await subagentsOf(c);
+    if (subagents === undefined) return c.json({ error: "subagents unavailable" }, 404);
+    const capacity = subagents.capacity();
+    return c.json({
+      running: capacity.running + capacity.queued,
+      limit: capacity.limit,
+      queued: capacity.queued,
+      queueLimit: capacity.queueLimit,
+      agents: subagents.list(),
+    });
+  });
+
+  app.get("/api/sessions/:id/subagents/:runId/snapshot", async (c) => {
+    const runId = c.req.param("runId");
+    if (!SUBAGENT_RUN_ID_RE.test(runId)) return c.json({ error: "invalid runId" }, 400);
+    const child = deps.registry.childEntry(runId);
+    if (child !== undefined) return c.json(deps.registry.snapshotOf(child, SNAPSHOT_TAIL_ROWS));
+    const parent = c.req.param("id");
+    const events = await deps.registry.childLedgerEvents(parent, runId);
+    if (events === undefined) return c.json({ error: "subagent not found" }, 404);
+    const projection = rebuildProjection(events);
+    projection.finalizeHangingCompactions();
+    return c.json(
+      projection.snapshot(runId, deps.fanout.currentSeq(runId), { tailRows: SNAPSHOT_TAIL_ROWS }),
+    );
+  });
+
+  app.get("/api/sessions/:id/subagents/:runId/rows", async (c) => {
+    const runId = c.req.param("runId");
+    if (!SUBAGENT_RUN_ID_RE.test(runId)) return c.json({ error: "invalid runId" }, 400);
+    const beforeRaw = c.req.query("before");
+    const before = beforeRaw === undefined || beforeRaw === "" ? undefined : Number(beforeRaw);
+    if (before !== undefined && (!Number.isFinite(before) || before < 0)) {
+      return c.json({ error: "before must be a non-negative number" }, 400);
+    }
+    const limitRaw = c.req.query("limit");
+    const limitParsed = limitRaw === undefined ? SNAPSHOT_TAIL_ROWS : Number(limitRaw);
+    const limit = Math.min(
+      Math.max(Number.isFinite(limitParsed) ? Math.floor(limitParsed) : SNAPSHOT_TAIL_ROWS, 1),
+      ROWS_PAGE_MAX,
+    );
+    const child = deps.registry.childEntry(runId);
+    if (child !== undefined) {
+      return c.json(sliceRowsPage(child.projection.rows, before, limit));
+    }
+    const events = await deps.registry.childLedgerEvents(c.req.param("id"), runId);
+    if (events === undefined) return c.json({ error: "subagent not found" }, 404);
+    return c.json(sliceRowsPage(rebuildProjection(events).rows, before, limit));
+  });
+
+  app.post("/api/sessions/:id/subagents/:runId/interrupt", async (c) => {
+    const runId = c.req.param("runId");
+    if (!SUBAGENT_RUN_ID_RE.test(runId)) return c.json({ error: "invalid runId" }, 400);
+    const subagents = await subagentsOf(c);
+    if (subagents === undefined) return c.json({ error: "subagents unavailable" }, 404);
+    const info = subagents.list().find((agent) => agent.childSessionId === runId);
+    if (info === undefined) return c.json({ error: "subagent not found" }, 404);
+    const ok = await subagents.interrupt(info.name, "user");
+    return c.json({ ok });
+  });
+
   // useResource 数据泵单跳（plugins.md §4 / D-064）：所有权闸（地址 pluginId 必须 = 调用方
   // 插件且该插件声明了此 server，越权 403）在 registry——30s 超时与 200 × 1024 字符截断同层
   app.post("/api/sessions/:id/resource", async (c) => {
@@ -428,6 +506,9 @@ export function createApp(deps: AppDeps): Hono {
     }
     if (parsed.data.decision !== "rejected" && parsed.data.feedback !== undefined) {
       return c.json({ error: "feedback is only allowed with rejected" }, 400);
+    }
+    if (entry.interaction === undefined) {
+      return c.json({ error: "session has no interaction surface" }, 404);
     }
     const requestId = c.req.param("requestId");
     const applied = entry.interaction.settle(requestId, {
@@ -573,6 +654,9 @@ export function createApp(deps: AppDeps): Hono {
       "cancelled" in parsed.data
         ? ({ kind: "question", requestId, cancelled: true } as const)
         : ({ kind: "question", requestId, answers: parsed.data.answers } as const);
+    if (entry.interaction === undefined) {
+      return c.json({ error: "session has no interaction surface" }, 404);
+    }
     const applied = entry.interaction.settle(requestId, answer);
     if (!applied && entry.interaction.knows?.(requestId) !== true) {
       // 从不存在（重启收口/已失效）：404 让前端判别「当已解决」，不假成功（R175 同款）

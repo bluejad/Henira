@@ -95,6 +95,29 @@ export class PromptQueue {
     });
   }
 
+  /** 子代理结算通知（M5 批 1，subagent.md §12.3）：插话身份（step 边界进场）、id 确定性
+   *  = `notice:<settleId>`（对账键——挂载对账据此补投）、不可删不可提升（守卫在 service）。 */
+  async enqueueNotice(
+    text: string,
+    opts: { source: string; settleId: string } & PromptOptions,
+  ): Promise<QueueEntry> {
+    const entry: QueueEntry = {
+      id: `notice:${opts.settleId}`,
+      kind: "notice",
+      text,
+      steer: true,
+      source: opts.source,
+      settleId: opts.settleId,
+      ...(opts.modelId !== undefined ? { modelId: opts.modelId } : {}),
+      ...(opts.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
+      ...(opts.permissionMode !== undefined ? { permissionMode: opts.permissionMode } : {}),
+      queuedAt: Date.now(),
+    };
+    // 同 settleId 幂等（first-settle-wins 的投递半边）：已在队列/已进场都不重复入队
+    if (this.#entries.some((e) => e.id === entry.id)) return entry;
+    return this.#push(entry);
+  }
+
   /** 条目"立即发送"（D-045）：steer 升格；条目不存在或不是 prompt 返回 false */
   async steer(entryId: string): Promise<boolean> {
     const entry = this.#entries.find((e) => e.id === entryId);
@@ -114,11 +137,15 @@ export class PromptQueue {
   }
 
   /** claim：取走全部插话条目（step 边界进场，[zcode] turn-guide-drain.ts:9-31 同槽位）；
-   *  compact 项不是插话（维护意图只按 FIFO 消费） */
+   *  compact 项不是插话（维护意图只按 FIFO 消费）；notice 项是插话身份（M5 批 1——
+   *  子代理结算不等回合结束，下一个 step 边界就进场） */
   async claimSteers(): Promise<QueueEntry[]> {
-    const steers = this.#entries.filter((e) => e.steer && e.kind === "prompt");
+    const steers = this.#entries.filter(
+      (e) => e.kind === "notice" || (e.steer && e.kind === "prompt"),
+    );
     if (steers.length > 0) {
-      this.#entries = this.#entries.filter((e) => !(e.steer && e.kind === "prompt"));
+      const ids = new Set(steers.map((e) => e.id));
+      this.#entries = this.#entries.filter((e) => !ids.has(e.id));
       await this.#save();
     }
     return steers;
@@ -174,12 +201,15 @@ function newId(): string {
   return `q${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 }
 
-/** 装载归一：v1 无 kind → prompt；字段类型不对的条目丢弃（损坏的队列项不能带病消费） */
+/** 装载归一：v1 无 kind → prompt；字段类型不对的条目丢弃（损坏的队列项不能带病消费）。
+ *  notice 条目带 source/settleId（M5 批 1）；旧代码读新队列文件把 notice 归 prompt——
+ *  降级场景可接受（排队卡少一行型别、进场语义等价） */
 function normalizeEntry(value: unknown): QueueEntry | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const entry = value as Record<string, unknown>;
   if (typeof entry.id !== "string" || typeof entry.text !== "string") return undefined;
-  const kind: QueuedKind = entry.kind === "compact" ? "compact" : "prompt";
+  const kind: QueuedKind =
+    entry.kind === "compact" || entry.kind === "notice" ? entry.kind : "prompt";
   return {
     id: entry.id,
     kind,
@@ -194,6 +224,10 @@ function normalizeEntry(value: unknown): QueueEntry | undefined {
       : {}),
     ...(kind === "compact" && typeof entry.instructions === "string"
       ? { instructions: entry.instructions }
+      : {}),
+    ...(kind === "notice" && typeof entry.source === "string" ? { source: entry.source } : {}),
+    ...(kind === "notice" && typeof entry.settleId === "string"
+      ? { settleId: entry.settleId }
       : {}),
     queuedAt: typeof entry.queuedAt === "number" ? entry.queuedAt : Date.now(),
   };

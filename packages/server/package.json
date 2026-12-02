@@ -47,6 +47,8 @@
     "@henira/plugin-session": "workspace:*",
     "@henira/plugin-shell": "workspace:*",
     "@henira/plugin-shell-tools": "workspace:*",
+    "@henira/plugin-subagent": "workspace:*",
+    "@henira/plugin-subagent-tools": "workspace:*",
     "@henira/plugin-tools": "workspace:*",
     "@henira/plugin-web": "workspace:*",
     "@henira/plugin-web-search-deepseek": "workspace:*",

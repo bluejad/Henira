@@ -1,0 +1,41 @@
+{
+  "name": "@henira/plugin-subagent-tools",
+  "version": "0.1.0",
+  "description": "子代理控制工具件：subagent / list_agents / wait_agent / interrupt_agent（父 harness 专用——子 harness 不装本件即深度 1）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/subagent-tools"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@types/node": "^24.0.0"
+  }
+}

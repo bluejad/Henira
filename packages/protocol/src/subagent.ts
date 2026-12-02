@@ -1,0 +1,214 @@
+// subagent 槽位契约（interfaces.md protocol 段，M5 批 1 随 subagent.md §4.1 #1 落码定稿）。
+// 两个新槽：`subagents`（plugin-subagent 服务件提供）与 `agentHost`（宿主提供——装配权属
+// 宿主 D-016，子 harness 不由插件装配）。深度 1 是结构锁：子 harness 装配不装
+// plugin-subagent-tools，工具面里没有 subagent（subagent.md §10）。
+
+import type { ReasoningEffort, TokenUsage } from "./llm.js";
+import type { PermissionMode } from "./loop.js";
+
+/** 子代理名（subagent.md §5.1）：小写开头，小写字母 / 数字 / 连字符，≤32 字符 */
+export const SUBAGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+/** 结算通知的 user/message 来源词（合成投递；投影不画用户气泡、标题派生跳过） */
+export const SUBAGENT_SETTLED_SOURCE = "subagent-settled";
+/** 子 harness 首个 activation 的 user/message 来源词（run(opts.source)） */
+export const SUBAGENT_TASK_SOURCE = "subagent-task";
+
+/** 并发 / 队列 / 报告缺省（subagent.md §18；settings plugins.plugin-subagent.options 可配） */
+export const SUBAGENT_MAX_ACTIVE = 8;
+export const SUBAGENT_MAX_QUEUED = 32;
+export const SUBAGENT_REPORT_LIMIT = 32 * 1024; // 码点
+export const SUBAGENT_LIST_MAX = 50;
+export const SUBAGENT_ACTIVITY_TOOLS_MAX = 5;
+export const SUBAGENT_ACTIVITY_SUMMARY_MAX = 200; // 码点
+export const SUBAGENT_STILL_RUNNING_MAX = 20;
+
+/** `wait_agent` 超时（subagent.md §5.5）：缺省 30s，合法区间 10s–1h，越界报错（不钳） */
+export const WAIT_AGENT_DEFAULT_MS = 30_000;
+export const WAIT_AGENT_MIN_MS = 10_000;
+export const WAIT_AGENT_MAX_MS = 3_600_000;
+
+/** 子代理结算状态（subagent.md §7.1）：cancelled = 被显式停止（interrupt_agent / UI），
+ *  interrupted = 宿主收尾（重启 / 删除树，stoppedBy=system） */
+export const SUBAGENT_STATUSES = [
+  "queued",
+  "running",
+  "completed",
+  "error",
+  "cancelled",
+  "interrupted",
+] as const;
+export type SubagentStatus = (typeof SUBAGENT_STATUSES)[number];
+
+/** 结算终态（first-settle-wins 的转移终点；queued/running 只活在内存与 meta，不落 settled） */
+export const SUBAGENT_TERMINAL_STATUSES = [
+  "completed",
+  "error",
+  "cancelled",
+  "interrupted",
+] as const;
+export type SubagentTerminalStatus = (typeof SUBAGENT_TERMINAL_STATUSES)[number];
+
+/** 派发单条子代理的运行信息（list_agents 条目 / REST 列表共用形状） */
+export interface SubagentInfo {
+  name: string;
+  agent: string;
+  description: string;
+  status: SubagentStatus;
+  childSessionId: string;
+  /** 解析后的模型 `provider/model` */
+  model?: string;
+  usage?: TokenUsage;
+  startedAt?: number;
+  endedAt?: number;
+  /** 结算报告（截断后；运行中缺省） */
+  report?: string;
+  truncated?: boolean;
+  error?: string;
+  /** 仅运行中：非阻塞活动快照（[zcode] task-output activity 同思想；与无进展提醒同一份事实） */
+  activity?: SubagentActivity;
+}
+
+export interface SubagentActivity {
+  /** 最近一次「新模型请求或工具调用结束」（epoch ms） */
+  lastProgressAt: number;
+  /** 在途工具（≤5 条，summary ≤200 码点） */
+  runningTools: { tool: string; since: number; summary?: string }[];
+}
+
+/** 每次 activation 的权限/模型快照（subagent.md §8）：父会话当前记忆（ui-state 与输入框
+ *  提交同源）；activation 内恒定——快照之内放行、快照之外一律拒、永不问 */
+export interface SubagentSnapshot {
+  modelId?: string;
+  reasoningEffort?: ReasoningEffort;
+  permissionMode?: PermissionMode;
+}
+
+/** agentHost 建子代理的入参（subagent.md §7.1）：字段是服务件已解析完的终值——
+ *  工种裁剪、模型解析顺序（调用级 > 工种 > 继承）、深度检查都在 plugin-subagent 侧做完 */
+export interface AgentHostCreateInput {
+  parentSessionId: string;
+  parentToolCallId: string;
+  /** 子会话 id（runId）——目录名 / header.id / 注册键三方一致 */
+  runId: string;
+  name: string;
+  agent: string;
+  description: string;
+  cwd: string;
+  /** 工种系统提示词正文（内置工种或 agents/*.md 正文；空串 = 用宿主缺省） */
+  systemPrompt: string;
+  /** 解析后的模型（缺省继承父当前模型） */
+  model?: { provider: string; id: string };
+  /** 子工具面（注册面白名单——注册过滤即执行侧强制，被剔工具强行调用报 unknown tool） */
+  tools: { allow: readonly string[] };
+  maxTurns?: number;
+}
+
+/** 子代理活动快照查询（agentHost 侧从子 loop 事件维护） */
+export interface ChildAgentHandle {
+  readonly sessionId: string;
+  readonly directory: string;
+  /** 跑一次 activation（spawn 首次 / send_message 续聊同入口）；resolve = 本次 activation 结束 */
+  run(prompt: string, options?: SubagentSnapshot, signal?: AbortSignal): Promise<ChildSettlement>;
+  /** 向运行中的子 loop 插话（step 边界进场）；批 2 send_message 消费，批 1 预留 */
+  send(message: string): Promise<void>;
+  /** 中止当前 activation（子 loop abort；"user"=UI 停止，"model"=interrupt_agent） */
+  interrupt(reason: "user" | "model" | "system"): Promise<void>;
+  /** 非阻塞活动快照（list_agents.activity 数据源）；宿主从子 loop 事件维护 */
+  activity(): SubagentActivity;
+  /** 收尾：abort 在跑 activation + 释放子 harness（锁 / 句柄）；不写任何账本事件 */
+  dispose(): Promise<void>;
+}
+
+/** activation 结算（subagent.md §7.1）：报告 = 本次 activation 最后一条非空 assistant 文本 */
+export interface ChildSettlement {
+  status: Exclude<SubagentStatus, "queued" | "running">;
+  stoppedBy?: "user" | "model" | "system";
+  report: string;
+  usage: TokenUsage;
+  toolUseCount: number;
+  durationMs: number;
+  error?: string;
+}
+
+/** `agentHost` 槽位契约：宿主（server / SDK runtime）实现；第三方宿主同权（P8 无特权路径）。
+ *  宿主职责（subagent.md §7.1）：建子会话目录与账本（`subagents/<runId>/`）、装配同一官方
+ *  preset（settings.plugins 过滤；不装 plugin-subagent-tools；approval 以「永不问」装配且
+ *  interaction 槽不接父）、注册面过滤工具、跑子 loop、维护活动快照。 */
+export interface AgentHostService {
+  create(input: AgentHostCreateInput): Promise<ChildAgentHandle>;
+}
+
+/** 工种定义（subagent.md §6.2 frontmatter 解析产物）：来源五级，名字已含插件前缀 */
+export interface AgentKind {
+  name: string;
+  description: string;
+  /** 缺省 * = 全部（仍在父工具面之内——提权闸只能收紧）；[] = 无工具 */
+  tools?: string[];
+  disallowedTools?: string[];
+  /** "inherit"（缺省）或 `provider/model` */
+  model: "inherit" | string;
+  maxTurns?: number;
+  /** 正文 = 工种系统提示词 */
+  prompt: string;
+  source: "builtin" | "project" | "user" | "plugin";
+}
+
+/** 工种发现来源（宿主装配时喂给 plugin-subagent：路径发现属宿主/装配层，P8——
+ *  插件不 import config-loader） */
+export interface AgentKindSources {
+  /** `<cwd>/.henira/agents`（项目独立；裸名） */
+  projectDir?: string;
+  /** `~/.henira/agents`（用户独立；裸名） */
+  userDir?: string;
+  /** 已装载插件盘上目录的 `agents/`（名字强制 `pluginId:` 前缀；官方 npm 包无盘上目录 = 无此来源） */
+  plugins?: { pluginId: string; dir: string }[];
+}
+
+/** plugin-subagent 可配（settings plugins.plugin-subagent.options；subagent.md §18） */
+export interface SubagentSettings {
+  maxActive?: number;
+  maxQueued?: number;
+  reportLimit?: number;
+  /** false = dsh 式整体关闭调用级 model（参数从 schema 消失） */
+  modelSelection?: boolean;
+}
+
+/** 工种注册表形状（plugin-subagent 服务面的只读投影；工具件据此渲染工种列表） */
+export interface SubagentService {
+  /** 全部可用工种（优先级已折叠：项目 > 项目插件 > 用户 > 用户插件 > 内置） */
+  kinds(): AgentKind[];
+  /** 当前父会话树的子代理（运行中优先、最新优先；含已结算，≤50 条） */
+  list(): SubagentInfo[];
+  /** 并发容量快照（list_agents 容量两项同源） */
+  capacity(): { running: number; limit: number; queued: number; queueLimit: number };
+  /** 派发（subagent 工具的唯一入口）：名字分配 / 深度锁 / 工种解析 / 模型解析 / 排队或启动 */
+  dispatch(input: {
+    turn: string;
+    callId: string;
+    description: string;
+    prompt: string;
+    agent?: string;
+    name?: string;
+    model?: string;
+    fork?: boolean;
+  }): Promise<{
+    name: string;
+    childSessionId: string;
+    agent: string;
+    status: "queued" | "running";
+  }>;
+  /** 中止：运行中 → interrupt；排队中 → 移除并落 settled{cancelled}；已结算 → no-op */
+  interrupt(name: string, stoppedBy: "user" | "model"): Promise<boolean>;
+  /** 让出回合等待输入（wait_agent 语义）：队列里出现任一下一 step 边界会进场的条目
+   *  （插话 / notice）即 resolve false；到时 true；signal 取消同样 false（"不等了"） */
+  waitInput(timeoutMs: number, signal?: AbortSignal): Promise<boolean>;
+  /** 删除父会话 / 宿主收尾：中断运行中、丢弃排队项、等子 harness 收尾（写 interrupted） */
+  disposeTree(): Promise<void>;
+  /** 结算通知对账（挂载时由宿主调用一次）：已结算而通知未进场的 settleId 补入队 */
+  reconcile(): Promise<void>;
+}
+
+/** 派发指引与工种列表的 system/message key（subagent.md §5.7）：同名最新者胜 */
+export const SUBAGENT_AGENTS_KEY = "subagent/agents";
+export const SUBAGENT_GUIDANCE_KEY = "subagent/guidance";

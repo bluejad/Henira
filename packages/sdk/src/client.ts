@@ -473,6 +473,31 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       return requestJson<RowsPage>(`/api/sessions/${sessionId}/rows${query}`);
     },
 
+    async listSubagents(sessionId) {
+      return requestJson(`/api/sessions/${sessionId}/subagents`);
+    },
+
+    async readSubagentSnapshot(sessionId, runId) {
+      return requestJson<SessionSnapshot>(`/api/sessions/${sessionId}/subagents/${runId}/snapshot`);
+    },
+
+    async subagentRows(sessionId, runId, opts) {
+      const params = new URLSearchParams();
+      if (opts?.before !== undefined) params.set("before", String(opts.before));
+      if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+      const query = params.size > 0 ? `?${params.toString()}` : "";
+      return requestJson<RowsPage>(`/api/sessions/${sessionId}/subagents/${runId}/rows${query}`);
+    },
+
+    async interruptSubagent(sessionId, runId) {
+      return requestJson<{ ok: boolean }>(
+        `/api/sessions/${sessionId}/subagents/${runId}/interrupt`,
+        {
+          method: "POST",
+        },
+      );
+    },
+
     async *events() {
       // 断档不猜（客户端纪律）：lastSeq 按会话跟踪；跳号 → 回拉快照换发，消费端永不猜中间态
       const lastSeq = new Map<string, number>();

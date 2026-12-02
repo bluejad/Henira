@@ -7,6 +7,7 @@
 
 import { type ReactNode, useRef, useState } from "react";
 import type { WebPart, WebPartContext } from "../types.js";
+import { SubagentSessionView } from "./conversation/subagent.js";
 import { useDismiss } from "./dropdown.js";
 import {
   ArrowsInGlyph,
@@ -29,6 +30,8 @@ type PanelTab = {
   rowId?: string;
   src?: string;
   alt?: string;
+  /** kind:"subagent"（M5 批 1）：子会话 runId（UUID）——SubagentSessionView 装载键 */
+  childSessionId?: string;
 };
 
 function isPreviewTab(tab: PanelTab): tab is PanelTab & PreviewTabPayload {
@@ -112,6 +115,7 @@ function RightPanelView(props: {
       return tab.title ?? (baseName(tab.path ?? "") || ctx.t("rightPanel.previewFile"));
     }
     if (tab.kind === "preview-image") return tab.title ?? ctx.t("preview.image");
+    if (tab.kind === "subagent") return tab.title ?? ctx.t("subagent.tab");
     return tab.kind;
   };
 
@@ -281,6 +285,13 @@ function RightPanelView(props: {
             return (
               <div key={tab.id} className="henira-right-preview">
                 <PreviewBody tab={tab} ctx={ctx} />
+              </div>
+            );
+          }
+          if (tab.kind === "subagent" && tab.childSessionId !== undefined) {
+            return (
+              <div key={tab.id} className="henira-right-subagent">
+                <SubagentSessionView ctx={ctx} runId={tab.childSessionId} />
               </div>
             );
           }

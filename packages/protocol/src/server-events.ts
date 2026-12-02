@@ -11,9 +11,11 @@ import type { ContextReading } from "./context-meter.js";
 import type { QuestionAnswer, QuestionSpec } from "./interaction.js";
 import type { ReasoningEffort, TokenUsage } from "./llm.js";
 import type { PermissionMode, QueuedPrompt } from "./loop.js";
+import type { SubagentStatus } from "./subagent.js";
 
 /** 行标识：`a:{turn}:{step}` / `t:{turn}:{step}:{callId}` / `u:{seq}` / `p:{requestId}` /
- *  `q:{requestId}` / `c:{compactionId}` / `e:{seq}` */
+ *  `q:{requestId}` / `c:{compactionId}` / `e:{seq}` / `s:{turn}:{callId}`（子代理卡）/
+ *  `n:{settleId}`（子代理通知行） */
 export type RowId = string;
 
 export interface UserRow {
@@ -172,6 +174,52 @@ export interface CompactionRow {
   digestUnits?: number;
 }
 
+/** 子代理卡片（M5 批 1，subagent.md §13.1）：由 subagent/start 生成、subagent/settled
+ *  收口（与 QuestionRow 同构）。派发的 tool/call 照常生成 ToolRow——UI 把工具行折叠进
+ *  卡片，不渲染两份。report = 结算报告（截断后；settled 投影时填充） */
+export interface SubagentRow {
+  kind: "subagent";
+  rowId: RowId;
+  rowSeq: number;
+  turn: string;
+  step: number;
+  /** 派发它的 tool/call id（对回工具行） */
+  callId: string;
+  name: string;
+  agent: string;
+  description: string;
+  childSessionId: string;
+  status: SubagentStatus;
+  stoppedBy?: "user" | "model" | "system";
+  usage?: TokenUsage;
+  durationMs?: number;
+  report?: string;
+  truncated?: boolean;
+  error?: string;
+}
+
+/** 子代理结算通知行（M5 批 1）：每次结算一行（first-settle-wins 保证不重复）；系统提示
+ *  样式，不是用户气泡。text = 结算报告原文（截断后）；模型可见的 XML 包装走 deriveMessages
+ *  的 user/message（source=subagent-settled），不生成 UserRow（compaction 同款跳过先例）。
+ *  rowId 从 settleId 派生（n:{settleId}）——账本重放幂等（恢复重放不重复出通知行） */
+export interface NoticeRow {
+  kind: "notice";
+  rowId: RowId;
+  rowSeq: number;
+  /** 通知进场才有的回合锚；settled 落账时回合可能已收，可缺省 */
+  turn?: string;
+  step?: number;
+  source: string;
+  name: string;
+  childSessionId: string;
+  status: SubagentStatus;
+  stoppedBy?: "user" | "model" | "system";
+  text: string;
+  usage?: TokenUsage;
+  /** 对账键（= 通知条目 id `notice:<settleId>`，与 user/message.queueId 同源） */
+  settleId: string;
+}
+
 export type Row =
   | UserRow
   | AssistantRow
@@ -179,6 +227,8 @@ export type Row =
   | ApprovalRow
   | QuestionRow
   | CompactionRow
+  | SubagentRow
+  | NoticeRow
   | ErrorRow;
 /** 会话级状态（键级整体替换，键内绝不深合并——封闭增量语法的 state.updated 载荷） */
 export interface SessionState {

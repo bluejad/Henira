@@ -54,8 +54,11 @@ import {
 } from "@henira/plugin-session";
 import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
+import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
+import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
+  type AgentHostService,
   asHeniraContext,
   type CompactionResponse,
   type CompactionService,
@@ -78,11 +81,15 @@ import {
   type QueuedPrompt,
   type ResourceReply,
   reasoningCapability,
+  rebuildProjection,
   type ServerFrame,
   type SessionEvent,
   type SessionState,
   type SessionSummary,
   type SessionUiState,
+  type SubagentActivity,
+  type SubagentService,
+  type SubagentSnapshot,
   sliceRowsPage,
   WORKSPACE_FILE_MAX_BYTES,
   type WorkspaceFileContent,
@@ -163,6 +170,8 @@ const CORE_SLOT_NAMES = new Set([
   "mcp",
   "fs",
   "shell",
+  "subagents",
+  "agentHost",
 ]);
 
 /** 官方清单条目 → 内置工厂（与 server #builtinDefinition 同构；llm 替换经入参传递） */
@@ -174,6 +183,18 @@ function builtinDefinition(
     directory: string;
     onAppend: (event: SessionEvent) => void;
     mcpServers: import("@henira/protocol").McpServerSpec[];
+    /** 子 harness 形态（M5 批 1，subagent.md §7.1） */
+    child?: {
+      registerAllow: readonly string[];
+      maxTurns?: number;
+      delegation?: { rules: PermissionRule[]; tools: string[] };
+    };
+    parentSession?: string;
+    parentToolCallId?: string;
+    subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
+    promptOptions?: () => Promise<SubagentSnapshot>;
+    parentTools?: () => string[];
+    agentPluginDirs?: { pluginId: string; dir: string }[];
   },
   llmOverride?: ServiceDefinition<LlmService>,
 ): ServiceDefinition<unknown> | undefined {
@@ -185,17 +206,31 @@ function builtinDefinition(
         );
       }
       return observedSession(
-        sessionPlugin({ directory: ctx.directory, cwd: ctx.cwd, id: ctx.id }),
+        sessionPlugin({
+          directory: ctx.directory,
+          cwd: ctx.cwd,
+          id: ctx.id,
+          ...(ctx.parentSession !== undefined ? { parentSession: ctx.parentSession } : {}),
+          ...(ctx.parentToolCallId !== undefined ? { parentToolCallId: ctx.parentToolCallId } : {}),
+          ...(ctx.subagentHeader !== undefined ? { subagent: ctx.subagentHeader } : {}),
+          ...(ctx.child?.delegation !== undefined ? { delegation: ctx.child.delegation } : {}),
+        }),
         ctx.onAppend,
       );
     case "plugin-tools":
-      return entry.definition ?? toolsPlugin({});
+      return (
+        entry.definition ??
+        toolsPlugin(ctx.child !== undefined ? { registerAllow: ctx.child.registerAllow } : {})
+      );
     case "plugin-llm":
       return entry.definition ?? llmOverride ?? llmPlugin();
     case "plugin-approval":
-      return entry.definition ?? approvalPlugin();
+      return entry.definition ?? approvalPlugin(ctx.child !== undefined ? { neverAsk: true } : {});
     case "plugin-loop":
-      return entry.definition ?? loopPlugin();
+      return (
+        entry.definition ??
+        loopPlugin(ctx.child?.maxTurns !== undefined ? { maxStepsPerTurn: ctx.child.maxTurns } : {})
+      );
     case "plugin-fs":
       return entry.definition ?? fsPlugin();
     case "plugin-fs-tools":
@@ -222,6 +257,35 @@ function builtinDefinition(
           warn: (message) => console.warn(`[sdk] MCP：${message}`),
         })
       );
+    case "plugin-subagent": {
+      // 子代理服务件（M5 批 1）：与 server 同构——工种来源 + 父工具面（宿主闭包供给）+
+      // 父会话记忆（ui-state 与输入框提交同源）
+      return (
+        entry.definition ??
+        subagentPlugin({
+          sources: {
+            projectDir: path.join(ctx.cwd, ".henira", "agents"),
+            userDir: path.join(os.homedir(), ".henira", "agents"),
+            plugins: ctx.agentPluginDirs ?? [],
+          },
+          parentTools: ctx.parentTools ?? (() => []),
+          promptOptions:
+            ctx.promptOptions ??
+            (async () => {
+              const ui = await readSessionUiState(ctx.directory);
+              return {
+                ...(ui.model !== undefined ? { modelId: ui.model } : {}),
+                ...(ui.reasoningEffort !== undefined
+                  ? { reasoningEffort: ui.reasoningEffort }
+                  : {}),
+                ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
+              };
+            }),
+        })
+      );
+    }
+    case "plugin-subagent-tools":
+      return entry.definition ?? subagentToolsPlugin();
     default:
       if (entry.definition !== undefined) return entry.definition;
       console.warn(`[sdk] 插件：清单条目 "${entry.id}" 无 definition——跳过`);
@@ -344,6 +408,8 @@ interface RuntimeSession {
   harness: ReturnType<typeof createHarness>;
   ctx: ReturnType<typeof asHeniraContext>;
   projection: Projection;
+  /** 子代理子会话标记（M5 批 1）：父会话 id */
+  childOf?: { parentSessionId: string };
 }
 
 /** 缺省 fail-closed InteractionService：ask 即拒（嵌入方没人应答时引擎不能挂死） */
@@ -432,6 +498,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   }
 
   const sessions = new Map<string, RuntimeSession>();
+  /** 子代理子会话（M5 批 1）：runId → 在订子会话（与 server #children 同构——子代理不进
+   *  顶层会话列表；子投影增量按 runId 编发，SSE 帧自带 sessionId） */
+  const children = new Map<string, { session: RuntimeSession; parentSessionId: string }>();
   /** 基础清单解析（§5 三步①）：官方 id → 内置工厂（definition 在场 = 替换实现；
    *  session 槽 v1 只允许官方包装——宿主投影链要求，D-048 挂账） */
   const baseDefinitions = (ctx: {
@@ -443,6 +512,19 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     mcpServers: import("@henira/protocol").McpServerSpec[];
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
+    /** 子 harness 形态（M5 批 1，subagent.md §7.1）：永不问 + 注册白名单 + 无 interaction；
+     *  delegation = 父会话级允许快照种子（§8） */
+    child?: {
+      registerAllow: readonly string[];
+      maxTurns?: number;
+      delegation?: { rules: PermissionRule[]; tools: string[] };
+    };
+    parentSession?: string;
+    parentToolCallId?: string;
+    subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
+    promptOptions?: () => Promise<SubagentSnapshot>;
+    parentTools?: () => string[];
+    agentPluginDirs?: { pluginId: string; dir: string }[];
   }): ServiceDefinition<unknown>[] => {
     const configured = opts.plugins;
     const entries = configured !== undefined && configured.length > 0 ? configured : defaultPreset;
@@ -452,6 +534,13 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     for (const entry of entries) {
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
+      // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
+      if (
+        ctx.child !== undefined &&
+        (entry.id === "plugin-subagent" || entry.id === "plugin-subagent-tools")
+      ) {
+        continue;
+      }
       // 外圈官方件停用真生效（D-064：plugin-mcp 可停用）；内圈五件照旧保护——关也装
       if (
         usingPreset &&
@@ -465,7 +554,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     }
     // D-049 装配层预检（官方 preset 条目同规，目录件已在 preparePlugins 做过）：
     // 声明注入的槽位无提供者 → 该件不装载 + 告警，不挡其他件（kernel start() 是最后防线）
-    const provided = new Set<string>(["interaction", "config"]); // createSession 随后挂载的宿主槽
+    const provided = new Set<string>(
+      ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost"],
+    ); // createSession 随后挂载的宿主槽
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
     }
@@ -473,6 +564,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     for (const item of out) {
       const missing = (item.def.inject ?? []).filter((slot) => !provided.has(slot));
       if (missing.length > 0) {
+        if (ctx.child !== undefined && missing.includes("interaction")) {
+          // 子 harness 无跨会话交互（§8）：注入 interaction 的件整体跳过（ask-user 等）
+          continue;
+        }
         console.warn(`[sdk] 插件：${item.id} 注入的槽位无提供者（${missing.join(", ")}）——不装载`);
         continue;
       }
@@ -510,8 +605,18 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     id: string;
     cwd: string;
     directory: string;
+    child?: {
+      parentSession: string;
+      parentToolCallId: string;
+      subagent: { name: string; agent: string; model: string; depth: 1 };
+      registerAllow: readonly string[];
+      maxTurns?: number;
+      /** 父会话级允许快照种子（§8） */
+      delegation?: { rules: PermissionRule[]; tools: string[] };
+    };
   }): Promise<RuntimeSession> => {
     const { id, cwd, directory } = input;
+    const child = input.child;
     const projection = new Projection();
     const session: RuntimeSession = {
       id,
@@ -520,6 +625,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       harness: undefined as never,
       ctx: undefined as never,
       projection,
+      ...(child !== undefined ? { childOf: { parentSessionId: child.parentSession } } : {}),
     };
     const onAppend = (event: SessionEvent): void => {
       // 活动时间真源 = 账本追加（列表排序用；旧实现停在建会话时刻——R188 审查 P2）
@@ -538,6 +644,16 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const mcpServers = await prepareMcpSpecs(preparedNow, cwd, globalDir);
     const settingsNow = await readSettings(globalDir);
     const harness = createHarness();
+    // 子代理工种目录来源（已装载目录件的 agents/；与 server 同推导）
+    const agentPluginDirs = (preparedNow.states ?? [])
+      .filter(
+        (state) =>
+          state.source === "managed" && state.state === "loaded" && state.forms.includes("engine"),
+      )
+      .map((state) => ({
+        pluginId: state.id,
+        dir: path.join(dataDir, "plugins", state.id, state.version, "agents"),
+      }));
     for (const definition of baseDefinitions({
       id,
       cwd,
@@ -545,10 +661,54 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       onAppend,
       mcpServers,
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
+      ...(child !== undefined
+        ? {
+            child: {
+              registerAllow: child.registerAllow,
+              ...(child.maxTurns !== undefined ? { maxTurns: child.maxTurns } : {}),
+              ...(child.delegation !== undefined ? { delegation: child.delegation } : {}),
+            },
+          }
+        : {}),
+      ...(child === undefined
+        ? {
+            parentTools: () => {
+              const parent = sessions.get(id);
+              if (parent === undefined) return [];
+              try {
+                return parent.ctx
+                  .get("tools")
+                  .project()
+                  .map((tool) => tool.name);
+              } catch {
+                return [];
+              }
+            },
+            promptOptions: async () => {
+              const ui = await readSessionUiState(directory);
+              return {
+                ...(ui.model !== undefined ? { modelId: ui.model } : {}),
+                ...(ui.reasoningEffort !== undefined
+                  ? { reasoningEffort: ui.reasoningEffort }
+                  : {}),
+                ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
+              };
+            },
+            agentPluginDirs,
+          }
+        : {
+            parentSession: child.parentSession,
+            parentToolCallId: child.parentToolCallId,
+            subagentHeader: child.subagent,
+          }),
     })) {
       harness.use(definition);
     }
-    harness.use(opts.interaction ?? autoRejectInteraction());
+    if (child === undefined) {
+      harness.use(opts.interaction ?? autoRejectInteraction());
+      // 宿主能力缝 agentHost（M5 批 1）：父会话才有（子 harness 不装子代理族——深度 1）
+      harness.use(agentHostDefinition({ id, directory }));
+    }
     harness.use({
       name: "config",
       start: () =>
@@ -658,6 +818,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     } catch {
       // 恢复是增强：缺 loop / 查不到模型时装载照常（余量入口保持空）
     }
+    // 子代理恢复对账（subagent.md §12.3）：与 server 同构；缺席静默跳过
+    try {
+      await session.ctx.get("subagents").reconcile();
+    } catch {
+      // 缺席 / 失败不影响挂载
+    }
     sessions.set(id, session);
     await dirs.upsert(cwd, id); // 带目录建会话 = 自动登记（与 server 同一语义）
     const title = deriveSessionTitle(projection.rows); // R202/D-085：快照帧与 snapshot() 同源派生
@@ -672,6 +838,175 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     });
     deliver({ kind: "sessions.changed" }); // 列表事实变（R176；与 server 同形）
     return session;
+  };
+
+  /** 子代理系统提示（§7.3 spawn preamble）：与 server SessionRegistry.CHILD_PREAMBLE 同文 */
+  const CHILD_PREAMBLE = [
+    "You are a subagent spawned by another session (the parent).",
+    "- You cannot spawn further subagents; the subagent tools are not available to you.",
+    "- You cannot interact with the user: approval requests outside your granted snapshot are auto-denied (do not retry them), and there is no question tool. Write missing facts and limitations into your final report instead.",
+    "- Work inside your working directory; use paths relative to it.",
+    "- Finish with a clear final report as your last assistant message.",
+  ].join("\n");
+
+  /** 宿主能力缝 agentHost（与 server #agentHostDefinition 同构）：装配子 harness、写
+   *  spawn 前导、跑子 loop、维护活动快照；结算提取两形态共用 plugin-subagent 出口 */
+  const agentHostDefinition = (parent: {
+    id: string;
+    directory: string;
+  }): ServiceDefinition<AgentHostService> => {
+    return {
+      name: "agentHost",
+      async start() {
+        const service: AgentHostService = {
+          async create(input) {
+            const parentSession = sessions.get(parent.id);
+            if (parentSession === undefined) throw new Error("parent session is not mounted");
+            // 父会话级允许快照（§8）：scope:"session" 仍生效的允许在此刻种入子账本
+            //（source:"delegation"）；与 server 同构
+            const allowance = sessionAllowance(parentSession.ctx.get("session").events());
+            const delegation =
+              allowance.rules.length > 0 || allowance.tools.size > 0
+                ? { rules: allowance.rules, tools: [...allowance.tools] }
+                : undefined;
+            const directory = path.join(parent.directory, "subagents", input.runId);
+            const session = await mountRuntimeSession({
+              id: input.runId,
+              cwd: input.cwd,
+              directory,
+              child: {
+                parentSession: parent.id,
+                parentToolCallId: input.parentToolCallId,
+                subagent: {
+                  name: input.name,
+                  agent: input.agent,
+                  model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
+                  depth: 1,
+                },
+                registerAllow: input.tools.allow,
+                ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
+                ...(delegation !== undefined ? { delegation } : {}),
+              },
+            });
+            children.set(input.runId, { session, parentSessionId: parent.id });
+            const childSession = session.ctx.get("session");
+            await childSession.append({
+              type: "system/message",
+              data: { turn: "spawn", step: 0, content: CHILD_PREAMBLE, key: "subagent/preamble" },
+            });
+            if (input.systemPrompt.trim() !== "") {
+              await childSession.append({
+                type: "system/message",
+                data: { turn: "spawn", step: 0, content: input.systemPrompt, key: "subagent/role" },
+              });
+            }
+            const activity = {
+              lastProgressAt: Date.now(),
+              runningTools: new Map<string, { since: number }>(),
+            };
+            const markProgress = (): void => {
+              activity.lastProgressAt = Date.now();
+            };
+            session.ctx.events.on("step/start", markProgress);
+            session.ctx.events.on("step/end", markProgress);
+            session.ctx.events.on("loop/event", (payload: unknown) => {
+              const event = payload as LoopEvent;
+              if (event.type === "tool-started") {
+                activity.runningTools.set(event.callId, { since: Date.now() });
+                markProgress();
+              } else if (event.type === "tool-finished") {
+                activity.runningTools.delete(event.callId);
+                markProgress();
+              }
+            });
+            let controller: AbortController | undefined;
+            let interruptReason: "user" | "model" | "system" | undefined;
+            const handle: import("@henira/protocol").ChildAgentHandle = {
+              sessionId: input.runId,
+              directory,
+              async run(prompt, options, signal) {
+                if (controller !== undefined) {
+                  throw new Error("child agent already has an activation in flight");
+                }
+                const baseline = childSession.events().length;
+                const activation = new AbortController();
+                controller = activation;
+                interruptReason = undefined;
+                signal?.addEventListener("abort", () => activation.abort(signal.reason), {
+                  once: true,
+                });
+                try {
+                  const stream = session.ctx.get("loop").run(prompt, activation.signal, {
+                    source: "subagent-task",
+                    ...(options?.modelId !== undefined ? { modelId: options.modelId } : {}),
+                    ...(options?.reasoningEffort !== undefined
+                      ? { reasoningEffort: options.reasoningEffort }
+                      : {}),
+                    ...(options?.permissionMode !== undefined
+                      ? { permissionMode: options.permissionMode }
+                      : {}),
+                  });
+                  for await (const event of stream) {
+                    void event;
+                  }
+                } finally {
+                  controller = undefined;
+                }
+                return childSettlementFromEvents(
+                  childSession.events().slice(baseline),
+                  interruptReason,
+                );
+              },
+              async send(message) {
+                await session.ctx.get("loop").send(message, { steer: true });
+              },
+              async interrupt(reason) {
+                interruptReason = reason;
+                controller?.abort();
+              },
+              activity(): SubagentActivity {
+                return {
+                  lastProgressAt: activity.lastProgressAt,
+                  runningTools: [...activity.runningTools.entries()]
+                    .slice(0, 5)
+                    .map(([tool, meta]) => ({ tool, since: meta.since })),
+                };
+              },
+              async dispose() {
+                controller?.abort();
+                controller = undefined;
+                await session.harness.dispose().catch(() => {});
+                children.delete(input.runId);
+              },
+            };
+            return handle;
+          },
+        };
+        return service;
+      },
+    };
+  };
+
+  /** 子会话账本读取（未在订兜底；与 server childLedgerEvents 同构） */
+  const childLedgerEvents = async (
+    parentSessionId: string,
+    runId: string,
+  ): Promise<SessionEvent[] | undefined> => {
+    const parentDir = await resolveSessionDir(parentSessionId);
+    if (parentDir === undefined) return undefined;
+    try {
+      const raw = await fs.readFile(
+        path.join(parentDir, "subagents", runId, "session.v1.jsonl"),
+        "utf8",
+      );
+      return raw
+        .split("\n")
+        .filter((line) => line.trim() !== "")
+        .slice(1)
+        .map((line) => JSON.parse(line) as SessionEvent);
+    } catch {
+      return undefined;
+    }
   };
 
   const facade: HeniraFacade = {
@@ -1300,6 +1635,63 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return sliceRowsPage(session.projection.rows, opts?.before, opts?.limit ?? 60);
     },
 
+    async listSubagents(sessionId) {
+      const session = requireSession(sessions, sessionId);
+      let subagents: SubagentService;
+      try {
+        subagents = session.ctx.get("subagents");
+      } catch {
+        throw new Error("subagents unavailable (plugin-subagent not installed)");
+      }
+      const capacity = subagents.capacity();
+      return {
+        running: capacity.running + capacity.queued,
+        limit: capacity.limit,
+        queued: capacity.queued,
+        queueLimit: capacity.queueLimit,
+        agents: subagents.list(),
+      };
+    },
+
+    async readSubagentSnapshot(sessionId, runId) {
+      const child = children.get(runId)?.session;
+      if (child !== undefined) {
+        return {
+          ...child.projection.snapshot(runId, currentSeq(runId)),
+          state: stateWithQueue(child.projection.state, child.ctx),
+        };
+      }
+      const events = await childLedgerEvents(sessionId, runId);
+      if (events === undefined) throw new Error(`subagent not found: ${runId}`);
+      const projection = rebuildProjection(events);
+      projection.finalizeHangingCompactions();
+      return projection.snapshot(runId, currentSeq(runId));
+    },
+
+    async subagentRows(sessionId, runId, opts) {
+      const limit = opts?.limit ?? 200;
+      const child = children.get(runId)?.session;
+      if (child !== undefined) return sliceRowsPage(child.projection.rows, opts?.before, limit);
+      const events = await childLedgerEvents(sessionId, runId);
+      if (events === undefined) throw new Error(`subagent not found: ${runId}`);
+      return sliceRowsPage(rebuildProjection(events).rows, opts?.before, limit);
+    },
+
+    async interruptSubagent(sessionId, runId) {
+      const session = requireSession(sessions, sessionId);
+      let subagents: SubagentService;
+      try {
+        subagents = session.ctx.get("subagents");
+      } catch {
+        throw new Error("subagents unavailable (plugin-subagent not installed)");
+      }
+      const info = subagents
+        .list()
+        .find((agent: { childSessionId: string }) => agent.childSessionId === runId);
+      if (info === undefined) throw new Error(`subagent not found: ${runId}`);
+      return { ok: await subagents.interrupt(info.name, "user") };
+    },
+
     async listDirs() {
       return dirs.list();
     },
@@ -1351,10 +1743,23 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       if (session?.projection.state.busy) {
         throw new Error("session is busy; abort it before deletion");
       }
+      // 子代理先行（§13.3）：interrupt 运行中、等子 harness 收尾，再删整树
+      if (session !== undefined) {
+        try {
+          await session.ctx.get("subagents").disposeTree();
+        } catch {
+          // 子代理件缺席 = 无树可收
+        }
+      }
       await fs.rm(dir, { recursive: true, force: true });
       if (session !== undefined) {
         await session.harness.dispose().catch(() => {});
         sessions.delete(id);
+      }
+      for (const [runId, child] of [...children.entries()]) {
+        if (child.parentSessionId !== id) continue;
+        await child.session.harness.dispose().catch(() => {});
+        children.delete(runId);
       }
       deliver({ kind: "sessions.changed" }); // 列表事实变（R176）
     },

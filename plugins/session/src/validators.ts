@@ -169,6 +169,15 @@ const schemas: Record<string, z.ZodType> = {
         message: `feedback must be at most ${APPROVAL_FEEDBACK_MAX} characters`,
       })
       .optional(),
+    /** 拒绝来源标记（M5 批 1，subagent.md §8/§19#4）：v1 只会是 "subagent-no-ask"——
+     *  子代理永不问装配在链尾自动拒的审计（无 asked 配对，投影孤儿抑制不上 UI） */
+    reason: z.string().min(1).optional(),
+    /** 允许来源标记（M5 批 1，subagent.md §8）：v1 只会是 "delegation"——父会话级允许快照
+     *  种子（子账本单看即可重建「它被授予过什么」；sessionAllowance 照常折叠成允许集） */
+    source: z.string().min(1).optional(),
+    /** 工具级允许的对象（M5 批 1，仅 delegation 种子带）：工具级会话允许没有规则可落，
+     *  sessionAllowance 按本字段折叠；普通 decided 仍经 asked 配对解析 tool，不写本字段 */
+    tool: z.string().min(1).optional(),
   }),
   "approval/revoked": z.object({
     // 撤销是设置动作不是审批记录（R198）：可发生在回合之外，turn/step 因此可缺省
@@ -288,6 +297,52 @@ const schemas: Record<string, z.ZodType> = {
     after: z.number().nonnegative().optional(),
     omittedTurns: z.number().int().nonnegative().optional(),
     error: z.looseObject({ code: z.string(), message: z.string() }).optional(),
+  }),
+  // 子代理三事件（M5 批 1，subagent.md §12.1）：session 包注册为基础变体（I-11 同路——
+  // 停用 plugin-subagent 后含 subagent/* 的旧会话照常打开、卡片照常投影）；非保留域前缀、
+  // 不标 ignorable（委托与结算不是可跳过事实）。message 变体随批 2 send_message 消费。
+  "subagent/start": z.object({
+    turn: z.string().min(1),
+    step: z.number().int().nonnegative(),
+    name: z.string().min(1),
+    childSessionId: z.string().min(1),
+    agent: z.string().min(1),
+    /** 解析后的 provider/model（继承时 = 父当前模型；调用级 / 工种指定时 = 解析结果） */
+    model: z.string().min(1),
+    description: z.string(),
+    /** 派发它的 tool/call id（卡片 rowId 与通知 tool-use-id 同源） */
+    callId: z.string().min(1),
+    depth: z.literal(1),
+    fork: z.boolean().optional(),
+    /** 排队（并发槽满）也出卡——status 随 start 一次定格（queued 由 settled 前的收口改写） */
+    status: z.enum(["queued", "running"]),
+  }),
+  "subagent/message": z.object({
+    turn: z.string().min(1),
+    step: z.number().int().nonnegative(),
+    name: z.string().min(1),
+    text: z.string(),
+  }),
+  "subagent/settled": z.object({
+    turn: z.string().min(1),
+    step: z.number().int().nonnegative(),
+    /** `<runId>#<activation 序号>`：确定性、全局唯一；通知条目 id = `notice:<settleId>` */
+    settleId: z.string().min(1),
+    name: z.string().min(1),
+    childSessionId: z.string().min(1),
+    runId: z.string().min(1),
+    agent: z.string().min(1),
+    /** 派发它的 tool/call id（孤儿 settled 兜底出卡用） */
+    callId: z.string().min(1),
+    status: z.enum(["completed", "error", "cancelled", "interrupted"]),
+    stoppedBy: z.enum(["user", "model", "system"]).optional(),
+    /** 结算报告（截断后原文；NoticeRow/SubagentRow.report 唯一数据源） */
+    report: z.string().optional(),
+    usage: usageSchema.optional(),
+    toolUseCount: z.number().int().nonnegative(),
+    durationMs: z.number().nonnegative(),
+    truncated: z.boolean().optional(),
+    error: z.string().optional(),
   }),
 };
 

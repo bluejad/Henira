@@ -23,7 +23,50 @@ export interface SessionHandle extends SessionService {
 
 export async function createSession(opts: CreateSessionOptions): Promise<SessionHandle> {
   const { store } = await SessionStore.create(opts);
+  await seedDelegation(store, opts.delegation);
   return wrapStore(store);
+}
+
+/** 父会话级允许快照种子（M5 批 1，subagent.md §8）：写成
+ *  `approval/decided{scope:"session", source:"delegation"}`（规则级 + 工具级各一条）。
+ *  首开写一次——账本已含 delegation 事件（重开/重试）= 不重写（幂等）。
+ *  锚 `turn:"spawn"` 且走 repair 通道：种子是设置类审计、写在首个回合之前，不受回合
+ *  包裹闸约束（与 approval/invalidated 的修理通道同路）。 */
+async function seedDelegation(
+  store: SessionStore,
+  seeds: CreateSessionOptions["delegation"],
+): Promise<void> {
+  if (seeds === undefined) return;
+  const already = store
+    .events()
+    .some(
+      (event) =>
+        event.type === "approval/decided" &&
+        (event.data as { source?: unknown }).source === "delegation",
+    );
+  if (already) return;
+  let index = 0;
+  const anchor = {
+    turn: "spawn",
+    step: 0,
+    decision: "allowed-once" as const,
+    scope: "session",
+    source: "delegation",
+  };
+  for (const rule of seeds.rules) {
+    index += 1;
+    await store.append(
+      { type: "approval/decided", data: { ...anchor, requestId: `delegation-${index}`, rule } },
+      { repair: true },
+    );
+  }
+  for (const tool of seeds.tools) {
+    index += 1;
+    await store.append(
+      { type: "approval/decided", data: { ...anchor, requestId: `delegation-${index}`, tool } },
+      { repair: true },
+    );
+  }
 }
 
 function wrapStore(store: SessionStore): SessionHandle {

@@ -52,10 +52,23 @@ function feedbackOf(value: unknown): string | undefined {
     : [...trimmed].slice(0, APPROVAL_FEEDBACK_MAX).join("");
 }
 
-export function approvalPlugin(): ServiceDefinition<ApprovalService> {
+export interface ApprovalPluginOptions {
+  /** 「永不问」装配（M5 批 1，subagent.md §8/§19#4）：子 harness 专用——规则链 +
+   *  会话允许快照 + 元数据自动放行 + full 模式照常走完，边界上不进 interaction.ask，
+   *  直接落 `approval/decided{decision:"rejected", reason:"subagent-no-ask"}`。
+   *  装配级开关：不接 interaction 槽（inject 随之收窄）——子 harness 无跨会话交互。 */
+  neverAsk?: boolean;
+}
+
+export function approvalPlugin(
+  options: ApprovalPluginOptions = {},
+): ServiceDefinition<ApprovalService> {
   return {
     name: "approval",
-    inject: ["session", "tools", "interaction", "config"],
+    inject:
+      options.neverAsk === true
+        ? ["session", "tools", "config"]
+        : ["session", "tools", "interaction", "config"],
     start(ctx) {
       const cx = asHeniraContext(ctx);
       // 已开回合 + 其权限模式（D-080：mode 随 turn/start 广播，回合内恒定制；缺省 = ask）
@@ -117,7 +130,7 @@ export function approvalPlugin(): ServiceDefinition<ApprovalService> {
           const decided = async (
             decision: Decision,
             scope?: "session" | "project",
-            extra?: { mode?: "full"; rule?: PermissionRule; feedback?: string },
+            extra?: { mode?: "full"; rule?: PermissionRule; feedback?: string; reason?: string },
           ): Promise<void> => {
             await session.append({
               type: "approval/decided",
@@ -130,6 +143,7 @@ export function approvalPlugin(): ServiceDefinition<ApprovalService> {
                 ...(extra?.mode !== undefined ? { mode: extra.mode } : {}),
                 ...(extra?.rule !== undefined ? { rule: extra.rule } : {}),
                 ...(extra?.feedback !== undefined ? { feedback: extra.feedback } : {}),
+                ...(extra?.reason !== undefined ? { reason: extra.reason } : {}),
               },
             });
           };
@@ -187,6 +201,15 @@ export function approvalPlugin(): ServiceDefinition<ApprovalService> {
           if (permissionMode === "full") {
             await decided("allowed-once", undefined, { mode: "full" });
             return { decision: "allowed-once" };
+          }
+
+          // ── 永不问装配（M5 批 1，subagent.md §8）：到这里 = 规则链 / 会话允许快照 /
+          //    元数据自动放行 / full 模式全部未接住——正常装配进 answerer，永不问装配
+          //    直接拒（fail-closed 的子代理形态：快照之外一律拒，绝不向用户发起交互）。
+          //    子账本照常有 decided 审计（reason=subagent-no-ask），没有 asked 等人段
+          if (options.neverAsk === true) {
+            await decided("rejected", undefined, { reason: "subagent-no-ask" });
+            return { decision: "rejected", deniedBy: "policy" };
           }
 
           // ── answerer（InteractionService）────────────────────────

@@ -138,12 +138,14 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
 
       /** 单回合执行（channel 包装；事件双喂：本生成器 + 总线 loop/event）。
        *  queueId = 队列条目 id（D-086：只由冲刷分支传入，落进 user/message 供客户端对账）。
+       *  source = 开场 user/message 来源词（M5 批 1：子代理通知/子 harness 任务改写；缺省 send）。
        *  只管一个回合，队列续冲在 drainQueue（D-092：压缩与消息共用冲刷链）。 */
       async function* executeTurn(
         prompt: string,
         signal: AbortSignal,
         opts?: PromptOptions,
         queueId?: string,
+        source?: string,
       ): AsyncGenerator<LoopEvent> {
         const channel = new EventChannel();
         const core = runTurnCore(
@@ -161,6 +163,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           signal,
           opts,
           queueId,
+          source,
         );
         const settled = core.then(
           () => channel.close(),
@@ -230,6 +233,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               permissionMode: next.permissionMode,
             },
             next.id,
+            next.kind === "notice" ? next.source : undefined,
           );
         }
       }
@@ -238,10 +242,11 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
       async function* executeAndDrain(
         prompt: string,
         signal: AbortSignal,
-        opts?: PromptOptions,
+        opts?: PromptOptions & { source?: string },
         queueId?: string,
       ): AsyncGenerator<LoopEvent> {
-        yield* executeTurn(prompt, signal, opts, queueId);
+        const { source, ...promptOpts } = opts ?? {};
+        yield* executeTurn(prompt, signal, promptOpts, queueId, source);
         if (signal.aborted) {
           if (queue.pending.length > 0 && !promoteArmed) {
             queuePaused = true;
@@ -282,7 +287,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           .catch(() => {});
       };
 
-      const startChain = (prompt: string, opts?: PromptOptions): void => {
+      const startChain = (prompt: string, opts?: PromptOptions & { source?: string }): void => {
         startChainWith((signal) => executeAndDrain(prompt, signal, opts));
       };
 
@@ -304,6 +309,24 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         },
 
         async send(prompt, opts) {
+          // notice 语义（M5 批 1，subagent.md §12.3）：合成投递——忙时入队（插话身份）、
+          // 闲且未冻结照常直接开新回合（下一个结果开新回合）、冻结时只入队不解冻
+          //（不走 send() 的「用户主动发新消息 = 重新上路」语义，不把用户排队的真消息
+          // 一并自动开跑）。entry id = `notice:<settleId>`（对账键，幂等在 queue 层）
+          if (opts?.settleId !== undefined) {
+            const entry = await queue.enqueueNotice(prompt, {
+              source: opts.source ?? "subagent-settled",
+              settleId: opts.settleId,
+              modelId: opts.modelId,
+              reasoningEffort: opts.reasoningEffort,
+              permissionMode: opts.permissionMode,
+            });
+            broadcastQueue();
+            if (!drainChainAlive && !queuePaused) {
+              startChainWith((signal) => drainQueue(signal));
+            }
+            return entry;
+          }
           if (drainChainAlive) {
             // 链活一律入队（queue.json 持久化；模型/思考覆盖随条目持久化）——回合间
             // 空窗（current 已清、链仍挂 drainNext）也被此判定覆盖，不再穿透起第二链
@@ -340,6 +363,14 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           compactWorker = worker;
         },
 
+        async enqueueNotice(text, opts) {
+          // 只入队不开回合（挂载对账专用，subagent.md §12.3）：冻结态也照入——等下一次
+          // 回合的 step 边界进场；幂等（同 settleId 不重复）在 queue.enqueueNotice
+          const entry = await queue.enqueueNotice(text, opts);
+          broadcastQueue();
+          return entry;
+        },
+
         async steer(entryId) {
           const ok = await queue.steer(entryId);
           if (ok) broadcastQueue();
@@ -351,6 +382,9 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           // 二次点击/重复 promote 误杀）
           const entry = queue.pending.find((e) => e.id === entryId);
           if (entry === undefined) return false;
+          // notice 不可提升（M5 批 1）：子代理结果只按插话身份进场——抢占会把用户排队的
+          // 真消息甩在身后（subagent.md §4.1 #4 / §12.3）
+          if (entry.kind === "notice") return false;
           // 压缩项提升 = 把它挪到队头后由冲刷链立即消费（D-092：与消息同一套「立即发送」）。
           // 先挪队头再打断：旧链收尾时条目已在正确位置，新链从队头开跑（压缩或紧随其后）
           if (entry.kind === "compact") {
@@ -419,6 +453,9 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         },
 
         async remove(entryId) {
+          // notice 不可删（M5 批 1）：子代理结算不是可丢弃的用户意图（对账键在，
+          // 删了挂载对账还会补投——守卫在此挡住 UI 行级删除）
+          if (queue.pending.some((e) => e.id === entryId && e.kind === "notice")) return false;
           const ok = await queue.remove(entryId);
           if (ok) broadcastQueue();
           return ok;

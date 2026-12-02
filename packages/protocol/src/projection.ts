@@ -13,10 +13,12 @@ import type {
   AssistantRow,
   CompactionRow,
   Delta,
+  NoticeRow,
   QuestionRow,
   Row,
   RowId,
   SessionState,
+  SubagentRow,
   ToolRow,
   ToolRowOutput,
   UserRow,
@@ -30,6 +32,8 @@ const rowId = {
   approval: (requestId: string): RowId => `p:${requestId}`,
   question: (requestId: string): RowId => `q:${requestId}`,
   compaction: (id: string): RowId => `c:${id}`,
+  subagent: (turn: string, callId: string): RowId => `s:${turn}:${callId}`,
+  notice: (settleId: string): RowId => `n:${settleId}`,
   error: (seq: number): RowId => `e:${seq}`,
 };
 
@@ -68,8 +72,16 @@ export class Projection {
       case "user/message": {
         const source = data.source as string;
         // 压缩替换记录不投影成用户气泡（compaction.md §4.11）：痕迹由压缩行承载，
-        // 历史不消失的保证由被遮蔽区间的原行继续提供
-        if (source === "compaction" || source === "compaction-digest") return [];
+        // 历史不消失的保证由被遮蔽区间的原行继续提供。
+        // 子代理结算通知（M5 批 1）同样不投影 UserRow——NoticeRow 只由 subagent/settled
+        // 生成一次（subagent.md §13.1：一条通知只出现一行；user/message 只进模型历史）
+        if (
+          source === "compaction" ||
+          source === "compaction-digest" ||
+          source === "subagent-settled"
+        ) {
+          return [];
+        }
         const row: UserRow = {
           kind: "user",
           rowId: rowId.user(event.seq),
@@ -443,6 +455,91 @@ export class Projection {
             : {}),
         };
         return [this.upsert(row)];
+      }
+      case "subagent/start": {
+        // 子代理卡片（M5 批 1）：委托与结算是事实，无论子代理在跑 / 排队都出卡。
+        // upsert（非 append）：排队项拿到槽位时服务补一条 start{status:"running"}——
+        // 同 rowId 原位替换，卡不重复
+        const row: SubagentRow = {
+          kind: "subagent",
+          rowId: rowId.subagent(data.turn as string, data.callId as string),
+          rowSeq: event.seq,
+          turn: data.turn as string,
+          step: (data.step as number) ?? 0,
+          callId: data.callId as string,
+          name: data.name as string,
+          agent: data.agent as string,
+          description: data.description as string,
+          childSessionId: data.childSessionId as string,
+          status: (data.status as SubagentRow["status"]) ?? "running",
+          ...(typeof data.model === "string" ? { model: data.model as string } : {}),
+        };
+        const existingStart = this.byId.get(row.rowId);
+        if (existingStart?.kind === "subagent") {
+          // 重放/翻转：保留首见 description（settled 孤儿兜底同口径），行号原位
+          row.description = existingStart.description || row.description;
+          return [this.upsert(row)];
+        }
+        this.push(row);
+        return [{ op: "row.appended", row }];
+      }
+      case "subagent/settled": {
+        // 收口（first-settle-wins 由写入方保证）：卡片整行替换 + 通知行恰好一行
+        const rowIdCard = rowId.subagent(data.turn as string, data.callId as string);
+        const status = data.status as SubagentRow["status"];
+        const existing = this.byId.get(rowIdCard);
+        const prevCard = existing?.kind === "subagent" ? existing : undefined;
+        const card: SubagentRow = {
+          kind: "subagent",
+          rowId: rowIdCard,
+          rowSeq: event.seq,
+          turn: data.turn as string,
+          step: (data.step as number) ?? 0,
+          callId: data.callId as string,
+          name: data.name as string,
+          agent: (data.agent as string) ?? prevCard?.agent ?? "",
+          description: prevCard?.description ?? "",
+          childSessionId: data.childSessionId as string,
+          status,
+          ...(typeof data.stoppedBy === "string"
+            ? { stoppedBy: data.stoppedBy as SubagentRow["stoppedBy"] }
+            : {}),
+          ...(data.usage !== undefined ? { usage: data.usage as TokenUsage } : {}),
+          ...(typeof data.durationMs === "number" ? { durationMs: data.durationMs } : {}),
+          ...(typeof data.report === "string" ? { report: data.report } : {}),
+          ...(data.truncated === true ? { truncated: true } : {}),
+          ...(typeof data.error === "string" ? { error: data.error } : {}),
+        };
+        const deltas: Delta[] = [];
+        if (existing === undefined) {
+          // 孤儿 settled（无 start 配对——畸形序兜底）：卡片壳照出，不丢结算事实
+          this.push(card);
+          deltas.push({ op: "row.appended", row: card });
+        } else {
+          deltas.push(this.upsert(card));
+        }
+        const settleId = data.settleId as string;
+        // rowId = n:{settleId}（确定性）→ upsert 幂等：恢复重放 / 重复喂同一条 settled
+        // 不会长出第二行通知（first-settle-wins 在投影侧的形态）
+        const notice: NoticeRow = {
+          kind: "notice",
+          rowId: rowId.notice(settleId),
+          rowSeq: event.seq,
+          ...(typeof data.turn === "string" ? { turn: data.turn as string } : {}),
+          ...(typeof data.step === "number" ? { step: data.step as number } : {}),
+          source: "subagent-settled",
+          name: data.name as string,
+          childSessionId: data.childSessionId as string,
+          status,
+          ...(typeof data.stoppedBy === "string"
+            ? { stoppedBy: data.stoppedBy as NoticeRow["stoppedBy"] }
+            : {}),
+          text: typeof data.report === "string" ? data.report : "",
+          ...(data.usage !== undefined ? { usage: data.usage as TokenUsage } : {}),
+          settleId,
+        };
+        deltas.push(this.upsert(notice));
+        return deltas;
       }
       case "error": {
         const row: Row = {

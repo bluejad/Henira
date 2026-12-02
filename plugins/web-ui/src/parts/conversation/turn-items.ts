@@ -23,6 +23,10 @@ export interface WorkStats {
 
 export type TurnItem = { kind: "row"; row: Row } | { kind: "group"; rows: Row[]; stats: WorkStats };
 
+/** 派发工具行由子代理卡片替代呈现（subagent.md §13.1：投影器照常出 ToolRow，UI 折叠进卡
+ *  ——把工具行从轮布局里滤掉，卡片由 subagent/start 行自己站位） */
+const SUBAGENT_DISPATCH_TOOLS = new Set(["subagent", "subagent_fork"]);
+
 /** 工作段：思考/工具/压缩行（折叠时收起）。 */
 export type WorkSegment = { kind: "work"; items: TurnItem[] };
 
@@ -162,11 +166,22 @@ function isAnswerText(row: Row): boolean {
  *  审批/提问行不进官方对话流（参照实现的行模型无这两种交互行；data 仍留在 store）；
  *  压缩失败的非致命 error 行同理不进正文（痕迹由压缩行承载，compaction.md §4.11）。 */
 export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
+  // 只有「有配对子代理卡」的派发工具行才折叠——派发失败（未知工种 / 队满 / 名字冲突）
+  // 没有 subagent/start，工具行必须留在流里（错误结果对用户可见）
+  const cardCallIds = new Set(
+    rawRows.filter((row) => row.kind === "subagent").map((row) => row.callId),
+  );
   const rows = rawRows.filter(
     (row) =>
       row.kind !== "approval" &&
       row.kind !== "question" &&
-      !(row.kind === "error" && row.fatal === false),
+      !(row.kind === "error" && row.fatal === false) &&
+      // 派发工具行 → 子代理卡片替代（卡由 subagent/start 行渲染，rowId 同锚点不漂移）
+      !(
+        row.kind === "tool" &&
+        SUBAGENT_DISPATCH_TOOLS.has(row.name) &&
+        cardCallIds.has(row.callId)
+      ),
   );
   // 前置用户行（可有多条 steer）不进过程容器
   let leadEnd = 0;

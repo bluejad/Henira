@@ -7,7 +7,12 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { SessionEvent, SessionEventInput, SessionHeader } from "@henira/protocol";
+import type {
+  PermissionRule,
+  SessionEvent,
+  SessionEventInput,
+  SessionHeader,
+} from "@henira/protocol";
 import { validatorFor } from "@henira/protocol";
 import { acquireSessionLock, type SessionLock } from "./lock.js";
 import { readSessionFile } from "./reader.js";
@@ -48,6 +53,19 @@ export interface CreateSessionOptions {
   id?: string;
   cwd: string;
   parentSession?: string;
+  /** 子代理会话（M5 批 1，subagent.md §7.2）：派发 tool/call 与身份块——解析后终值，
+   *  reader 只校验 version、未知字段穿透，旧代码读子账本零改动 */
+  parentToolCallId?: string;
+  subagent?: {
+    name: string;
+    agent: string;
+    model: string;
+    depth: 1;
+  };
+  /** 父会话级允许快照种子（M5 批 1，subagent.md §8）：开档时写成
+   *  `approval/decided{scope:"session", source:"delegation"}` 事件（规则级 + 工具级）。
+   *  子账本单看即可重建「它被授予过什么」；由宿主（agentHost）喂入，session 侧落账。 */
+  delegation?: { rules: PermissionRule[]; tools: string[] };
   user?: string;
 }
 
@@ -153,6 +171,8 @@ export class SessionStore {
       createdAt: Date.now(),
       cwd: opts.cwd,
       ...(opts.parentSession !== undefined && { parentSession: opts.parentSession }),
+      ...(opts.parentToolCallId !== undefined && { parentToolCallId: opts.parentToolCallId }),
+      ...(opts.subagent !== undefined && { subagent: opts.subagent }),
       ...(opts.user !== undefined && { user: opts.user }),
     };
     const handle = await fs.open(filePath, "a");
