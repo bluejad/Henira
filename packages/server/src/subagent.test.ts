@@ -17,7 +17,8 @@ import {
   mockUsage,
 } from "@henira/llm-mock";
 import { projectKey, SESSION_LOG_FILE } from "@henira/plugin-session";
-import type { LlmService } from "@henira/protocol";
+import type { LlmRequest, LlmService, StreamEvent } from "@henira/protocol";
+import { LlmError } from "@henira/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type HeniraServer } from "./server.js";
 
@@ -109,30 +110,88 @@ async function waitFor(fn: () => Promise<boolean>, timeoutMs = 8000): Promise<vo
   }
 }
 
-/** 派发 → 子代理跑一步越界命令（被永不问拒）→ 子代理报告限制 → 父闲通知开新回合 */
+/** 派发 → 子代理跑一步越界命令（被永不问拒）→ 子代理报告限制 → 父闲通知开新回合。
+ *  并发安全：按请求内容路由（父 loop 与子 loop 并发请求模型，数组脚本的 FIFO 消费顺序
+ *  不确定——CI 上子请求抢走父条目的假挂起锚定过这类竞态）。 */
+type RouteResult = readonly StreamEvent[] | Promise<readonly StreamEvent[]>;
+type Route = (req: LlmRequest, signal: AbortSignal) => RouteResult;
+
+const isChildRequest = (req: LlmRequest): boolean =>
+  req.messages.some(
+    (message) =>
+      message.role === "system" &&
+      // 系统块可能被派生成合并块 / 以 loop/base 打头——用包含判定而非前缀
+      //（preamble 首句 = "You are a subagent spawned by another session (the parent)."）
+      message.content.includes("You are a subagent spawned by another session"),
+  );
+
+const lastUserText = (req: LlmRequest): string => {
+  for (let i = req.messages.length - 1; i >= 0; i -= 1) {
+    const message = req.messages[i];
+    if (message?.role !== "user") continue;
+    return typeof message.content === "string" ? message.content : "";
+  }
+  return "";
+};
+
+const hasToolResult = (req: LlmRequest): boolean =>
+  req.messages.some((message) => message.role === "tool");
+
+const dispatchCall = (description: string, prompt: string): StreamEvent[] => [
+  mockToolCall("call-1", "subagent", JSON.stringify({ description, prompt })),
+  mockFinish("tool-calls"),
+];
+
+function dispatchRoute(opts: {
+  description: string;
+  prompt: string;
+  childTool: StreamEvent[];
+  childReply: StreamEvent[];
+  ack?: string;
+}): Route {
+  return (req) => {
+    if (isChildRequest(req)) {
+      return hasToolResult(req) ? opts.childReply : opts.childTool;
+    }
+    if (lastUserText(req).includes("<subagent-result")) {
+      return [mockText(opts.ack ?? "acknowledged"), mockFinish()];
+    }
+    if (!hasToolResult(req)) return dispatchCall(opts.description, opts.prompt);
+    return [mockText("dispatched"), mockFinish()];
+  };
+}
+
+/** 子代理请求挂起（interrupt / dispose 时以 ABORTED 拒绝收场） */
+function hangChildRoute(description: string, prompt: string): Route {
+  return (req, signal) => {
+    if (isChildRequest(req)) {
+      return new Promise<readonly StreamEvent[]>((_resolve, reject) => {
+        const fail = (): void => reject(new LlmError("ABORTED", "mock stream aborted by signal"));
+        if (signal.aborted) fail();
+        else signal.addEventListener("abort", fail, { once: true });
+      });
+    }
+    if (!hasToolResult(req)) return dispatchCall(description, prompt);
+    return [mockText("dispatched"), mockFinish()];
+  };
+}
+
 const SCENARIO_A: readonly MockEntry[] = [
-  [
-    mockToolCall(
-      "call-1",
-      "subagent",
-      JSON.stringify({ description: "probe", prompt: "run the risky thing" }),
-    ),
-    mockFinish("tool-calls"),
-  ],
-  [mockText("dispatched"), mockFinish()],
-  // 子 activation step1：越界命令（ask 模式边界 → 永不问自动拒）
-  [
-    mockToolCall("child-call-1", "bash", JSON.stringify({ command: "rm -rf /tmp/x" })),
-    mockFinish("tool-calls"),
-  ],
-  // 子 activation step2：报告限制（结算报告）
-  [
-    mockText("could not run the command; permission was denied"),
-    mockUsage({ inputTokens: 100, outputTokens: 20 }),
-    mockFinish(),
-  ],
-  // 父通知回合
-  [mockText("acknowledged"), mockFinish()],
+  dispatchRoute({
+    description: "probe",
+    prompt: "run the risky thing",
+    // 子 activation step1：越界命令（ask 模式边界 → 永不问自动拒）
+    childTool: [
+      mockToolCall("child-call-1", "bash", JSON.stringify({ command: "rm -rf /tmp/x" })),
+      mockFinish("tool-calls"),
+    ],
+    // 子 activation step2：报告限制（结算报告）
+    childReply: [
+      mockText("could not run the command; permission was denied"),
+      mockUsage({ inputTokens: 100, outputTokens: 20 }),
+      mockFinish(),
+    ],
+  }),
 ];
 
 describe("subagent server integration（M5 批 1）", () => {
@@ -237,17 +296,7 @@ describe("subagent server integration（M5 批 1）", () => {
   it("B: interrupt 运行中（hang 流被 abort 掐停）→ cancelled/stoppedBy=user + 通知", async () => {
     const dataDir = path.join(root, "data-b");
     const { server, base, close } = await makeServerAt(dataDir, [
-      [
-        mockToolCall(
-          "call-1",
-          "subagent",
-          JSON.stringify({ description: "slow", prompt: "take forever" }),
-        ),
-        mockFinish("tool-calls"),
-      ],
-      [mockText("dispatched"), mockFinish()],
-      "hang", // 子 activation 挂起，直至 interrupt abort
-      [mockText("ack stop"), mockFinish()], // 通知回合
+      hangChildRoute("slow", "take forever"),
     ]);
     try {
       const cwd = path.join(root, "proj-b");
@@ -273,16 +322,7 @@ describe("subagent server integration（M5 批 1）", () => {
   it("C: 删除父会话级联——disposeTree 先行、整树消失", async () => {
     const dataDir = path.join(root, "data-c");
     const { server, base, close } = await makeServerAt(dataDir, [
-      [
-        mockToolCall(
-          "call-1",
-          "subagent",
-          JSON.stringify({ description: "doomed", prompt: "hold" }),
-        ),
-        mockFinish("tool-calls"),
-      ],
-      [mockText("dispatched"), mockFinish()],
-      "hang", // 删除时子代理仍在跑
+      hangChildRoute("doomed", "hold"), // 删除时子代理仍在跑
     ]);
     try {
       const cwd = path.join(root, "proj-c");
@@ -507,21 +547,16 @@ describe("subagent server integration（M5 批 1）", () => {
     // 第二程：派发子代理 → 子 bash 命令命中父会话允许（先于永不问闸）→ 子照常执行
     {
       const { base, close } = await makeServerAt(dataDir, [
-        [
-          mockToolCall(
-            "call-1",
-            "subagent",
-            JSON.stringify({ description: "seeded", prompt: "run the seeded command" }),
-          ),
-          mockFinish("tool-calls"),
-        ],
-        [mockText("dispatched"), mockFinish()],
-        [
-          mockToolCall("child-call-1", "bash", JSON.stringify({ command: "echo seeded-ok" })),
-          mockFinish("tool-calls"),
-        ],
-        [mockText("seeded command completed"), mockFinish()],
-        [mockText("ack"), mockFinish()],
+        dispatchRoute({
+          description: "seeded",
+          prompt: "run the seeded command",
+          childTool: [
+            mockToolCall("child-call-1", "bash", JSON.stringify({ command: "echo seeded-ok" })),
+            mockFinish("tool-calls"),
+          ],
+          childReply: [mockText("seeded command completed"), mockFinish()],
+          ack: "ack",
+        }),
       ]);
       try {
         await prompt(base, parentSessionId, "start work");
