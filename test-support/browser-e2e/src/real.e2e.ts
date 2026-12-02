@@ -57,6 +57,8 @@ const FORMS: { name: string; prompt: string }[] = [
 let child: ChildProcess | undefined;
 let base = "";
 let token = "";
+/** 采样前的全局默认模型——afterAll 归还（采样只借 settings 的 UI 显示位，不改用户默认） */
+let originalModel: string | undefined;
 
 async function waitHandshake(): Promise<void> {
   // 陈旧握手防护：读到后必须探活（旧进程的 server.json 可能残留在文件里指向死端口）
@@ -103,9 +105,22 @@ test.beforeAll(async () => {
     },
   );
   await waitHandshake();
+  try {
+    const settings = (await (await fetch(`${base}/api/settings`)).json()) as { model?: string };
+    originalModel = settings.model;
+  } catch {
+    originalModel = undefined;
+  }
 });
 
 test.afterAll(async () => {
+  if (originalModel !== undefined && base !== "") {
+    await fetch(`${base}/api/settings`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: originalModel }),
+    }).catch(() => {});
+  }
   child?.kill();
 });
 
@@ -120,12 +135,23 @@ test("三家真 provider 经 serve 链路逐形态采样", async ({ page }) => {
   test.setTimeout(600_000 * Math.max(1, PROVIDERS.length));
   const auth = token === "" ? "" : `?token=${encodeURIComponent(token)}`;
   const catalog = (await (await fetch(`${base}/api/models`)).json()) as {
-    providers: Record<string, { models?: string[] }>;
+    // 模型目录收敛批后是对象数组（id/name/contextWindow/...）——旧采样器按 string[] 拼，
+    // 曾把 `${provider}/${model}` 写成 `deepseek/[object Object]`（2026-12-02 实锤）
+    providers: Record<string, { models?: Array<{ id: string }> }>;
   };
-  // 专用采样会话：updatedAt 最新 → mount 必选它（不污染用户真实会话；轮询快照也有确定 id）
+  // 专用采样会话：显式把 UI 指针指到它（R113：boot 只认 lastSessionId，不认「最新 updatedAt」）
   const created = (await (
-    await fetch(`${base}/api/sessions`, { method: "POST", body: "{}" })
+    await fetch(`${base}/api/sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cwd: REPO }),
+    })
   ).json()) as { id: string };
+  await fetch(`${base}/api/ui-state`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lastSessionId: created.id }),
+  });
   const sessionBusy = async (): Promise<boolean> => {
     const snap = (await (await fetch(`${base}/api/sessions/${created.id}/snapshot`)).json()) as {
       state: { busy: boolean };
@@ -138,8 +164,8 @@ test("三家真 provider 经 serve 链路逐形态采样", async ({ page }) => {
     // 采样模型：env 覆盖（HENIRA_REAL_MODEL）优先；缺省启发式=优先常见对话模型名，否则取第一个
     const model =
       MODEL_OVERRIDE.get(provider) ??
-      models.find((m) => /chat|flash|air|lite|v4|glm-4|storm/i.test(m)) ??
-      models[0];
+      models.find((m) => /chat|flash|air|lite|v4|glm-4|glm-5|storm/i.test(m.id))?.id ??
+      models[0]?.id;
     if (model === undefined) continue;
     await fetch(`${base}/api/settings`, {
       method: "PUT",
@@ -147,7 +173,7 @@ test("三家真 provider 经 serve 链路逐形态采样", async ({ page }) => {
       body: JSON.stringify({ model: `${provider}/${model}` }),
     });
     await page.goto(`${base}/${auth}`);
-    // mount 自动选会话（专用会话 updatedAt 最新必被选中）——等列表项渲染 + 选中落定
+    // 指针已在上面固化——等列表项渲染 + 选中落定
     await page.waitForSelector(".henira-sessions li", { timeout: 30_000 });
     await page.waitForTimeout(500);
     for (const form of FORMS) {
