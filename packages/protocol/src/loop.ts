@@ -68,8 +68,8 @@ export interface QueuedPrompt {
   permissionMode?: PermissionMode;
   /** compact 项的用户说明（≤ COMPACTION_INSTRUCTIONS_MAX；prompt 不带） */
   instructions?: string;
-  /** notice 项：投递来源（v1 恒 "subagent-settled"；进场落 user/message.source）与
-   *  对账键（settleId；条目 id = `notice:<settleId>`）。仅 notice 条目带 */
+  /** notice 项：投递来源（"subagent-settled" / 批 2 "subagent-stall"；进场落
+   *  user/message.source）与对账键（settleId；条目 id = `notice:<settleId>`）。仅 notice 条目带 */
   source?: string;
   settleId?: string;
 }

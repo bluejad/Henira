@@ -82,10 +82,19 @@ export function QueuePanel({
                 {ctx.t("composer.queue.badgeCompact")}
               </span>
             ) : entry.kind === "notice" ? (
-              // 子代理结算通知（M5 批 1）：一行状态、不渲染 XML 正文（进场后在流里看通知行）；
-              // 不可删 / 不可 promote / 不可编辑——服务端同样拒（loop 守卫），按钮不渲染
-              <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeNotice")}>
-                {ctx.t("composer.queue.badgeNotice")}
+              // 子代理结算通知 / 无进展提醒（M5 批 1/批 2）：一行状态、不渲染 XML 正文
+              //（进场后在流里看通知行）；不可删 / 不可 promote / 不可编辑——服务端同样拒
+              <span
+                className="henira-queue-badge"
+                title={
+                  entry.source === "subagent-stall"
+                    ? ctx.t("composer.queue.badgeStall")
+                    : ctx.t("composer.queue.badgeNotice")
+                }
+              >
+                {entry.source === "subagent-stall"
+                  ? ctx.t("composer.queue.badgeStall")
+                  : ctx.t("composer.queue.badgeNotice")}
               </span>
             ) : entry.steer ? (
               <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeSteer")}>
@@ -93,7 +102,11 @@ export function QueuePanel({
               </span>
             ) : null}
             <span className="henira-queue-text" title={entry.instructions ?? entry.text}>
-              {entry.kind === "notice" ? ctx.t("composer.queue.noticeText") : entry.text}
+              {entry.kind === "notice"
+                ? entry.source === "subagent-stall"
+                  ? ctx.t("composer.queue.stallText")
+                  : ctx.t("composer.queue.noticeText")
+                : entry.text}
             </span>
             <span className="henira-queue-actions">
               {entry.kind === "notice" ? null : (

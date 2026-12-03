@@ -24,6 +24,7 @@ export const SYNTHETIC_USER_SOURCES: ReadonlySet<string> = new Set([
   "compaction",
   "compaction-digest",
   "subagent-settled",
+  "subagent-stall",
 ]);
 
 /** 从投影行派生标题：首条有文本的非合成来源用户消息。 */

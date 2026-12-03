@@ -103,6 +103,74 @@ export function subagentToolsPlugin(): ServiceDefinition {
         },
       };
 
+      const fork: ToolDefinition = {
+        name: "subagent_fork",
+        description:
+          "Launch a background subagent that starts from a copy of this conversation up to its last completed turn (the in-flight turn is not included), then works on the given task in its own session. " +
+          "Use it to continue from this context with a different angle, agent kind or tool face. " +
+          "The forked prefix is captured once at launch; later changes here are not synchronized. " +
+          "The tool result only confirms the launch — the final report arrives later as a notice.",
+        isConcurrencySafe: true,
+        inputSchema: {
+          type: "object",
+          properties: {
+            description: {
+              type: "string",
+              minLength: 1,
+              maxLength: 120,
+              description: "Short label (3-5 words) for UI and the child session title.",
+            },
+            prompt: {
+              type: "string",
+              minLength: 1,
+              description:
+                "The task, on top of the inherited conversation prefix. Be explicit about what the fork should do differently.",
+            },
+            agent: {
+              type: "string",
+              description:
+                "Subagent kind (see the available kinds in your context). Defaults to general-purpose.",
+            },
+            name: {
+              type: "string",
+              pattern: "^[a-z0-9][a-z0-9-]{0,31}$",
+              description:
+                "Unique name for this session; defaults to the next free agent-N. Must not collide with any past subagent of this session.",
+            },
+            ...(modelSelectable
+              ? { model: { type: "string", description: MODEL_PARAM_NOTE } }
+              : {}),
+          },
+          required: ["description", "prompt"],
+          additionalProperties: false,
+        },
+        async execute(args, toolCtx): Promise<ToolResult> {
+          const input = args as {
+            description: string;
+            prompt: string;
+            agent?: string;
+            name?: string;
+            model?: string;
+          };
+          const result = await subagents.dispatch({
+            turn: "",
+            callId: toolCtx.callId ?? "",
+            description: input.description,
+            prompt: input.prompt,
+            agent: input.agent,
+            name: input.name,
+            model: input.model,
+            fork: true,
+          });
+          return {
+            content:
+              result.status === "queued"
+                ? `queued subagent ${result.name} (concurrency limit reached; it will start when a slot frees)`
+                : `started subagent ${result.name}`,
+          };
+        },
+      };
+
       const listAgents: ToolDefinition = {
         name: "list_agents",
         description:
@@ -156,6 +224,33 @@ export function subagentToolsPlugin(): ServiceDefinition {
         },
       };
 
+      const sendMessage: ToolDefinition = {
+        name: "send_message",
+        description:
+          "Send a message to a subagent by name. If it is running, the message enters its queue and is delivered at its next step boundary (it does not interrupt the current tool). " +
+          "If it has already settled, the subagent resumes from its own ledger with this message as a new turn — that consumes a concurrency slot and fails when all slots are busy. " +
+          "Returns {ok:true}; the follow-up report still arrives as a notice.",
+        isConcurrencySafe: true,
+        inputSchema: {
+          type: "object",
+          properties: {
+            name: { type: "string", minLength: 1, description: "The subagent's name." },
+            message: {
+              type: "string",
+              minLength: 1,
+              description: "The message or supplementary instruction.",
+            },
+          },
+          required: ["name", "message"],
+          additionalProperties: false,
+        },
+        async execute(args): Promise<ToolResult> {
+          const { name, message } = args as { name: string; message: string };
+          await subagents.message(name, message);
+          return { content: JSON.stringify({ ok: true }) };
+        },
+      };
+
       const interruptAgent: ToolDefinition = {
         name: "interrupt_agent",
         description:
@@ -181,6 +276,8 @@ export function subagentToolsPlugin(): ServiceDefinition {
       };
 
       tools.register(dispatch);
+      tools.register(fork);
+      tools.register(sendMessage);
       tools.register(listAgents);
       tools.register(waitAgent);
       tools.register(interruptAgent);

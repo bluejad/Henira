@@ -93,7 +93,7 @@
 **完成判据**：
 
 - [ ] 压缩插件在超预算会话上触发且失败可见（P2）；替换区间不碰头部系统块（[session.md](./20-architecture/session.md) §4）有测试
-- [x] subagent：并发上限 / 嵌套深度 / 取消传导 / 后台完成注入守卫有测试（审批规则见 [tools-approval.md](./20-architecture/tools-approval.md) §3.2；**✓ M5 批 1 已落码 2026-12-03**：agentHost 缝（server / SDK 双形态）+ 服务件/工具件 + notice 全套（幂等/转义/不解冻）+ 审批永不问（快照 + 自动拒 `subagent-no-ask`）+ 恢复对账 + UI 卡片/子会话视图；单测+集成四景（[packages/server/src/subagent.test.ts](../../packages/server/src/subagent.test.ts)）+ 真 key 两景过（Agnes glm-5.3-flash：explore 侦察 completed + general-purpose 越界 shell 自动拒，截图 artifacts/real/subagent-*.png）；批 2 = send_message 续聊 / subagent_fork / 面板 / 无进展提醒 / 父压缩快照）
+- [x] subagent：并发上限 / 嵌套深度 / 取消传导 / 后台完成注入守卫有测试（审批规则见 [tools-approval.md](./20-architecture/tools-approval.md) §3.2；**✓ M5 批 1 已落码 2026-12-03**：agentHost 缝（server / SDK 双形态）+ 服务件/工具件 + notice 全套（幂等/转义/不解冻）+ 审批永不问（快照 + 自动拒 `subagent-no-ask`）+ 恢复对账 + UI 卡片/子会话视图；单测+集成四景（[packages/server/src/subagent.test.ts](../../packages/server/src/subagent.test.ts)）+ 真 key 两景过（Agnes glm-5.3-flash：explore 侦察 completed + general-purpose 越界 shell 自动拒，截图 artifacts/real/subagent-*.png）；**批 2 已落码 2026-12-03**：send_message 续聊（REST + SDK + 子会话 composer）/ subagent_fork / 父会话 fork 复制规则 / 子代理面板 / 无进展提醒 / 父压缩 `subagents/state` 快照 / usage 汇总；单测 + 集成七景 + SDK 双形态 + 真 key 续聊景（截图 artifacts/real/subagent-batch2-*.png））
 - [ ] tasks："一条主线"规则有测试；状态对不上时按日志重建走得通
 - [x] web_search / web_fetch 免问（D-039 默认放行层）在判定链测试覆盖（✓ D-096：approval service.test「web 工具同走默认放行层」）
 - [ ] 本批插件仅经公共注册路径装载（P8 复查）

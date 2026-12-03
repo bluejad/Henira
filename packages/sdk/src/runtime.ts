@@ -48,8 +48,10 @@ import {
   forkSession,
   isProjectKey,
   projectKey,
+  SESSION_LOG_FILE,
   type SessionHandle,
   sameCwd,
+  seedForkLedger,
   sessionPlugin,
 } from "@henira/plugin-session";
 import { shellPlugin } from "@henira/plugin-shell";
@@ -187,7 +189,7 @@ function builtinDefinition(
     child?: {
       registerAllow: readonly string[];
       maxTurns?: number;
-      delegation?: { rules: PermissionRule[]; tools: string[] };
+      delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
     };
     parentSession?: string;
     parentToolCallId?: string;
@@ -517,7 +519,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     child?: {
       registerAllow: readonly string[];
       maxTurns?: number;
-      delegation?: { rules: PermissionRule[]; tools: string[] };
+      delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
     };
     parentSession?: string;
     parentToolCallId?: string;
@@ -611,8 +613,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       subagent: { name: string; agent: string; model: string; depth: 1 };
       registerAllow: readonly string[];
       maxTurns?: number;
-      /** 父会话级允许快照种子（§8） */
-      delegation?: { rules: PermissionRule[]; tools: string[] };
+      /** 父会话级允许快照种子（§8；resnapshot = 续聊/fork 重快照） */
+      delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
     };
   }): Promise<RuntimeSession> => {
     const { id, cwd, directory } = input;
@@ -865,11 +867,47 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
             // 父会话级允许快照（§8）：scope:"session" 仍生效的允许在此刻种入子账本
             //（source:"delegation"）；与 server 同构
             const allowance = sessionAllowance(parentSession.ctx.get("session").events());
-            const delegation =
-              allowance.rules.length > 0 || allowance.tools.size > 0
-                ? { rules: allowance.rules, tools: [...allowance.tools] }
-                : undefined;
             const directory = path.join(parent.directory, "subagents", input.runId);
+            const subagent = {
+              name: input.name,
+              agent: input.agent,
+              model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
+              depth: 1 as const,
+            };
+            // fork 子代理（§5.2/§7.3）：父账本最后一个 turn/end 之前的前缀写成子账本；
+            // 子账本已存在 = 恢复（send_message 跨重启续聊），不重复 spawn 前导
+            const isFork = input.forkAtSeq !== undefined;
+            if (isFork) {
+              await seedForkLedger({
+                targetDir: directory,
+                header: {
+                  version: 1,
+                  id: input.runId,
+                  createdAt: Date.now(),
+                  cwd: input.cwd,
+                  parentSession: parent.id,
+                  parentToolCallId: input.parentToolCallId,
+                  subagent,
+                },
+                sourceEvents: parentSession.ctx.get("session").events(),
+                atSeq: input.forkAtSeq,
+              });
+            }
+            const hasLedger =
+              isFork ||
+              (await fs
+                .stat(path.join(directory, SESSION_LOG_FILE))
+                .then((stat) => stat.size > 0)
+                .catch(() => false));
+            // 续聊 / fork = activation 重快照（§8）：清旧会话允许再种当前（父无允许也落 revoked）
+            const delegation =
+              allowance.rules.length > 0 || allowance.tools.size > 0 || hasLedger
+                ? {
+                    rules: allowance.rules,
+                    tools: [...allowance.tools],
+                    ...(hasLedger ? { resnapshot: true } : {}),
+                  }
+                : undefined;
             const session = await mountRuntimeSession({
               id: input.runId,
               cwd: input.cwd,
@@ -877,12 +915,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
               child: {
                 parentSession: parent.id,
                 parentToolCallId: input.parentToolCallId,
-                subagent: {
-                  name: input.name,
-                  agent: input.agent,
-                  model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
-                  depth: 1,
-                },
+                subagent,
                 registerAllow: input.tools.allow,
                 ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
                 ...(delegation !== undefined ? { delegation } : {}),
@@ -890,15 +923,36 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
             });
             children.set(input.runId, { session, parentSessionId: parent.id });
             const childSession = session.ctx.get("session");
-            await childSession.append({
-              type: "system/message",
-              data: { turn: "spawn", step: 0, content: CHILD_PREAMBLE, key: "subagent/preamble" },
-            });
-            if (input.systemPrompt.trim() !== "") {
+            if (hasLedger) {
+              for (const event of childSession.events()) session.projection.ingest(event);
+              session.projection.finalizeHangingCompactions();
+              try {
+                await session.ctx.get("loop").restoreContext?.();
+              } catch {
+                // 恢复失败不影响会话装载（同 server #restoreContext）
+              }
+            }
+            if (isFork || !hasLedger) {
               await childSession.append({
                 type: "system/message",
-                data: { turn: "spawn", step: 0, content: input.systemPrompt, key: "subagent/role" },
+                data: {
+                  turn: "spawn",
+                  step: 0,
+                  content: CHILD_PREAMBLE,
+                  key: "subagent/preamble",
+                },
               });
+              if (input.systemPrompt.trim() !== "") {
+                await childSession.append({
+                  type: "system/message",
+                  data: {
+                    turn: "spawn",
+                    step: 0,
+                    content: input.systemPrompt,
+                    key: "subagent/role",
+                  },
+                });
+              }
             }
             const activity = {
               lastProgressAt: Date.now(),
@@ -958,7 +1012,13 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 );
               },
               async send(message) {
-                await session.ctx.get("loop").send(message, { steer: true });
+                // 与 server 同构：空闲 loop 的 send 会开账外回合（无 run() 收结算）——拒绝，
+                // 让调用方重试走续聊重装配
+                const loop = session.ctx.get("loop");
+                if (!loop.isBusy()) {
+                  throw new Error("subagent is not running an activation; retry to resume it");
+                }
+                await loop.send(message, { steer: true });
               },
               async interrupt(reason) {
                 interruptReason = reason;
@@ -1649,6 +1709,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         limit: capacity.limit,
         queued: capacity.queued,
         queueLimit: capacity.queueLimit,
+        usage: subagents.familyUsage(),
         agents: subagents.list(),
       };
     },
@@ -1690,6 +1751,21 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         .find((agent: { childSessionId: string }) => agent.childSessionId === runId);
       if (info === undefined) throw new Error(`subagent not found: ${runId}`);
       return { ok: await subagents.interrupt(info.name, "user") };
+    },
+
+    async sendSubagentMessage(sessionId, runId, text) {
+      const session = requireSession(sessions, sessionId);
+      let subagents: SubagentService;
+      try {
+        subagents = session.ctx.get("subagents");
+      } catch {
+        throw new Error("subagents unavailable (plugin-subagent not installed)");
+      }
+      const info = subagents
+        .list()
+        .find((agent: { childSessionId: string }) => agent.childSessionId === runId);
+      if (info === undefined) throw new Error(`subagent not found: ${runId}`);
+      return subagents.message(info.name, text);
     },
 
     async listDirs() {

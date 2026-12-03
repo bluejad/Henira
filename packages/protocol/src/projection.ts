@@ -78,7 +78,8 @@ export class Projection {
         if (
           source === "compaction" ||
           source === "compaction-digest" ||
-          source === "subagent-settled"
+          source === "subagent-settled" ||
+          source === "subagent-stall"
         ) {
           return [];
         }
@@ -482,6 +483,23 @@ export class Projection {
         }
         this.push(row);
         return [{ op: "row.appended", row }];
+      }
+      case "subagent/stall": {
+        // 无进展提醒（批 2，subagent.md §9）：只出通知行，不动卡片状态（只提醒、不杀）。
+        // rowId 由 settleId（`<runId>#stall#<n>`）派生——重放幂等
+        const settleId = data.settleId as string;
+        const row: NoticeRow = {
+          kind: "notice",
+          rowId: rowId.notice(settleId),
+          rowSeq: event.seq,
+          source: "subagent-stall",
+          name: data.name as string,
+          childSessionId: data.childSessionId as string,
+          status: "running",
+          text: typeof data.text === "string" ? data.text : "",
+          settleId,
+        };
+        return [this.upsert(row)];
       }
       case "subagent/settled": {
         // 收口（first-settle-wins 由写入方保证）：卡片整行替换 + 通知行恰好一行

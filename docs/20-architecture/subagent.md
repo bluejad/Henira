@@ -594,15 +594,16 @@ interface SubagentSessionHeader extends SessionHeader {
 
 ### 12.1 父账本事件
 
-| 事件                                   | 载荷                                                                                                                 | 用途                         |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `subagent/start`                       | `{ name, childSessionId, agent, model, description, callId, depth, fork }`                                           | 卡片创建 / 审计              |
-| `subagent/message`                     | `{ name, text }`                                                                                                     | `send_message` 审计（父→子） |
-| `subagent/settled`                     | `{ settleId, name, childSessionId, runId, status, stoppedBy?, usage, toolUseCount, durationMs, truncated?, error? }` | 结算 / 卡片收口 / 对账键     |
-| `user/message source=subagent-settled` | 包装后的报告（进场时落，带 `queueId` = 通知条目 id）                                                                 | 模型可见通知 / notice 行     |
+| 事件                                   | 载荷                                                                                                                 | 用途                           |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `subagent/start`                       | `{ name, childSessionId, agent, model, description, callId, depth, fork }`                                           | 卡片创建 / 审计                |
+| `subagent/message`                     | `{ name, text }`                                                                                                     | `send_message` 审计（父→子）   |
+| `subagent/stall`                       | `{ settleId, name, childSessionId, idleMs, text }`                                                                   | 无进展提醒（批 2；只提醒不杀） |
+| `subagent/settled`                     | `{ settleId, name, childSessionId, runId, status, stoppedBy?, usage, toolUseCount, durationMs, truncated?, error? }` | 结算 / 卡片收口 / 对账键       |
+| `user/message source=subagent-settled` | 包装后的报告（进场时落，带 `queueId` = 通知条目 id）                                                                 | 模型可见通知 / notice 行       |
 
-- `settleId` = `<runId>#<activation 序号>`，确定性、全局唯一；通知条目 id = `notice:<settleId>`。
-- `subagent/*` 三变体由 session 包登记为基础变体（`compaction/*` 同路：非保留域前缀、session 包注册），**不标 `ignorable`**——委托与结算是事实；这样停用插件后旧会话照常可读、投影器（在 protocol）照常画卡片。落码时修订 session.md §2.3（`subagent/*` 归属）与 §2.5（“`compaction/*` 唯一例外”改为两例）。
+- `settleId` = `<runId>#<activation 序号>`，确定性、全局唯一；通知条目 id = `notice:<settleId>`。无进展提醒的 settleId = `<runId>#stall#<n>`（同样派生 NoticeRow 行号，不产生 `subagent/settled`）。
+- `subagent/*` 四变体由 session 包登记为基础变体（`compaction/*` 同路：非保留域前缀、session 包注册），**不标 `ignorable`**——委托、结算与提醒是事实；这样停用插件后旧会话照常可读、投影器（在 protocol）照常画卡片。落码时修订 session.md §2.3（`subagent/*` 归属）与 §2.5（“`compaction/*` 唯一例外”改为两例）。
 - `user/message` 是正常投递（`source` 开放词表）；队列状态不进事件账本（P9-1，与用户排队消息同口径）。
 
 ### 12.2 目录
@@ -762,6 +763,8 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 | **3 扩展** | 外部后端 provider（Codex / Claude Code / ACP）、worktree isolation、agent memory（各自独立包/选项，不动内核）                                                                                                                                                                                                                             |
 
 设计按三批全量写；第 1 批不是“玩具版”——它已包含后台执行、通知（幂等/转义/冻结语义）、控制、审批永不问（快照 + 自动拒）、权限快照、恢复、UI，缺的是续聊/fork/面板这些第二批件。
+
+**落码状态（2026-12-03）**：批 1、批 2 均已落码并验证（服务件/双宿主/UI/单测/集成七景/SDK 双形态/真 key 续聊景）。批 2 的落码补记——`send_message` 重装配语义、`subagent_fork` 的 `forkAtSeq` 种子、父 fork 复制规则、无进展提醒（`subagent/stall` + `source:"subagent-stall"`）、`subagents/state` 快照与 usage 汇总口径——见 [interfaces.md](./interfaces.md) subagent 段 #9–15。
 
 ---
 

@@ -180,6 +180,25 @@
   padding: 8px;
 }
 
+/* 批 2：子会话行区滚动 + 续聊 composer 贴底 */
+.henira-app .henira-right-subagent {
+  overflow: hidden;
+}
+
+.henira-app .henira-subagent-session {
+  height: 100%;
+  overflow: hidden;
+}
+
+.henira-app .henira-subagent-session-rows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .henira-app .henira-subagent-older {
   align-self: center;
   font-size: 12px;
@@ -189,4 +208,114 @@
   border-radius: 999px;
   padding: 2px 12px;
   cursor: pointer;
+}
+
+/* 续聊 composer（子会话视图底部）：输入框 + 发送；发送中禁用 */
+.henira-app .henira-subagent-composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  border-top: 1px solid var(--henira-border);
+  padding-top: 8px;
+  flex-wrap: wrap;
+}
+
+.henira-app .henira-subagent-composer-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 120px;
+  resize: vertical;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--henira-text);
+  background: var(--henira-bg-elev, transparent);
+  border: 1px solid var(--henira-border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.henira-app .henira-subagent-composer-send {
+  font-size: 12px;
+  border: 1px solid var(--henira-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--henira-text);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.henira-app .henira-subagent-composer-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.henira-app .henira-subagent-composer-error {
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--henira-danger-text, var(--henira-danger));
+}
+
+/* 子代理面板（批 2）：容量 + 树内列表（状态 / usage / 停止 / 导航） */
+.henira-app .henira-subagent-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+
+.henira-app .henira-subagent-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--henira-text-dim);
+  border-bottom: 1px solid var(--henira-border);
+  padding-bottom: 6px;
+}
+
+.henira-app .henira-subagent-panel-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--henira-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--henira-bg-elev, transparent);
+}
+
+.henira-app .henira-subagent-panel-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.henira-app .henira-subagent-panel-desc {
+  font-size: 12px;
+  color: var(--henira-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.henira-app .henira-subagent-panel-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--henira-text-dim);
+}
+
+.henira-app .henira-subagent-panel-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.henira-app .henira-subagent-panel-error {
+  font-size: 12px;
+  color: var(--henira-danger-text, var(--henira-danger));
 }

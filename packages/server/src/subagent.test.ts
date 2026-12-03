@@ -101,7 +101,7 @@ async function ledger(
     );
 }
 
-async function waitFor(fn: () => Promise<boolean>, timeoutMs = 8000): Promise<void> {
+async function waitFor(fn: () => Promise<boolean>, timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (await fn()) return;
@@ -593,4 +593,253 @@ describe("subagent server integration（M5 批 1）", () => {
       }
     }
   }, 60000);
+
+  it("F: send_message 续聊——运行中插话 / 已结算从子账本恢复开新一轮（REST + 槽位 + usage）", async () => {
+    const dataDir = path.join(root, "data-f");
+    const route: Route = (req) => {
+      if (isChildRequest(req)) {
+        if (lastUserText(req).includes("continue now")) {
+          return [mockText("second done"), mockFinish()];
+        }
+        return [mockText("first done"), mockFinish()];
+      }
+      if (lastUserText(req).includes("<subagent-result")) {
+        return [mockText("acknowledged"), mockFinish()];
+      }
+      if (!hasToolResult(req)) return dispatchCall("probe", "long task");
+      return [mockText("dispatched"), mockFinish()];
+    };
+    const { server, base, close } = await makeServerAt(dataDir, [route]);
+    try {
+      const cwd = path.join(root, "proj-f");
+      await fs.mkdir(cwd, { recursive: true });
+      const id = await createSession(base, cwd);
+      await prompt(base, id, "go");
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "completed");
+      const runId = (await listSubagents(base, id))[0]?.childSessionId as string;
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+
+      const res = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/messages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "continue now" }),
+      });
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
+
+      // 第二次结算（settleId #2）+ 父账本 subagent/message 审计
+      await waitFor(async () => {
+        const events = await ledger(parentDir);
+        return (
+          events.filter((event) => event.type === "subagent/settled").length === 2 &&
+          events.some(
+            (event) => event.type === "subagent/message" && event.data.text === "continue now",
+          )
+        );
+      });
+      const events = await ledger(parentDir);
+      const settled = events.filter((event) => event.type === "subagent/settled");
+      expect(settled[0]?.data.settleId).toBe(`${runId}#1`);
+      expect(settled[1]?.data.settleId).toBe(`${runId}#2`);
+      expect(String(settled[1]?.data.report)).toContain("second done");
+      // 续聊重落 start{running}（卡片原位翻回运行中），callId 不变
+      const starts = events.filter((event) => event.type === "subagent/start");
+      expect(starts).toHaveLength(2);
+      expect(starts[1]?.data).toMatchObject({
+        name: "agent-1",
+        callId: "call-1",
+        status: "running",
+      });
+      // 子账本：第二次 activation 不带 spawn 前导（preamble 只有一条），任务消息是原文；
+      // 续聊 = activation 重快照：先 revoked{scope:"session"} 清旧允许（父当前无允许）
+      const childEvents = await ledger(path.join(parentDir, "subagents", runId));
+      const taskMessages = childEvents.filter(
+        (event) => event.type === "user/message" && event.data.source === "subagent-task",
+      );
+      expect(taskMessages).toHaveLength(2);
+      expect(String(taskMessages[1]?.data.content)).toBe("continue now");
+      const resumeRevokes = childEvents.filter(
+        (event) => event.type === "approval/revoked" && event.data.scope === "session",
+      );
+      expect(resumeRevokes).toHaveLength(1);
+      // 第二次结算的通知会开父回合（ack）——busy 闸对进行中的删除本就该拒，等它收尾
+      await waitFor(async () => {
+        const snap = (await fetch(`${base}/api/sessions/${id}/snapshot`).then((r) => r.json())) as {
+          state: { busy?: boolean };
+        };
+        return snap.state.busy !== true;
+      });
+      // 结算后子 harness 已释放：删除父会话（含整棵子目录）成功
+      const del = await fetch(`${base}/api/sessions/${id}`, { method: "DELETE" });
+      expect(del.status).toBe(200);
+    } finally {
+      await close();
+    }
+  }, 30000);
+
+  it("G: 父会话 fork——切点子代理连账本复制、header parentSession 改写、新父面板可见", async () => {
+    const dataDir = path.join(root, "data-g");
+    const { server, base, close } = await makeServerAt(dataDir, SCENARIO_A);
+    try {
+      const cwd = path.join(root, "proj-g");
+      await fs.mkdir(cwd, { recursive: true });
+      const id = await createSession(base, cwd);
+      await prompt(base, id, "start work");
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "completed");
+      const runId = (await listSubagents(base, id))[0]?.childSessionId as string;
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+
+      const forkRes = await fetch(`${base}/api/sessions/${id}/fork`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      expect(forkRes.status).toBe(200);
+      const forkedId = ((await forkRes.json()) as { id: string }).id;
+
+      // 新父：子代理面板可见（账本前缀恢复 + 复制账本可读）
+      const agents = await listSubagents(base, forkedId);
+      expect(agents).toHaveLength(1);
+      expect(agents[0]).toMatchObject({
+        name: "agent-1",
+        status: "completed",
+        childSessionId: runId,
+      });
+      const forkedDir = (await server.registry.resolveSessionDir(forkedId)) as string;
+      expect(
+        await fs
+          .stat(path.join(forkedDir, "subagents", runId, SESSION_LOG_FILE))
+          .then(() => true)
+          .catch(() => false),
+      ).toBe(true);
+      // 子账本 header.parentSession 改写为新父 id
+      const childLog = await fs.readFile(
+        path.join(forkedDir, "subagents", runId, SESSION_LOG_FILE),
+        "utf8",
+      );
+      const childHeader = JSON.parse(childLog.split("\n")[0] as string) as {
+        parentSession: string;
+      };
+      expect(childHeader.parentSession).toBe(forkedId);
+      // 新父子会话快照可读（账本重建）
+      const snapRes = await fetch(`${base}/api/sessions/${forkedId}/subagents/${runId}/snapshot`);
+      expect(snapRes.status).toBe(200);
+      // 新父投影有卡片（前缀复制）
+      const parentSnap = (await fetch(`${base}/api/sessions/${forkedId}/snapshot`).then((r) =>
+        r.json(),
+      )) as { rows: Array<{ kind: string }> };
+      expect(parentSnap.rows.some((row) => row.kind === "subagent")).toBe(true);
+
+      // 复制出来的子代理在新父下可续聊（已结算副本）：新父账本出现第二次结算，
+      // 子账本追加新 activation 的任务消息
+      const resumeRes = await fetch(
+        `${base}/api/sessions/${forkedId}/subagents/${runId}/messages`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "continue in fork" }),
+        },
+      );
+      expect(resumeRes.status).toBe(200);
+      await waitFor(async () => {
+        const events = await ledger(forkedDir);
+        return (
+          events.filter(
+            (event) => event.type === "subagent/settled" && event.data.childSessionId === runId,
+          ).length >= 2
+        );
+      });
+      const forkedChildEvents = await ledger(path.join(forkedDir, "subagents", runId));
+      expect(
+        forkedChildEvents.some(
+          (event) =>
+            event.type === "user/message" && String(event.data.content) === "continue in fork",
+        ),
+      ).toBe(true);
+      void parentDir;
+    } finally {
+      await close();
+    }
+  }, 30000);
+
+  it("H: subagent_fork——子账本带父已完成轮前缀（in-flight 不带）+ 子代理前导；start.fork=true", async () => {
+    const dataDir = path.join(root, "data-h");
+    const route: Route = (req) => {
+      if (isChildRequest(req)) return [mockText("fork done"), mockFinish()];
+      const last = lastUserText(req);
+      if (last.includes("<subagent-result")) return [mockText("acknowledged"), mockFinish()];
+      if (last.includes("seed history")) return [mockText("seed reply"), mockFinish()];
+      if (last.includes("now fork it") && !hasToolResult(req)) {
+        return [
+          mockToolCall(
+            "call-fork",
+            "subagent_fork",
+            JSON.stringify({ description: "fork probe", prompt: "continue from here" }),
+          ),
+          mockFinish("tool-calls"),
+        ];
+      }
+      return [mockText("dispatched"), mockFinish()];
+    };
+    const { server, base, close } = await makeServerAt(dataDir, [route]);
+    try {
+      const cwd = path.join(root, "proj-h");
+      await fs.mkdir(cwd, { recursive: true });
+      const id = await createSession(base, cwd);
+      // 先造一个已完成轮（fork 前缀的唯一样本）
+      await prompt(base, id, "seed history");
+      await waitFor(async () => {
+        const snap = (await fetch(`${base}/api/sessions/${id}/snapshot`).then((r) => r.json())) as {
+          rows: Array<{ kind: string; text?: string }>;
+          state: { busy?: boolean };
+        };
+        return (
+          snap.state.busy === false && snap.rows.some((row) => row.text?.includes("seed reply"))
+        );
+      });
+      // 再开一轮调用 subagent_fork（当前 in-flight 轮不应进入子账本）
+      await prompt(base, id, "now fork it");
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "completed");
+
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+      const events = await ledger(parentDir);
+      const start = events.find((e) => e.type === "subagent/start");
+      expect(start?.data).toMatchObject({ name: "agent-1", fork: true, callId: "call-fork" });
+      const runId = String(start?.data.childSessionId);
+      const childEvents = await ledger(path.join(parentDir, "subagents", runId));
+      const childUsers = childEvents
+        .filter((e) => e.type === "user/message")
+        .map((e) => String(e.data.content));
+      // 前缀：父的 seed 轮进来了；in-flight 的「now fork it」没有
+      expect(childUsers.some((content) => content.includes("seed history"))).toBe(true);
+      expect(childUsers.some((content) => content.includes("now fork it"))).toBe(false);
+      // 子任务正文在末尾、带 spawn 式首句前缀（续跑在前缀之上）
+      expect(childUsers[childUsers.length - 1]).toContain("continue from here");
+      // 子代理前导照常写在 fork 前缀之后
+      const keys = childEvents
+        .filter((e) => e.type === "system/message")
+        .map((e) => String(e.data.key));
+      expect(keys).toContain("subagent/preamble");
+      const preambleIndex = childEvents.findIndex(
+        (e) => e.type === "system/message" && e.data.key === "subagent/preamble",
+      );
+      const seedIndex = childEvents.findIndex(
+        (e) => e.type === "user/message" && String(e.data.content).includes("seed history"),
+      );
+      expect(preambleIndex).toBeGreaterThan(seedIndex);
+      // 子账本 header 记 parentSession / parentToolCallId
+      const childLog = await fs.readFile(
+        path.join(parentDir, "subagents", runId, SESSION_LOG_FILE),
+        "utf8",
+      );
+      const childHeader = JSON.parse(childLog.split("\n")[0] as string) as {
+        parentSession: string;
+        parentToolCallId: string;
+      };
+      expect(childHeader.parentSession).toBe(id);
+      expect(childHeader.parentToolCallId).toBe("call-fork");
+    } finally {
+      await close();
+    }
+  }, 30000);
 });

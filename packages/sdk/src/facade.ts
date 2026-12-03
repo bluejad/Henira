@@ -28,6 +28,7 @@ import type {
   SessionSummary,
   SessionUiState,
   SubagentInfo,
+  TokenUsage,
   WorkspaceFileContent,
 } from "@henira/protocol";
 
@@ -179,6 +180,8 @@ export interface HeniraFacade {
     limit: number;
     queued: number;
     queueLimit: number;
+    /** 父会话树历次 activation 的 usage 累计（批 2，§11） */
+    usage?: TokenUsage;
     agents: SubagentInfo[];
   }>;
   /** 子会话快照（子会话视图初始渲染；在订从活态投影，历史从账本重建） */
@@ -191,6 +194,9 @@ export interface HeniraFacade {
   ): Promise<RowsPage>;
   /** 停止子代理（= interrupt_agent，stoppedBy=user；已结算 no-op） */
   interruptSubagent(sessionId: string, runId: string): Promise<{ ok: boolean }>;
+  /** 子代理续聊（批 2，subagent.md §5.3）：运行中 = 插话（下一 step 边界进场）；
+   *  已结算 = 从子账本恢复开新一轮（占并发槽，槽满抛错） */
+  sendSubagentMessage(sessionId: string, runId: string, text: string): Promise<{ ok: boolean }>;
   /** 设置读（settings.json；凭据永不出现，D-030） */
   getSettings(): Promise<SettingsData>;
   /** 设置写（程序写；data-directory §2.3） */

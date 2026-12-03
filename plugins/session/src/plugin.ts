@@ -26,8 +26,9 @@ export interface SessionPluginOptions {
     depth: 1;
   };
   /** 父会话级允许快照种子（M5 批 1，subagent.md §8）：开档时落 `source:"delegation"` 的
-   *  approval/decided 事件（规则级 + 工具级）；agentHost 建子会话时喂入 */
-  delegation?: { rules: PermissionRule[]; tools: string[] };
+   *  approval/decided 事件（规则级 + 工具级）；agentHost 建子会话时喂入。
+   *  resnapshot（M5 批 2）= 续聊 / fork activation 重快照（先 cleared 再种当前） */
+  delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
   /** 云端归属（D-036）：部署时写入的用户标识，本地缺省 */
   user?: string;
 }

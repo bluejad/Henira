@@ -226,3 +226,89 @@ test("子代理真 key：越界 shell → 快照外自动拒（子账本拒绝�
   await page.waitForTimeout(800);
   await shot(page, `subagent-boundary-${model?.replace("/", "-")}.png`);
 });
+
+test("子代理真 key（批 2）：子会话 composer 续聊 → 第二次结算通知；子代理面板上屏", async ({
+  page,
+}) => {
+  const settings = (await (await fetch(`${base}/api/settings`)).json()) as { model?: string };
+  const model = MODEL_OVERRIDE !== "" ? MODEL_OVERRIDE : settings.model;
+  expect(model, "需要可用模型（settings 默认或 HENIRA_REAL_MODEL）").toBeTruthy();
+  if (MODEL_OVERRIDE !== "" && model !== settings.model) {
+    await fetch(`${base}/api/settings`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model }),
+    });
+  }
+
+  const scratch = path.join(os.tmpdir(), `henira-subagent-resume-${Date.now()}`);
+  await fs.mkdir(scratch, { recursive: true });
+  await fs.writeFile(path.join(scratch, "alpha.txt"), "alpha", "utf8");
+  const created = (await (
+    await fetch(`${base}/api/sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cwd: scratch }),
+    })
+  ).json()) as { id: string };
+  const id = created.id;
+
+  const auth = token === "" ? "" : `?token=${token}`;
+  await fetch(`${base}/api/ui-state`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ lastSessionId: id }),
+  });
+  await page.goto(`${base}/${auth}`);
+  await page.waitForSelector(".henira-sessions li", { timeout: 30_000 });
+  await page.waitForTimeout(500);
+
+  await sendPrompt(
+    page,
+    "请用 subagent 工具派一个 general-purpose 子代理（description 写「续聊探针」），任务：列出当前工作目录里的文件名，然后用一句话报告。拿到结果后原样转述。",
+  );
+  const first = await waitForSettled(id);
+  const runId = first.childSessionId;
+  expect(first.status).toBe("completed");
+
+  // 打开子会话视图（卡片按钮）→ composer 可见 → 发第二条消息触发续聊
+  await page.waitForSelector(".henira-subagent-open", { timeout: 30_000 });
+  await page.click(".henira-subagent-open");
+  await page.waitForSelector(".henira-subagent-composer-input", { timeout: 30_000 });
+  await page.waitForTimeout(500);
+  await shot(page, `subagent-batch2-child-${model?.replace("/", "-")}.png`);
+
+  const noticesBefore = (await snapshot(id)).rows.filter((row) => row.kind === "notice").length;
+  await page.fill(".henira-subagent-composer-input", "用一句话说出你看到的第一行内容。");
+  await page.click(".henira-subagent-composer-send");
+
+  // 第二次 activation 结算：父快照通知行 +1、子代理回到 completed（不赌固定时长）
+  const deadline = Date.now() + 180_000;
+  for (;;) {
+    const notices = (await snapshot(id)).rows.filter((row) => row.kind === "notice").length;
+    const agents = await listSubagents(id);
+    const agent = agents.find((item) => item.childSessionId === runId);
+    if (
+      notices > noticesBefore &&
+      agent !== undefined &&
+      !["queued", "running"].includes(agent.status)
+    ) {
+      break;
+    }
+    if (Date.now() > deadline) throw new Error("subagent resume did not settle");
+    await page.waitForTimeout(1000);
+  }
+  await page.waitForTimeout(800);
+  await shot(page, `subagent-batch2-resumed-${model?.replace("/", "-")}.png`);
+  // 子账本两次 activation 的文本都在（快照可读）
+  const child = await childSnapshot(id, runId);
+  expect(child.rows.filter((row) => row.kind === "assistant").length).toBeGreaterThanOrEqual(2);
+
+  // 子代理面板：右栏 ⌄ 清单 → 「子代理面板」→ 行可见
+  await page.click(".henira-right-tabs .henira-iconbtn");
+  await page.click("text=子代理面板");
+  await page.waitForSelector(".henira-subagent-panel", { timeout: 15_000 });
+  expect(await page.locator(".henira-subagent-panel-row").count()).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await shot(page, `subagent-batch2-panel-${model?.replace("/", "-")}.png`);
+});

@@ -45,6 +45,7 @@ import {
   repairSessionLedger,
   SESSION_LOG_FILE,
   type SessionHandle,
+  seedForkLedger,
   sessionPlugin,
 } from "@henira/plugin-session";
 import { shellPlugin } from "@henira/plugin-shell";
@@ -399,7 +400,7 @@ export class SessionRegistry {
     child?: {
       registerAllow: readonly string[];
       maxTurns?: number;
-      delegation?: { rules: PermissionRule[]; tools: string[] };
+      delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
     };
   }): ServiceDefinition<unknown>[] {
     const configured = this.#opts.plugins;
@@ -468,7 +469,7 @@ export class SessionRegistry {
         registerAllow: readonly string[];
         maxTurns?: number;
         /** 父会话级允许快照种子（§8）：agentHost 在子会话开档时喂入 */
-        delegation?: { rules: PermissionRule[]; tools: string[] };
+        delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
       };
       parentSession?: string;
       parentToolCallId?: string;
@@ -907,7 +908,7 @@ export class SessionRegistry {
       registerAllow: readonly string[];
       maxTurns?: number;
       /** 父会话级允许快照种子（§8）：开档时落 delegation 审计事件 */
-      delegation?: { rules: PermissionRule[]; tools: string[] };
+      delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
     };
   }): Promise<SessionEntry> {
     const { id, cwd, directory } = input;
@@ -1371,11 +1372,49 @@ export class SessionRegistry {
             // 在此刻种入子账本——子账本单看即可重建「它被授予过什么」（source:"delegation"）。
             // 快照点 = 本 activation 起点（直接启动路径即派发时刻；排队项沿用派发时快照）
             const allowance = sessionAllowance(parentEntry.ctx.get("session").events());
-            const delegation =
-              allowance.rules.length > 0 || allowance.tools.size > 0
-                ? { rules: allowance.rules, tools: [...allowance.tools] }
-                : undefined;
             const directory = path.join(parent.directory, "subagents", input.runId);
+            const subagent = {
+              name: input.name,
+              agent: input.agent,
+              model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
+              depth: 1 as const,
+            };
+            const childHeader: import("@henira/protocol").SessionHeader = {
+              version: 1,
+              id: input.runId,
+              createdAt: Date.now(),
+              cwd: input.cwd,
+              parentSession: parent.id,
+              parentToolCallId: input.parentToolCallId,
+              subagent,
+            };
+            // fork 子代理（§5.2/§7.3）：先把父账本最后一个 turn/end 之前的前缀写成子账本；
+            // 重启后 send_message 续聊时子账本已存在 = 恢复（不重复前导）
+            const isFork = input.forkAtSeq !== undefined;
+            if (isFork) {
+              await seedForkLedger({
+                targetDir: directory,
+                header: childHeader,
+                sourceEvents: parentEntry.ctx.get("session").events(),
+                atSeq: input.forkAtSeq,
+              });
+            }
+            const hasLedger =
+              isFork ||
+              (await fs
+                .stat(path.join(directory, SESSION_LOG_FILE))
+                .then((stat) => stat.size > 0)
+                .catch(() => false));
+            // 续聊 / fork = activation 重快照（§8）：先清空子账本旧会话允许再种当前允许；
+            // 父已无允许也要落 revoked（新策略胜旧快照）
+            const delegation =
+              allowance.rules.length > 0 || allowance.tools.size > 0 || hasLedger
+                ? {
+                    rules: allowance.rules,
+                    tools: [...allowance.tools],
+                    ...(hasLedger ? { resnapshot: true } : {}),
+                  }
+                : undefined;
             const entry = await registry.#mount({
               id: input.runId,
               cwd: input.cwd,
@@ -1383,12 +1422,7 @@ export class SessionRegistry {
               child: {
                 parentSession: parent.id,
                 parentToolCallId: input.parentToolCallId,
-                subagent: {
-                  name: input.name,
-                  agent: input.agent,
-                  model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
-                  depth: 1,
-                },
+                subagent,
                 registerAllow: input.tools.allow,
                 ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
                 ...(delegation !== undefined ? { delegation } : {}),
@@ -1396,23 +1430,36 @@ export class SessionRegistry {
             });
             registry.#children.set(input.runId, { entry, parentSessionId: parent.id });
 
-            // spawn 前导（§7.3）：system/message preamble + role（工种正文非空才写）。
-            // turn 锚用 "spawn"——首个 activation 的 turn 由 loop 自己开
             const childSession = entry.ctx.get("session");
-            await childSession.append({
-              type: "system/message",
-              data: {
-                turn: "spawn",
-                step: 0,
-                content: SessionRegistry.CHILD_PREAMBLE,
-                key: "subagent/preamble",
-              },
-            });
-            if (input.systemPrompt.trim() !== "") {
+            if (hasLedger) {
+              // 装载前置账本补投影（#mount 不走 onAppend——恢复 / fork 同款补账）
+              for (const event of childSession.events()) entry.projection.ingest(event);
+              entry.projection.finalizeHangingCompactions();
+              await registry.#restoreContext(entry);
+            }
+            // spawn 前导（§7.3）：system/message preamble + role（工种正文非空才写）。
+            // turn 锚用 "spawn"——首个 activation 的 turn 由 loop 自己开。恢复（续聊）不重写
+            if (isFork || !hasLedger) {
               await childSession.append({
                 type: "system/message",
-                data: { turn: "spawn", step: 0, content: input.systemPrompt, key: "subagent/role" },
+                data: {
+                  turn: "spawn",
+                  step: 0,
+                  content: SessionRegistry.CHILD_PREAMBLE,
+                  key: "subagent/preamble",
+                },
               });
+              if (input.systemPrompt.trim() !== "") {
+                await childSession.append({
+                  type: "system/message",
+                  data: {
+                    turn: "spawn",
+                    step: 0,
+                    content: input.systemPrompt,
+                    key: "subagent/role",
+                  },
+                });
+              }
             }
 
             // 活动快照（list_agents.activity 数据源）：子总线 step/start·end + 工具事件维护。
@@ -1478,8 +1525,14 @@ export class SessionRegistry {
                 );
               },
               async send(message) {
-                // 插话进子 loop（step 边界进场）；批 2 send_message 工具消费同一路径
-                await entry.ctx.get("loop").send(message, { steer: true });
+                // 插话进子 loop（step 边界进场）；批 2 send_message 工具消费同一路径。
+                // 只在 activation 真正在跑时插话——loop 空闲时 send 会直接开新回合，没有
+                // run() 收结算（账外回合）；这个窗口里让调用方重试（已结算 → 续聊重装配）
+                const loop = entry.ctx.get("loop");
+                if (!loop.isBusy()) {
+                  throw new Error("subagent is not running an activation; retry to resume it");
+                }
+                await loop.send(message, { steer: true });
               },
               async interrupt(reason) {
                 interruptReason = reason;

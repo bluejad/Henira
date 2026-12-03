@@ -323,6 +323,19 @@ const schemas: Record<string, z.ZodType> = {
     name: z.string().min(1),
     text: z.string(),
   }),
+  // 无进展提醒（批 2，subagent.md §9）：只提醒不杀；settleId = `<runId>#stall#<n>`，
+  // NoticeRow 行号由它派生；模型可见投递另走 user/message source=subagent-stall
+  "subagent/stall": z.object({
+    turn: z.string().min(1),
+    step: z.number().int().nonnegative(),
+    settleId: z.string().min(1),
+    name: z.string().min(1),
+    childSessionId: z.string().min(1),
+    /** 距最近一次进展的毫秒数（= 本档提醒间隔） */
+    idleMs: z.number().int().nonnegative(),
+    /** 模型/UI 可见文案（说明这是状态报告不是失败） */
+    text: z.string(),
+  }),
   "subagent/settled": z.object({
     turn: z.string().min(1),
     step: z.number().int().nonnegative(),

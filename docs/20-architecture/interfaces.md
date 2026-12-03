@@ -696,29 +696,39 @@ interface ShellService {
 - **非零退出码不是 isError**：`[exit code: N]` 计入内容由模型判读；spawn 级失败（命令不存在等）→ isError；
 - **env**：父环境 + 输出净化覆盖（`NO_COLOR/TERM/PAGER/GIT_PAGER`）+ `HENIRA_PROJECT_DIR`，spec.env 显式项总赢；**不洗敏感名**——shell 以用户身份跑（审批链是闸），与 MCP stdio 的清洗（防外部 server 侧信道）是两个场景。
 
-## subagent（官方插件族；对外形状 = SubagentService + AgentHostService，M5 批 1 定稿落码）
+## subagent（官方插件族；对外形状 = SubagentService + AgentHostService，M5 批 1 定稿、批 2 补齐）
 
-> 设计依据 [subagent.md](./subagent.md) v1.4（已批准 2026-12-03）；本节 = §19 八项的落码定稿记录。两个槽：`subagents`（plugin-subagent 服务件）与 `agentHost`（宿主 server / SDK runtime 双形态同构提供）。深度 1 是结构锁：子 harness 不装 plugin-subagent(-tools)，工具注册面白名单（`toolsPlugin({ registerAllow })`）= 执行侧强制（被剔工具强行调用报 unknown tool）。审批永不问：`approvalPlugin({ neverAsk: true })` 不接 interaction 槽，边界自动拒 `reason:"subagent-no-ask"`（§8 / D-039 修订）。
+> 设计依据 [subagent.md](./subagent.md) v1.4（已批准 2026-12-03）；本节 = §19 八项 + 批 2 落码的定稿记录。两个槽：`subagents`（plugin-subagent 服务件）与 `agentHost`（宿主 server / SDK runtime 双形态同构提供）。深度 1 是结构锁：子 harness 不装 plugin-subagent(-tools)，工具注册面白名单（`toolsPlugin({ registerAllow })`）= 执行侧强制（被剔工具强行调用报 unknown tool）。审批永不问：`approvalPlugin({ neverAsk: true })` 不接 interaction 槽，边界自动拒 `reason:"subagent-no-ask"`（§8 / D-039 修订）。
 
 ```ts
 // ── §19 拍板记录（2026-12-03 落码定稿）──
 // 1. agentHost 槽名与签名：槽名 `agentHost`（§7.1 原样）；ChildAgentHandle 增 `activity()`（list_agents.activity 数据源，宿主从子 loop step/start·end + tool-started/finished 维护）。
 // 2. 子会话行订阅：复用既有 SSE——子投影增量按 runId 走同一 fanout（帧自带 sessionId，客户端子会话视图按 id 过滤）；不加新传输事件。子会话初始历史经 client.readSubagentSnapshot → store.applySnapshot 装载（子会话无连接快照帧）。
 // 3. rowId：SubagentRow `s:{turn}:{callId}`（start 二次落账 = queued→running 原位翻转，投影 upsert）；NoticeRow `n:{settleId}`（确定性派生 → 恢复重放幂等）。settled 事件载荷含 turn/step/callId/agent/report（设计 §12.1 表的落码补全——卡片与通知行唯一数据源）。
-// 4. 永不问装配：`approvalPlugin({ neverAsk?: boolean })`——neverAsk 时 inject 收窄掉 interaction；自动拒落在 answerer 位（自动放行层 + full 模式照常走完之后），`decided{decision:"rejected", reason:"subagent-no-ask"}`。approval/decided 增可选 `reason` / `source` / `tool`（v1 只写 "subagent-no-ask" / "delegation"；`tool` 仅 delegation 种子的工具级允许带——规则级走 `rule`）；delegation 种子 = agentHost 取父会话 `sessionAllowance()` 后经 session 开档参数 `delegation` 落子账本 `decided{scope:"session", source:"delegation"}`（首个回合之前，锚 `turn:"spawn"` + repair 通道绕回合包裹闸；幂等 = 账本已有 delegation 事件即不重写；sessionAllowance 照常折叠）。
+// 4. 永不问装配：`approvalPlugin({ neverAsk?: boolean })`——neverAsk 时 inject 收窄掉 interaction；自动拒落在 answerer 位（自动放行层 + full 模式照常走完之后），`decided{decision:"rejected", reason:"subagent-no-ask"}`。approval/decided 增可选 `reason` / `source` / `tool`（v1 只写 "subagent-no-ask" / "delegation"；`tool` 仅 delegation 种子的工具级允许带——规则级走 `rule`）；delegation 种子 = agentHost 取父会话 `sessionAllowance()` 后经 session 开档参数 `delegation` 落子账本 `decided{scope:"session", source:"delegation"}`（首个回合之前，锚 `turn:"spawn"` + repair 通道绕回合包裹闸；首开幂等 = 账本已有 delegation 事件即不重写；sessionAllowance 照常折叠）。
 // 5. 执行侧强制：`toolsPlugin({ registerAllow?: readonly string[] })`——白名单外静默不注册；模型不可见 + 强行调用报 unknown tool（结构性不可达）。
 // 6. QueuedPrompt notice：`QUEUED_KINDS` 加 "notice"；条目 id = `notice:<settleId>`（对账键 + 幂等）、带 `source` / `settleId`；插话身份（claimSteers 认领）；不可 remove / promote（loop 守卫）；合成投递不解冻中断冻结（send(settleId) 路径跳过 clearPause）；进场落 user/message{source:"subagent-settled", queueId}（冲刷与插话两路都带）；`LoopService.send` 选项加 `source?` / `settleId?`、`run` 选项加 `source?`（子 harness 任务 = "subagent-task"）；`enqueueNotice?` = 只入队不开回合（挂载对账专用）。
 // 7. pluginId:name 裸名别名：不要（设计原判）。插件工种注册名强制 `pluginId:<name||文件名>` 前缀。
 // 8. UI 停止按钮：子代理卡片自带停止（= interrupt_agent，stoppedBy=user）；父会话停止/Esc 不级联杀子代理（§9 取消不杀）；「还有 N 个在跑」级联提示挂后续批。
+
+// ── 批 2 落码补记（2026-12-03）──
+// 9. send_message：`SubagentService.message(name, text)`——运行中 = handle.send（子 loop 插话，step 边界进场；宿主在 loop 空闲窗口拒绝发送，防账外回合，调用方重试即走续聊重装配）；排队中 = 并入任务正文；已结算 = 经 agentHost.create 同 runId 重装配（子账本已有账本 → 跳过 spawn 前导，从账本恢复），新 activation 重落 subagent/start{running}（同 rowId 原位翻回），settleId 按次自增。结算后子 harness 立即 dispose（批 1 只丢引用会悬住文件锁）；续聊等待 settle 窗口关闭再重装配。
+// 10. subagent_fork：dispatch({ fork:true }) → AgentHostCreateInput.forkAtSeq（父账本最后一个 turn/end 的 seq）；宿主 seedForkLedger 把前缀按原 seq/time 写成子账本，再照常追加 preamble / role / 任务消息。当前 in-flight 轮不带；无完成轮从空开始。
+// 11. 父会话 fork 复制规则：只复制切点前缀里 subagent/start 的 runId 子目录（其余整棵跳过）；子账本显式放行（旧过滤按 basename 全跳）；子账本 header.parentSession 改写为新父 id；queue.json 仅留这些 runId 的 notice；前缀里只有 start 没有 settled 的补 interrupted/system settled（复制出来的都是已结算副本）。
+// 12. 无进展提醒：服务件内部 ticker（settings stallNotifyMs 缺省 15min、stallMaxIntervalMs 缺省 4h；档位间隔翻倍）。到点落父账本 `subagent/stall{settleId:"<runId>#stall#<n>", idleMs, text}` + loop.send notice（source:"subagent-stall"）——只提醒不杀；投影出 NoticeRow（source 同词；user/message 不投影 UserRow、不入标题）。
+// 13. 父压缩快照：运行集变化 + compaction/active{active:false} 后写 `system/message key=subagents/state`（运行中优先 + 最近已结算 ≤20 条；description ≤120 码点）。
+// 14. usage 汇总：每次 activation 的 settlement usage 累计进 entry（父子账本不吸收），`SubagentService.familyUsage()` 随 GET /subagents 的 `usage` 返回。
+// 15. 面板与续聊 composer：右栏 tab kind "subagents"（⌄ 面板清单入口）；子会话视图底部 composer 调 sendSubagentMessage；旧宿主缺方法 = 不渲染输入框。
+// 16. activation 重快照（§8）：续聊 / fork 子代理时 agentHost 仍需喂 delegation，且带 `resnapshot:true`——session 开档先落 `approval/revoked{scope:"session"}` 清空旧快照（含 fork 前缀里父会话的历史允许），再种父当前允许；父已无允许也落 revoked。快照内放行 / 快照外自动拒照旧。
 ```
 
-| REST / SDK（批 1 四端点 + 门面四方法，双形态）               | 说明                                                    |
-| ------------------------------------------------------------ | ------------------------------------------------------- |
-| `GET /api/sessions/:id/subagents`                            | 列表 + 容量（`facade.listSubagents`）                   |
-| `GET /api/sessions/:id/subagents/:runId/snapshot`            | 子会话快照（在订取活态投影；历史从子账本重建）          |
-| `GET /api/sessions/:id/subagents/:runId/rows?before=&limit=` | 子会话行翻页（`sliceRowsPage` 同参语义）                |
-| `POST /api/sessions/:id/subagents/:runId/interrupt`          | 停止（= interrupt_agent，stoppedBy=user；已结算 no-op） |
-| `POST /api/sessions/:id/subagents/:runId/messages`           | 续聊——随批 2 send_message 落                            |
+| REST / SDK（批 1 四端点 + 批 2 续聊，双形态）                | 说明                                                                                      |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `GET /api/sessions/:id/subagents`                            | 列表 + 容量 + usage 累计（`facade.listSubagents`）                                        |
+| `GET /api/sessions/:id/subagents/:runId/snapshot`            | 子会话快照（在订取活态投影；历史从子账本重建）                                            |
+| `GET /api/sessions/:id/subagents/:runId/rows?before=&limit=` | 子会话行翻页（`sliceRowsPage` 同参语义）                                                  |
+| `POST /api/sessions/:id/subagents/:runId/interrupt`          | 停止（= interrupt_agent，stoppedBy=user；已结算 no-op）                                   |
+| `POST /api/sessions/:id/subagents/:runId/messages {text}`    | 续聊（`facade.sendSubagentMessage`）：运行中插话 / 已结算恢复新一轮；409 = 槽满或恢复失败 |
 
 ## web（官方插件；对外形状 = WebService，D-096）
 

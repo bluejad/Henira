@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { SessionEvent, SessionHeader } from "@henira/protocol";
+import { atomicWriteFile } from "./atomic.js";
 import { acquireSessionLock, SESSION_LOCK_FILE } from "./lock.js";
 import { SESSION_LOG_FILE, SessionStore } from "./store.js";
 
@@ -29,6 +30,47 @@ const FORKED_TOOL_RESULT =
   "[forked] This tool call has no recorded result at the fork point. " +
   "The parent session may have completed it after the fork; do not retry blindly.";
 
+export interface SeedForkOptions {
+  /** 目标目录（子会话目录；不存在则建） */
+  targetDir: string;
+  /** 子账本 header（id = runId；parentSession / parentToolCallId / subagent 已填） */
+  header: SessionHeader;
+  /** 父账本事件（复制 seq ≤ atSeq 的前缀，seq/time 保原值） */
+  sourceEvents: readonly SessionEvent[];
+  /** 切点；缺省 = 最新（fork 子代理传最后一个 turn/end 的 seq） */
+  atSeq?: number;
+}
+
+/** 子代理 fork 的账本种子（subagent.md §5.2/§7.3，批 2）：把父账本已完成轮前缀写成
+ *  子账本首开内容。目标目录已有账本 = 幂等跳过。前缀捕获一次，之后父账本变化不同步。 */
+export async function seedForkLedger(opts: SeedForkOptions): Promise<void> {
+  const file = path.join(opts.targetDir, SESSION_LOG_FILE);
+  const existing = await fs.stat(file).catch(() => undefined);
+  if (existing !== undefined) {
+    if (existing.size > 0) return; // 已有账本（重启恢复 / 幂等重试）：不重写
+    await fs.rm(file, { force: true }); // 上次失败留下的空文件：按种子重写
+  }
+  const lastSeq =
+    opts.sourceEvents.length > 0 ? opts.sourceEvents[opts.sourceEvents.length - 1].seq : 0;
+  const cut = opts.atSeq ?? lastSeq;
+  if (cut < 0 || cut > lastSeq) throw new ForkCutOutOfRangeError(cut, lastSeq);
+  const prefix = opts.sourceEvents.filter((event) => event.seq <= cut);
+  await fs.mkdir(opts.targetDir, { recursive: true });
+  const lock = await acquireSessionLock(opts.targetDir);
+  let handle: fs.FileHandle | null = null;
+  try {
+    handle = await fs.open(file, "wx");
+    await handle.writeFile(`${JSON.stringify(opts.header)}\n`);
+    for (const event of prefix) await handle.writeFile(`${JSON.stringify(event)}\n`);
+    await handle.sync();
+  } catch (err) {
+    await handle?.close();
+    throw err;
+  } finally {
+    await lock.release();
+  }
+}
+
 export async function forkSession(opts: ForkOptions): Promise<SessionStore> {
   const lastSeq =
     opts.sourceEvents.length > 0 ? opts.sourceEvents[opts.sourceEvents.length - 1].seq : 0;
@@ -39,11 +81,24 @@ export async function forkSession(opts: ForkOptions): Promise<SessionStore> {
   const newId = randomUUID();
   const newDir = path.join(path.dirname(opts.sourceDir), newId);
   await fs.mkdir(newDir, { recursive: true });
-  // 整目录复制（排除日志与锁文件；日志按前缀重写）——文件名常量归 store / lock 两处所有
-  const SKIP = new Set([SESSION_LOG_FILE, SESSION_LOCK_FILE]);
+  // 子代理副本（subagent.md §12.2，M5 批 2）：只复制 start 落在切点之前的子代理——
+  // 切点之后委托的在新父账本里没有记录，复制过去会成孤儿。
+  const copiedRuns = copiedSubagentRuns(prefix);
+  // 整目录复制（排除顶层日志与锁；子账本显式放行——旧过滤按 basename 全跳会只复制
+  // meta 不复制账本）。不属于 copiedRuns 的子目录整棵跳过。
   await fs.cp(opts.sourceDir, newDir, {
     recursive: true,
-    filter: (src) => !SKIP.has(path.basename(src)),
+    filter: (src) => {
+      const base = path.basename(src);
+      if (base === SESSION_LOCK_FILE) return false;
+      const rel = path.relative(opts.sourceDir, src);
+      if (rel === SESSION_LOG_FILE) return false;
+      const parts = rel.split(path.sep);
+      if (parts[0] === "subagents" && parts.length >= 2 && !copiedRuns.has(parts[1])) {
+        return false;
+      }
+      return true;
+    },
   });
 
   const header: SessionHeader = {
@@ -94,6 +149,15 @@ export async function forkSession(opts: ForkOptions): Promise<SessionStore> {
       }
       await store.append({ type: "turn/end", data: { turn: open, reason: "forked" } });
     }
+    if (copiedRuns.size > 0) {
+      // ①子账本 header.parentSession 改写为新父 id（否则新父子代理面板查不到）
+      await rewriteChildHeaders(newDir, newId, copiedRuns);
+      // ②父队列里的 notice 条目只留被复制子代理的（切点后的委托已不存在）
+      await filterForkedNotices(newDir, copiedRuns);
+      // ③复制出来的子代理都是已结算副本：前缀里只有 start 没有 settled 的（切点时仍在
+      //   跑）补一条 interrupted/system 收口——新父 UI 不会挂一张永远 running 的卡
+      await synthesizeUnsettled(store, prefix, copiedRuns);
+    }
     return store;
   } catch (err) {
     await handle?.close();
@@ -113,4 +177,129 @@ function openTurnOf(events: readonly SessionEvent[]): string | null {
     }
   }
   return open;
+}
+
+/** 切点前缀里委托过的子代理 runId（subagent/start 的 childSessionId） */
+function copiedSubagentRuns(events: readonly SessionEvent[]): Set<string> {
+  const runs = new Set<string>();
+  for (const event of events) {
+    if (event.type !== "subagent/start") continue;
+    const child = (event.data as { childSessionId?: unknown }).childSessionId;
+    if (typeof child === "string" && child !== "") runs.add(child);
+  }
+  return runs;
+}
+
+/** 复制出的子账本 header 改写：parentSession → 新父 id（子账本首行整体重写） */
+async function rewriteChildHeaders(
+  newDir: string,
+  newParentId: string,
+  runs: ReadonlySet<string>,
+): Promise<void> {
+  for (const runId of runs) {
+    const file = path.join(newDir, "subagents", runId, SESSION_LOG_FILE);
+    let raw: string;
+    try {
+      raw = await fs.readFile(file, "utf8");
+    } catch {
+      continue; // 子账本缺失（畸形目录）：不阻断 fork
+    }
+    const lines = raw.split("\n");
+    if (lines[0] === undefined || lines[0].trim() === "") continue;
+    try {
+      const header = JSON.parse(lines[0]) as SessionHeader;
+      lines[0] = JSON.stringify({ ...header, parentSession: newParentId });
+      // 整文件重写走原子写：写到一半崩溃不会留下半截子账本（fork 目录半成品可丢弃）
+      await atomicWriteFile(file, lines.join("\n"));
+    } catch {
+      // 坏账本保持原样（reader 装载时另有 fail-closed）
+    }
+  }
+}
+
+/** 新父队列里的 notice 条目过滤：只留引用被复制子代理的（id = `notice:<runId>#<n>`） */
+async function filterForkedNotices(newDir: string, runs: ReadonlySet<string>): Promise<void> {
+  const file = path.join(newDir, "queue.json");
+  let raw: string;
+  try {
+    raw = await fs.readFile(file, "utf8");
+  } catch {
+    return; // 无队列
+  }
+  try {
+    const parsed = JSON.parse(raw) as { version?: number; entries?: unknown };
+    if (!Array.isArray(parsed.entries)) return;
+    const entries = parsed.entries.filter((value) => {
+      const entry = value as { kind?: unknown; id?: unknown };
+      if (entry.kind !== "notice" || typeof entry.id !== "string") return true;
+      const settleId = entry.id.startsWith("notice:") ? entry.id.slice("notice:".length) : "";
+      const runId = settleId.split("#")[0] ?? "";
+      return runs.has(runId);
+    });
+    await fs.writeFile(file, JSON.stringify({ ...parsed, entries }, null, 2));
+  } catch {
+    // 坏队列不阻断 fork（队列不是事实源）
+  }
+}
+
+/** 已结算副本收口：前缀里 open 的 start（切点时仍在跑）补 interrupted/system settled */
+async function synthesizeUnsettled(
+  store: SessionStore,
+  events: readonly SessionEvent[],
+  runs: ReadonlySet<string>,
+): Promise<void> {
+  interface OpenStart {
+    turn: string;
+    step: number;
+    name: string;
+    agent: string;
+    callId: string;
+    runId: string;
+    activation: number;
+  }
+  const open = new Map<string, OpenStart>();
+  const activations = new Map<string, number>();
+  for (const event of events) {
+    const data = event.data as Record<string, unknown>;
+    if (event.type === "subagent/start") {
+      const name = typeof data.name === "string" ? data.name : undefined;
+      const child = typeof data.childSessionId === "string" ? data.childSessionId : undefined;
+      if (name === undefined || child === undefined || !runs.has(child)) continue;
+      const activation = (activations.get(name) ?? 0) + 1;
+      activations.set(name, activation);
+      open.set(name, {
+        turn: typeof data.turn === "string" ? data.turn : "forked",
+        step: typeof data.step === "number" ? data.step : 0,
+        name,
+        agent: typeof data.agent === "string" ? data.agent : "unknown",
+        callId: typeof data.callId === "string" ? data.callId : `fork-${child}`,
+        runId: child,
+        activation,
+      });
+    } else if (event.type === "subagent/settled") {
+      const name = typeof data.name === "string" ? data.name : undefined;
+      if (name !== undefined) open.delete(name);
+    }
+  }
+  for (const info of open.values()) {
+    await store.append({
+      type: "subagent/settled",
+      data: {
+        turn: info.turn,
+        step: info.step,
+        settleId: `${info.runId}#${info.activation}`,
+        name: info.name,
+        childSessionId: info.runId,
+        runId: info.runId,
+        agent: info.agent,
+        callId: info.callId,
+        status: "interrupted",
+        stoppedBy: "system",
+        report: "",
+        usage: { inputTokens: 0, outputTokens: 0 },
+        toolUseCount: 0,
+        durationMs: 0,
+      },
+    });
+  }
 }

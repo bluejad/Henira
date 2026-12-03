@@ -104,7 +104,7 @@ interface SessionHeader {
 
 ### 2.5 `ignorable` 与 `surfaceOp` 的边界
 
-- `ignorable` 只回答"不认识这个事件时能不能跳过"，**不表示事件不重要**——对话事实与审计事实**永不**标 `true`；默认 false 就是 fail-closed 在事件层的形态。例外两例（均为 session 包注册的基础事件、停用所属插件后旧账本仍可打开）：`compaction/*` 标 `ignorable: true`（观测值/界面状态，不是审计事实，compaction.md I-11）；`subagent/*` **不标**（委托与结算是事实，M5 批 1 落码——停用子代理插件后含 `subagent/*` 的旧会话照常打开、卡片照常投影，[subagent.md](./subagent.md) §12.1）；
+- `ignorable` 只回答"不认识这个事件时能不能跳过"，**不表示事件不重要**——对话事实与审计事实**永不**标 `true`；默认 false 就是 fail-closed 在事件层的形态。例外两例（均为 session 包注册的基础事件、停用所属插件后旧账本仍可打开）：`compaction/*` 标 `ignorable: true`（观测值/界面状态，不是审计事实，compaction.md I-11）；`subagent/*` **不标**（委托、结算与无进展提醒是事实，M5 批 1/批 2 落码——停用子代理插件后含 `subagent/*` 的旧会话照常打开、卡片照常投影，[subagent.md](./subagent.md) §12.1）；
 - `surfaceOp` 只出现在三个消息类事件上：缺省 `'append'`，或 `{op:'replace', startSeq, endSeq}`。它是**压缩唯一的机制入口**（§4），也是插件唯一能影响派生历史的合法方式。
 
 ## 3. 注册表与派生清单（已定）

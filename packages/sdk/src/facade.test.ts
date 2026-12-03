@@ -6,15 +6,17 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ServiceDefinition } from "@henira/kernel";
-import { mockFinish, mockText, mockToolCall, mockUsage } from "@henira/llm-mock";
+import { type MockEntry, mockFinish, mockText, mockToolCall, mockUsage } from "@henira/llm-mock";
 import { projectKey } from "@henira/plugin-session";
 import type {
   InteractionAnswer,
   InteractionRequest,
   InteractionService,
+  LlmRequest,
   LlmService,
   Row,
   ServerFrame,
+  StreamEvent,
   ToolRow,
 } from "@henira/protocol";
 import { WORKSPACE_FILE_MAX_BYTES } from "@henira/protocol";
@@ -1457,6 +1459,79 @@ describe.each(forms.map((f) => [f.name, f] as const))("排队卡（E1）双形�
     expect(done.state.busy).toBe(false);
     void kept;
   });
+
+  it("subagent 双形态（批 2）：派发→列表 usage→子快照/翻页→sendSubagentMessage 续聊", async () => {
+    const isChild = (req: LlmRequest): boolean =>
+      req.messages.some(
+        (message) =>
+          message.role === "system" &&
+          message.content.includes("You are a subagent spawned by another session"),
+      );
+    const lastUser = (req: LlmRequest): string => {
+      for (let i = req.messages.length - 1; i >= 0; i -= 1) {
+        const message = req.messages[i];
+        if (message?.role === "user") {
+          return typeof message.content === "string" ? message.content : "";
+        }
+      }
+      return "";
+    };
+    const hasToolResult = (req: LlmRequest): boolean =>
+      req.messages.some((message) => message.role === "tool");
+    const route = (req: LlmRequest): readonly StreamEvent[] => {
+      if (isChild(req)) {
+        if (lastUser(req).includes("ping")) {
+          return [mockText("pong"), mockUsage({ inputTokens: 5, outputTokens: 1 }), mockFinish()];
+        }
+        return [
+          mockText("child done"),
+          mockUsage({ inputTokens: 5, outputTokens: 1 }),
+          mockFinish(),
+        ];
+      }
+      if (lastUser(req).includes("<subagent-result")) {
+        return [mockText("acknowledged"), mockFinish()];
+      }
+      if (!hasToolResult(req)) {
+        return [
+          mockToolCall(
+            "call-1",
+            "subagent",
+            JSON.stringify({ description: "probe", prompt: "do the work" }),
+          ),
+          mockFinish("tool-calls"),
+        ];
+      }
+      return [mockText("dispatched"), mockFinish()];
+    };
+    const { facade } = await form.make([route as MockEntry]);
+    const session = await facade.createSession();
+    await facade.prompt(session.id, "go");
+
+    const first = await waitFor(async () => {
+      const list = await facade.listSubagents(session.id);
+      return list.agents[0]?.status === "completed" ? list : undefined;
+    }, 15_000);
+    expect(first.agents[0]?.name).toBe("agent-1");
+    expect(first.usage).toMatchObject({ inputTokens: 5 });
+    const runId = first.agents[0]?.childSessionId as string;
+
+    const childSnap = await facade.readSubagentSnapshot(session.id, runId);
+    expect(childSnap.rows.some((row) => row.kind === "assistant")).toBe(true);
+    const page = await facade.subagentRows(session.id, runId);
+    expect(Array.isArray(page.rows)).toBe(true);
+
+    // 已结算续聊 → 子账本开新一轮；usage 累计到 10
+    const receipt = await facade.sendSubagentMessage(session.id, runId, "ping");
+    expect(receipt.ok).toBe(true);
+    const second = await waitFor(async () => {
+      const list = await facade.listSubagents(session.id);
+      return list.usage?.inputTokens === 10 ? list : undefined;
+    }, 15_000);
+    expect(second.agents[0]?.status).toBe("completed");
+    expect(second.agents[0]?.usage).toMatchObject({ inputTokens: 5 });
+    expect(await facade.interruptSubagent(session.id, runId)).toEqual({ ok: true }); // 已结算 no-op
+  }, 30_000);
 });
 
 describe("client 独有：HttpError 带 status（R175 settle 分型——404 当已解决的判别依据）", () => {

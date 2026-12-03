@@ -408,6 +408,7 @@ export function createApp(deps: AppDeps): Hono {
       limit: capacity.limit,
       queued: capacity.queued,
       queueLimit: capacity.queueLimit,
+      usage: subagents.familyUsage(),
       agents: subagents.list(),
     });
   });
@@ -459,6 +460,27 @@ export function createApp(deps: AppDeps): Hono {
     if (info === undefined) return c.json({ error: "subagent not found" }, 404);
     const ok = await subagents.interrupt(info.name, "user");
     return c.json({ ok });
+  });
+
+  // 续聊（批 2，subagent.md §13.3）：运行中 = 插话；已结算 = 从子账本恢复开新一轮。
+  // 槽满 / 工种消失等失败 → 409（客户端可重试或改用 subagent 工具路径）
+  app.post("/api/sessions/:id/subagents/:runId/messages", async (c) => {
+    const runId = c.req.param("runId");
+    if (!SUBAGENT_RUN_ID_RE.test(runId)) return c.json({ error: "invalid runId" }, 400);
+    const subagents = await subagentsOf(c);
+    if (subagents === undefined) return c.json({ error: "subagents unavailable" }, 404);
+    const info = subagents.list().find((agent) => agent.childSessionId === runId);
+    if (info === undefined) return c.json({ error: "subagent not found" }, 404);
+    const parsed = z
+      .object({ text: z.string().trim().min(1) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "text required" }, 400);
+    try {
+      const result = await subagents.message(info.name, parsed.data.text);
+      return c.json(result);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
+    }
   });
 
   // useResource 数据泵单跳（plugins.md §4 / D-064）：所有权闸（地址 pluginId 必须 = 调用方

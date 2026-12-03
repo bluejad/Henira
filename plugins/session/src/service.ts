@@ -27,11 +27,13 @@ export async function createSession(opts: CreateSessionOptions): Promise<Session
   return wrapStore(store);
 }
 
-/** 父会话级允许快照种子（M5 批 1，subagent.md §8）：写成
+/** 父会话级允许快照种子（M5 批 1/批 2，subagent.md §8）：写成
  *  `approval/decided{scope:"session", source:"delegation"}`（规则级 + 工具级各一条）。
  *  首开写一次——账本已含 delegation 事件（重开/重试）= 不重写（幂等）。
- *  锚 `turn:"spawn"` 且走 repair 通道：种子是设置类审计、写在首个回合之前，不受回合
- *  包裹闸约束（与 approval/invalidated 的修理通道同路）。 */
+ *  续聊 / fork 子代理的 activation 重快照（resnapshot）：先 `approval/revoked{scope:"session"}`
+ *  清空旧快照（含 fork 前缀里父会话的历史允许），再种当前允许——新策略胜旧快照。
+ *  锚 `turn:"spawn"` / `turn:"resume"` 且走 repair 通道：种子是设置类审计、写在首个回合
+ *  之前，不受回合包裹闸约束（与 approval/invalidated 的修理通道同路）。 */
 async function seedDelegation(
   store: SessionStore,
   seeds: CreateSessionOptions["delegation"],
@@ -44,10 +46,20 @@ async function seedDelegation(
         event.type === "approval/decided" &&
         (event.data as { source?: unknown }).source === "delegation",
     );
-  if (already) return;
+  const resnapshot = seeds.resnapshot === true;
+  if (!resnapshot && already) return;
+  const turn = resnapshot ? "resume" : "spawn";
+  // 无条件落 revoked = 新快照边界（审计可见「这一 activation 重新取过权限」；
+  // 空快照也要显式清掉上一 activation 的允许）
+  if (resnapshot) {
+    await store.append(
+      { type: "approval/revoked", data: { turn, step: 0, scope: "session" } },
+      { repair: true },
+    );
+  }
   let index = 0;
   const anchor = {
-    turn: "spawn",
+    turn,
     step: 0,
     decision: "allowed-once" as const,
     scope: "session",
@@ -56,14 +68,28 @@ async function seedDelegation(
   for (const rule of seeds.rules) {
     index += 1;
     await store.append(
-      { type: "approval/decided", data: { ...anchor, requestId: `delegation-${index}`, rule } },
+      {
+        type: "approval/decided",
+        data: {
+          ...anchor,
+          requestId: `${resnapshot ? "resume" : "delegation"}-${index}`,
+          rule,
+        },
+      },
       { repair: true },
     );
   }
   for (const tool of seeds.tools) {
     index += 1;
     await store.append(
-      { type: "approval/decided", data: { ...anchor, requestId: `delegation-${index}`, tool } },
+      {
+        type: "approval/decided",
+        data: {
+          ...anchor,
+          requestId: `${resnapshot ? "resume" : "delegation"}-${index}`,
+          tool,
+        },
+      },
       { repair: true },
     );
   }

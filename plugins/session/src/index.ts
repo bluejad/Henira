@@ -9,7 +9,13 @@ export {
   isDrivesRoot,
   sameCwd,
 } from "./dir-registry.js";
-export { ForkCutOutOfRangeError, type ForkOptions, forkSession } from "./fork.js";
+export {
+  ForkCutOutOfRangeError,
+  type ForkOptions,
+  forkSession,
+  type SeedForkOptions,
+  seedForkLedger,
+} from "./fork.js";
 export { acquireSessionLock, type SessionLock, SessionLockedError } from "./lock.js";
 export { type SessionPluginOptions, sessionPlugin } from "./plugin.js";
 export { isProjectKey, projectKey } from "./project-key.js";

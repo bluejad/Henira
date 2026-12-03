@@ -7,7 +7,7 @@
 
 import { type ReactNode, useRef, useState } from "react";
 import type { WebPart, WebPartContext } from "../types.js";
-import { SubagentSessionView } from "./conversation/subagent.js";
+import { SubagentSessionView, SubagentsPanelView } from "./conversation/subagent.js";
 import { useDismiss } from "./dropdown.js";
 import {
   ArrowsInGlyph,
@@ -61,6 +61,17 @@ export const RightPanel: WebPart = (ctx: WebPartContext): ReactNode => {
     persist({ active: id, tabs: [...tabs, { id, kind: "blank" }] });
   };
 
+  /** 子代理面板（M5 批 2）：固定 id 的常驻 tab——已开则只激活 */
+  const openSubagents = (): void => {
+    const id = "subagents-panel";
+    const existing = tabs.find((tab) => tab.id === id);
+    if (existing === undefined) {
+      persist({ active: id, tabs: [...tabs, { id, kind: "subagents" }] });
+    } else {
+      persist({ active: id });
+    }
+  };
+
   // 收起态由框架件直接不渲染本件（R194：去掉窄轨；重开入口见 LayoutFrame 中列 header）
   if (!open) return null;
 
@@ -83,6 +94,7 @@ export const RightPanel: WebPart = (ctx: WebPartContext): ReactNode => {
       active={active}
       onSelect={select}
       onNew={newTab}
+      onOpenSubagents={openSubagents}
       onClose={closeTab}
       onCollapse={() => persist({ open: false })}
     />
@@ -96,6 +108,7 @@ function RightPanelView(props: {
   active: string | null;
   onSelect(id: string): void;
   onNew(): void;
+  onOpenSubagents(): void;
   onClose(id: string): void;
   onCollapse(): void;
 }): ReactNode {
@@ -116,6 +129,7 @@ function RightPanelView(props: {
     }
     if (tab.kind === "preview-image") return tab.title ?? ctx.t("preview.image");
     if (tab.kind === "subagent") return tab.title ?? ctx.t("subagent.tab");
+    if (tab.kind === "subagents") return tab.title ?? ctx.t("subagent.panelTab");
     return tab.kind;
   };
 
@@ -172,6 +186,17 @@ function RightPanelView(props: {
                   {Part.name}
                 </button>
               ))}
+              <button
+                type="button"
+                role="menuitem"
+                className="henira-menu-item"
+                onClick={() => {
+                  props.onOpenSubagents();
+                  setListOpen(false);
+                }}
+              >
+                {ctx.t("subagent.panel")}
+              </button>
             </span>
           ) : null}
         </span>
@@ -292,6 +317,13 @@ function RightPanelView(props: {
             return (
               <div key={tab.id} className="henira-right-subagent">
                 <SubagentSessionView ctx={ctx} runId={tab.childSessionId} />
+              </div>
+            );
+          }
+          if (tab.kind === "subagents") {
+            return (
+              <div key={tab.id} className="henira-right-subagent">
+                <SubagentsPanelView ctx={ctx} />
               </div>
             );
           }

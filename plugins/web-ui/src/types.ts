@@ -31,6 +31,7 @@ import type {
   SessionSummary,
   SessionUiState,
   SubagentInfo,
+  TokenUsage,
   ToolRow,
   WorkspaceFileContent,
 } from "@henira/protocol";
@@ -180,6 +181,8 @@ export interface HeniraClientLike {
     limit: number;
     queued: number;
     queueLimit: number;
+    /** 父会话树 usage 累计（M5 批 2） */
+    usage?: TokenUsage;
     agents: SubagentInfo[];
   }>;
   /** 子会话快照（可选，M5 批 1：子会话视图初始装载；历史会话走账本重建） */
@@ -192,6 +195,8 @@ export interface HeniraClientLike {
   ): Promise<RowsPage>;
   /** 停止子代理（可选，M5 批 1：= interrupt_agent，stoppedBy=user） */
   interruptSubagent?(sessionId: string, runId: string): Promise<{ ok: boolean }>;
+  /** 子代理续聊（可选，M5 批 2：运行中插话 / 已结算恢复新一轮；缺方法 = 子会话不渲染输入框） */
+  sendSubagentMessage?(sessionId: string, runId: string, text: string): Promise<{ ok: boolean }>;
   /** 插件清单（可选——设置弹窗插件页数据源；批 C：状态 enabled≠loaded + 指纹；C5 起 mcp 槽信息） */
   listPlugins?(): Promise<{
     plugins: Array<{

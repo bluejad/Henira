@@ -25,6 +25,12 @@ import {
   SUBAGENT_MAX_QUEUED,
   SUBAGENT_NAME_PATTERN,
   SUBAGENT_REPORT_LIMIT,
+  SUBAGENT_STALL_MAX_INTERVAL_MS,
+  SUBAGENT_STALL_NOTIFY_MS,
+  SUBAGENT_STALL_SOURCE,
+  SUBAGENT_STATE_DESCRIPTION_MAX,
+  SUBAGENT_STATE_KEY,
+  SUBAGENT_STATE_MAX,
   SUBAGENT_STILL_RUNNING_MAX,
   type SubagentActivity,
   type SubagentInfo,
@@ -32,6 +38,7 @@ import {
   type SubagentSettings,
   type SubagentSnapshot,
   type SubagentStatus,
+  type TokenUsage,
 } from "@henira/protocol";
 import { collapseKinds, discoverKinds } from "./agents.js";
 import { childOutcomeFromLedger, readChildLedger, truncateReport, wrapNotice } from "./report.js";
@@ -97,6 +104,20 @@ interface BookEntry {
   pendingStop?: "user" | "model" | "system";
   /** 已结算次数（settleId = `<runId>#<n>`；批 2 续聊按次自增） */
   activations: number;
+  /** 历次 activation 的 usage 累计（批 2 familyUsage；父 token 预算不吸收） */
+  usageTotal: TokenUsage;
+  /** 无进展提醒档位（批 2）：0 = 距首档；每次提醒 +1，进展恢复归零 */
+  stallLevel: number;
+  /** 档位基线（最近一次进展的毫秒时间；进展变化才归零） */
+  stallBase: number;
+  /** 无进展提醒计数（settleId = `<runId>#stall#<n>` 的 n） */
+  stallCount: number;
+  /** 收尾进行中（settle 窗口：状态已落终态、句柄尚未 dispose）——续聊/收尾要等它，
+   *  否则会撞子会话文件锁（批量续聊测试暴露的竞态） */
+  settling?: Promise<void>;
+  /** 续聊重装配进行中（并发 send_message 到同一已结算子代理时串行化——后到者等它完成，
+   *  再作为新 activation 的插话进场） */
+  resuming?: Promise<void>;
   /** 派发（activation 起点）的父会话记忆快照（子 run 的 PromptOptions） */
   snapshot: SubagentSnapshot;
 }
@@ -138,6 +159,23 @@ async function atomicWriteJson(filePath: string, value: unknown): Promise<void> 
 }
 
 const isTerminal = (status: SubagentStatus): boolean => status !== "queued" && status !== "running";
+
+/** usage 累计（familyUsage；字段全可缺省——只加出现过的键） */
+const USAGE_FIELDS = [
+  "inputTokens",
+  "outputTokens",
+  "cacheReadTokens",
+  "cacheWriteTokens",
+  "reasoningTokens",
+] as const;
+function addUsage(total: TokenUsage, delta: TokenUsage): TokenUsage {
+  const out: TokenUsage = { ...total };
+  for (const key of USAGE_FIELDS) {
+    const value = delta[key];
+    if (typeof value === "number") out[key] = (out[key] ?? 0) + value;
+  }
+  return out;
+}
 
 /** 子账本 turn/end reason → 结算状态（恢复路；终态词表） */
 function outcomeStatus(reason: string): "completed" | "error" | "interrupted" {
@@ -181,6 +219,8 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         maxActive: SUBAGENT_MAX_ACTIVE,
         maxQueued: SUBAGENT_MAX_QUEUED,
         reportLimit: SUBAGENT_REPORT_LIMIT,
+        stallNotifyMs: SUBAGENT_STALL_NOTIFY_MS,
+        stallMaxIntervalMs: SUBAGENT_STALL_MAX_INTERVAL_MS,
       };
       const refreshLimits = async (): Promise<void> => {
         const s = (await config.get<SubagentSettings>("plugin-subagent")) ?? {};
@@ -192,6 +232,14 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           typeof s.reportLimit === "number" && s.reportLimit > 0
             ? s.reportLimit
             : SUBAGENT_REPORT_LIMIT;
+        cachedLimits.stallNotifyMs =
+          typeof s.stallNotifyMs === "number" && s.stallNotifyMs > 0
+            ? s.stallNotifyMs
+            : SUBAGENT_STALL_NOTIFY_MS;
+        cachedLimits.stallMaxIntervalMs =
+          typeof s.stallMaxIntervalMs === "number" && s.stallMaxIntervalMs > 0
+            ? s.stallMaxIntervalMs
+            : SUBAGENT_STALL_MAX_INTERVAL_MS;
       };
       await refreshLimits();
 
@@ -217,10 +265,19 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               fork: data.fork === true,
               startedAt: time,
               activations: 0,
+              usageTotal: {},
+              stallLevel: 0,
+              stallBase: time,
+              stallCount: 0,
               snapshot: {},
             });
-          } else if (existing.status === "queued" && data.status !== "queued") {
-            existing.status = "running"; // 排队 → 拿到槽位的翻转（第二条 start{running}）
+          } else {
+            // 排队 → 拿到槽位的翻转（第二条 start{running}）；批 2：已结算后的续聊也会
+            // 重落 start{running}（新 activation），同样从终态翻回运行中
+            existing.status = data.status === "queued" ? "queued" : "running";
+            if (existing.status === "running") existing.endedAt = undefined;
+            existing.stallLevel = 0;
+            existing.stallBase = time;
           }
           return;
         }
@@ -248,6 +305,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               endedAt: time,
               ...(typeof data.settleId === "string" ? { settleId: data.settleId } : {}),
               activations: 1,
+              usageTotal: (data.usage as TokenUsage | undefined) ?? {},
+              stallLevel: 0,
+              stallBase: time,
+              stallCount: 0,
               snapshot: {},
             });
             return;
@@ -256,6 +317,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           entry.status = status;
           entry.endedAt = Date.now();
           entry.activations += 1;
+          entry.stallLevel = 0;
           if (typeof data.settleId === "string") entry.settleId = data.settleId;
           if (typeof data.stoppedBy === "string") {
             entry.stoppedBy = data.stoppedBy as BookEntry["stoppedBy"];
@@ -263,7 +325,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           if (typeof data.report === "string") entry.report = data.report;
           if (typeof data.durationMs === "number") entry.durationMs = data.durationMs;
           if (typeof data.toolUseCount === "number") entry.toolUseCount = data.toolUseCount;
-          if (data.usage !== undefined) entry.usage = data.usage as SubagentInfo["usage"];
+          if (data.usage !== undefined) {
+            entry.usage = data.usage as SubagentInfo["usage"];
+            entry.usageTotal = addUsage(entry.usageTotal, data.usage as TokenUsage);
+          }
           if (data.truncated === true) entry.truncated = true;
           if (typeof data.error === "string") entry.error = data.error;
         }
@@ -310,6 +375,69 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           data: { turn: currentTurn || "dispatch", step: currentStep, content, key },
         });
       };
+
+      /** 父压缩子代理快照（批 2，subagent.md §7.5）：运行中优先 + 最近已结算，≤20 条；
+       *  追加 `system/message key=subagents/state`（同名最新者胜），永远在压缩遮蔽区之外——
+       *  压缩后模型仍知道谁在跑、去哪看。运行集变化与每次父压缩后刷新 */
+      const stateSnapshotText = (): string => {
+        const active = [...book.values()]
+          .filter((item) => item.status === "running" || item.status === "queued")
+          .reverse();
+        const done = [...book.values()]
+          .filter((item) => isTerminal(item.status))
+          .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
+        const picked = [...active, ...done].slice(0, SUBAGENT_STATE_MAX);
+        const clip = (text: string): string => {
+          const chars = [...text];
+          return chars.length <= SUBAGENT_STATE_DESCRIPTION_MAX
+            ? text
+            : `${chars.slice(0, SUBAGENT_STATE_DESCRIPTION_MAX).join("")}…`;
+        };
+        return [
+          "Subagents of this session (state snapshot; running first, then most recently settled):",
+          ...picked.map(
+            (item) =>
+              `- ${item.name} (${item.agent}, ${item.status}): ${clip(item.description)} — child ${item.runId}`,
+          ),
+          ...(picked.length === 0 ? ["- (none)"] : []),
+        ].join("\n");
+      };
+      // 最新只驻内存（挂载时从账本取一次）：结算频繁时不每次全账本扫描；写入串行化，
+      // 避免并发刷新各判一次旧值、重复追加同内容
+      let stateContent: string | undefined;
+      for (const event of session.events()) {
+        if (event.type !== "system/message") continue;
+        const data = event.data as { key?: unknown; content?: unknown };
+        if (data.key === SUBAGENT_STATE_KEY && typeof data.content === "string") {
+          stateContent = data.content;
+        }
+      }
+      let stateWriteTail: Promise<void> = Promise.resolve();
+      const refreshStateSnapshot = (): Promise<void> => {
+        const run = stateWriteTail.then(async () => {
+          const content = stateSnapshotText();
+          if (content === stateContent) return;
+          await session.append({
+            type: "system/message",
+            data: {
+              turn: currentTurn || "dispatch",
+              step: currentStep,
+              content,
+              key: SUBAGENT_STATE_KEY,
+            },
+          });
+          stateContent = content;
+        });
+        stateWriteTail = run.catch((err: unknown) => {
+          warn(`subagents/state write failed: ${err instanceof Error ? err.message : String(err)}`);
+        });
+        return stateWriteTail;
+      };
+      // 父压缩完成后刷新（compaction 插件的 active 事件；压缩件缺席 = 不会压缩，无需快照）
+      cx.events.on("compaction/active", (payload: unknown) => {
+        const active = (payload as { active?: unknown }).active;
+        if (active === false) void refreshStateSnapshot();
+      });
 
       // ── 结算 ──
       const childDirOf = (runId: string): string =>
@@ -410,6 +538,93 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         });
       };
 
+      /** 无进展提醒（批 2，subagent.md §9/§18）：15min 起、每次翻倍、上限 4h；只提醒不杀。
+       *  「无进展」= 没有新的模型请求、也没有工具调用结束（handle.activity 同一份事实）。
+       *  提醒走 notice 通道（source=subagent-stall，settleId=`<runId>#stall#<n>`）——父忙时
+       *  入队、step 边界进场；父冻结时只入队不解冻（loop 既有 notice 纪律） */
+      const stallTextFor = (entry: BookEntry, idleMs: number): string => {
+        const minutes = Math.max(1, Math.round(idleMs / 60_000));
+        const tools = entry.handle?.activity().runningTools ?? [];
+        const inFlight =
+          tools.length > 0 ? `; tools in flight: ${tools.map((item) => item.tool).join(", ")}` : "";
+        return [
+          `Subagent ${entry.name} (${entry.agent}) has made no progress for ${minutes} minute(s)${inFlight}.`,
+          "This is a status report, not a failure: long tests, builds and polling loops can take this long. If this is expected, do nothing and end your turn.",
+          "Only if there is a concrete reason it is stuck (for example waiting for input that will never arrive), stop it with interrupt_agent.",
+        ].join("\n");
+      };
+      const stallInterval = (level: number): number =>
+        Math.min(
+          cachedLimits.stallNotifyMs * 2 ** Math.min(level, 30),
+          cachedLimits.stallMaxIntervalMs,
+        );
+      const emitStall = async (entry: BookEntry, idleMs: number): Promise<void> => {
+        if (entry.status !== "running" || entry.handle === undefined) return; // 收尾竞态：不再发
+        const settleId = `${entry.runId}#stall#${entry.stallCount + 1}`;
+        const text = stallTextFor(entry, idleMs);
+        await session.append({
+          type: "subagent/stall",
+          data: {
+            turn: entry.turn || currentTurn || "stall",
+            step: entry.step,
+            settleId,
+            name: entry.name,
+            childSessionId: entry.runId,
+            idleMs,
+            text,
+          },
+        });
+        entry.stallLevel += 1;
+        entry.stallCount += 1;
+        const snapshot = await options.promptOptions();
+        await loop.send(text, {
+          source: SUBAGENT_STALL_SOURCE,
+          settleId,
+          modelId: snapshot.modelId,
+          reasoningEffort: snapshot.reasoningEffort,
+          permissionMode: snapshot.permissionMode,
+        });
+      };
+      let stallTimer: ReturnType<typeof setTimeout> | undefined;
+      let stallTicking = false;
+      let stopped = false;
+      const tickStalls = async (): Promise<void> => {
+        if (stallTicking || disposing || stopped) return;
+        stallTicking = true;
+        try {
+          for (const entry of [...book.values()]) {
+            if (entry.status !== "running") continue;
+            const handle = entry.handle;
+            if (handle === undefined) continue;
+            const last = handle.activity().lastProgressAt;
+            if (last > entry.stallBase) {
+              // 有进展：档位归零，重新从首档计时
+              entry.stallBase = last;
+              entry.stallLevel = 0;
+            }
+            let guard = 0;
+            while (guard < 8) {
+              const idle = Date.now() - entry.stallBase;
+              if (idle < stallInterval(entry.stallLevel)) break;
+              await emitStall(entry, idle);
+              guard += 1;
+            }
+          }
+        } catch (err) {
+          warn(`stall check failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          stallTicking = false;
+          scheduleStallTick();
+        }
+      };
+      const scheduleStallTick = (): void => {
+        if (stopped || disposing) return;
+        const period = Math.max(20, Math.min(60_000, Math.floor(cachedLimits.stallNotifyMs)));
+        stallTimer = setTimeout(() => void tickStalls(), period);
+        stallTimer.unref?.();
+      };
+      scheduleStallTick();
+
       /** 结算（first-settle-wins 的写半边）：账目 → meta → settled 落账 → 通知 */
       const settle = async (
         entry: BookEntry,
@@ -417,44 +632,69 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         stoppedBy: BookEntry["stoppedBy"],
       ): Promise<void> => {
         if (isTerminal(entry.status)) return;
-        const { reportLimit } = cachedLimits;
-        const cut = truncateReport(settlement.report, reportLimit);
-        const status: SubagentStatus =
-          stoppedBy !== undefined && stoppedBy !== "system"
-            ? "cancelled"
-            : settlement.status === "completed"
-              ? "completed"
-              : settlement.status === "error"
-                ? "error"
-                : stoppedBy === "system"
-                  ? "interrupted"
-                  : settlement.status;
-        entry.status = status;
-        entry.endedAt = Date.now();
-        entry.activations += 1;
-        const settleId = `${entry.runId}#${entry.activations}`;
-        entry.settleId = settleId;
-        if (stoppedBy !== undefined) entry.stoppedBy = stoppedBy;
-        entry.report = cut.text;
-        entry.truncated = cut.truncated || undefined;
-        entry.usage = settlement.usage;
-        entry.toolUseCount = settlement.toolUseCount;
-        entry.durationMs = settlement.durationMs;
-        entry.error = settlement.error;
-        entry.handle = undefined;
-        await writeMeta(entry);
-        await appendSettled(entry, settleId, {
-          status: settlement.status,
-          ...(stoppedBy !== undefined ? { stoppedBy } : {}),
-          report: cut.text,
-          truncated: cut.truncated,
-          usage: settlement.usage,
-          toolUseCount: settlement.toolUseCount,
-          durationMs: settlement.durationMs,
-          ...(settlement.error !== undefined ? { error: settlement.error } : {}),
+        // 收尾窗口（状态已终态、句柄尚未 dispose）：续聊必须等收尾完成再重装配，
+        // 否则同目录文件锁未释放 → SessionLockedError
+        let releaseSettling!: () => void;
+        entry.settling = new Promise<void>((resolve) => {
+          releaseSettling = resolve;
         });
-        await deliverNotice(entry, settleId, cut.text);
-        tryLaunchQueued(); // 空出槽位 → FIFO 推进
+        try {
+          const { reportLimit } = cachedLimits;
+          const cut = truncateReport(settlement.report, reportLimit);
+          const status: SubagentStatus =
+            stoppedBy !== undefined && stoppedBy !== "system"
+              ? "cancelled"
+              : settlement.status === "completed"
+                ? "completed"
+                : settlement.status === "error"
+                  ? "error"
+                  : stoppedBy === "system"
+                    ? "interrupted"
+                    : settlement.status;
+          entry.status = status;
+          entry.endedAt = Date.now();
+          entry.activations += 1;
+          const settleId = `${entry.runId}#${entry.activations}`;
+          entry.settleId = settleId;
+          if (stoppedBy !== undefined) entry.stoppedBy = stoppedBy;
+          entry.report = cut.text;
+          entry.truncated = cut.truncated || undefined;
+          entry.usage = settlement.usage;
+          entry.usageTotal = addUsage(entry.usageTotal, settlement.usage);
+          entry.toolUseCount = settlement.toolUseCount;
+          entry.durationMs = settlement.durationMs;
+          entry.error = settlement.error;
+          entry.stallLevel = 0;
+          const handle = entry.handle;
+          entry.handle = undefined;
+          await writeMeta(entry);
+          await appendSettled(entry, settleId, {
+            status: settlement.status,
+            ...(stoppedBy !== undefined ? { stoppedBy } : {}),
+            report: cut.text,
+            truncated: cut.truncated,
+            usage: settlement.usage,
+            toolUseCount: settlement.toolUseCount,
+            durationMs: settlement.durationMs,
+            ...(settlement.error !== undefined ? { error: settlement.error } : {}),
+          });
+          try {
+            await deliverNotice(entry, settleId, cut.text);
+          } catch (err) {
+            // 通知投递失败不吞账：settled 已落账，挂载对账会补投
+            warn(
+              `notice delivery failed for ${entry.name}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+          // 结算即收尾：子 harness 释放（文件锁 / SSE 订阅）——续聊由 message() 从子账本
+          // 重新装配（§5.3/§12.3）；批 1 只丢引用不 dispose 会悬住锁，Windows 上删父目录 EBUSY
+          await handle?.dispose().catch(() => {});
+          await refreshStateSnapshot();
+          tryLaunchQueued(); // 空出槽位 → FIFO 推进
+        } finally {
+          releaseSettling();
+          entry.settling = undefined;
+        }
       };
 
       const startPayload = (entry: BookEntry, status: "queued" | "running") => ({
@@ -472,19 +712,43 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
       });
 
       /** 拿到槽位后的启动（排队翻转 + handle.run 后台跑 + 结算接线）。
-       *  snapshot 在此刻重取 = activation 起点的权限快照（排队项的起点是启动不是派发）。 */
-      const launch = async (entry: BookEntry): Promise<void> => {
+       *  snapshot 在此刻重取 = activation 起点的权限快照（排队项的起点是启动不是派发）。
+       *  promptOverride = 续聊正文（不带 spawn 前导；前缀已在子账本历史里）。 */
+      const launch = async (
+        entry: BookEntry,
+        promptOverride?: string,
+        launchOpts?: { prefix?: boolean },
+      ): Promise<void> => {
         if (entry.status === "queued") {
           entry.status = "running";
           await session.append({ type: "subagent/start", data: startPayload(entry, "running") });
         }
         const snapshot = await options.promptOptions();
         entry.snapshot = { ...snapshot, modelId: entry.model };
-        const prompt = entry.prompt ?? "";
+        const prompt = promptOverride ?? entry.prompt ?? "";
         entry.prompt = undefined;
+        entry.stallLevel = 0;
+        entry.stallBase = Date.now();
         const handle = entry.handle;
         if (handle === undefined) throw new Error(`subagent ${entry.name} has no live handle`);
-        const run = handle.run(TASK_PROMPT_PREFIX + prompt, entry.snapshot);
+        if (entry.pendingStop !== undefined) {
+          // 启动窗口内已被停止（interrupt 落在快照取数期间）：handle.interrupt 此时没有
+          // controller 可掐——不启动 activation，直接按取消/收尾落账（否则会悬挂到无进展）
+          await settle(
+            entry,
+            {
+              status: "cancelled",
+              report: "",
+              usage: { inputTokens: 0, outputTokens: 0 },
+              toolUseCount: 0,
+              durationMs: 0,
+            },
+            entry.pendingStop,
+          );
+          return;
+        }
+        const text = launchOpts?.prefix === false ? prompt : TASK_PROMPT_PREFIX + prompt;
+        const run = handle.run(text, entry.snapshot);
         void run
           .then((settlement) => settle(entry, settlement, entry.pendingStop))
           .catch((err: unknown) => {
@@ -523,6 +787,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             if (next === undefined) return;
             try {
               await launch(next);
+              await refreshStateSnapshot();
             } catch (err) {
               // 启动失败：条目收口 error，不占槽（派发已回执 queued——失败走通知）
               const message = err instanceof Error ? err.message : String(err);
@@ -546,6 +811,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
                 error: message,
               });
               await deliverNotice(next, settleId, next.report);
+              await refreshStateSnapshot();
               tryLaunchQueued(); // 启动失败的条目已出 active（排队→error）→ 继续推进
             }
           }
@@ -661,10 +927,20 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             fork: input.fork === true,
             startedAt: Date.now(),
             activations: 0,
+            usageTotal: {},
+            stallLevel: 0,
+            stallBase: Date.now(),
+            stallCount: 0,
             snapshot: {},
             prompt: input.prompt,
           };
           book.set(name, entry);
+          // fork 子代理（§5.2/§7.3）：切点 = 父账本最后一个 turn/end（当前 in-flight turn
+          // 不带；一个都没有则从空开始）
+          const forkAtSeq =
+            input.fork === true
+              ? [...session.events()].reverse().find((event) => event.type === "turn/end")?.seq
+              : undefined;
           // 子 harness 建好才落 start（启动失败 = 工具错误、不建卡不建子会话，§11）
           let handle: ChildAgentHandle;
           try {
@@ -680,6 +956,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               model: { provider: resolved.provider, id: resolved.model },
               tools: { allow: childToolFace(kind) },
               maxTurns: kind.maxTurns,
+              ...(forkAtSeq !== undefined ? { forkAtSeq } : {}),
             });
           } catch (err) {
             // 建子 harness 失败：名册回滚（名字不烧、不占并发/队列名额）——工具报错即可，
@@ -693,6 +970,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           entry.status = active.length < cachedLimits.maxActive ? "running" : "queued";
           await session.append({ type: "subagent/start", data: startPayload(entry, entry.status) });
           await writeMeta(entry);
+          await refreshStateSnapshot();
           if (entry.status === "running") {
             await launch(entry);
           } else {
@@ -708,7 +986,11 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         interrupt: async (name, stoppedBy) => {
           const entry = book.get(name);
           if (entry === undefined) return false;
-          if (isTerminal(entry.status)) return true; // 已结算 no-op（§5.6）
+          if (isTerminal(entry.status)) {
+            // 已结算 no-op（§5.6）；但续聊重装配在飞时记下停止意图——resume 启动前会看到
+            if (entry.resuming !== undefined) entry.pendingStop = stoppedBy;
+            return true;
+          }
           if (entry.status === "queued") {
             entry.status = "cancelled";
             entry.stoppedBy = stoppedBy;
@@ -734,11 +1016,146 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             await deliverNotice(entry, settleId, "");
             // 排队项的子 harness 已装配（锁在）——一并收尾，不悬挂
             await handle?.dispose().catch(() => {});
+            await refreshStateSnapshot();
             return true;
           }
           entry.pendingStop = stoppedBy;
           await entry.handle?.interrupt(stoppedBy);
           return true;
+        },
+        message: async (name, text) => {
+          await refreshLimits();
+          const entry = book.get(name);
+          if (entry === undefined) throw new Error(`unknown subagent "${name}"`);
+          if (text.trim() === "") throw new Error("message must not be empty");
+          const anchor = {
+            turn: entry.turn || currentTurn || "message",
+            step: entry.step,
+            name,
+            text,
+          };
+          if (entry.status === "running") {
+            const handle = entry.handle;
+            if (handle === undefined) {
+              throw new Error(
+                `subagent ${name} has no live handle (wait for restart reconciliation)`,
+              );
+            }
+            await handle.send(text); // 插话进子 loop 队列，下一 step 边界进场（§5.3）
+            await session.append({ type: "subagent/message", data: anchor });
+            return { ok: true };
+          }
+          if (entry.status === "queued") {
+            // 尚未开跑：并入任务正文（启动时一并交付），不抢占启动顺序
+            entry.prompt =
+              entry.prompt === undefined || entry.prompt === ""
+                ? text
+                : `${entry.prompt}\n\n${text}`;
+            await session.append({ type: "subagent/message", data: anchor });
+            return { ok: true };
+          }
+          // 已结算：从子账本恢复子 Agent，开新一轮（新 activation，占并发槽——§5.3）。
+          // 收尾尚未完成时先等（句柄未 dispose → 同目录锁未释放）
+          if (entry.settling !== undefined) await entry.settling;
+          // 并发续聊串行化：后到者等第一个重装配完成，再作为新 activation 的插话进场
+          if (entry.resuming !== undefined) {
+            await entry.resuming.catch(() => {});
+            // status 在等待期间被别的续聊改写（TS 看不到异步变异，收窄需显式放宽）
+            const now = entry.status as SubagentStatus;
+            if (now === "running" && entry.handle !== undefined) {
+              await entry.handle.send(text);
+              await session.append({ type: "subagent/message", data: anchor });
+              return { ok: true };
+            }
+          }
+          // 上一 activation 的停止意图不作数；本次装配期间 interrupt 新写入的会保留，
+          // launch 见到即按取消收口（启动窗口竞态）
+          entry.pendingStop = undefined;
+          let releaseResume!: () => void;
+          entry.resuming = new Promise<void>((resolve) => {
+            releaseResume = resolve;
+          });
+          try {
+            if (disposing || stopped) {
+              throw new Error(`session is shutting down; cannot resume ${name}`);
+            }
+            const runningCount = [...book.values()].filter(
+              (item) => item.status === "running",
+            ).length;
+            if (runningCount >= cachedLimits.maxActive) {
+              throw new Error(
+                `no free subagent slot (${runningCount}/${cachedLimits.maxActive}); wait for a running subagent to settle`,
+              );
+            }
+            const kind = kinds.find((item) => item.name === entry.agent);
+            if (kind === undefined) {
+              throw new Error(
+                `agent kind "${entry.agent}" is no longer available; cannot resume ${name}`,
+              );
+            }
+            if (entry.model === "") {
+              // 孤儿 settled（无 start）恢复时没有模型记录：按工种 / 父当前模型重新解析
+              const wanted =
+                kind.model !== "inherit" ? kind.model : (await options.promptOptions()).modelId;
+              const resolved = await config.model(wanted);
+              entry.model = `${resolved.provider}/${resolved.model}`;
+            }
+            let handle = entry.handle;
+            if (handle === undefined) {
+              const slash = entry.model.indexOf("/");
+              handle = await agentHost.create({
+                parentSessionId: session.header().id,
+                parentToolCallId: entry.callId,
+                runId: entry.runId,
+                name: entry.name,
+                agent: entry.agent,
+                description: entry.description,
+                cwd: session.header().cwd,
+                systemPrompt: kind.prompt,
+                ...(slash > 0
+                  ? {
+                      model: {
+                        provider: entry.model.slice(0, slash),
+                        id: entry.model.slice(slash + 1),
+                      },
+                    }
+                  : {}),
+                tools: { allow: childToolFace(kind) },
+                maxTurns: kind.maxTurns,
+              });
+              entry.handle = handle;
+            }
+            // 装配期间会话可能开始收尾（删除 / 关机）：不启动新 activation
+            if (disposing || stopped) {
+              const orphan = entry.handle;
+              entry.handle = undefined;
+              await orphan?.dispose().catch(() => {});
+              throw new Error(`session is shutting down; cannot resume ${name}`);
+            }
+            entry.status = "running";
+            entry.stoppedBy = undefined;
+            entry.endedAt = undefined;
+            // 上一 activation 的结果不再代表本次运行（列表/接口不返回陈旧报告）
+            entry.report = undefined;
+            entry.truncated = undefined;
+            entry.error = undefined;
+            entry.stallLevel = 0;
+            entry.stallBase = Date.now();
+            await session.append({ type: "subagent/start", data: startPayload(entry, "running") });
+            await session.append({ type: "subagent/message", data: anchor });
+            await writeMeta(entry);
+            await refreshStateSnapshot();
+            await launch(entry, text, { prefix: false }); // 续聊不带 spawn 前导
+            return { ok: true };
+          } finally {
+            releaseResume();
+            entry.resuming = undefined;
+          }
+        },
+        familyUsage: () => {
+          let total: TokenUsage = {};
+          for (const entry of book.values()) total = addUsage(total, entry.usageTotal);
+          return total;
         },
         waitInput: (timeoutMs, signal) => {
           // 只认插话身份条目（notice / steer）；普通排队与 compact 意图不算（§5.5——否则
@@ -767,6 +1184,8 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         },
         disposeTree: async () => {
           disposing = true; // 收尾开始：settle 路径不再启动排队项
+          stopped = true;
+          if (stallTimer !== undefined) clearTimeout(stallTimer);
           const running = [...book.values()].filter((item) => item.status === "running");
           for (const entry of running) {
             entry.pendingStop ??= "system";
@@ -783,6 +1202,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             await new Promise((resolve) => setTimeout(resolve, 50));
           }
           for (const entry of [...book.values()]) {
+            await entry.settling?.catch(() => {}); // 等收尾窗口关闭（句柄释放）再收树
             const handle = entry.handle;
             entry.handle = undefined;
             if (isTerminal(entry.status)) {
@@ -918,6 +1338,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               permissionMode: snapshot.permissionMode,
             });
           }
+          await refreshStateSnapshot();
         },
       };
 

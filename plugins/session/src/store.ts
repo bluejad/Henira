@@ -64,8 +64,9 @@ export interface CreateSessionOptions {
   };
   /** 父会话级允许快照种子（M5 批 1，subagent.md §8）：开档时写成
    *  `approval/decided{scope:"session", source:"delegation"}` 事件（规则级 + 工具级）。
-   *  子账本单看即可重建「它被授予过什么」；由宿主（agentHost）喂入，session 侧落账。 */
-  delegation?: { rules: PermissionRule[]; tools: string[] };
+   *  子账本单看即可重建「它被授予过什么」；由宿主（agentHost）喂入，session 侧落账。
+   *  resnapshot（M5 批 2）= activation 重快照：先 revoked{scope:"session"} 清旧快照再种当前 */
+  delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
   user?: string;
 }
 

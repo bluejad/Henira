@@ -175,6 +175,117 @@ describe("fork", () => {
     await expect(s.fork(99)).rejects.toThrow("out of range");
     await expect(s.fork(-1)).rejects.toThrow("out of range");
   });
+
+  it("子代理复制规则（批 2）：只复制切点前的、子账本 header 改写、队列 notice 过滤、未收口补 settled", async () => {
+    const s = await openSession("sub-fork");
+    await s.append(turnStart("t1"));
+    await s.append(user("t1", "delegate"));
+    // 切点前委托的 run-a（切点时仍在跑——复制后补 interrupted 收口）
+    await s.append({
+      type: "subagent/start",
+      data: {
+        turn: "t1",
+        step: 1,
+        name: "agent-1",
+        childSessionId: "run-a",
+        agent: "general-purpose",
+        model: "mock/mock-1",
+        description: "early",
+        callId: "call-a",
+        depth: 1,
+        status: "running",
+      },
+    });
+    await s.append(turnEnd("t1"));
+    const cut = s.events()[s.events().length - 1].seq;
+    // 切点后委托的 run-b：不复制
+    await s.append({
+      type: "subagent/start",
+      data: {
+        turn: "t2",
+        step: 1,
+        name: "agent-2",
+        childSessionId: "run-b",
+        agent: "general-purpose",
+        model: "mock/mock-1",
+        description: "late",
+        callId: "call-b",
+        depth: 1,
+        status: "running",
+      },
+    });
+    // 两个子会话目录 + 队列 notice 条目
+    for (const runId of ["run-a", "run-b"]) {
+      const dir = path.join(s.directory, "subagents", runId);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(
+        path.join(dir, "session.v1.jsonl"),
+        `${JSON.stringify({
+          version: 1,
+          id: runId,
+          createdAt: 1,
+          cwd: root,
+          parentSession: "sub-fork",
+          parentToolCallId: `call-${runId}`,
+          subagent: { name: runId, agent: "general-purpose", model: "mock/mock-1", depth: 1 },
+        })}\n${JSON.stringify({
+          type: "user/message",
+          data: { turn: "spawn", step: 0, content: `task ${runId}`, source: "subagent-task" },
+          seq: 1,
+          time: 2,
+        })}\n`,
+      );
+      await fs.writeFile(path.join(dir, "meta.json"), JSON.stringify({ runId, status: "running" }));
+    }
+    await fs.writeFile(
+      path.join(s.directory, "queue.json"),
+      JSON.stringify({
+        version: 2,
+        entries: [
+          { id: "notice:run-a#1", kind: "notice", text: "a", steer: true },
+          { id: "notice:run-b#1", kind: "notice", text: "b", steer: true },
+        ],
+      }),
+    );
+
+    const child = await s.fork(cut);
+    open.push(child);
+
+    // 只复制了 run-a
+    const copied = await fs.readdir(path.join(child.directory, "subagents"));
+    expect(copied).toEqual(["run-a"]);
+    // 子账本 header.parentSession 改写为新父 id
+    const childLog = await fs.readFile(
+      path.join(child.directory, "subagents", "run-a", "session.v1.jsonl"),
+      "utf8",
+    );
+    const childHeader = JSON.parse(childLog.split("\n")[0] as string) as { parentSession: string };
+    expect(childHeader.parentSession).toBe(child.header().id);
+    // 队列只留被复制子代理的 notice
+    const queue = JSON.parse(
+      await fs.readFile(path.join(child.directory, "queue.json"), "utf8"),
+    ) as { entries: Array<{ id: string }> };
+    expect(queue.entries.map((entry) => entry.id)).toEqual(["notice:run-a#1"]);
+    // 切点时未收口的 run-a 在新父账本里补 interrupted 收口（已结算副本）
+    const settled = child.events().find((event) => event.type === "subagent/settled");
+    expect(settled).toBeDefined();
+    expect(settled?.data).toMatchObject({
+      name: "agent-1",
+      childSessionId: "run-a",
+      settleId: "run-a#1",
+      status: "interrupted",
+      stoppedBy: "system",
+    });
+    // run-b 的委托不在新父账本（切点后）
+    expect(
+      child
+        .events()
+        .some(
+          (event) =>
+            event.type === "subagent/start" && (event.data as { name?: string }).name === "agent-2",
+        ),
+    ).toBe(false);
+  });
 });
 
 describe("replay", () => {

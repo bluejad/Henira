@@ -498,6 +498,13 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       );
     },
 
+    async sendSubagentMessage(sessionId, runId, text) {
+      return requestJson<{ ok: boolean }>(
+        `/api/sessions/${sessionId}/subagents/${runId}/messages`,
+        { method: "POST", body: JSON.stringify({ text }) },
+      );
+    },
+
     async *events() {
       // 断档不猜（客户端纪律）：lastSeq 按会话跟踪；跳号 → 回拉快照换发，消费端永不猜中间态
       const lastSeq = new Map<string, number>();

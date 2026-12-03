@@ -534,8 +534,19 @@ export const zh = {
   "subagent.viewUnavailable": "当前服务不支持子会话视图（需升级服务端）。",
   "subagent.loadOlder": "加载更早",
   "subagent.empty": "此子代理还没有可见活动。",
+  "subagent.panel": "子代理面板",
+  "subagent.panelTab": "子代理",
+  "subagent.familyUsage": "累计 tokens",
+  "subagent.capacity": "并发",
+  "subagent.queuedSuffix": "排队",
+  "subagent.composePlaceholder": "给这个子代理发消息（运行中插话；已结算则从其账本续聊）",
+  "subagent.send": "发送",
+  "subagent.sendFailed": "发送失败",
+  "subagent.stallNotice": "子代理无进展提醒",
   "composer.queue.badgeNotice": "子代理结果",
+  "composer.queue.badgeStall": "子代理提醒",
   "composer.queue.noticeText": "子代理结果待进场（下一回复自动带上）",
+  "composer.queue.stallText": "子代理无进展提醒待进场（下一回复自动带上）",
 } as const;
 
 export type Dict = Record<string, string>;
