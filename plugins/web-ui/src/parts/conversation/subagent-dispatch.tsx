@@ -7,6 +7,9 @@
 // 指认「乱七八糟」，统一成这一张。动作（👁/⏹）住展开体：主时间线行是纯折叠行，看/停
 // 的一击直达在右栏面板（dsh 分工：对话行只读、动作住侧栏）。行面措辞不自造——
 // 调用结果/任务内容/已启动对位 [dsh] detail.recordedResult/field.task/receipt.started。
+// 2026-12-05 十三修（用户逐条拍板）：收据块废「·」连行，改一行一词（状态/子会话/
+// 任务名称/耗时/代号/工种/用量/失败信息）；状态行只记最新一笔——停止者词优先，运行
+// 中=已启动、完结=终态词。按钮成组不拆。
 import type { SubagentRow, SubagentStatus, ToolRow } from "@henira/protocol";
 import { useState } from "react";
 import type { WebPartContext } from "../../types.js";
@@ -37,6 +40,23 @@ function statusWithoutPartner(row: ToolRow): SubagentStatus {
   if (row.status === "running") return "running";
   if (row.status === "error" || row.output?.isError === true) return "error";
   return "completed";
+}
+
+/** 状态行取词（2026-12-05 十三修，用户拍板「一行一词·状态只记最新一笔」）：停止者词 >
+ *  出错 > 终态词（已完成/已取消/已中断）> 运行中已启动（排队同）。有配对行才谈状态，
+ *  无 = 未启动（派发被拒）。停止者词表（用户/模型/服务收尾）取自 stoppedBy 短词。 */
+function stateWord(
+  partner: SubagentRow | undefined,
+  status: SubagentStatus,
+  t: (key: string) => string,
+): string {
+  if (partner === undefined) return t("subagent.dispatch.notStarted");
+  if (partner.stoppedBy !== undefined) return t(`subagent.stoppedBy.${partner.stoppedBy}`);
+  if (status === "error") return t("subagent.status.error");
+  if (status === "completed") return t("subagent.status.completed");
+  if (status === "cancelled") return t("subagent.status.cancelled");
+  if (status === "interrupted") return t("subagent.status.interrupted");
+  return t("subagent.dispatch.started"); // running / queued
 }
 
 /** 展开体里的嵌套小折叠（任务内容）： prompt 动辄二十行，默认收着（dsh field.task 同款） */
@@ -95,26 +115,16 @@ export function SubagentDispatchCard({
         setStopError(err instanceof Error ? err.message : String(err));
       });
   };
-  const statusWord =
-    partner?.stoppedBy !== undefined
-      ? ctx.t(`subagent.stoppedBy.${partner.stoppedBy}`)
-      : status === "error"
-        ? ctx.t("subagent.status.error")
-        : "";
-  // 调用结果首行：有配对行 = 已启动 · 子会话 …（· 状态词）；无 = 未启动 —— 原因
-  const stateLine =
-    partner === undefined
-      ? `${ctx.t("subagent.dispatch.notStarted")}${failReason ? ` —— ${failReason}` : ""}`
-      : [
-          ctx.t("subagent.dispatch.started"),
-          partner.childSessionId !== ""
-            ? `${ctx.t("subagent.dispatch.child")} ${partner.childSessionId}`
-            : null,
-          statusWord !== "" ? statusWord : null,
-        ]
-          .filter((part) => part !== null)
-          .join(" · ");
+  // 收据块字段行（十三修）：不再有「·」连行——一行一词，顺序
+  // 状态 → 子会话 → 描述 → 耗时 → 代号 → 工种 → 用量 → 失败信息（用户逐条拍板）
   const fields: Array<[string, string]> = [];
+  fields.push([ctx.t("subagent.dispatch.status"), stateWord(partner, status, ctx.t)]);
+  if (partner !== undefined && partner.childSessionId !== "") {
+    fields.push([ctx.t("subagent.dispatch.child"), partner.childSessionId]);
+  }
+  if (description !== "") {
+    fields.push([ctx.t("subagent.dispatch.description"), description]);
+  }
   if (partner?.durationMs !== undefined) {
     fields.push([
       ctx.t("subagent.dispatch.duration"),
@@ -130,7 +140,7 @@ export function SubagentDispatchCard({
       `${formatTokens(usage.inputTokens ?? 0)}→${formatTokens(usage.outputTokens ?? 0)}`,
     ]);
   }
-  if (partner !== undefined && failReason !== undefined) {
+  if (failReason !== undefined) {
     fields.push([ctx.t("subagent.dispatch.failInfo"), failReason]);
   }
   return (
@@ -146,17 +156,14 @@ export function SubagentDispatchCard({
         <div className="henira-tool-card">
           <section className="henira-tool-section">
             <h4 className="henira-tool-label">{ctx.t("subagent.dispatch.receipt")}</h4>
-            <p className="henira-subagent-receipt">{stateLine}</p>
-            {fields.length > 0 ? (
-              <dl className="henira-param-list">
-                {fields.map(([label, value]) => (
-                  <div key={label} className="henira-param-row">
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : null}
+            <dl className="henira-param-list">
+              {fields.map(([label, value]) => (
+                <div key={label} className="henira-param-row">
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
             {openable || stoppable ? (
               <div className="henira-subagent-body-actions">
                 {openable ? (

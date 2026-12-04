@@ -559,6 +559,8 @@ export const zh = {
   "subagent.dispatch.usage": "用量",
   "subagent.dispatch.duration": "耗时",
   "subagent.dispatch.failInfo": "失败信息",
+  "subagent.dispatch.status": "状态",
+  "subagent.dispatch.description": "任务名称",
   "subagent.loadOlder": "加载更早",
   "subagent.loadMore": "加载更多",
   "subagent.empty": "此子代理还没有可见活动。",

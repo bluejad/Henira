@@ -366,21 +366,15 @@
    行面 = ToolRowChrome 槽位复用：描述走 kindLabel 槽（弱色→主色）、工种走 primary 槽
    （主色→弱色），两处权重在此对调——折叠/记忆/箭头全是行壳既有件，不新造轮子。
    展开体 = 调用结果（参数表/动作 pill）+ 任务内容（嵌套小折），参数表/标签复用
-   通用卡的 henira-tool-section / henira-param-list / henira-tool-pre。 */
+   通用卡的 henira-tool-section / henira-param-list / henira-tool-pre。
+   2026-12-05 十三修：收据块废「·」连行，全并进 henira-param-list 一行一词——
+   旧 .henira-subagent-receipt 随之拆除。 */
 .henira-app .henira-subagent-dispatch .henira-row-kind {
   color: var(--henira-text);
 }
 
 .henira-app .henira-subagent-dispatch .henira-row-primary {
   color: var(--henira-text-dim);
-}
-
-/* 调用结果首行（已启动 · 子会话 …） */
-.henira-app .henira-subagent-receipt {
-  margin: 0 0 6px;
-  font-size: var(--henira-fs-base);
-  color: var(--henira-text);
-  font-variant-numeric: tabular-nums;
 }
 
 /* 展开体动作排：ghost 文字 pill（图标+词），hover 只提色；停止 hover 走危险色 */
