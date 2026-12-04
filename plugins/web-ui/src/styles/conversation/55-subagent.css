@@ -361,3 +361,78 @@
 .henira-app .henira-subagent-loadmore:hover {
   color: var(--henira-text);
 }
+
+/* ── 派发卡（2026-12-04 十二修，用户拍板「一张脸全折叠」）────────────────
+   行面 = ToolRowChrome 槽位复用：描述走 kindLabel 槽（弱色→主色）、工种走 primary 槽
+   （主色→弱色），两处权重在此对调——折叠/记忆/箭头全是行壳既有件，不新造轮子。
+   展开体 = 调用结果（参数表/动作 pill）+ 任务内容（嵌套小折），参数表/标签复用
+   通用卡的 henira-tool-section / henira-param-list / henira-tool-pre。 */
+.henira-app .henira-subagent-dispatch .henira-row-kind {
+  color: var(--henira-text);
+}
+
+.henira-app .henira-subagent-dispatch .henira-row-primary {
+  color: var(--henira-text-dim);
+}
+
+/* 调用结果首行（已启动 · 子会话 …） */
+.henira-app .henira-subagent-receipt {
+  margin: 0 0 6px;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 展开体动作排：ghost 文字 pill（图标+词），hover 只提色；停止 hover 走危险色 */
+.henira-app .henira-subagent-body-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.henira-app .henira-subagent-body-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--henira-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--henira-text-dim);
+  font-size: var(--henira-fs-base);
+  cursor: pointer;
+}
+
+.henira-app .henira-subagent-body-action:hover {
+  color: var(--henira-text);
+}
+
+.henira-app .henira-subagent-body-action--stop:hover {
+  color: var(--henira-danger-text, var(--henira-danger));
+}
+
+/* 任务内容嵌套小折：头=弱色文字+三角（展开转 90°），体=通用 pre */
+.henira-app .henira-subagent-nested-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text-dim);
+  cursor: pointer;
+}
+
+.henira-app .henira-subagent-nested-head:hover {
+  color: var(--henira-text);
+}
+
+.henira-app .henira-subagent-nested-caret {
+  display: inline-flex;
+  transition: transform 0.15s ease;
+}
+
+.henira-app .henira-subagent-nested-caret.is-open {
+  transform: rotate(90deg);
+}

@@ -26,7 +26,7 @@ function renderItems(items: TurnItem[], ctx: WebPartContext, running: boolean): 
         running={running && index === lastIndex}
       />
     ) : (
-      <RowView key={item.row.rowId} row={item.row} ctx={ctx} />
+      <RowView key={item.row.rowId} row={item.row} ctx={ctx} partner={item.subagent} />
     ),
   );
 }

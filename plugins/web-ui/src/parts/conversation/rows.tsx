@@ -8,6 +8,7 @@ import {
   LLM_ERROR_EMPTY_COMPLETION,
   LLM_STREAM_IDLE_TIMEOUT_CODE,
   type Row,
+  type SubagentRow,
   type UserRow,
 } from "@henira/protocol";
 import { memo, useState } from "react";
@@ -27,10 +28,13 @@ const RowView = memo(
     row,
     ctx,
     skipReasoning,
+    partner,
   }: {
     row: Row;
     ctx: WebPartContext;
     skipReasoning?: boolean;
+    /** 派发卡数据伙伴（subagent/start 行，仅派发工具行携带——轮布局并进来） */
+    partner?: SubagentRow;
   }): React.ReactNode {
     switch (row.kind) {
       case "user":
@@ -38,7 +42,7 @@ const RowView = memo(
       case "assistant":
         return <AssistantView row={row} ctx={ctx} skipReasoning={skipReasoning} />;
       case "tool":
-        return <ToolRowView row={row} ctx={ctx} />;
+        return <ToolRowView row={row} ctx={ctx} partner={partner} />;
       case "approval":
         // 官方对话流不渲染审批痕迹（参照实现的行模型无 approval 行；pending 在输入区 dock，
         // settled 后数据仍留在 store，自定义 conversation 区域可自行消费）。
@@ -49,7 +53,8 @@ const RowView = memo(
       case "compaction":
         return <CompactionView row={row} ctx={ctx} />;
       case "subagent":
-        // 子代理卡片（M5 批 1）：派发的 ToolRow 已被轮布局滤除——本卡即该次派发的呈现
+        // 子代理行（旧卡兜底）：正常派发的 start 行已被派发卡消费、不到这里——只有
+        // 无配对工具行的异常边（如 fork 复制缺半边）才走本卡，防丢呈现
         return <SubagentCardView row={row} ctx={ctx} />;
       case "notice":
         // 结算通知行（M5 批 1）：系统提示样式；user/message（subagent-settled）不投影
@@ -60,12 +65,14 @@ const RowView = memo(
   },
   // ctx 本体每渲染都是新对象（宿主 <Part {...ctxValue} /> spread）——比较稳定子集：
   // row 同引用（store 契约）+ t/host/slots 同引用（shell useMemo；字典/插件变更时正确重渲刷新）
+  // partner 同引用：settled/start 更新换 SubagentRow 对象 → 必须重渲（派发卡活态盘/耗时靠它）
   (a, b) =>
     a.row === b.row &&
     a.ctx.t === b.ctx.t &&
     a.ctx.host === b.ctx.host &&
     a.ctx.slots === b.ctx.slots &&
-    a.skipReasoning === b.skipReasoning,
+    a.skipReasoning === b.skipReasoning &&
+    a.partner === b.partner,
 );
 
 function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {

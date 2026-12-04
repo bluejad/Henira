@@ -1,7 +1,7 @@
 // 轮内渲染项派生（R178）：过程分组以「项」计数——思考行也算一项，≥2 项才折叠；
 // 未知工具/MCP 是边界不分组；完成轮历史折叠把过程收进「已工作」，最终回答留在外面。
 // 纯函数、无 React；折叠裁决放 turn.tsx（需要运行态/手动开合）。
-import type { AssistantRow, Row, ToolRow } from "@henira/protocol";
+import type { AssistantRow, Row, SubagentRow, ToolRow } from "@henira/protocol";
 
 export type WorkCategory = "explore" | "run" | "change" | "session" | "web";
 
@@ -21,11 +21,19 @@ export interface WorkStats {
   files: string[];
 }
 
-export type TurnItem = { kind: "row"; row: Row } | { kind: "group"; rows: Row[]; stats: WorkStats };
+export type TurnItem =
+  | {
+      kind: "row";
+      row: Row /** 派发卡数据伙伴（subagent/start 行，仅派发工具行携带） */;
+      subagent?: SubagentRow;
+    }
+  | { kind: "group"; rows: Row[]; stats: WorkStats };
 
-/** 派发工具行由子代理卡片替代呈现（subagent.md §13.1：投影器照常出 ToolRow，UI 折叠进卡
- *  ——把工具行从轮布局里滤掉，卡片由 subagent/start 行自己站位） */
-const SUBAGENT_DISPATCH_TOOLS = new Set(["subagent", "subagent_fork"]);
+/** 派发工具行（十二修 2026-12-04，用户拍板「一张脸全折叠」）：**永远留在流里**，由
+ *  专属派发卡（subagent-dispatch.tsx）渲染；配对的 subagent/start 行被卡消费、不再
+ *  自占一行。派发失败（无 start 行）同款卡，展开体给「未启动+原因」——不再落通用卡
+ *  画整墙参数。旧规矩（有配对才滤工具行、卡由 start 行站位）已废。 */
+export const SUBAGENT_DISPATCH_TOOLS = new Set(["subagent", "subagent_fork"]);
 
 /** 工作段：思考/工具/压缩行（折叠时收起）。 */
 export type WorkSegment = { kind: "work"; items: TurnItem[] };
@@ -166,10 +174,16 @@ function isAnswerText(row: Row): boolean {
  *  审批/提问行不进官方对话流（参照实现的行模型无这两种交互行；data 仍留在 store）；
  *  压缩失败的非致命 error 行同理不进正文（痕迹由压缩行承载，compaction.md §4.11）。 */
 export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
-  // 只有「有配对子代理卡」的派发工具行才折叠——派发失败（未知工种 / 队满 / 名字冲突）
-  // 没有 subagent/start，工具行必须留在流里（错误结果对用户可见）
-  const cardCallIds = new Set(
-    rawRows.filter((row) => row.kind === "subagent").map((row) => row.callId),
+  // 派发行数据伙伴表：callId → subagent/start 行（轮布局层并给派发卡，跨行 join——
+  // keyed 工具缝表达不了双源合并，同 SubagentCardView 直渲染先例）
+  const partnerByCallId = new Map<string, SubagentRow>();
+  for (const row of rawRows) {
+    if (row.kind === "subagent") partnerByCallId.set(row.callId, row);
+  }
+  const dispatchCallIds = new Set(
+    rawRows
+      .filter((row): row is ToolRow => row.kind === "tool" && SUBAGENT_DISPATCH_TOOLS.has(row.name))
+      .map((row) => row.callId),
   );
   const rows = rawRows.filter(
     (row) =>
@@ -179,12 +193,9 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
       // 结算通知并进卡片（状态/报告都在 SubagentRow 上）：时间线不再单独占一行。
       // 队列里的 notice 条目保留——模型下一轮仍要看到；这里只是不重复画。
       !(row.kind === "notice" && row.source === "subagent-settled") &&
-      // 派发工具行 → 子代理卡片替代（卡由 subagent/start 行渲染，rowId 同锚点不漂移）
-      !(
-        row.kind === "tool" &&
-        SUBAGENT_DISPATCH_TOOLS.has(row.name) &&
-        cardCallIds.has(row.callId)
-      ),
+      // 配对的 start/settled 行被派发卡消费（卡在派发工具行位置）；无配对工具行的
+      // start 行（异常边）仍自占一行走旧卡兜底，不丢呈现
+      !(row.kind === "subagent" && dispatchCallIds.has(row.callId)),
   );
   // 前置用户行（可有多条 steer）不进过程容器
   let leadEnd = 0;
@@ -252,6 +263,19 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
     after.every((segment) => segment.kind === "raw") &&
     (before.length > 0 ||
       segments.some((segment) => segment.kind === "text" && segment.reasoning !== undefined));
+  // 派发卡挂伙伴：工作段里的派发工具行项带上配对 start 行（卡据此画活态盘/耗时/用量）
+  for (const segment of segments) {
+    if (segment.kind !== "work") continue;
+    for (const item of segment.items) {
+      if (
+        item.kind === "row" &&
+        item.row.kind === "tool" &&
+        SUBAGENT_DISPATCH_TOOLS.has(item.row.name)
+      ) {
+        item.subagent = partnerByCallId.get(item.row.callId);
+      }
+    }
+  }
   return { leading, segments, foldable, abnormal };
 }
 

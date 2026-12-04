@@ -32,6 +32,7 @@ import { ContextUsageButton } from "./parts/context-usage.js";
 import { ReasoningView } from "./parts/conversation/reasoning.js";
 import { CompactionView } from "./parts/conversation/rows.js";
 import { SubagentCardView, SubagentsPanelView } from "./parts/conversation/subagent.js";
+import { SubagentDispatchCard } from "./parts/conversation/subagent-dispatch.js";
 import { Conversation } from "./parts/conversation.js";
 import { HeniraSelect } from "./parts/dropdown.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
@@ -1066,6 +1067,131 @@ describe("Composer", () => {
     render(<SubagentCardView row={cardRow} ctx={ctx} />);
     fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
     expect(openTab).toHaveBeenCalledWith("run-2", "agent-2", "probe"); // title=人读描述（2026-12-04 拍板）
+  });
+
+  // ── 派发卡（2026-12-04 十二修，用户拍板「一张脸全折叠」）──────────────────
+  // 行面 = 状态盘+描述+工种+箭头（点行折/展，与读文件行同交互）；展开 = 调用结果 +
+  // 任务内容；动作（👁/⏹）住展开体。派发失败不再落通用卡画整墙参数（用户截图指认）。
+  const dispatchRow: ToolRow = {
+    kind: "tool",
+    rowId: "t:t1:3:call-d1",
+    rowSeq: 10,
+    turn: "t1",
+    step: 3,
+    callId: "call-d1",
+    name: "subagent",
+    status: "error",
+    input: JSON.stringify({
+      name: "disk-scout",
+      description: "扫描C盘可迁移空间",
+      agent: "general-purpose",
+      prompt: "你是磁盘侦察兵。任务：只读扫描。",
+    }),
+    output: { content: "并发已满（8/8）", isError: true, durationMs: 5 },
+  };
+
+  it("派发卡：折着只有 描述/工种/箭头（无参数墙），展开才有 调用结果+任务内容", () => {
+    const ctx = fixtureCtx();
+    const { container } = render(<SubagentDispatchCard row={dispatchRow} ctx={ctx} />);
+    expect(screen.getByText("扫描C盘可迁移空间")).toBeDefined();
+    expect(screen.getByText("general-purpose")).toBeDefined();
+    expect(screen.queryByText(t("subagent.dispatch.receipt"))).toBeNull();
+    expect(screen.queryByText(t("tool.params"))).toBeNull(); // 参数墙绝迹
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    expect(screen.getByText(t("subagent.dispatch.receipt"))).toBeDefined();
+    const receipt = container.querySelector(".henira-subagent-receipt")?.textContent ?? "";
+    expect(receipt).toContain(t("subagent.dispatch.notStarted"));
+    expect(receipt).toContain("并发已满（8/8）");
+    expect(container.textContent).toContain(t("subagent.dispatch.code"));
+    expect(container.textContent).toContain("disk-scout");
+    // 任务内容嵌套折：头可见、prompt 收着，点开才见
+    expect(screen.getByText(t("subagent.dispatch.task"))).toBeDefined();
+    expect(screen.queryByText("你是磁盘侦察兵。任务：只读扫描。")).toBeNull();
+    fireEvent.click(screen.getByText(t("subagent.dispatch.task")));
+    expect(screen.getByText("你是磁盘侦察兵。任务：只读扫描。")).toBeDefined();
+  });
+
+  it("派发卡：配对 start 行 → 展开体给 已启动/子会话/耗时，👁 走宿主门面", () => {
+    const openTab = vi.fn();
+    const base = fixtureCtx();
+    (base.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const ctx = fixtureCtx({
+      client: base.client,
+      host: { ...base.host, openSubagentTab: openTab },
+    });
+    const partner = {
+      kind: "subagent",
+      rowId: "s:t1:call-d2",
+      rowSeq: 11,
+      turn: "t1",
+      step: 3,
+      callId: "call-d2",
+      name: "disk-scout",
+      agent: "general-purpose",
+      description: "扫描C盘可迁移空间",
+      childSessionId: "run-d2",
+      status: "completed",
+      durationMs: 94_400,
+      usage: { inputTokens: 1000, outputTokens: 20 },
+    } as SubagentRow;
+    const settled: ToolRow = {
+      ...dispatchRow,
+      rowId: "t:t1:3:call-d2",
+      callId: "call-d2",
+      status: "done",
+      output: { content: "", isError: false, durationMs: 5 },
+    };
+    const { container } = render(
+      <SubagentDispatchCard row={settled} ctx={ctx} partner={partner} />,
+    );
+    expect(container.querySelector(".henira-subagent-state--ok")).not.toBeNull(); // 活态盘 ✓
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    const receipt = container.querySelector(".henira-subagent-receipt")?.textContent ?? "";
+    expect(receipt).toContain(t("subagent.dispatch.started"));
+    expect(receipt).toContain("run-d2");
+    expect(container.textContent).toContain("1 分 34 秒"); // 时长=已工作同款格式（九修）
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
+    expect(openTab).toHaveBeenCalledWith("run-d2", "disk-scout", "扫描C盘可迁移空间");
+  });
+
+  it("派发卡：运行中展开体有 ⏹，停止失败当场露错（不吞错）", async () => {
+    const ctx = fixtureCtx();
+    (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
+      .fn()
+      .mockRejectedValue(new Error("subagent not found"));
+    const { container } = render(
+      <SubagentDispatchCard
+        row={{
+          ...dispatchRow,
+          rowId: "t:t1:3:call-d3",
+          callId: "call-d3",
+          status: "done",
+          output: { content: "", isError: false, durationMs: 5 },
+        }}
+        ctx={ctx}
+        partner={{
+          kind: "subagent",
+          rowId: "s:t1:call-d3",
+          rowSeq: 12,
+          turn: "t1",
+          step: 3,
+          callId: "call-d3",
+          name: "disk-scout",
+          agent: "general-purpose",
+          description: "扫描C盘可迁移空间",
+          childSessionId: "run-d3",
+          status: "running",
+        }}
+      />,
+    );
+    expect(container.querySelector(".henira-subagent-state--run")).not.toBeNull();
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.stop") }));
+    await waitFor(() =>
+      expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
+        "subagent not found",
+      ),
+    );
   });
 
   it("子代理面板（五修）：运行中行有图标停止钮（⏹）、失败当场露错（行级）；已结算行无停止钮，眼睛钮 👁 开子会话", async () => {
@@ -3561,6 +3687,56 @@ describe("Conversation 长会话渲染（批 A'——虚拟化降级路径 / bot
     expect(afterFirst).toBeGreaterThan(0); // assistant 行渲染过
     rerender(<Conversation {...ctx} />); // 同 view 同 ctx 重渲 → memo 命中（行引用与 ctx 引用皆不变）
     expect(renderMarkdown.mock.calls.length).toBe(afterFirst);
+  });
+
+  it("十二修整树集成：带派发行的会话渲染——回合折展开后派发卡现身（Conversation 全路径）", () => {
+    const dispatchRow: ToolRow = {
+      kind: "tool",
+      rowId: "t:t:3:call_1",
+      rowSeq: 29,
+      turn: "t-1",
+      step: 3,
+      callId: "call_1",
+      name: "subagent",
+      status: "done",
+      input: JSON.stringify({
+        name: "site-3d",
+        description: "Explore 3D site implementation",
+        prompt: "只读探查",
+        agent: "general-purpose",
+      }),
+      output: { content: "", isError: false, durationMs: 357 },
+    };
+    const partner: SubagentRow = {
+      kind: "subagent",
+      rowId: "s:t-1:call_1",
+      rowSeq: 43,
+      turn: "t-1",
+      step: 3,
+      callId: "call_1",
+      name: "site-3d",
+      agent: "general-purpose",
+      description: "Explore 3D site implementation",
+      childSessionId: "child-1",
+      status: "completed",
+    };
+    const view = {
+      rows: [userRow, dispatchRow, partner, assistantRow] as Row[],
+      state: { busy: false },
+      hasOlder: false,
+      totalRows: 4,
+    };
+    const ctx = ctxWithView(view);
+    const { container } = render(<Conversation {...ctx} />);
+    // TMP: 输出实际渲染状态
+    const conv = document.querySelector(".henira-conversation");
+    expect(conv).not.toBeNull();
+    // 回合折叠默认收起 → 展开「已工作」折
+    const fold = container.querySelector(".henira-turn-history-trigger");
+    if (fold != null) fireEvent.click(fold);
+    const cards = container.querySelectorAll(".henira-subagent-dispatch");
+    expect(cards.length).toBe(1); // 派发卡在整树中出现
+    expect(container.textContent).toContain("Explore 3D site implementation");
   });
 
   it("回底按钮：上滚手势（wheel deltaY<0）出现、点击回底消失；图标钮无可见文字", () => {

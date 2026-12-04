@@ -50,8 +50,9 @@ function StatusPill({ status, ctx }: { status: SubagentStatus; ctx: WebPartConte
 /** 行首状态图标（2026-12-04 用户实拍指认「○ / ✓」丑）：统一圆盘族——
  *  完成=实心盘+勾、失败=叉盘、停止=斜杠盘、运行=实心盘缺角（fill）转圈。
  *  形状/字重同族，粗细一致，15px 下看得清（不再细描边糊成小点；运行态此前漏在
- *  族外用细圈 CircleNotch，用户一眼认出「还是原来的图标」）。 */
-function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartContext }) {
+ *  族外用细圈 CircleNotch，用户一眼认出「还是原来的图标」）。
+ *  导出给派发卡（subagent-dispatch.tsx）共用同族。 */
+export function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartContext }) {
   const tone = STATUS_TONE[status];
   const Glyph =
     status === "completed"
@@ -78,7 +79,12 @@ function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartCont
  *  2026-12-03 活体：部件侧各拿旧 tabs 互相顶掉，永远只剩最后点的一个）；
  *  旧宿主无门面 = 自管路径兜底。tab 标题 = 人读的描述（2026-12-04 用户拍板，
  *  「探索图片网站子项目」不显示代号 explore-site；代号仍在面板行第二位可对号）。 */
-function openSubagentTab(ctx: WebPartContext, runId: string, name: string, title: string): void {
+export function openSubagentTab(
+  ctx: WebPartContext,
+  runId: string,
+  name: string,
+  title: string,
+): void {
   if (ctx.host.openSubagentTab !== undefined) {
     ctx.host.openSubagentTab(runId, name, title);
     return;

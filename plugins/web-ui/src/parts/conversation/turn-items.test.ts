@@ -67,6 +67,26 @@ function subagentRow(): Row {
   };
 }
 
+/** 派发工具行（十二修测试用）：subagent 派发调用的投影形状 */
+function dispatchToolRow(callId: string): Row {
+  return {
+    kind: "tool",
+    ...nextId("tool"),
+    turn: "t-1",
+    step: 1,
+    callId,
+    name: "subagent",
+    status: "done",
+    input: JSON.stringify({
+      name: "agent-1",
+      description: "续聊探针",
+      agent: "general-purpose",
+      prompt: "查一下",
+    }),
+    output: { content: "", isError: false, durationMs: 1 },
+  };
+}
+
 function noticeRow(source: "subagent-settled" | "subagent-stall"): Row {
   return {
     kind: "notice",
@@ -455,5 +475,44 @@ describe("buildTurnLayout（轮布局）", () => {
     if (work?.kind !== "work") throw new Error("首段应为工作段");
     const rows = work.items.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows));
     expect(rows.some((row) => row.kind === "notice")).toBe(true);
+  });
+
+  // 十二修（2026-12-04 用户拍板「一张脸全折叠」）：派发工具行永留流内并由专属派发卡
+  // 渲染；配对 start 行被卡消费不再自占；失败（无 start 行）同款留流；无配对工具行的
+  // start 行（异常边）走旧卡兜底不丢呈现。
+  it("派发工具行永留流内并携带配对 start 行伙伴；start 行不再自占一行", () => {
+    const layout = buildTurnLayout([
+      user("派个子代理"),
+      dispatchToolRow("call-1"),
+      subagentRow(),
+      text("完成"),
+    ]);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["work", "text"]);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    const rows = work.items.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows));
+    expect(rows.some((row) => row.kind === "subagent")).toBe(false); // start 行被卡消费
+    const item = work.items.find(
+      (candidate) =>
+        candidate.kind === "row" &&
+        candidate.row.kind === "tool" &&
+        candidate.row.name === "subagent",
+    );
+    expect(item).toBeDefined();
+    if (item?.kind !== "row") throw new Error("派发行应为独立项（不进组）");
+    expect(item.subagent?.callId).toBe("call-1"); // 伙伴挂上（卡据此画活态盘/耗时/用量）
+  });
+
+  it("派发失败（无 start 行）工具行仍在流内且无伙伴", () => {
+    const layout = buildTurnLayout([user("派个子代理"), dispatchToolRow("call-9"), text("失败")]);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    const rows = work.items.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows));
+    expect(rows.some((row) => row.kind === "tool" && row.name === "subagent")).toBe(true);
+    const item = work.items.find(
+      (candidate) => candidate.kind === "row" && candidate.row.kind === "tool",
+    );
+    if (item?.kind !== "row") throw new Error("派发行应为独立项");
+    expect(item.subagent).toBeUndefined();
   });
 });
