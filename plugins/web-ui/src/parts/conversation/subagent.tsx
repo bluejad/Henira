@@ -502,7 +502,9 @@ export function SubagentSessionView({
  *  （旧竖排大方框被用户判「不好看」）；停止改**文字钮**（旧 20×20 图标钮被用户判「没有
  *  停止按钮」——小黑点不可辨识）；停止失败当场露错（旧 .catch 吞错漏网）。
  *  2026-12-04 十修（用户拍板）：排序改创建时间倒序（服务端单键）；界面翻页——首屏 20 条
- *  「加载更多」每次 +20（shownCount 是组件状态，跨 2s 轮询保持；切会话重置）。 */
+ *  「加载更多」每次 +20（shownCount 是组件状态，跨 2s 轮询保持；切会话重置）。
+ *  2026-12-04 十一修（用户拍板）：头右侧「已加载 N/M」——N=已渲染行数、M=服务端返回
+ *  全量（≤200 保险闸；超限会话 M 封顶 200，真总数需协议补 total 字段，现无此需求）。 */
 const SUBAGENT_PANEL_PAGE = 20;
 
 export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.ReactNode {
@@ -555,6 +557,13 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
             ? ` · ${ctx.t("subagent.queuedSuffix")} ${data.queued}`
             : ""}
         </span>
+        {/* 右端「已加载 N/M」（头是 space-between，第二支自然贴右；dsh 分档计数同位） */}
+        {data !== null && data.agents.length > 0 ? (
+          <span className="henira-subagent-panel-count">
+            {ctx.t("subagent.loadedPrefix")} {Math.min(shownCount, data.agents.length)}/
+            {data.agents.length}
+          </span>
+        ) : null}
       </div>
       {error !== null ? <div className="henira-subagent-panel-error">{error}</div> : null}
       {(data?.agents ?? []).slice(0, shownCount).map((agent) => (

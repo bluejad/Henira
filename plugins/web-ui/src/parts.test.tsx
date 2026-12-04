@@ -1242,10 +1242,14 @@ describe("Composer", () => {
     // 创建时间倒序：最新（p-44）在首屏，最老（p-0）未进页
     expect(screen.queryByText("p-0")).toBeNull();
     expect(container.querySelectorAll(".henira-subagent-card")).toHaveLength(20);
+    // 十一修：头右端「已加载 N/M」随翻页走（N=已渲染、M=全量）
+    expect(screen.getByText("已加载 20/45")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
     expect(container.querySelectorAll(".henira-subagent-card")).toHaveLength(40);
+    expect(screen.getByText("已加载 40/45")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
     expect(container.querySelectorAll(".henira-subagent-card")).toHaveLength(45);
+    expect(screen.getByText("已加载 45/45")).toBeDefined();
     expect(screen.queryByRole("button", { name: t("subagent.loadMore") })).toBeNull();
   });
 

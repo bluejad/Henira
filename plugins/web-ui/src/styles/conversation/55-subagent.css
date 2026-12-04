@@ -14,7 +14,8 @@
 .henira-app .henira-subagent-card {
   border: 0;
   border-radius: 8px;
-  padding: 3px 0;
+  /* 上下 5px（2026-12-04 用户逐字拍板 3→5）：文字到文字 = 5+4(gap)+5 = 14px，够到 ZCode 行档 */
+  padding: 5px 0;
   margin: 1px 0;
   display: flex;
   flex-wrap: wrap;
@@ -325,6 +326,14 @@
   border-bottom: 1px solid var(--henira-border);
   padding-bottom: 6px;
   margin-bottom: 2px;
+}
+
+/* 右端「已加载 N/M」（2026-12-04 十一修）：字号颜色继承头（11px 灰），
+   等宽数字防翻页跳动、不换行——dsh sectionProgress 同位同气质（12px 等宽灰字） */
+.henira-app .henira-subagent-panel-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .henira-app .henira-subagent-panel .henira-subagent-card {

@@ -548,6 +548,7 @@ export const zh = {
   "subagent.notice": "子代理结果",
   "subagent.tab": "子会话",
   "subagent.viewUnavailable": "当前服务不支持子会话视图（需升级服务端）。",
+  "subagent.loadedPrefix": "已加载",
   "subagent.loadOlder": "加载更早",
   "subagent.loadMore": "加载更多",
   "subagent.empty": "此子代理还没有可见活动。",
