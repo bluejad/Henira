@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { SessionEvent } from "./envelope.js";
-import { Projection } from "./projection.js";
+import { Projection, rebuildProjection } from "./projection.js";
 
 let seq = 0;
 const event = (type: string, data: Record<string, unknown>): SessionEvent => {
@@ -141,5 +141,54 @@ describe("Projection subagent rows（M5 批 1）", () => {
     // 普通用户消息照常出气泡
     p.ingest(event("user/message", { turn: "t1", step: 0, content: "hello", source: "send" }));
     expect(p.rows.filter((row) => row.kind === "user")).toHaveLength(1);
+  });
+});
+
+describe("子代理行悬挂收口（2026-12-04 三本账对齐批）", () => {
+  it("running/queued → 已中断（stoppedBy system）；settled 行不动（rebuild 集成）", () => {
+    const p = rebuildProjection([
+      event("subagent/start", { ...START, callId: "call-1", childSessionId: "run-1" }),
+      event("subagent/start", {
+        ...START,
+        callId: "call-2",
+        childSessionId: "run-2",
+        status: "queued",
+      }),
+      event("subagent/start", { ...START, callId: "call-3", childSessionId: "run-3" }),
+      event("subagent/settled", {
+        turn: "t1",
+        step: 1,
+        settleId: "run-3#1",
+        name: "agent-1",
+        childSessionId: "run-3",
+        runId: "run-3",
+        agent: "explore",
+        callId: "call-3",
+        status: "completed",
+        report: "",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        toolUseCount: 0,
+        durationMs: 1,
+      }),
+    ]);
+    const subs = p.rows.filter((row) => row.kind === "subagent") as Array<{
+      status: string;
+      stoppedBy?: string;
+    }>;
+    expect(subs.map((row) => row.status)).toEqual(["interrupted", "interrupted", "completed"]);
+    expect(subs[0]?.stoppedBy).toBe("system");
+    expect(subs[2]?.stoppedBy).toBeUndefined();
+  });
+
+  it("直接调用返回 row.upserted delta；二次调用零新增（幂等）", () => {
+    const p = new Projection();
+    p.ingest(event("subagent/start", START));
+    const deltas = p.finalizeHangingSubagents();
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0]).toMatchObject({ op: "row.upserted" });
+    const upserted = (deltas[0] as { row: { status: string; stoppedBy?: string } }).row;
+    expect(upserted.status).toBe("interrupted");
+    expect(upserted.stoppedBy).toBe("system");
+    expect(p.finalizeHangingSubagents()).toHaveLength(0);
   });
 });

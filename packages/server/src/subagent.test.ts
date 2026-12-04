@@ -477,7 +477,9 @@ describe("subagent server integration（M5 批 1）", () => {
         data: { turn: "t1", reason: "completed" },
       }),
     ].join("\n")}`;
-    await fs.writeFile(path.join(childDir, SESSION_LOG_FILE), childLedger, "utf8");
+    // 尾部必须带换行（store.append 的行都以 \n 收尾）：缺尾行会被 reader 当崩溃半行
+    // 截断丢弃——turn/end{completed} 没了 → 下钻修理合成 interrupted（假信号）
+    await fs.writeFile(path.join(childDir, SESSION_LOG_FILE), `${childLedger}\n`, "utf8");
 
     // 第二程：重启 → 懒挂载（prompt 触发 attach）→ reconcile 补收口 + 通知补入队 → 本回合进场
     {

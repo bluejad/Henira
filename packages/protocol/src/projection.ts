@@ -635,6 +635,23 @@ export class Projection {
     return deltas;
   }
 
+  /** 悬挂收口（subagent.md §12.3，[dsh] cold-read 同构的显示层兜底）：重放后仍
+   *  running/queued 的子代理行 = 进程死亡或历史同名合并留下的开口——显示「已中断」
+   *  （stoppedBy system 供状态词），不补写账本事件；真结算由插件 reconcile 的 callId
+   *  级审计落账（两层：数据自愈 + 显示兜底）。活态子代理只存在于在订会话的增量投影，
+   *  不经此处——finalize 只在挂载/冷重建两个点调用。 */
+  finalizeHangingSubagents(): Delta[] {
+    const deltas: Delta[] = [];
+    for (const row of this.byId.values()) {
+      if (row.kind === "subagent" && (row.status === "running" || row.status === "queued")) {
+        row.status = "interrupted";
+        row.stoppedBy = "system";
+        deltas.push({ op: "row.upserted", row: { ...row } });
+      }
+    }
+    return deltas;
+  }
+
   /** 快照（初始渲染 + 断档重拉共用一出口）：rows 深拷贝 + 会话级状态；seq 由扇出层给当前水位。
    *  tailRows 传了即窗口化（长会话只回尾部窗口，历史经 rows 翻页拉取）；不传 = 全量（向后兼容） */
   snapshot(sessionId: string, seq: number, opts?: { tailRows?: number }) {
@@ -733,5 +750,6 @@ export function rebuildProjection(events: readonly SessionEvent[]): Projection {
   const projection = new Projection();
   for (const event of events) projection.ingest(event);
   projection.finalizeHangingCompactions();
+  projection.finalizeHangingSubagents();
   return projection;
 }

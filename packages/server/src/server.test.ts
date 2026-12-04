@@ -3937,6 +3937,77 @@ describe("重启收口（R175）：settle 分型 + 启动账本修理", () => {
       await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
     }
   });
+
+  it("启动账本修理下钻子账本：subagents/<runId>/ 开放回合补 turn/end{interrupted}（busy 派生态源头）", async () => {
+    const dataDir = path.join(root, `repair-child-${Math.random().toString(36).slice(2, 8)}`);
+    const globalDir = path.join(dataDir, "config");
+    await fs.mkdir(globalDir, { recursive: true });
+    await fs.writeFile(
+      path.join(globalDir, "settings.json"),
+      JSON.stringify({ version: 1, model: "mock/mock-1" }),
+      "utf8",
+    );
+    const sid = "s-repair000-abc123";
+    const runId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const ledgerDir = path.join(dataDir, "projects", "--repair-test-deadbeef--", "sessions", sid);
+    const childDir = path.join(ledgerDir, "subagents", runId);
+    await fs.mkdir(childDir, { recursive: true });
+    const line = (seq: number, type: string, data: object, time: number): string =>
+      JSON.stringify({ type, seq, time, data });
+    const header = (id: string): string =>
+      JSON.stringify({ version: 1, id, createdAt: 1, cwd: root });
+    // 父账本：已平衡（不触发父修理）
+    await fs.writeFile(
+      path.join(ledgerDir, "session.v1.jsonl"),
+      `${[
+        header(sid),
+        line(1, "user/message", { turn: "t1", step: 0, content: "hi", source: "send" }, 100),
+        line(2, "turn/start", { turn: "t1" }, 120),
+        line(3, "turn/end", { turn: "t1", reason: "completed" }, 140),
+      ].join("\n")}\n`,
+      "utf8",
+    );
+    // 子账本：开回合无收尾（进程死亡窗口）→ 子会话视图 busy=true 永远重放的源头
+    const childPath = path.join(childDir, "session.v1.jsonl");
+    await fs.writeFile(
+      childPath,
+      `${[
+        header(runId),
+        line(1, "user/message", { turn: "c1", step: 0, content: "go", source: "send" }, 200),
+        line(2, "turn/start", { turn: "c1" }, 220),
+      ].join("\n")}\n`,
+      "utf8",
+    );
+
+    const { mockLlm } = await import("@henira/llm-mock");
+    const server = await createServer({
+      dataDir,
+      globalDir,
+      llm: llmStub(mockLlm([]).service),
+    });
+    try {
+      // createServer 启动即自动 repairLedgers（server.ts:86）——子账本在下钻修理中已收口
+      const readChildEvents = async (): Promise<
+        { seq: number; type: string; data: Record<string, unknown> }[]
+      > =>
+        (await fs.readFile(childPath, "utf8"))
+          .trimEnd()
+          .split("\n")
+          .slice(1)
+          .map(
+            (l) => JSON.parse(l) as { seq: number; type: string; data: Record<string, unknown> },
+          );
+      const childEvents = await readChildEvents();
+      expect(childEvents.map((e) => e.type)).toEqual(["user/message", "turn/start", "turn/end"]);
+      expect(childEvents[2]).toMatchObject({ data: { turn: "c1", reason: "interrupted" } });
+      // 幂等：再跑一遍零新增
+      await server.registry.repairLedgers();
+      expect((await readChildEvents()).length).toBe(childEvents.length);
+    } finally {
+      await server.stop();
+      await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    }
+  });
 });
 
 describe("手动压缩端点（compaction.md §4.10 / D-092）", () => {

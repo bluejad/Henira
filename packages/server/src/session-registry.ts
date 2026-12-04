@@ -885,6 +885,9 @@ export class SessionRegistry {
       for (const event of events) entry.projection.ingest(event);
       // 悬挂压缩收口（compaction.md §4.7）：重放后仍 running 的压缩行显示「已中断」
       entry.projection.finalizeHangingCompactions();
+      // 悬挂子代理收口（subagent.md §12.3）：同理，历史同名合并/进程死亡留下的
+      // running/queued 行显示「已中断」——真结算由插件 reconcile 审计落账
+      entry.projection.finalizeHangingSubagents();
     }
     // 余量恢复（compaction.md §4.11）：重启后从账本重算一次——监听已挂，读数随快照送达
     await this.#restoreContext(entry);
@@ -1241,6 +1244,41 @@ export class SessionRegistry {
           scanned += 1;
           const msg = err instanceof Error ? err.message : String(err);
           console.warn(`[server] ledger repair skipped for ${id}: ${msg}`);
+        }
+        // 子账本下钻（busy 派生态的源头）：subagents/<runId>/ 与父账本同格式——开放
+        // 回合同样补 turn/end{interrupted}，否则子会话视图的 busy 永远重放（2026-12-04
+        // 用户实测：「工作中 1 天 56 分」）。跳号/审批/提问三件修理对子账本同样适用。
+        const subagentsDir = path.join(dir, "subagents");
+        let children: string[] = [];
+        try {
+          children = await fs.readdir(subagentsDir);
+        } catch {
+          children = [];
+        }
+        for (const runId of children) {
+          const childDir = path.join(subagentsDir, runId);
+          try {
+            const child = await repairSessionLedger(childDir);
+            scanned += 1;
+            if (
+              child.resequenced ||
+              child.invalidatedApprovals > 0 ||
+              child.invalidatedQuestions > 0 ||
+              child.synthesizedInterrupted
+            ) {
+              repaired += 1;
+              console.log(
+                `[server] ledger repaired: ${id}/subagents/${runId} (resequenced=${child.resequenced}, ` +
+                  `invalidatedApprovals=${child.invalidatedApprovals}, ` +
+                  `invalidatedQuestions=${child.invalidatedQuestions}, ` +
+                  `synthesizedInterrupted=${child.synthesizedInterrupted})`,
+              );
+            }
+          } catch (err) {
+            scanned += 1;
+            const msg = err instanceof Error ? err.message : String(err);
+            console.warn(`[server] ledger repair skipped for ${id}/subagents/${runId}: ${msg}`);
+          }
         }
       }
     }

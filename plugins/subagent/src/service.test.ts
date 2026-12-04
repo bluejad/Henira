@@ -559,3 +559,184 @@ describe("subagent 服务件（M5 批 1）", () => {
     await harness.dispose();
   });
 });
+
+describe("孤儿收口审计（2026-12-04 三本账对齐批）", () => {
+  // 实锚：s-mx7dh1fm 父账本 5 条 settled 独缺 4a4d6b5f——同名多孩（旧版派发不查重，
+  // 一批三个全叫 agent-1）只有 entry.callId 一个口能被收，其余 callId 的 start 行
+  // 永远等不到 settled → 卡永挂进行中。审计按 callId 差集逐个补结算。
+  it("同名合并孤儿：审计按 callId 差集补齐 + meta 同步终态 + 重跑幂等", async () => {
+    const t0 = 1_700_000_000_000;
+    const startEvent = (callId: string, runId: string, seq: number, time: number) => ({
+      type: "subagent/start",
+      seq,
+      time,
+      data: {
+        turn: "t1",
+        step: 1,
+        name: "agent-1",
+        childSessionId: runId,
+        agent: "explore",
+        callId,
+        depth: 1,
+        status: "running",
+      },
+    });
+    const { harness, events } = mountHost({
+      seedEvents: [
+        startEvent("call-1", "run-1", 1, t0),
+        startEvent("call-2", "run-2", 2, t0 + 1_000),
+        startEvent("call-3", "run-3", 3, t0 + 2_000),
+        {
+          type: "subagent/settled",
+          seq: 4,
+          time: t0 + 60_000,
+          data: {
+            turn: "t1",
+            step: 1,
+            settleId: "run-1#1",
+            name: "agent-1",
+            childSessionId: "run-1",
+            runId: "run-1",
+            agent: "explore",
+            callId: "call-1",
+            status: "cancelled",
+            stoppedBy: "user",
+            report: "",
+            usage: { inputTokens: 1, outputTokens: 1 },
+            toolUseCount: 0,
+            durationMs: 1_000,
+          },
+        },
+      ],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    await service.reconcile();
+    const settleds = events.filter((event) => event.type === "subagent/settled");
+    expect(settleds).toHaveLength(3); // 原 1 + 审计补 2
+    const byCallId = new Set(settleds.map((event) => String(event.data.callId)));
+    expect(byCallId).toContain("call-2");
+    expect(byCallId).toContain("call-3");
+    const orphan = settleds.find((event) => event.data.callId === "call-2");
+    expect(orphan?.data).toMatchObject({
+      status: "interrupted",
+      stoppedBy: "system",
+      childSessionId: "run-2",
+    });
+    // meta.json 同步终态（writeMeta 走 entry.runId = 孤儿自己的子目录）
+    const meta = JSON.parse(
+      await fs.readFile(path.join(root, "sess", "subagents", "run-2", "meta.json"), "utf8"),
+    ) as { status: string; callId: string };
+    expect(meta).toMatchObject({ status: "interrupted", callId: "call-2" });
+    // book 不受审计污染（agent-1 条目维持 first-settle-wins 的 cancelled）
+    expect(service.list().find((agent) => agent.name === "agent-1")?.status).toBe("cancelled");
+    // 幂等：重跑零新增
+    await service.reconcile();
+    expect(events.filter((event) => event.type === "subagent/settled")).toHaveLength(3);
+    await harness.dispose();
+  });
+
+  it("子账本有终局 turn/end → 真结局优先（completed 而非 interrupted），时长取真跨度", async () => {
+    const t0 = 1_700_000_000_000;
+    const childDir = path.join(root, "sess", "subagents", "run-x");
+    await fs.mkdir(childDir, { recursive: true });
+    const childLedger = [
+      JSON.stringify({ version: 1, id: "run-x", createdAt: t0, cwd: root }),
+      JSON.stringify({ type: "turn/start", seq: 1, time: t0 + 1_000, data: { turn: "c1" } }),
+      JSON.stringify({
+        type: "assistant/message",
+        seq: 2,
+        time: t0 + 2_000,
+        data: { turn: "c1", step: 1, content: "# 最终报告", model: "m", finishReason: "stop" },
+      }),
+      JSON.stringify({
+        type: "turn/end",
+        seq: 3,
+        time: t0 + 65_000,
+        data: { turn: "c1", reason: "completed" },
+      }),
+    ].join("\n");
+    await fs.writeFile(path.join(childDir, "session.v1.jsonl"), `${childLedger}\n`, "utf8");
+    const { harness, events } = mountHost({
+      seedEvents: [
+        {
+          type: "subagent/start",
+          seq: 1,
+          time: t0,
+          data: {
+            turn: "t1",
+            step: 1,
+            name: "explore-x",
+            childSessionId: "run-x",
+            agent: "explore",
+            callId: "call-x",
+            depth: 1,
+            status: "running",
+          },
+        },
+      ],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    await service.reconcile();
+    const settled = events.find((event) => event.type === "subagent/settled");
+    expect(settled?.data).toMatchObject({
+      status: "completed",
+      callId: "call-x",
+      durationMs: 64_000,
+    });
+    expect(String(settled?.data.report)).toContain("最终报告");
+    await harness.dispose();
+  });
+
+  it("重启后句柄缺失点停止：不再空转挂 running——按取消直接收口落账", async () => {
+    const t0 = 1_700_000_000_000;
+    const { harness, events } = mountHost({
+      seedEvents: [
+        {
+          type: "subagent/start",
+          seq: 1,
+          time: t0,
+          data: {
+            turn: "t1",
+            step: 1,
+            name: "agent-1",
+            childSessionId: "run-1",
+            agent: "explore",
+            callId: "call-1",
+            depth: 1,
+            status: "running",
+          },
+        },
+      ],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    expect(service.list()[0]?.status).toBe("running"); // 回放态：只有 start 没有 settled
+    expect(await service.interrupt("agent-1", "user")).toBe(true);
+    const settled = events.find((event) => event.type === "subagent/settled");
+    expect(settled?.data).toMatchObject({
+      status: "cancelled",
+      stoppedBy: "user",
+      callId: "call-1",
+    });
+    expect(service.list()[0]?.status).toBe("cancelled");
+    await harness.dispose();
+  });
+
+  it("状态同源锁：用户停止 → book 与账本 settled 同词（登记簿/账本一致回归锁）", async () => {
+    const { harness, events } = mountHost();
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    await service.dispatch(dispatchInput());
+    expect(await service.interrupt("agent-1", "user")).toBe(true);
+    await waitUntil(() => events.some((event) => event.type === "subagent/settled"));
+    const settled = events.find((event) => event.type === "subagent/settled");
+    expect(settled?.data).toMatchObject({ status: "cancelled", stoppedBy: "user" });
+    await harness.dispose();
+  });
+});

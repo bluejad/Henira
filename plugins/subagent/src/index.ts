@@ -678,7 +678,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           entry.handle = undefined;
           await writeMeta(entry);
           await appendSettled(entry, settleId, {
-            status: settlement.status,
+            // 状态同源（登记簿与账本一字不差）：book 侧收敛成 cancelled/interrupted 时
+            // 账本也落收敛值——否则重启重放（restoreEvent 读账本）会把用户停止的子代理
+            // 翻回原始态，面板与卡片各说各话。此处必为四终态之一（上方收敛链已定）。
+            status: status as "completed" | "error" | "cancelled" | "interrupted",
             ...(stoppedBy !== undefined ? { stoppedBy } : {}),
             report: cut.text,
             truncated: cut.truncated,
@@ -1047,6 +1050,23 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             await refreshStateSnapshot();
             return true;
           }
+          if (entry.handle === undefined) {
+            // 重启恢复后句柄缺失（挂载对账前点停止）：子进程早已不存在——按取消直接
+            // 收口落账，不再只记 pendingStop 空转（行会一直挂 running 等到对账）
+            await settle(
+              entry,
+              {
+                status: "cancelled",
+                report: "",
+                usage: { inputTokens: 0, outputTokens: 0 },
+                toolUseCount: 0,
+                durationMs: 0,
+              },
+              stoppedBy,
+            );
+            await refreshStateSnapshot();
+            return true;
+          }
           entry.pendingStop = stoppedBy;
           await entry.handle?.interrupt(stoppedBy);
           return true;
@@ -1353,6 +1373,107 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               usage: outcome.usage,
               toolUseCount: outcome.toolUseCount,
               durationMs: outcome.durationMs,
+            });
+          }
+          // ③ callId 级孤儿审计（同名合并的历史债 + 一切写端漏网的兜底）：book 按
+          // 名字建键，同名多孩（旧版派发不查重，如一批三个全叫 agent-1）只有
+          // entry.callId 一个口能被收——其余 callId 的 start 行永远等不到 settled
+          // （2026-12-04 用户实测：s-mx7dh1fm 的 website 卡永挂进行中）。按 callId
+          // 差集逐个补结算：子账本有终局 turn/end → 真结局；死在半途 → interrupted。
+          // 差集推导天然幂等（部分写崩溃重跑只补剩余）。通知不入队（模型侧 derive
+          // 的合成错误结果已覆盖；避免历史债每次挂载刷队列）。
+          const startByCallId = new Map<
+            string,
+            {
+              runId: string;
+              turn: string;
+              step: number;
+              name: string;
+              agent: string;
+              model: string;
+              description: string;
+              startedAt: number;
+              fork: boolean;
+            }
+          >();
+          const settledCallIds = new Set<string>();
+          for (const event of session.events()) {
+            if (event.type === "subagent/start") {
+              const d = event.data as Record<string, unknown>;
+              const orphanCallId = String(d.callId ?? "");
+              if (orphanCallId === "") continue;
+              startByCallId.set(orphanCallId, {
+                runId: String(d.childSessionId ?? d.runId ?? ""),
+                turn: String(d.turn ?? ""),
+                step: typeof d.step === "number" ? d.step : 0,
+                name: String(d.name ?? ""),
+                agent: String(d.agent ?? ""),
+                model: String(d.model ?? ""),
+                description: String(d.description ?? ""),
+                startedAt: event.time,
+                fork: d.fork === true,
+              });
+            } else if (event.type === "subagent/settled") {
+              const closed = String((event.data as Record<string, unknown>).callId ?? "");
+              if (closed !== "") settledCallIds.add(closed);
+            }
+          }
+          for (const [orphanCallId, start] of startByCallId) {
+            if (settledCallIds.has(orphanCallId)) continue;
+            const events = await readChildLedger(childDirOf(start.runId));
+            const outcome = childOutcomeFromLedger(events);
+            let lastActivity = start.startedAt;
+            for (const item of events) if (item.time > lastActivity) lastActivity = item.time;
+            const finished = outcome.finished && outcome.reason !== undefined;
+            const status =
+              outcome.finished && outcome.reason !== undefined
+                ? outcomeStatus(outcome.reason)
+                : "interrupted";
+            const cut = truncateReport(outcome.report, cachedLimits.reportLimit);
+            // endedAt 取子账本最后一次活动（真话）： interrupted 的真实死亡时刻只有子
+            // 账本知道——用审计时刻会重演九修的「时长随重启增长」病
+            const durationMs = finished
+              ? outcome.durationMs
+              : Math.max(0, lastActivity - start.startedAt);
+            const settleId = `${start.runId}#1`;
+            const auditEntry: BookEntry = {
+              name: start.name,
+              agent: start.agent,
+              description: start.description,
+              runId: start.runId,
+              model: start.model,
+              status,
+              ...(status === "interrupted" ? { stoppedBy: "system" as const } : {}),
+              callId: orphanCallId,
+              turn: start.turn,
+              step: start.step,
+              fork: start.fork,
+              startedAt: start.startedAt,
+              endedAt: lastActivity,
+              activations: 1,
+              settleId,
+              report: cut.text,
+              ...(cut.truncated ? { truncated: true } : {}),
+              usage: outcome.usage,
+              toolUseCount: outcome.toolUseCount,
+              durationMs,
+              usageTotal: {},
+              stallLevel: 0,
+              stallBase: start.startedAt,
+              stallCount: 0,
+              snapshot: {},
+            };
+            // 审计孤儿的子目录可能不存在（无句柄历史孩）——writeMeta 不建目录，先补
+            await fs.mkdir(childDirOf(start.runId), { recursive: true }).catch(() => {});
+            await writeMeta(auditEntry);
+            await appendSettled(auditEntry, settleId, {
+              status,
+              ...(status === "interrupted" ? { stoppedBy: "system" as const } : {}),
+              report: cut.text,
+              ...(cut.truncated ? { truncated: true } : {}),
+              usage: outcome.usage,
+              toolUseCount: outcome.toolUseCount,
+              durationMs,
             });
           }
           // ②通知对账：已结算而「父账本无 queueId 进场记录 且 队列无同 id 条目」→ 补入队
