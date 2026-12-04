@@ -560,10 +560,12 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       prefillRequest = request;
       render();
     },
-    openSubagentTab(runId: string, name: string) {
+    openSubagentTab(runId: string, name: string, title?: string) {
       // 子会话 tab 合并在宿主侧做：这里读的是宿主**当前**的 uiState 闭包值——行卡/面板 ctx 里
       // 冻结的旧快照不再参与（2026-12-03 活体：行 memo 比较器不比 uiState，部件侧各拿旧 tabs
-      // 互相顶掉，永远只剩最后点的一个）
+      // 互相顶掉，永远只剩最后点的一个）。title=人读的描述（2026-12-04 用户拍板：tab 用
+      // 「探索图片网站子项目」不用代号 explore-site；name 仍在面板行第二位可对号）；
+      // 已开 tab 的旧 title 同步刷新（否则 tab 恢复后永远留旧 name）。
       const rp = uiState?.rightPanel;
       const tabs: Array<{ id: string; kind: string } & Record<string, unknown>> = Array.isArray(
         rp?.tabs,
@@ -571,8 +573,12 @@ export function createWebApp(opts: WebAppOptions): WebApp {
         ? [...rp.tabs]
         : [];
       const id = `sub-${runId}`;
-      if (!tabs.some((tab) => tab.id === id)) {
-        tabs.push({ id, kind: "subagent", title: name, childSessionId: runId });
+      const existing = tabs.find((tab) => tab.id === id);
+      const effectiveTitle = title ?? name;
+      if (existing === undefined) {
+        tabs.push({ id, kind: "subagent", title: effectiveTitle, childSessionId: runId });
+      } else if (title !== undefined) {
+        tabs[tabs.indexOf(existing)] = { ...existing, title: effectiveTitle };
       }
       updateUiState({ rightPanel: { open: true, active: id, tabs } });
     },

@@ -1,25 +1,55 @@
 /* 子代理三视图（M5 批 1，subagent.md §13.2）：父时间线卡片 / 结算通知行 / 右栏子会话视图。
-   视觉对齐既有行语言：卡片 = 40-turn 的行卡基线 + 状态色 pill；通知行 = 45-compaction 的
+   视觉对齐既有行语言：卡片 = 行化无框（2026-12-04 气质重设计方向 A，主参考 [dsh]
+   ui-subagent SubagentCatalog.module.css .row——静止无边框无底色、工种去描边变灰字、
+   动作钮无框灰字）。2026-12-04 用户二修：行左右内边距归零（与正文列对齐）、
+   去掉悬停底色（本仓行语言 hover 只提文字色，不铺底）；通知行 = 45-compaction 的
    分隔线形态（系统提示样式，非用户气泡）。所有选择器 .henira-app 前缀起头（按钮基线纪律）。 */
 
-/* 父时间线卡片（批 3 修订）：单行摘要——状态字形 / 名字 / 工种 / 描述 / usage / 耗时 / 动作。
-   报告不在此展开（完整过程和报告去右侧子会话）。 */
+/* 父时间线卡片（2026-12-04 重做 + 五修，[zcode] 对话流 Agent 行 = 标准工具行语言）：
+   行序 = 用户 ASCII 逐字拍板：[16px 图标] [探索内容] [代号] [工种] [用量 · 耗时] ‖ [状态词 ⏹ 👁 贴右一组]。
+   上一版固定列栅格被用户判「太丑」——给空值预留的列在运行中行里就是一个洞、描述被挤成
+   三个字；这版不预留格子、没内容就不出现。主簇/右簇左排（spacer 把动作组钉右）。
+   动作全图标（用户拍板 B：打开=眼睛，五轮否掉外链/播放/气泡/箭头/尖括号）；
+   内容一条不丢；悬停不铺底、行左右内边距 0（同日二修）。 */
 .henira-app .henira-subagent-card {
-  border: 1px solid var(--henira-border);
+  border: 0;
   border-radius: 8px;
-  padding: 5px 10px;
-  margin: 4px 0;
+  padding: 3px 0;
+  margin: 1px 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  background: var(--henira-bg-elev, transparent);
+  gap: 2px 8px;
+  background: transparent;
+}
+
+/* 主信息（探索内容 + 代号 + 工种）：左排贴一起，长描述缩略不顶动作 */
+.henira-app .henira-subagent-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* 动作贴右：主簇/右簇之后吃掉剩余宽度 */
+.henira-app .henira-subagent-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.henira-app .henira-subagent-kind {
+  flex: none;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text-subtlest, var(--henira-text-dim));
+  white-space: nowrap;
 }
 
 .henira-app .henira-subagent-state {
   display: inline-flex;
   align-items: center;
-  flex-shrink: 0;
+  justify-content: center;
+  flex: none;
 }
 
 .henira-app .henira-subagent-state--ok {
@@ -39,18 +69,19 @@
 }
 
 .henira-app .henira-subagent-name {
+  flex: none;
   font-family: var(--henira-mono, monospace);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--henira-fs-base);
+  font-weight: 500;
+  color: var(--henira-text-dim);
+  white-space: nowrap;
 }
 
-.henira-app .henira-subagent-kind {
-  font-size: 11px;
-  color: var(--henira-text-dim);
-  border: 1px solid var(--henira-border);
-  border-radius: 999px;
-  padding: 0 8px;
-  line-height: 18px;
+/* 面板窄列：名字最多 40%，剩下给目标（靠名字认人，但别把目标挤没） */
+.henira-app .henira-subagent-panel .henira-subagent-name {
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .henira-app .henira-subagent-status {
@@ -82,26 +113,38 @@
 }
 
 .henira-app .henira-subagent-stoppedby {
-  font-size: 11px;
-  color: var(--henira-text-dim);
-}
-
-.henira-app .henira-subagent-desc {
-  font-size: 12px;
+  font-size: var(--henira-fs-base);
   color: var(--henira-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
-  flex: 1 1 120px;
 }
 
-.henira-app .henira-subagent-meta {
-  display: flex;
-  gap: 8px;
-  font-size: 11px;
+.henira-app .henira-subagent-desc {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 行尾一小撮（左排，紧跟工种）：用量 · 耗时 · 截断标——有就出现、没有不占位 */
+.henira-app .henira-subagent-statusword {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex: none;
+  font-size: var(--henira-fs-base);
   color: var(--henira-text-dim);
-  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.henira-app .henira-subagent-sep {
+  color: var(--henira-text-subtlest);
+  white-space: nowrap;
 }
 
 .henira-app .henira-subagent-error {
@@ -114,7 +157,12 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  flex-shrink: 0;
+  flex: none;
+}
+
+/* 右对齐一组 = 状态词 + 停止 ⏹ + 打开 👁（2026-12-04 用户拍板，三件钉右） */
+.henira-app .henira-subagent-actions .henira-subagent-stoppedby {
+  margin-right: 2px;
 }
 
 .henira-app .henira-subagent-stop {
@@ -135,34 +183,32 @@
   color: var(--henira-danger-text, var(--henira-danger));
 }
 
-/* 面板文字停止钮（2026-12-03 三修）：旧 20×20 图标钮被用户判「没有停止按钮」——
-   改成与打开子会话同款的文字 pill，常态就带危险色描边，hover 反白。 */
-.henira-app .henira-subagent-stop-pill {
-  color: var(--henira-danger-text, var(--henira-danger));
-  border-color: var(--henira-danger-text, var(--henira-danger));
-}
-
-.henira-app .henira-subagent-stop-pill:hover {
-  background: var(--henira-danger-bg, transparent);
-  color: var(--henira-danger-text, var(--henira-danger));
-  border-color: var(--henira-danger-text, var(--henira-danger));
-}
-
-.henira-app .henira-subagent-open {
+/* 打开子会话 = 眼睛（2026-12-04 拍板 B；[zcode] Eye 同语义在用）：与 ⏹ 同规格圆底，
+   hover 提亮不变红。可续行 tooltip 换「继续会话」，图标同一枚。
+   此前文字钮被否的五轮：外链/播放（撞 ⏹ 成媒体对）/气泡（撞用户消息）/右箭头/右尖括号。 */
+.henira-app .henira-subagent-view {
   display: inline-flex;
   align-items: center;
-  font-size: 11px;
-  border: 1px solid var(--henira-border);
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--henira-text-dim);
-  padding: 1px 8px;
   cursor: pointer;
 }
 
-.henira-app .henira-subagent-open:hover {
+.henira-app .henira-subagent-view:hover {
   color: var(--henira-text);
-  border-color: var(--henira-text-dim);
+}
+
+/* 悬停不铺底（2026-12-04 用户质问「鼠标放上去为啥有背景」）：本仓行语言只提文字色，
+   软底会读成「可点卡片」——这张卡本身不可点，可点的只有行尾钮。
+   （挂在其依赖的 name 基础规则之后，符合 noDescendingSpecificity） */
+.henira-app .henira-subagent-card:hover .henira-subagent-name {
+  color: var(--henira-text);
 }
 
 /* 通知行：压缩行同款分隔线形态（系统提示样式，非用户气泡） */
@@ -288,4 +334,21 @@
 .henira-app .henira-subagent-panel-error {
   font-size: 12px;
   color: var(--henira-danger-text, var(--henira-danger));
+}
+
+/* 「加载更多」（2026-12-04 十修分页）：居中 ghost 文字钮，行同字号——面板行是紧凑单行，
+   翻页钮保持同重量不做卡片底；hover 只提文字色（本仓行语言同款） */
+.henira-app .henira-subagent-loadmore {
+  align-self: center;
+  margin-top: 4px;
+  padding: 4px 12px;
+  border: none;
+  background: none;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text-dim);
+  cursor: pointer;
+}
+
+.henira-app .henira-subagent-loadmore:hover {
+  color: var(--henira-text);
 }

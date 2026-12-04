@@ -21,7 +21,7 @@ export const SUBAGENT_STALL_SOURCE = "subagent-stall";
 export const SUBAGENT_MAX_ACTIVE = 8;
 export const SUBAGENT_MAX_QUEUED = 32;
 export const SUBAGENT_REPORT_LIMIT = 32 * 1024; // 码点
-export const SUBAGENT_LIST_MAX = 50;
+export const SUBAGENT_LIST_MAX = 200;
 export const SUBAGENT_ACTIVITY_TOOLS_MAX = 5;
 export const SUBAGENT_ACTIVITY_SUMMARY_MAX = 200; // 码点
 export const SUBAGENT_STILL_RUNNING_MAX = 20;
@@ -78,6 +78,8 @@ export interface SubagentInfo {
   usage?: TokenUsage;
   startedAt?: number;
   endedAt?: number;
+  /** 显式停止的来源（2026-12-04：面板行此前漏投影 → 右栏看不见「由用户停止」） */
+  stoppedBy?: "user" | "model" | "system";
   /** 结算报告（截断后；运行中缺省） */
   report?: string;
   truncated?: boolean;
@@ -206,7 +208,7 @@ export interface SubagentSettings {
 export interface SubagentService {
   /** 全部可用工种（优先级已折叠：项目 > 项目插件 > 用户 > 用户插件 > 内置） */
   kinds(): AgentKind[];
-  /** 当前父会话树的子代理（运行中优先、最新优先；含已结算，≤50 条） */
+  /** 当前父会话树的子代理（创建时间倒序=最新派发在前；含全部终态，≤200 条保险闸，分页由界面翻） */
   list(): SubagentInfo[];
   /** 并发容量快照（list_agents 容量两项同源） */
   capacity(): { running: number; limit: number; queued: number; queueLimit: number };

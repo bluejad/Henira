@@ -80,6 +80,8 @@ interface SubagentListRow {
   name: string;
   status: string;
   childSessionId: string;
+  startedAt?: number;
+  endedAt?: number;
 }
 
 async function listSubagents(base: string, id: string): Promise<SubagentListRow[]> {
@@ -90,14 +92,20 @@ async function listSubagents(base: string, id: string): Promise<SubagentListRow[
 
 async function ledger(
   sessionDir: string,
-): Promise<Array<{ type: string; data: Record<string, unknown>; seq: number }>> {
+): Promise<Array<{ type: string; data: Record<string, unknown>; seq: number; time: number }>> {
   const raw = await fs.readFile(path.join(sessionDir, SESSION_LOG_FILE), "utf8");
   return raw
     .split("\n")
     .filter((line) => line.trim() !== "")
     .slice(1)
     .map(
-      (line) => JSON.parse(line) as { type: string; data: Record<string, unknown>; seq: number },
+      (line) =>
+        JSON.parse(line) as {
+          type: string;
+          data: Record<string, unknown>;
+          seq: number;
+          time: number;
+        },
     );
 }
 
@@ -499,6 +507,51 @@ describe("subagent server integration（M5 批 1）", () => {
         expect(String(recovered?.data.report)).toBe("crash-recovered report");
         expect(recovered?.data.usage).toMatchObject({ inputTokens: 7, outputTokens: 3 });
         // 通知补投进场已由上方 waitFor 断言（queueId 对账键）
+      } finally {
+        await close();
+      }
+    }
+  }, 60000);
+
+  it("I: 回放不重盖 endedAt——重启后已结算行保持真实结算时刻（时长不随重启增长）", async () => {
+    const dataDir = path.join(root, "data-i");
+    let parentSessionId = "";
+    let settledTime = 0;
+    // 第一程：跑 A 景产生事实，抓 settled 事件自带时间（真实结算时刻）
+    {
+      const { server, base, close } = await makeServerAt(dataDir, SCENARIO_A);
+      try {
+        const cwd = path.join(root, "proj-i");
+        await fs.mkdir(cwd, { recursive: true });
+        parentSessionId = await createSession(base, cwd);
+        await prompt(base, parentSessionId, "start work");
+        await waitFor(async () => {
+          const agents = await listSubagents(base, parentSessionId);
+          return agents[0]?.status === "completed";
+        });
+        const parentDir = (await server.registry.resolveSessionDir(parentSessionId)) as string;
+        await waitFor(async () => {
+          const events = await ledger(parentDir);
+          return events.some((e) => e.type === "subagent/settled");
+        });
+        const settled = (await ledger(parentDir)).find((e) => e.type === "subagent/settled");
+        expect(settled).toBeDefined();
+        settledTime = settled?.time ?? 0;
+        expect(settledTime).toBeGreaterThan(0);
+      } finally {
+        await close();
+      }
+    }
+    // 第二程：重启后直打面板端点（requireEntry 懒挂载触发账本回放）。旧实现回放盖戳用
+    // Date.now()——endedAt 变成重启时刻、显示时长随重启无限增长；严格相等锚定回归。
+    {
+      const { base, close } = await makeServerAt(dataDir, [[mockText("idle"), mockFinish()]]);
+      try {
+        const agents = await listSubagents(base, parentSessionId);
+        const row = agents.find((a) => a.name === "agent-1");
+        expect(row?.status).toBe("completed");
+        expect(row?.startedAt).toBeGreaterThan(0);
+        expect(row?.endedAt).toBe(settledTime);
       } finally {
         await close();
       }

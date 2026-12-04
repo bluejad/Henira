@@ -37,6 +37,22 @@
   }
 }
 
+/* 子代理行首转圈（2026-12-04 用户实拍指认行首「○」丑）：CircleNotch 必须转起来才读作
+   spinner——静止就是个残缺圆圈。动画挂在图标本身上（不套行，行不跟着转）。 */
+.henira-app .henira-subagent-state--run svg {
+  animation: henira-spin 900ms linear infinite;
+}
+@keyframes henira-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .henira-app .henira-subagent-state--run svg {
+    animation: none;
+  }
+}
+
 /* 运行态扫光：只用在「正在发生」的词上 */
 .henira-sweep {
   background: linear-gradient(

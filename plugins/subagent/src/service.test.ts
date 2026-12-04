@@ -40,6 +40,8 @@ interface HostOptions {
   activityAt?: number;
   /** 父会话记忆取数（启动窗口竞态测试用：可挂起） */
   promptOptions?: () => Promise<SubagentSnapshot>;
+  /** 预置账本事件（挂载回放用：排序/恢复类测试给可控时间戳） */
+  seedEvents?: Array<{ type: string; data: Record<string, unknown>; seq: number; time: number }>;
 }
 
 function mountHost(opts: HostOptions = {}) {
@@ -50,6 +52,7 @@ function mountHost(opts: HostOptions = {}) {
     time: number;
   }
   const events: Event[] = [];
+  if (opts.seedEvents !== undefined) events.push(...opts.seedEvents);
   const sent: Array<{ text: string; settleId?: string }> = [];
   const notices: Array<{ text: string; settleId?: string }> = [];
   const pending: Array<{ id: string; kind: string; steer?: boolean }> = [];
@@ -268,6 +271,68 @@ describe("subagent 服务件（M5 批 1）", () => {
     expect(new Set(results.map((r) => r.childSessionId)).size).toBe(3);
     // 停止的钥匙 = 孩子 id（四家同形）：interruptByRunId 直达名册条目
     expect(await service.interruptByRunId?.(results[0].childSessionId, "model")).toBe(true);
+    await harness.dispose();
+  });
+
+  it("list 排序=创建时间倒序（2026-12-04 十修，用户拍板）：后派发在前、结算不挪位", async () => {
+    const t0 = 1_700_000_000_000;
+    const startEvent = (name: string, seq: number, time: number) => ({
+      type: "subagent/start",
+      seq,
+      time,
+      data: {
+        turn: "t1",
+        step: 1,
+        name,
+        childSessionId: `run-${name}`,
+        agent: "explore",
+        status: "running",
+      },
+    });
+    const { harness } = mountHost({
+      seedEvents: [
+        startEvent("old-a", 1, t0),
+        startEvent("old-b", 2, t0 + 5_000),
+        startEvent("new-c", 3, t0 + 10_000),
+        {
+          type: "subagent/settled",
+          seq: 4,
+          time: t0 + 60_000,
+          data: { name: "old-b", status: "completed" },
+        },
+      ],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    // 创建倒序：new-c → old-b → old-a；old-b 已结算不挪组（旧两段式会把它压到已结束组尾）
+    expect(service.list().map((agent) => agent.name)).toEqual(["new-c", "old-b", "old-a"]);
+    await harness.dispose();
+  });
+
+  it("list 上限 200（SUBAGENT_LIST_MAX 保险闸）：最老的被截掉、最新在前", async () => {
+    const t0 = 1_700_000_000_000;
+    const starts = Array.from({ length: 205 }, (_, i) => ({
+      type: "subagent/start",
+      seq: i + 1,
+      time: t0 + i,
+      data: {
+        turn: "t1",
+        step: 1,
+        name: `a-${i}`,
+        childSessionId: `run-a-${i}`,
+        agent: "explore",
+        status: "running",
+      },
+    }));
+    const { harness } = mountHost({ seedEvents: starts });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    const listed = service.list();
+    expect(listed).toHaveLength(200);
+    expect(listed[0]?.name).toBe("a-204");
+    expect(listed.some((agent) => agent.name === "a-0")).toBe(false);
     await harness.dispose();
   });
 

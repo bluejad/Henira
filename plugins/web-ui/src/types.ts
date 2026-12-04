@@ -618,6 +618,7 @@ export interface PluginUiHost {
   /** 打开子会话右栏 tab（同 runId 只开一个，ZCode/桌面端与 dsh 同形：键 = childSessionId）。
    *  宿主侧合并时读**当前** uiState——部件的 ctx.uiState 可能被行 memo 冻结成旧快照，在部件侧
    *  算 tabs 会互相顶掉（2026-12-03 活体：点第二张卡把第一个 tab 整张顶没）。可选——旧宿主缺 =
-   *  部件回落自管路径。 */
-  openSubagentTab?(runId: string, name: string): void;
+   *  部件回落自管路径。title = 人读的 tab 标题（2026-12-04 用户拍板：传描述不传代号），
+   *  缺省回落 name；已开 tab 的旧 title 用它刷新。 */
+  openSubagentTab?(runId: string, name: string, title?: string): void;
 }

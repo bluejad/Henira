@@ -1065,10 +1065,10 @@ describe("Composer", () => {
     } as SubagentRow;
     render(<SubagentCardView row={cardRow} ctx={ctx} />);
     fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
-    expect(openTab).toHaveBeenCalledWith("run-2", "agent-2");
+    expect(openTab).toHaveBeenCalledWith("run-2", "agent-2", "probe"); // title=人读描述（2026-12-04 拍板）
   });
 
-  it("子代理面板（三修）：运行中行有**文字**停止钮、失败当场露错；已结算行无停止钮", async () => {
+  it("子代理面板（五修）：运行中行有图标停止钮（⏹）、失败当场露错（行级）；已结算行无停止钮，眼睛钮 👁 开子会话", async () => {
     const ctx = fixtureCtx();
     const agents = [
       {
@@ -1099,10 +1099,17 @@ describe("Composer", () => {
     const { container } = render(<SubagentsPanelView ctx={ctx} />);
     await waitFor(() => expect(screen.getByText("run-a")).toBeDefined());
     const stop = screen.getByRole("button", { name: t("subagent.stop") });
-    expect(stop.textContent).toBe(t("subagent.stopPill")); // 文字钮可见（旧 20×20 图标钮判「没有停止按钮」）
+    // 2026-12-04 五修：停止全面板图标化（⏹ 圆底，与时间线同形）；旧文字钮与 stopPill 词表删除
+    expect(stop.classList.contains("henira-subagent-stop")).toBe(true);
+    expect(stop.querySelector("svg")).not.toBeNull();
+    expect(stop.textContent).toBe("");
+    const view = screen.getAllByRole("button", { name: t("subagent.open") })[0];
+    expect(view.classList.contains("henira-subagent-view")).toBe(true);
+    expect(view.querySelector("svg")).not.toBeNull();
     fireEvent.click(stop);
+    // 2026-12-04：停错改行级（两处共用同一渲染器后，错误落在失败那一行的错误行）
     await waitFor(() =>
-      expect(container.querySelector(".henira-subagent-panel-error")?.textContent).toContain(
+      expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
         "subagent not found",
       ),
     );
@@ -1110,6 +1117,136 @@ describe("Composer", () => {
     expect(cards.length).toBe(2);
     const doneCard = [...cards].find((c) => c.textContent?.includes("done-b"));
     expect(doneCard?.querySelector(`button[aria-label='${t("subagent.stop")}']`)).toBeNull();
+  });
+
+  // 2026-12-04 用户指认：右栏面板行没有「由用户停止」（信息在协议/服务件/面板行三层各断一处，
+  // 已逐层补：SubagentInfo.stoppedBy → list() 投影 → 两处共用 SubagentRow 渲染）
+  it("子代理行：面板与时间线卡都露停止来源（stoppedBy）", async () => {
+    const ctx = fixtureCtx();
+    const agents = [
+      {
+        name: "stop-u",
+        agent: "general-purpose",
+        description: "被停的",
+        status: "cancelled",
+        childSessionId: "stop-u-id",
+        startedAt: 1,
+        endedAt: 3,
+        stoppedBy: "user",
+        usage: { inputTokens: 100, outputTokens: 50 },
+      },
+    ];
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("stop-u")).toBeDefined());
+    const panelRow = container.querySelector(".henira-subagent-card");
+    expect(panelRow?.querySelector(".henira-subagent-stoppedby")?.textContent).toBe(
+      t("subagent.stoppedBy.user"),
+    );
+    // 时间线卡同源同形
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:9",
+      rowSeq: 9,
+      turn: "t1",
+      step: 0,
+      callId: "call-9",
+      name: "stop-u",
+      agent: "general-purpose",
+      description: "被停的",
+      childSessionId: "stop-u-id",
+      status: "cancelled",
+      stoppedBy: "user",
+      usage: { inputTokens: 100, outputTokens: 50 },
+    } as SubagentRow;
+    const cardRender = render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    expect(cardRender.container.querySelector(".henira-subagent-stoppedby")?.textContent).toBe(
+      t("subagent.stoppedBy.user"),
+    );
+    // 2026-12-04 用户指认「又丢信息了」：工种是行内容，两处都必须在行内；
+    // 用量同日被用户令撤下（「先不显示」，悬停兜底）——行内不得再有 .henira-subagent-usage
+    expect(panelRow?.querySelector(".henira-subagent-kind")?.textContent).toBe("general-purpose");
+    expect(panelRow?.querySelector(".henira-subagent-usage")).toBeNull();
+    expect(cardRender.container.querySelector(".henira-subagent-kind")?.textContent).toBe(
+      "general-purpose",
+    );
+    expect(cardRender.container.querySelector(".henira-subagent-usage")).toBeNull();
+  });
+
+  // 2026-12-04 用户令：行内时长与回合尾「已工作」同款（formatWorkDuration，中文单位最多两段）
+  it("子代理行：时长显示 n天n时n分n秒（同「已工作」格式），两处同形", async () => {
+    const ctx = fixtureCtx();
+    const agents = [
+      {
+        name: "dur-1",
+        agent: "general-purpose",
+        description: "时长格式",
+        status: "completed",
+        childSessionId: "dur-1-id",
+        startedAt: 0,
+        endedAt: 94_400, // 94.4s → 「1 分 34 秒」
+        usage: { inputTokens: 10, outputTokens: 5 },
+      },
+    ];
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("dur-1")).toBeDefined());
+    expect(container.querySelector(".henira-subagent-duration")?.textContent).toBe("1 分 34 秒");
+    // 时间线卡同源同形
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:10",
+      rowSeq: 10,
+      turn: "t1",
+      step: 0,
+      callId: "call-10",
+      name: "dur-1",
+      agent: "general-purpose",
+      description: "时长格式",
+      childSessionId: "dur-1-id",
+      status: "completed",
+      durationMs: 94_400,
+      usage: { inputTokens: 10, outputTokens: 5 },
+    } as SubagentRow;
+    const cardRender = render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    expect(cardRender.container.querySelector(".henira-subagent-duration")?.textContent).toBe(
+      "1 分 34 秒",
+    );
+  });
+
+  // 2026-12-04 十修（用户拍板）：面板分页——首屏 20 条（最新在前），「加载更多」每次 +20，
+  // 到底后按钮消失；shownCount 跨 2s 轮询保持
+  it("子代理面板：分页首屏 20 条 + 加载更多", async () => {
+    const ctx = fixtureCtx();
+    const agents = Array.from({ length: 45 }, (_, i) => ({
+      name: `p-${i}`,
+      agent: "general-purpose",
+      description: `分页 ${i}`,
+      status: "completed",
+      childSessionId: `p-${i}-id`,
+      startedAt: 1_700_000_000_000 + i,
+      endedAt: 1_700_000_000_000 + i + 1_000,
+    })).reverse(); // 服务端契约：创建时间倒序（最新在前）；面板不排序只翻页
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("p-44")).toBeDefined());
+    // 创建时间倒序：最新（p-44）在首屏，最老（p-0）未进页
+    expect(screen.queryByText("p-0")).toBeNull();
+    expect(container.querySelectorAll(".henira-subagent-card")).toHaveLength(20);
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
+    expect(container.querySelectorAll(".henira-subagent-card")).toHaveLength(40);
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
+    expect(container.querySelectorAll(".henira-subagent-card")).toHaveLength(45);
+    expect(screen.queryByRole("button", { name: t("subagent.loadMore") })).toBeNull();
   });
 
   it("D-092 压缩队列项：显示 /compact + 压缩徽章、不可编辑；压缩中（无回合 busy）面板照常可见", async () => {

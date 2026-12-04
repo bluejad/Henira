@@ -16,11 +16,13 @@ import type { WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
 import {
   CaretDownGlyph,
-  CheckGlyph,
+  CheckDiscGlyph,
+  EyeGlyph,
+  ProhibitGlyph,
   SendGlyph,
-  SpinnerGlyph,
+  SpinnerDiscGlyph,
   StopGlyph,
-  XGlyph,
+  XCircleGlyph,
 } from "../icons.js";
 import { formatWorkDuration } from "./format.js";
 import { TurnBlock } from "./turn.js";
@@ -45,17 +47,20 @@ function StatusPill({ status, ctx }: { status: SubagentStatus; ctx: WebPartConte
   );
 }
 
-/** 单行卡片行首状态（ZCode 同款：完成的勾/运行的转圈/失败的叉/停止的方块；不再占一个药丸） */
+/** 行首状态图标（2026-12-04 用户实拍指认「○ / ✓」丑）：统一圆盘族——
+ *  完成=实心盘+勾、失败=叉盘、停止=斜杠盘、运行=实心盘缺角（fill）转圈。
+ *  形状/字重同族，粗细一致，15px 下看得清（不再细描边糊成小点；运行态此前漏在
+ *  族外用细圈 CircleNotch，用户一眼认出「还是原来的图标」）。 */
 function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartContext }) {
   const tone = STATUS_TONE[status];
   const Glyph =
     status === "completed"
-      ? CheckGlyph
+      ? CheckDiscGlyph
       : status === "error"
-        ? XGlyph
+        ? XCircleGlyph
         : status === "running" || status === "queued"
-          ? SpinnerGlyph
-          : StopGlyph;
+          ? SpinnerDiscGlyph
+          : ProhibitGlyph;
   return (
     <span
       role="img"
@@ -63,7 +68,7 @@ function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartCont
       aria-label={ctx.t(`subagent.status.${status}`)}
       title={ctx.t(`subagent.status.${status}`)}
     >
-      <Glyph size={13} />
+      <Glyph size={15} />
     </span>
   );
 }
@@ -71,10 +76,11 @@ function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartCont
 /** 打开子会话 tab（卡片 / 面板共用）：ui-state 持久引用，同 runId 只开一个。
  *  优先宿主门面（宿主读当前 uiState 合并；行 memo 冻结的旧 ctx.uiState 不参与——
  *  2026-12-03 活体：部件侧各拿旧 tabs 互相顶掉，永远只剩最后点的一个）；
- *  旧宿主无门面 = 自管路径兜底。 */
-function openSubagentTab(ctx: WebPartContext, runId: string, name: string): void {
+ *  旧宿主无门面 = 自管路径兜底。tab 标题 = 人读的描述（2026-12-04 用户拍板，
+ *  「探索图片网站子项目」不显示代号 explore-site；代号仍在面板行第二位可对号）。 */
+function openSubagentTab(ctx: WebPartContext, runId: string, name: string, title: string): void {
   if (ctx.host.openSubagentTab !== undefined) {
-    ctx.host.openSubagentTab(runId, name);
+    ctx.host.openSubagentTab(runId, name, title);
     return;
   }
   const rp = ctx.uiState?.rightPanel;
@@ -84,78 +90,114 @@ function openSubagentTab(ctx: WebPartContext, runId: string, name: string): void
     (tab) => typeof tab === "object" && tab !== null && (tab as { id?: string }).id === id,
   );
   if (existing === undefined) {
-    tabs.push({ id, kind: "subagent", title: name, childSessionId: runId });
+    tabs.push({ id, kind: "subagent", title, childSessionId: runId });
+  } else if (typeof existing === "object" && existing !== null) {
+    (existing as { title?: string }).title = title;
   }
   ctx.updateUiState?.({
     rightPanel: { open: true, active: id, tabs: tabs as never },
   });
 }
 
-/** 父时间线卡片（SubagentRow）：一行摘要（状态字形 / 名字 / 工种 / 描述 / usage / 耗时 /
- *  打开子会话）；运行中可停止。报告不在这里展开——完整过程和报告统一去右侧子会话看
- *  （ZCode Agent 行同款：父对话只留单行摘要，完整 child timeline 从右侧 tab 打开）。 */
-export function SubagentCardView({ row, ctx }: { row: SubagentRow; ctx: WebPartContext }) {
-  const active = row.status === "running" || row.status === "queued";
+/** 行数据（时间线卡与面板行共用；幂等归一两个来源） */
+type SubagentRowData = {
+  childSessionId: string;
+  name: string;
+  agent: string;
+  description: string;
+  status: SubagentStatus;
+  usage?: TokenUsage;
+  durationMs?: number;
+  stoppedBy?: "user" | "model" | "system";
+  truncated?: boolean;
+  error?: string;
+};
+
+/** 子代理行（2026-12-04 重做 + 五修，主参考 [zcode] 对话流 Agent 行 = 标准工具行语言。
+ *  行序 = 用户 ASCII 逐字拍板：[16px 图标] [探索内容] [代号] [工种] [用量 · 耗时] ‖ [状态词 ⏹ 👁 贴右一组]。
+ *  上一版固定列栅格被用户判「太丑」：固定列给空值预留位置 → 运行中行中间一个洞、描述被挤成
+ *  三个字；这版不预留格子、没内容就不出现。**改样式不动内容**（用户指认「又丢信息了」）。
+ *  动作全图标（用户拍板 B）：停止=⏹（StopGlyph 圆底，hover 危险色）；打开子会话=👁（EyeGlyph，
+ *  可续行 tooltip 换「继续会话」；外链/播放/气泡/箭头/尖括号五轮皆被否）。
+ *  两处共用同一渲染器（时间线与面板同形同图标）。
+ *  报告不在这里展开——完整过程和报告去右侧子会话看。 */
+function SubagentRowView({
+  ctx,
+  data,
+}: {
+  ctx: WebPartContext;
+  data: SubagentRowData;
+}): React.ReactNode {
+  const active = data.status === "running" || data.status === "queued";
   const [stopError, setStopError] = useState<string | null>(null);
   const stoppable = active && ctx.client.interruptSubagent !== undefined && ctx.sessionId !== null;
   const openable =
     ctx.client.readSubagentSnapshot !== undefined &&
     ctx.sessionId !== null &&
-    row.childSessionId !== "";
-
-  const openChild = (): void => {
-    if (ctx.sessionId === null) return;
-    openSubagentTab(ctx, row.childSessionId, row.name);
-  };
-
+    data.childSessionId !== "";
   const usage =
-    row.usage !== undefined
-      ? `${formatTokens(row.usage.inputTokens ?? 0)}→${formatTokens(row.usage.outputTokens ?? 0)}`
-      : undefined;
-
+    data.usage !== undefined
+      ? `${formatTokens(data.usage.inputTokens ?? 0)}→${formatTokens(data.usage.outputTokens ?? 0)}`
+      : "";
+  // 时长与回合尾「已工作」同款（formatWorkDuration：中文单位、最多两段，如「1 分 34 秒」）
+  const duration =
+    data.durationMs !== undefined ? (formatWorkDuration(data.durationMs, ctx.t) ?? "") : "";
+  // 状态词只在「有话可说」时出现：被谁停了 / 出错了（ZCode 同口径——运行与完成由图标表达）
+  const statusWord =
+    data.stoppedBy !== undefined
+      ? ctx.t(`subagent.stoppedBy.${data.stoppedBy}`)
+      : data.status === "error"
+        ? ctx.t("subagent.status.error")
+        : "";
+  // 用量（输入→输出）不进行内（2026-12-04 用户令「先不显示」；回合尾「本轮 N tok」chip
+  // 已讨论未做——dsh 语义、我们的皮），只留悬停兜底
+  const tooltip = `${data.name} · ${data.agent}${usage !== "" ? ` · ${usage}` : ""}`;
+  // 眼睛钮（2026-12-04 拍板 B）：可续行读「继续会话」，其余「打开子会话」——图标同一枚
+  const openTitle =
+    data.status === "interrupted" ? ctx.t("subagent.openResumable") : ctx.t("subagent.open");
+  const stop = (): void => {
+    setStopError(null);
+    void ctx.client
+      .interruptSubagent?.(ctx.sessionId as string, data.childSessionId)
+      .then((res) => {
+        if (res.ok !== true) setStopError(ctx.t("subagent.stopFailed"));
+      })
+      .catch((err: unknown) => {
+        // 不吞错（2026-12-03 活体：404 被静默吞掉，停止按了没反应）
+        setStopError(err instanceof Error ? err.message : String(err));
+      });
+  };
   return (
-    <div className="henira-subagent-card" data-status={row.status}>
-      <StatusGlyph status={row.status} ctx={ctx} />
-      <span className="henira-subagent-name" title={row.name}>
-        {row.name}
-      </span>
-      <span className="henira-subagent-kind">{row.agent}</span>
-      <span className="henira-subagent-desc" title={row.description}>
-        {row.description}
-      </span>
-      {row.stoppedBy !== undefined ? (
-        <span className="henira-subagent-stoppedby">
-          {ctx.t(`subagent.stoppedBy.${row.stoppedBy}`)}
+    <div className="henira-subagent-card" data-status={data.status}>
+      <StatusGlyph status={data.status} ctx={ctx} />
+      <span className="henira-subagent-main">
+        <span className="henira-subagent-desc" title={data.description}>
+          {data.description}
         </span>
-      ) : null}
-      <span className="henira-subagent-meta">
-        {usage !== undefined ? <span className="henira-subagent-usage">{usage}</span> : null}
-        {row.durationMs !== undefined ? (
-          <span className="henira-subagent-duration">{(row.durationMs / 1000).toFixed(1)}s</span>
-        ) : null}
-        {row.truncated === true ? (
-          <span className="henira-subagent-truncated">{ctx.t("subagent.truncated")}</span>
+        <span className="henira-subagent-name" title={tooltip}>
+          {data.name}
+        </span>
+        <span className="henira-subagent-kind">{data.agent}</span>
+      </span>
+      <span className="henira-subagent-statusword">
+        {duration !== "" ? <span className="henira-subagent-duration">{duration}</span> : null}
+        {data.truncated === true ? (
+          <>
+            {duration !== "" ? <span className="henira-subagent-sep">·</span> : null}
+            <span className="henira-subagent-truncated">{ctx.t("subagent.truncated")}</span>
+          </>
         ) : null}
       </span>
+      <span className="henira-subagent-spacer" />
       <span className="henira-subagent-actions">
+        {statusWord !== "" ? <span className="henira-subagent-stoppedby">{statusWord}</span> : null}
         {stoppable ? (
           <button
             type="button"
             className="henira-subagent-stop"
             aria-label={ctx.t("subagent.stop")}
             title={ctx.t("subagent.stop")}
-            onClick={() => {
-              setStopError(null);
-              void ctx.client
-                .interruptSubagent?.(ctx.sessionId as string, row.childSessionId)
-                .then((res) => {
-                  if (res.ok !== true) setStopError(ctx.t("subagent.stopFailed"));
-                })
-                .catch((err: unknown) => {
-                  // 不吞错（2026-12-03 活体：404 被静默吞掉，停止按了没反应）
-                  setStopError(err instanceof Error ? err.message : String(err));
-                });
-            }}
+            onClick={stop}
           >
             <StopGlyph size={12} />
           </button>
@@ -163,20 +205,43 @@ export function SubagentCardView({ row, ctx }: { row: SubagentRow; ctx: WebPartC
         {openable ? (
           <button
             type="button"
-            className="henira-subagent-open"
-            title={ctx.t("subagent.open")}
-            onClick={openChild}
+            className="henira-subagent-view"
+            aria-label={openTitle}
+            title={openTitle}
+            onClick={() => {
+              if (ctx.sessionId === null) return;
+              openSubagentTab(ctx, data.childSessionId, data.name, data.description);
+            }}
           >
-            {row.status === "interrupted"
-              ? ctx.t("subagent.openResumable")
-              : ctx.t("subagent.open")}
+            <EyeGlyph size={14} />
           </button>
         ) : null}
       </span>
-      {row.error !== undefined || stopError !== null ? (
-        <div className="henira-subagent-error">{stopError ?? row.error}</div>
+      {data.error !== undefined || stopError !== null ? (
+        <div className="henira-subagent-error">{stopError ?? data.error}</div>
       ) : null}
     </div>
+  );
+}
+
+/** 父时间线卡片（SubagentRow）：单行摘要；运行中可停止。 */
+export function SubagentCardView({ row, ctx }: { row: SubagentRow; ctx: WebPartContext }) {
+  return (
+    <SubagentRowView
+      ctx={ctx}
+      data={{
+        childSessionId: row.childSessionId,
+        name: row.name,
+        agent: row.agent,
+        description: row.description,
+        status: row.status,
+        usage: row.usage,
+        durationMs: row.durationMs,
+        stoppedBy: row.stoppedBy,
+        truncated: row.truncated,
+        error: row.error,
+      }}
+    />
   );
 }
 
@@ -432,10 +497,14 @@ export function SubagentSessionView({
   );
 }
 
-/** 子代理面板（批 2，subagent.md §13.2）：当前父会话树的运行中 / 已结算列表。2s 轮询
- *  （面板打开期间）；数据源 = listSubagents。2026-12-03 三修：行改**主对话卡片同语言**
- *  的紧凑单行（旧竖排大方框被用户判「不好看」）；停止改**文字钮**（旧 20×20 图标钮被
- *  用户判「没有停止按钮」——小黑点不可辨识）；停止失败当场露错（旧 .catch 吞错漏网）。 */
+/** 子代理面板（批 2，subagent.md §13.2）：当前父会话树的子代理列表。2s 轮询（面板打开
+ *  期间）；数据源 = listSubagents。2026-12-03 三修：行改**主对话卡片同语言**的紧凑单行
+ *  （旧竖排大方框被用户判「不好看」）；停止改**文字钮**（旧 20×20 图标钮被用户判「没有
+ *  停止按钮」——小黑点不可辨识）；停止失败当场露错（旧 .catch 吞错漏网）。
+ *  2026-12-04 十修（用户拍板）：排序改创建时间倒序（服务端单键）；界面翻页——首屏 20 条
+ *  「加载更多」每次 +20（shownCount 是组件状态，跨 2s 轮询保持；切会话重置）。 */
+const SUBAGENT_PANEL_PAGE = 20;
+
 export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.ReactNode {
   const parent = ctx.sessionId;
   const client = ctx.client;
@@ -447,9 +516,10 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
     agents: SubagentInfo[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [stopError, setStopError] = useState<string | null>(null);
+  const [shownCount, setShownCount] = useState(SUBAGENT_PANEL_PAGE);
   useEffect(() => {
     if (parent === null || client.listSubagents === undefined) return;
+    setShownCount(SUBAGENT_PANEL_PAGE); // 切会话回第一页
     let cancelled = false;
     const load = (): void => {
       void client
@@ -475,19 +545,6 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
   if (client.listSubagents === undefined) {
     return <div className="henira-right-empty">{ctx.t("subagent.viewUnavailable")}</div>;
   }
-  const usage = data?.usage;
-  const stop = (agent: SubagentInfo): void => {
-    if (parent === null) return;
-    setStopError(null);
-    void client
-      .interruptSubagent?.(parent, agent.childSessionId)
-      .then((res) => {
-        if (res.ok !== true) setStopError(ctx.t("subagent.stopFailed"));
-      })
-      .catch((err: unknown) => {
-        setStopError(err instanceof Error ? err.message : String(err));
-      });
-  };
   return (
     <div className="henira-subagent-panel">
       <div className="henira-subagent-panel-head">
@@ -498,66 +555,38 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
             ? ` · ${ctx.t("subagent.queuedSuffix")} ${data.queued}`
             : ""}
         </span>
-        {usage !== undefined ? (
-          <span className="henira-subagent-panel-usage">
-            {ctx.t("subagent.familyUsage")}{" "}
-            {`${formatTokens(usage.inputTokens ?? 0)}→${formatTokens(usage.outputTokens ?? 0)}`}
-          </span>
-        ) : null}
       </div>
       {error !== null ? <div className="henira-subagent-panel-error">{error}</div> : null}
-      {stopError !== null ? <div className="henira-subagent-panel-error">{stopError}</div> : null}
-      {(data?.agents ?? []).map((agent) => {
-        const active = agent.status === "running" || agent.status === "queued";
-        return (
-          <div key={agent.name} className="henira-subagent-card" data-status={agent.status}>
-            <StatusGlyph status={agent.status} ctx={ctx} />
-            <span className="henira-subagent-name" title={agent.name}>
-              {agent.name}
-            </span>
-            <span className="henira-subagent-kind">{agent.agent}</span>
-            <span className="henira-subagent-desc" title={agent.description}>
-              {agent.description}
-            </span>
-            <span className="henira-subagent-meta">
-              {agent.usage !== undefined ? (
-                <span className="henira-subagent-usage">
-                  {`${formatTokens(agent.usage.inputTokens ?? 0)}→${formatTokens(agent.usage.outputTokens ?? 0)}`}
-                </span>
-              ) : null}
-              {agent.startedAt !== undefined && agent.endedAt !== undefined ? (
-                <span className="henira-subagent-duration">
-                  {((agent.endedAt - agent.startedAt) / 1000).toFixed(1)}s
-                </span>
-              ) : null}
-            </span>
-            <span className="henira-subagent-actions">
-              {active && client.interruptSubagent !== undefined && parent !== null ? (
-                <button
-                  type="button"
-                  className="henira-subagent-open henira-subagent-stop-pill"
-                  aria-label={ctx.t("subagent.stop")}
-                  title={ctx.t("subagent.stop")}
-                  onClick={() => stop(agent)}
-                >
-                  {ctx.t("subagent.stopPill")}
-                </button>
-              ) : null}
-              {client.readSubagentSnapshot !== undefined && agent.childSessionId !== "" ? (
-                <button
-                  type="button"
-                  className="henira-subagent-open"
-                  onClick={() => {
-                    openSubagentTab(ctx, agent.childSessionId, agent.name);
-                  }}
-                >
-                  {ctx.t("subagent.open")}
-                </button>
-              ) : null}
-            </span>
-          </div>
-        );
-      })}
+      {(data?.agents ?? []).slice(0, shownCount).map((agent) => (
+        <SubagentRowView
+          key={agent.name}
+          ctx={ctx}
+          data={{
+            childSessionId: agent.childSessionId,
+            name: agent.name,
+            agent: agent.agent,
+            description: agent.description,
+            status: agent.status,
+            usage: agent.usage,
+            durationMs:
+              agent.startedAt !== undefined && agent.endedAt !== undefined
+                ? agent.endedAt - agent.startedAt
+                : undefined,
+            stoppedBy: agent.stoppedBy,
+            truncated: agent.truncated,
+            error: agent.error,
+          }}
+        />
+      ))}
+      {data !== null && data.agents.length > shownCount ? (
+        <button
+          type="button"
+          className="henira-subagent-loadmore"
+          onClick={() => setShownCount((n) => n + SUBAGENT_PANEL_PAGE)}
+        >
+          {ctx.t("subagent.loadMore")}
+        </button>
+      ) : null}
       {(data?.agents ?? []).length === 0 ? (
         <div className="henira-right-empty">{ctx.t("subagent.empty")}</div>
       ) : null}

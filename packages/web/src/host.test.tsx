@@ -247,18 +247,20 @@ describe("createWebApp", () => {
     try {
       await vi.waitFor(
         () => {
-          if (el.querySelectorAll("button.henira-subagent-open").length !== 2) {
+          // 2026-12-04 五修：打开钮换图标，类 henira-subagent-view（旧 henira-subagent-open 已删）
+          if (el.querySelectorAll("button.henira-subagent-view").length !== 2) {
             throw new Error("subagent cards not rendered");
           }
         },
         { timeout: 4000 },
       );
-      const buttons = [...el.querySelectorAll("button.henira-subagent-open")];
+      const buttons = [...el.querySelectorAll("button.henira-subagent-view")];
       fireEvent.click(buttons[0] as HTMLElement);
       await vi.waitFor(
         () => {
           const text = el.querySelector(".henira-right-tab")?.textContent ?? "";
-          if (!text.includes("agent-1")) throw new Error(`first tab missing: ${text}`);
+          // 2026-12-04 用户拍板：tab 标题 = 人读的描述（probe），不再显示代号 agent-N
+          if (!text.includes("probe")) throw new Error(`first tab missing: ${text}`);
         },
         { timeout: 4000 },
       );
@@ -268,10 +270,7 @@ describe("createWebApp", () => {
           const texts = [...el.querySelectorAll(".henira-right-tab")].map(
             (tab) => tab.textContent ?? "",
           );
-          if (
-            !texts.some((x) => x.includes("agent-1")) ||
-            !texts.some((x) => x.includes("agent-2"))
-          ) {
+          if (texts.filter((x) => x.includes("probe")).length !== 2) {
             throw new Error(`tabs clobbered: ${texts.join("|")}`);
           }
         },

@@ -549,6 +549,7 @@ export const zh = {
   "subagent.tab": "子会话",
   "subagent.viewUnavailable": "当前服务不支持子会话视图（需升级服务端）。",
   "subagent.loadOlder": "加载更早",
+  "subagent.loadMore": "加载更多",
   "subagent.empty": "此子代理还没有可见活动。",
   "subagent.panel": "子代理面板",
   "subagent.familyUsage": "累计 tokens",
@@ -558,7 +559,6 @@ export const zh = {
   "subagent.send": "发送",
   "subagent.sendFailed": "发送失败",
   "subagent.stopFailed": "停止失败",
-  "subagent.stopPill": "停止",
   "subagent.stallNotice": "子代理无进展提醒",
 } as const;
 

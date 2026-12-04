@@ -320,7 +320,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           }
           if (isTerminal(entry.status)) return; // first-settle-wins（读半边）
           entry.status = status;
-          entry.endedAt = Date.now();
+          // 结算时刻必须取事件自带时间（time）：本函数只被账本回放调用（挂载/重挂重建），
+          // 曾用 Date.now() 导致每次重启把已结算行重盖成「重启时刻 − 派发时刻」，显示时长
+          // 随重启无限增长（2026-12-04 用户双截图锚定：同批五行恰好同涨 9503.6s = 两次重启间隔）
+          entry.endedAt = time;
           entry.activations += 1;
           entry.stallLevel = 0;
           if (typeof data.settleId === "string") entry.settleId = data.settleId;
@@ -838,14 +841,11 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
       const service: SubagentService = {
         kinds: () => kinds,
         list: () => {
-          const entries = [...book.values()];
-          const active = entries
-            .filter((item) => item.status === "running" || item.status === "queued")
-            .reverse();
-          const done = entries
-            .filter((item) => isTerminal(item.status))
-            .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
-          return [...active, ...done].slice(0, SUBAGENT_LIST_MAX).map((entry) => {
+          // 创建时间倒序（2026-12-04 用户拍板）：最新派发在前，一行终生占位不跳组；
+          // startedAt 是台账事件时间（回放忠实），同批毫秒级同键由稳定排序落回派发序。
+          // 分页不在服务端切——全量给到保险闸，界面按页翻（「加载更多」）
+          const entries = [...book.values()].sort((a, b) => b.startedAt - a.startedAt);
+          return entries.slice(0, SUBAGENT_LIST_MAX).map((entry) => {
             const activity: SubagentActivity | undefined =
               entry.status === "running" && entry.handle !== undefined
                 ? entry.handle.activity()
@@ -860,6 +860,9 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               ...(entry.usage !== undefined ? { usage: entry.usage } : {}),
               startedAt: entry.startedAt,
               ...(entry.endedAt !== undefined ? { endedAt: entry.endedAt } : {}),
+              ...(entry.stoppedBy !== undefined
+                ? { stoppedBy: entry.stoppedBy as "user" | "model" | "system" }
+                : {}),
               ...(entry.report !== undefined ? { report: entry.report } : {}),
               ...(entry.truncated === true ? { truncated: true } : {}),
               ...(entry.error !== undefined ? { error: entry.error } : {}),

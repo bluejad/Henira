@@ -16,6 +16,7 @@ import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
+import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { FileCodeIcon } from "@phosphor-icons/react/dist/csr/FileCode";
 import { FileTextIcon } from "@phosphor-icons/react/dist/csr/FileText";
 import { FolderIcon } from "@phosphor-icons/react/dist/csr/Folder";
@@ -28,6 +29,7 @@ import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGl
 import { PencilIcon } from "@phosphor-icons/react/dist/csr/Pencil";
 import { PlugIcon } from "@phosphor-icons/react/dist/csr/Plug";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
+import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
 import { QuestionIcon } from "@phosphor-icons/react/dist/csr/Question";
 import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
 import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
@@ -37,6 +39,7 @@ import { TerminalIcon } from "@phosphor-icons/react/dist/csr/Terminal";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { WrenchIcon } from "@phosphor-icons/react/dist/csr/Wrench";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 
 type Props = { size?: number; color?: string };
 
@@ -117,6 +120,32 @@ export function SpinnerGlyph(props: Props) {
   return <CircleNotchIcon size={props.size ?? 14} color={props.color} />;
 }
 
+/* 状态实心圆盘族（2026-12-04 用户实拍指认子代理行首「○ / ✓」丑）：同一族圆盘形状、
+   统一 fill 字重——完成=实心盘+勾、停止=斜杠盘、失败=叉盘、运行=实心盘缺角。
+   细描边小圆圈在 15px 下糊成「小点/空圈」（与本文件顶部字重规范同因）。
+   运行态也曾漏在族外（CircleNotch regular 细圈 = 用户眼里「还是原来的图标」），
+   补 SpinnerDiscGlyph：fill 缺角盘 + 900ms spin（00-motion.css）。 */
+
+/** 完成：实心圆盘 + 勾（fill） */
+export function CheckDiscGlyph(props: Props) {
+  return <CheckCircleIcon size={props.size ?? 15} color={props.color} weight="fill" />;
+}
+
+/** 被停止：禁止圆盘（圆+斜杠，fill；phosphor 2.1.1 无 CircleSlash，Prohibit 即同形） */
+export function ProhibitGlyph(props: Props) {
+  return <ProhibitIcon size={props.size ?? 15} color={props.color} weight="fill" />;
+}
+
+/** 失败：叉圆盘（fill） */
+export function XCircleGlyph(props: Props) {
+  return <XCircleIcon size={props.size ?? 15} color={props.color} weight="fill" />;
+}
+
+/** 运行：实心盘缺角（CircleNotch fill）——形状进族，转起来是 loader，静止也读作盘 */
+export function SpinnerDiscGlyph(props: Props) {
+  return <CircleNotchIcon size={props.size ?? 15} color={props.color} weight="fill" />;
+}
+
 /** 代码块伪文件名文件图标（E4 头部条——语言串按文件名样式显示的视觉锚） */
 export function CodeGlyph(props: Props) {
   return <FileCodeIcon size={props.size ?? 12} color={props.color} weight="bold" />;
@@ -143,6 +172,12 @@ export function ShieldWarnGlyph(props: Props) {
 
 export function XGlyph(props: Props) {
   return <XIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 打开子会话（2026-12-04 用户拍板 B：眼睛=查看子会话；[zcode] Eye 同语义在用。
+ *  外链/播放/气泡/箭头/尖括号五轮全被否——播放撞停止成媒体对、气泡撞用户消息气泡。） */
+export function EyeGlyph(props: Props) {
+  return <EyeIcon size={props.size ?? 14} color={props.color} weight="bold" />;
 }
 
 export function SendGlyph(props: Props) {

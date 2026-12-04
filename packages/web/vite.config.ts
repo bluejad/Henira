@@ -1,12 +1,35 @@
 // vite 配置（build = dist-web 静态产物；server 同源托管）。库面（src/index.ts）由 tsc 出 dist。
+// dev（serve）= 直连 web-ui 源码：样式/组件保存即热更（2026-12-04 用户拍板 A：改样式不再
+// 走 tsc → copy-web-tokens → bundle → 重启的四道构建）。build 仍走包 exports →
+// plugins/web-ui/dist（发布链：tsc + copy-web-tokens 先行，产物口径不变）。
 
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-export default defineConfig({
+const ui = fileURLToPath(new URL("../../plugins/web-ui/src", import.meta.url));
+
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  ...(command === "serve"
+    ? {
+        resolve: {
+          alias: [
+            { find: "@henira/plugin-web-ui/tokens.css", replacement: `${ui}/tokens.css` },
+            { find: "@henira/plugin-web-ui", replacement: `${ui}/index.ts` },
+          ],
+        },
+        server: {
+          host: "127.0.0.1",
+          port: 5183,
+          strictPort: true,
+          // 同源 API/SSE 代理到本机真服务（18923）：浏览器地址栏只认 dev 端口
+          proxy: { "/api": { target: "http://127.0.0.1:18923", changeOrigin: false } },
+        },
+      }
+    : {}),
   build: {
     outDir: "dist-web",
     emptyOutDir: true,
   },
-});
+}));
