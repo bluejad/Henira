@@ -37,10 +37,13 @@ export const SUBAGENT_STATE_KEY = "subagents/state";
 export const SUBAGENT_STATE_MAX = 20;
 export const SUBAGENT_STATE_DESCRIPTION_MAX = 120;
 
-/** `wait_agent` 超时（subagent.md §5.5）：缺省 30s，合法区间 10s–1h，越界报错（不钳） */
+/** `wait_agent` 超时（subagent.md §5.5）：缺省 30s，合法区间 10s–60s，越界报错（不钳）。
+ *  上限 2026-12-03 从 1h 硬钳到 60s：活体里 GLM 连传 timeoutMs=300000 守着等 2–5 分钟
+ *  （纪律句劝不住），dsh 默认 30s、ZCode 干脆废弃阻塞等——钳死窗口是「劝」之外唯一
+ *  拦得住模型的机械闸；工具本身也改为缺省不注册（设置 waitTool 显式开才给） */
 export const WAIT_AGENT_DEFAULT_MS = 30_000;
 export const WAIT_AGENT_MIN_MS = 10_000;
-export const WAIT_AGENT_MAX_MS = 3_600_000;
+export const WAIT_AGENT_MAX_MS = 60_000;
 
 /** 子代理结算状态（subagent.md §7.1）：cancelled = 被显式停止（interrupt_agent / UI），
  *  interrupted = 宿主收尾（重启 / 删除树，stoppedBy=system） */
@@ -190,6 +193,9 @@ export interface SubagentSettings {
   reportLimit?: number;
   /** false = dsh 式整体关闭调用级 model（参数从 schema 消失） */
   modelSelection?: boolean;
+  /** `wait_agent` 注册开关（缺省 false = 不给该工具）：派完回合直接结束、报告通知自动
+   *  开新回合（ZCode 弃阻塞等的同路）；true 才注册，且窗口上限锁死 60s（2026-12-03） */
+  waitTool?: boolean;
   /** 无进展提醒首档（缺省 15min；批 2） */
   stallNotifyMs?: number;
   /** 无进展提醒间隔上限（缺省 4h；批 2） */
@@ -222,6 +228,10 @@ export interface SubagentService {
   }>;
   /** 中止：运行中 → interrupt；排队中 → 移除并落 settled{cancelled}；已结算 → no-op */
   interrupt(name: string, stoppedBy: "user" | "model"): Promise<boolean>;
+  /** 按 childSessionId（runId）中止（2026-12-03 二修）：UI 停止按钮的唯一正道——
+   *  按 id 直达名册条目，不走「runId→查名字」绕路（四家同形：停止钥匙 = 孩子 id）。
+   *  可选——旧服务件缺 = 调用方回落 list().find 路径 */
+  interruptByRunId?(runId: string, stoppedBy: "user" | "model"): Promise<boolean>;
   /** 续聊（send_message，批 2，subagent.md §5.3）：运行中 = 插话进子 loop 队列（step 边界
    *  进场）；排队中 = 追加到任务正文；已结算 = 从子账本恢复子 Agent 开新一轮（占并发槽，
    *  槽满抛错）。名字不存在抛错 */

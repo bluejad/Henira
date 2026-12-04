@@ -195,6 +195,94 @@ describe("createWebApp", () => {
     }
   });
 
+  it("子会话 tab 宿主侧合并（2026-12-03 活体）：行 memo 冻结旧 ctx，连点两张卡 tab 累积不互顶", async () => {
+    // 旧 bug：部件侧各拿 memo 冻结的旧 uiState 算 tabs，第二击把第一击整张顶掉——永远只剩一个
+    const subRow = (n: number) => ({
+      kind: "subagent",
+      rowId: `r:${n}`,
+      rowSeq: n,
+      turn: "t1",
+      step: 0,
+      callId: `c${n}`,
+      name: `agent-${n}`,
+      agent: "general-purpose",
+      description: "probe",
+      childSessionId: `run-${n}`,
+      status: "running",
+    });
+    const client = fakeClient({
+      listSessions: async () => [{ id: "s-1", cwd: "C:/demo", updatedAt: 1, busy: false }],
+      readSubagentSnapshot: async () => ({
+        sessionId: "run-x",
+        seq: 0,
+        rows: [],
+        state: { busy: false },
+        hasOlder: false,
+        totalRows: 0,
+      }),
+      snapshot: async () => ({
+        sessionId: "s-1",
+        seq: 3,
+        rows: [
+          {
+            kind: "user",
+            rowId: "u:0",
+            rowSeq: 0,
+            turn: "t1",
+            text: "开局",
+            source: "send",
+          },
+          subRow(1),
+          subRow(2),
+        ] as never,
+        state: { busy: false },
+        hasOlder: false,
+        totalRows: 3,
+      }),
+    });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const app = createWebApp({ client });
+    app.mount(el);
+    try {
+      await vi.waitFor(
+        () => {
+          if (el.querySelectorAll("button.henira-subagent-open").length !== 2) {
+            throw new Error("subagent cards not rendered");
+          }
+        },
+        { timeout: 4000 },
+      );
+      const buttons = [...el.querySelectorAll("button.henira-subagent-open")];
+      fireEvent.click(buttons[0] as HTMLElement);
+      await vi.waitFor(
+        () => {
+          const text = el.querySelector(".henira-right-tab")?.textContent ?? "";
+          if (!text.includes("agent-1")) throw new Error(`first tab missing: ${text}`);
+        },
+        { timeout: 4000 },
+      );
+      fireEvent.click(buttons[1] as HTMLElement);
+      await vi.waitFor(
+        () => {
+          const texts = [...el.querySelectorAll(".henira-right-tab")].map(
+            (tab) => tab.textContent ?? "",
+          );
+          if (
+            !texts.some((x) => x.includes("agent-1")) ||
+            !texts.some((x) => x.includes("agent-2"))
+          ) {
+            throw new Error(`tabs clobbered: ${texts.join("|")}`);
+          }
+        },
+        { timeout: 4000 },
+      );
+    } finally {
+      await app.dispose();
+      el.remove();
+    }
+  });
+
   it("layout=composer：只渲染输入框（挑件语义，D-043 第 7 条）", async () => {
     const el = document.createElement("div");
     document.body.append(el);
@@ -846,6 +934,60 @@ describe("createWebApp", () => {
     } finally {
       await app.dispose();
       el.remove();
+    }
+  });
+
+  it("数据保险丝：busy 会话超 15s 无帧 → 重拉快照对账（interfaces #19）", async () => {
+    vi.useFakeTimers();
+    try {
+      const pulled: string[] = [];
+      let release: (() => void) | undefined;
+      const client = fakeClient({
+        events: async function* () {
+          yield {
+            kind: "snapshot",
+            sessionId: "s-1",
+            snapshot: {
+              sessionId: "s-1",
+              seq: 3,
+              rows: [],
+              state: { busy: true },
+              hasOlder: false,
+              totalRows: 0,
+            },
+          } as ServerFrame;
+          // 帧流停摆（半开/广播停摆形态）：字节看门狗吃不到场景——心跳另算
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        },
+        snapshot: async (id) => {
+          pulled.push(id);
+          return {
+            sessionId: id,
+            seq: 4,
+            rows: [],
+            state: { busy: false },
+            hasOlder: false,
+            totalRows: 0,
+          } as Awaited<ReturnType<HeniraFacade["snapshot"]>>;
+        },
+      });
+      const el = document.createElement("div");
+      document.body.append(el);
+      const app = createWebApp({ client });
+      app.mount(el);
+      try {
+        await vi.advanceTimersByTimeAsync(50); // 首帧进 store（busy=true）
+        await vi.advanceTimersByTimeAsync(20_000); // 越过 15s 无帧线（5s 扫描）
+        expect(pulled).toContain("s-1");
+      } finally {
+        release?.();
+        await app.dispose();
+        el.remove();
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

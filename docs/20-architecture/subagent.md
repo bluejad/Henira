@@ -13,7 +13,7 @@
 
 **是什么**
 
-- 一个官方插件族：`plugin-subagent`（服务件：派发/并发/深度/结算）+ `plugin-subagent-tools`（工具件：模型看到的六个工具）。
+- 一个官方插件族：`plugin-subagent`（服务件：派发/并发/深度/结算）+ `plugin-subagent-tools`（工具件：模型看到的五个工具；`wait_agent` 缺省不给，设置 `waitTool` 才注册，§5.5）。
 - 一个**运行时对象**：每次派发 = 新建一本子会话账本 + 一个子 Agent 实例；子代理用同一套 kernel / loop / tools / llm / approval / compaction 服务。
 - 一个**内容读者**：`agents/<名>.md` 工种定义（prompt + 工具白名单 + 模型 + 权限档），由服务件读取。
 
@@ -113,40 +113,41 @@
 
 作者逐条亲读四家源码后的修订。**事实错 → 改；事实对但口径偏 → 补；设计选择变 → 列明可否决。**（独立盲审 B 对本表与 §3.1 做了 30+ 条再核，仅第 3 条的“钳在”应为“拒绝”，已在 v1.2 改正。）
 
-| #   | v1 写法                                          | v1.1 修订                                                                  | 证据                                                                                                |
-| --- | ------------------------------------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 1   | dsh “深度 1 绝对”                                | 可配递归预算 `maxDepth` 缺省 1；运行时拒绝 + 提示词劝退，子工具面不剔      | [dsh] `subagent/src/index.ts:199-202`、`child-agent.ts:31-57`、`tool-subagent/src/index.ts:390-391` |
-| 2   | “不学 dsh 默认关闭 `interrupt_agent`”            | dsh **默认注册**；我们同                                                   | [dsh] `tool-subagent-control/src/index.ts:26-32`                                                    |
-| 3   | `wait_agent({name})` 回报告、压掉 notice         | dsh 形态：无 `name`，等任意待进场输入，不消费，只回 `{timedOut}`；越界报错 | [dsh] `wait-agent.ts:91-117`；[ZCode] `task-output.ts:12`（按任务等已废弃）                         |
-| 4   | “不做调用级 `model`（ZCode 理由成立）”           | 提供 `model?`；四家 3:1 有                                                 | [dsh] `tool-subagent/src/index.ts:253-268`；[opencode] `subagent.ts:142`；[ZCode] `agent.ts:27-28`  |
-| 5   | “子代理禁用 `ask_user`”                          | 允许，转发父 UI；四家 2:2                                                  | [ZCode] `subagent-interaction-broker.ts:26,38-39`；[opencode] `requests/model.ts:65-67`             |
-| 6   | opencode “无人值守才 deny”                       | `Unattended` 只管 schedule 类活；子代理无 UI 是**挂着等**                  | [opencode] `permission.ts:60-66,221-236`                                                            |
-| 7   | “父 UI 不显示子工具调用”列为共识                 | 改口径：不当父自己的行；ZCode 镜像进父事件流                               | [ZCode] `tool-event-mirror.ts:17,38-80`                                                             |
-| 8   | “ZCode 单工具”                                   | `Agent` + `SendMessage` + `TaskStop` + `TaskOutput`（deprecated）          | [ZCode] `contracts/src/tools/{send-message,task-stop,task-output}.ts`                               |
-| 9   | “工种列表不进工具描述”写成共识                   | 四家三种做法；我们取 attachment 同效的 `system/message`                    | [opencode] `subagent.ts:226-229`；[ZCode] `listing.ts:14-51`                                        |
-| 10  | CC “同步 + 120s 自动后台”                        | 120s 自动后台门控默认关                                                    | 行为层：env / gate 双门控，缺省 0（关）                                                             |
-| 11  | CC “后台自动拒”                                  | 补理由原文 "can't show UI" + `bubble` 例外                                 | 行为层                                                                                              |
-| 12  | `subagent/settled` 带 `delivery: wait \| notice` | 去掉 `delivery`；加 `stoppedBy: user \| model \| system`                   | [ZCode] `completion-notification.ts:24,83-91`（谁停的进通知）                                       |
-| 13  | 无进展提醒“只提醒不杀”                           | 补：提醒**也发给父模型**（走 notice 通道），文案含“这是状态不是失败”       | [ZCode] `background-stall.ts:23-24,292,420-422`、`subagent-stall-reminder.ts:9-11`                  |
-| 14  | `list_agents` 只回代理列表                       | 加 `running / limit` 容量                                                  | [dsh] `list-agents.ts:49,65-66`                                                                     |
-| 15  | 名字缺省 `agent-1、agent-2…`                     | 第一个**空闲**的 `agent-N`                                                 | [dsh] `subagent/src/types.ts:42-47`                                                                 |
-| 16  | 空报告 `Subagent completed without output.`      | 对齐 opencode：`Subagent completed without a text response.`               | [opencode] `subagent-completion.ts:10`                                                              |
-| 17  | 截断单位待定                                     | 按 Unicode 码点截，不切代理对                                              | [opencode] `subagent-completion.ts:40-43`                                                           |
-| 18  | 附录 ZCode 路径多一层 `apps/zcode-cli/`          | 更正为仓根 `packages/shared/src/subagent-profile-parser.ts`                | 亲读文件存在性                                                                                      |
-| 19  | 并发“工具批次 10”（ZCode / CC）                  | 未亲证，删；改“未见子代理并发上限”                                         | 未找到上限代码                                                                                      |
-| 20  | `send_message` 到已结算子代理                    | 补：续聊 = 新 activation，**占槽**；满了工具报错                           | [dsh] `subagent/src/index.ts:480`                                                                   |
+| #   | v1 写法                                             | v1.1 修订                                                                                                                                                                  | 证据                                                                                                |
+| --- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 1   | dsh “深度 1 绝对”                                   | 可配递归预算 `maxDepth` 缺省 1；运行时拒绝 + 提示词劝退，子工具面不剔                                                                                                      | [dsh] `subagent/src/index.ts:199-202`、`child-agent.ts:31-57`、`tool-subagent/src/index.ts:390-391` |
+| 2   | “不学 dsh 默认关闭 `interrupt_agent`”               | dsh **默认注册**；我们同                                                                                                                                                   | [dsh] `tool-subagent-control/src/index.ts:26-32`                                                    |
+| 3   | `wait_agent({name})` 回报告、压掉 notice            | dsh 形态：无 `name`，等任意待进场输入，不消费，只回 `{timedOut}`；越界报错                                                                                                 | [dsh] `wait-agent.ts:91-117`；[ZCode] `task-output.ts:12`（按任务等已废弃）                         |
+| 4   | “不做调用级 `model`（ZCode 理由成立）”              | 提供 `model?`；四家 3:1 有                                                                                                                                                 | [dsh] `tool-subagent/src/index.ts:253-268`；[opencode] `subagent.ts:142`；[ZCode] `agent.ts:27-28`  |
+| 5   | “子代理禁用 `ask_user`”                             | 允许，转发父 UI；四家 2:2                                                                                                                                                  | [ZCode] `subagent-interaction-broker.ts:26,38-39`；[opencode] `requests/model.ts:65-67`             |
+| 6   | opencode “无人值守才 deny”                          | `Unattended` 只管 schedule 类活；子代理无 UI 是**挂着等**                                                                                                                  | [opencode] `permission.ts:60-66,221-236`                                                            |
+| 7   | “父 UI 不显示子工具调用”列为共识                    | 改口径：不当父自己的行；ZCode 镜像进父事件流                                                                                                                               | [ZCode] `tool-event-mirror.ts:17,38-80`                                                             |
+| 8   | “ZCode 单工具”                                      | `Agent` + `SendMessage` + `TaskStop` + `TaskOutput`（deprecated）                                                                                                          | [ZCode] `contracts/src/tools/{send-message,task-stop,task-output}.ts`                               |
+| 9   | “工种列表不进工具描述”写成共识                      | 四家三种做法；我们取 attachment 同效的 `system/message`                                                                                                                    | [opencode] `subagent.ts:226-229`；[ZCode] `listing.ts:14-51`                                        |
+| 10  | CC “同步 + 120s 自动后台”                           | 120s 自动后台门控默认关                                                                                                                                                    | 行为层：env / gate 双门控，缺省 0（关）                                                             |
+| 11  | CC “后台自动拒”                                     | 补理由原文 "can't show UI" + `bubble` 例外                                                                                                                                 | 行为层                                                                                              |
+| 12  | `subagent/settled` 带 `delivery: wait \| notice`    | 去掉 `delivery`；加 `stoppedBy: user \| model \| system`                                                                                                                   | [ZCode] `completion-notification.ts:24,83-91`（谁停的进通知）                                       |
+| 13  | 无进展提醒“只提醒不杀”                              | 补：提醒**也发给父模型**（走 notice 通道），文案含“这是状态不是失败”                                                                                                       | [ZCode] `background-stall.ts:23-24,292,420-422`、`subagent-stall-reminder.ts:9-11`                  |
+| 14  | `list_agents` 只回代理列表                          | 加 `running / limit` 容量                                                                                                                                                  | [dsh] `list-agents.ts:49,65-66`                                                                     |
+| 15  | 名字缺省 `agent-1、agent-2…`                        | 第一个**空闲**的 `agent-N`                                                                                                                                                 | [dsh] `subagent/src/types.ts:42-47`                                                                 |
+| 16  | 空报告 `Subagent completed without output.`         | 对齐 opencode：`Subagent completed without a text response.`                                                                                                               | [opencode] `subagent-completion.ts:10`                                                              |
+| 17  | 截断单位待定                                        | 按 Unicode 码点截，不切代理对                                                                                                                                              | [opencode] `subagent-completion.ts:40-43`                                                           |
+| 18  | 附录 ZCode 路径多一层 `apps/zcode-cli/`             | 更正为仓根 `packages/shared/src/subagent-profile-parser.ts`                                                                                                                | 亲读文件存在性                                                                                      |
+| 19  | 并发“工具批次 10”（ZCode / CC）                     | 未亲证，删；改“未见子代理并发上限”                                                                                                                                         | 未找到上限代码                                                                                      |
+| 20  | `send_message` 到已结算子代理                       | 补：续聊 = 新 activation，**占槽**；满了工具报错                                                                                                                           | [dsh] `subagent/src/index.ts:480`                                                                   |
+| 21  | `wait_agent` 只认插话条目（普通排队不算，防刷循环） | 普通排队消息在等待期间**升格插话并叫醒**（dsh “including user steering” 同义）；升格即原防解法。派发工具描述补 dsh 守夜纪律句（2026-12-03 活体：用户等待中被锁死无法提问） | [dsh] `wait-agent.ts:61,92`、`tool-subagent/src/index.ts:224`                                       |
 
 ### 3.6 对既有文档口径的修订
 
 `50-open.md` 的旧条目有几处与四家现状不符，本文取代：
 
-| 旧口径                                     | 修订                                                                                                                                               |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| “暴露为一个工具”                           | 六个工具：`subagent` / `subagent_fork` / `send_message` / `list_agents` / `wait_agent` / `interrupt_agent`                                         |
-| “报告即工具结果（限长可配）”               | 报告只走 user-role 通知（限长 + 子账本指针）；工具结果只有启动回执；`wait_agent` 不回报告                                                          |
-| “取消经 signal 传导（`ToolContext` 已有）” | 父回合取消不杀已 accepted 子代理；`interrupt_agent` / UI 停止才杀                                                                                  |
-| “并发上限 8 / 嵌套深度 1（dsh）”           | 8 是 dsh 的缺省（可配、满即报错）；我们取 8 + FIFO 排队；深度 1 四家缺省一致，保留                                                                 |
-| D-039 §3.2 “前台会问 / 后台永不问”         | 改为**按交互面**：有 answerer 就问（审批与 `ask_user` 同口径，标注 origin），无 answerer 才 fail-closed 拒。落码时修订 D-039 / tools-approval §3.2 |
+| 旧口径                                     | 修订                                                                                                                                                                       |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| “暴露为一个工具”                           | 缺省五个工具：`subagent` / `subagent_fork` / `send_message` / `list_agents` / `interrupt_agent`；`wait_agent` 缺省不注册（`waitTool: true` 才给，窗口上限 60s，§5.5 二修） |
+| “报告即工具结果（限长可配）”               | 报告只走 user-role 通知（限长 + 子账本指针）；工具结果只有启动回执；`wait_agent` 不回报告                                                                                  |
+| “取消经 signal 传导（`ToolContext` 已有）” | 父回合取消不杀已 accepted 子代理；`interrupt_agent` / UI 停止才杀                                                                                                          |
+| “并发上限 8 / 嵌套深度 1（dsh）”           | 8 是 dsh 的缺省（可配、满即报错）；我们取 8 + FIFO 排队；深度 1 四家缺省一致，保留                                                                                         |
+| D-039 §3.2 “前台会问 / 后台永不问”         | 改为**按交互面**：有 answerer 就问（审批与 `ask_user` 同口径，标注 origin），无 answerer 才 fail-closed 拒。落码时修订 D-039 / tools-approval §3.2                         |
 
 ### 3.7 盲审修订记录（2026-12-02，v1.1 → v1.2）
 
@@ -211,6 +212,21 @@
 | 8   | §17                              | 新增挂账「审批 / 提问转发父 UI」，写明回头条件                                                                                                                                                                             |
 
 **回头条件**（两条任一）：①内核沙箱落地后，「拒了重派」摩擦仍真实存在且用户要求；②ask 模式实现类委派的作废回报在真实使用中成为明显痛点。账本只加事件不改旧事件，转发将来加回是**纯增量**（旧子账本的 denied 审计对不受影响）。
+
+### 3.10 活体修订（2026-12-03，真浏览器点击 + 真模型会话炸出六枪）与参考基线拍板
+
+用户真实会话暴露六枪：①连点「打开子会话」永远只剩一个 tab（行 memo 比较器不比 uiState，部件拿冻结旧快照互相顶掉）；②UI 停止按钮双双失灵（并发派发同名覆盖名册 → 幽灵子代理；停止路由「runId→查名字」404 + 前端 `.catch(() => {})` 吞错）；③主模型派完跑 `sleep 45/60` bash 守夜（wait_agent 收走后换通道守夜，纪律句再次劝不住）；④排队面板出现「子代理结果待进场」通用占位卡（无四家先例）；⑤并发派发同批三个全领 `agent-1`（查册与登记之间隔着 await）；⑥全访问父会话的孩子 bash 被拒（promptOptions 只读会话级 uiState，「完全访问」没动过开关就不落盘 → 孩子拿 undefined 按 neverAsk 拒）。
+
+| #   | 枪               | 修法（参考出处）                                                                                                                                                                                                                                                                                                                           |
+| --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | tab 互顶         | tab 合并挪到宿主门面（`openSubagentTab`）：宿主读**当前** uiState 合并，部件旧快照不参与；tab 键 = childSessionId。**四家同形**：[dsh] 每孩子一个侧栏 tab、[ZCode] 桌面端 app-shell 侧栏页签（`SubagentSessionSidePane`，paneId/tab 键 = childSessionId）、[opencode] 每孩子一条路由、[CC] 单视图按 task id 换内容——按孩子 id 开门无一例外 |
+| 2   | 停止失灵         | 双管：服务件加 `interruptByRunId`（停止的钥匙 = 孩子 id，**四家同形**——ZCode `stopTask` 按任务 id 取 AbortController、dsh `interruptByUser(childSessionId)`、opencode 行上停止 `session.interrupt`、CC `kill(taskId)`）；UI 不再吞错，失败当场露在卡/面板上                                                                                |
+| 3   | 起名竞态         | 名字分配 + 预留**同步原子**（`reserving` 集：查册 = 名册 ∪ 预留，`book.set` 后 finally 释放）；失败走既有名册回滚                                                                                                                                                                                                                          |
+| 4   | sleep 守夜       | **例外取 [ZCode]**（dsh/opencode 只劝、我们模型不听劝）：bash 工具在审批之前拒独立/打头 `sleep N`（N ≥ 25s，[ZCode] validateInput 同形同阈值）；纪律句进 `subagent/guidance` system message（比工具描述硬）                                                                                                                                |
+| 5   | 「待进场」占位卡 | **删除**（无四家先例）：[ZCode]/[CC] 排队期通知对用户隐藏（model-only），[dsh]/[opencode] 进场后给带名字的通知行——我们的行卡结算即翻状态、进场后走通知行，告知职责已有人担；notice 不再进排队面板                                                                                                                                          |
+| 6   | 孩子权限         | `promptOptions` 口径改为与 composer 同源（会话记忆 ?? 全局默认）：父「完全访问」下放子 activation（审批链本来先判 full 再判 neverAsk）；ask 口径不变（子代理仍永不问）——dsh 语义（孩子共享父的执行环境）                                                                                                                                   |
+
+**参考基线拍板（2026-12-03）**：子代理域**主参考 [dsh]**（槽机制/工具契约/结算通知/子会话 tab 本就同源），dsh 没有答案处取有答案的一家并注明——现行例外：sleep 硬闸取 [ZCode]。事实勘误：[ZCode] 桌面端源码在开源仓 `packages/ui`（app-shell 侧栏页签 + `SubagentSessionSidePane`），此前「桌面端不可取证」的说法作废。
 
 ---
 
@@ -330,13 +346,14 @@ kernel 包（装配 / 槽位机制）零改动；上表全部是词表与选项�
 ### 5.5 `wait_agent`
 
 ```ts
-{ timeoutMs?: number }   // 默认 30_000；合法区间 10_000–3_600_000，越界报错（dsh 同款，不钳）
+{ timeoutMs?: number }   // 默认 30_000；合法区间 10_000–60_000，越界报错（不钳）
 ```
 
+- **缺省不注册（2026-12-03 B+A 拍板）**：工具面默认只有五个控制/派发工具，`wait_agent` 由设置 `waitTool: true` 显式开启。理由 = 活体事实：派发描述里的守夜纪律句（下一条）是软指引，GLM-5.3-Flash 连传 `timeoutMs: 300000` 守着等 2–5 分钟（2026-12-03 用户会话账本，三次 wait 全 300000）。ZCode 的先例是直接把阻塞等（`TaskOutput(block=true)`）标废弃、只留「派完收工、结果通知开新回合」——没有这个工具，模型就只能走那条路。开了也**硬钳 60s 上限**（原来是 1h）：劝不住就机械拦。
 - 语义 = **让出回合直到有输入**：loop 队列里出现任何**下一 step 边界会进场**的条目（用户插话、`kind:"notice"` 的子代理通知、其他插话身份的输入）即返回 `{ timedOut: false }`；到时仍无 → `{ timedOut: true }`。
-- **只认插话身份的条目**：队尾普通排队消息（等回合结束才冲刷）与 `kind:"compact"` 意图都不算——否则它们躺在队列里会让 `wait_agent` 每次立即返回、刷循环（dsh 只看 `inbox.nextStep`，同理）。
+- **普通排队消息在等待期间升格为插话**（2026-12-03 修，对齐 dsh `wait_agent` 描述的 “including user steering”）：用户中途发话（Enter 排队）必须能叫醒等待，升格后下一个 step 边界真进场；不升格它只躺到回合末，等待被同一条目反复叫醒 = 刷循环——升格就是原防的解法（dsh 的 ReportedInput 守卫是另一条路）。`kind:"compact"` 意图仍不算。
 - **不消费输入、不回报告、不压通知**：输入照常在 step 边界进场，报告永远走 notice。进场发生在下一次模型请求之前，所以下一次 `wait_agent` 不会再看到同一条输入（dsh 的 ReportedInput 守卫在我们的 step 边界模型下天然成立）。
-- 工具描述照 dsh 口径：“只剩等结果时请直接结束回合，下一个结果会开新回合；本工具给必须留在本轮内的场合用”。
+- 工具描述照 dsh 口径：“只剩等结果时请直接结束回合，下一个结果会开新回合；本工具给必须留在本轮内的场合用”。派发工具的收尾指引同款（“派完继续干不依赖结果的活或直接结束回合，别 sleep/轮询”——dsh `tool-subagent/src/index.ts:224` 原句形状；2026-12-03 补，原文只有并行派发一句，模型在活体里连排 wait 守 3–5 分钟）。
 
 ### 5.6 `interrupt_agent`
 
@@ -350,11 +367,12 @@ kernel 包（装配 / 槽位机制）零改动；上表全部是词表与选项�
 - 排队中：从队列移除，写 `status=cancelled`，不占槽。
 - 已结算：no-op（返回 `{ ok: true }`）。
 - 立即返回，不等子代理真的停下（dsh 同款）。
+- **UI 停止按 runId 直达（2026-12-03 二修）**：服务件 `interruptByRunId(runId)` 是停止按钮的唯一正道——「runId→查名字名册→按名字停」的绕路在名册同名覆盖下 404 且曾被前端静默吞掉（§3.10 #2）。停止失败在卡/面板当场露错，不再吞。
 
 ### 5.7 工具描述、指引与工种列表
 
 - 六个工具的 `description` 是**静态文本**；工种列表写进父会话的 `system/message`（key `subagent/agents`，同名最新者胜）：`- name: description (tools: …)`。四家三种做法——CC / ZCode 走 attachment（CC 注释原文：保 tools-block 缓存不被每次 agent 加载打爆）、opencode 拼进工具描述、dsh 用 schema enum；我们取与 attachment 同效的账本内 `system/message`：工具描述静态，列表变化只追加不改前缀。
-- **派发指引**是另一条 `system/message`（key `subagent/guidance`，含运行时数值所以不能进静态描述），上限变化时重写。三段照 dsh / ZCode 原文改写：①“相互独立的任务放在**同一条消息**里一起派发，它们并发运行”；②“并发上限 N；接近上限时别再派，等现有子代理结束”；③“子代理**共享父的工作目录、没有冲突检测**——并行的 shell / 格式化器 / 脚本会互相覆盖改动，要显式协调；集成者必须自己 review 最终 diff 并跑相关测试”。
+- **派发指引**是另一条 `system/message`（key `subagent/guidance`，含运行时数值所以不能进静态描述），上限变化时重写。四段照 dsh / ZCode 原文改写：①“相互独立的任务放在**同一条消息**里一起派发，它们并发运行”；②“派完后**别 sleep 别轮询**（前台 `sleep` ≥ 25s 已被硬闸拒绝）——继续干不依赖结果的活或直接结束回合，每份最终报告以 notice 到场并自动开新回合”（2026-12-03 补：纪律只放工具描述劝不住，活体两连败后挪进 system message 并配 bash 硬闸，§3.10 #4）；③“并发上限 N；接近上限时别再派，等现有子代理结束”；④“子代理**共享父的工作目录、没有冲突检测**——并行的 shell / 格式化器 / 脚本会互相覆盖改动，要显式协调；集成者必须自己 review 最终 diff 并跑相关测试”。
 - 工种列表在会话挂载时、插件/配置指纹变化时重算；被父规则拒绝派发的工种不进列表（opencode 同款，依赖工具级参数规则，挂账 §17）。
 - 工具元数据：`isConcurrencySafe: true`（同一 assistant 消息可并行启动多个）；`readOnly: true`（父侧无直接文件副作用，权限检查下沉到子代理的工具）；`destructive: false`；`needsApproval: false`（派发本身不弹审批——CC 默认同；opencode / ZCode 可按工种 deny rule，我们列为挂账 §17）。
 
@@ -586,7 +604,7 @@ interface SubagentSessionHeader extends SessionHeader {
   - `tool-use-id` 回指派发它的 tool call（ZCode 同款），模型能把结果对回 `subagent` 调用。
   - `stopped-by` 取 ZCode：用户停的要明说“这是用户的决定，不要自行恢复”。
   - `still-running` 取 opencode（`STILL_RUNNING`）：多并发时父模型不丢全局；没有其他在跑的子代理时省略。
-  - 模型明确知道这是子代理结果，不是用户发言；`source` 让 UI 画 notice 行而不是用户气泡。
+  - 模型明确知道这是子代理结果，不是用户发言；`source` 让投影器出 `NoticeRow` 而不是用户气泡（批 3 起父时间线把 settled 通知并进卡片，不再单独画行；队列条目仍保留）。
 
 ---
 
@@ -594,13 +612,13 @@ interface SubagentSessionHeader extends SessionHeader {
 
 ### 12.1 父账本事件
 
-| 事件                                   | 载荷                                                                                                                 | 用途                           |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `subagent/start`                       | `{ name, childSessionId, agent, model, description, callId, depth, fork }`                                           | 卡片创建 / 审计                |
-| `subagent/message`                     | `{ name, text }`                                                                                                     | `send_message` 审计（父→子）   |
-| `subagent/stall`                       | `{ settleId, name, childSessionId, idleMs, text }`                                                                   | 无进展提醒（批 2；只提醒不杀） |
-| `subagent/settled`                     | `{ settleId, name, childSessionId, runId, status, stoppedBy?, usage, toolUseCount, durationMs, truncated?, error? }` | 结算 / 卡片收口 / 对账键       |
-| `user/message source=subagent-settled` | 包装后的报告（进场时落，带 `queueId` = 通知条目 id）                                                                 | 模型可见通知 / notice 行       |
+| 事件                                   | 载荷                                                                                                                 | 用途                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `subagent/start`                       | `{ name, childSessionId, agent, model, description, callId, depth, fork }`                                           | 卡片创建 / 审计                            |
+| `subagent/message`                     | `{ name, text }`                                                                                                     | `send_message` 审计（父→子）               |
+| `subagent/stall`                       | `{ settleId, name, childSessionId, idleMs, text }`                                                                   | 无进展提醒（批 2；只提醒不杀）             |
+| `subagent/settled`                     | `{ settleId, name, childSessionId, runId, status, stoppedBy?, usage, toolUseCount, durationMs, truncated?, error? }` | 结算 / 卡片收口 / 对账键                   |
+| `user/message source=subagent-settled` | 包装后的报告（进场时落，带 `queueId` = 通知条目 id）                                                                 | 模型可见通知（UI 侧 settled 通知并进卡片） |
 
 - `settleId` = `<runId>#<activation 序号>`，确定性、全局唯一；通知条目 id = `notice:<settleId>`。无进展提醒的 settleId = `<runId>#stall#<n>`（同样派生 NoticeRow 行号，不产生 `subagent/settled`）。
 - `subagent/*` 四变体由 session 包登记为基础变体（`compaction/*` 同路：非保留域前缀、session 包注册），**不标 `ignorable`**——委托、结算与提醒是事实；这样停用插件后旧会话照常可读、投影器（在 protocol）照常画卡片。落码时修订 session.md §2.3（`subagent/*` 归属）与 §2.5（“`compaction/*` 唯一例外”改为两例）。
@@ -660,13 +678,13 @@ interface SubagentRow {
 
 interface NoticeRow {
   kind: "notice";
-  rowId: RowId; // n:{seq}
+  rowId: RowId; // n:{settleId}
   rowSeq: number;
-  source: "subagent-settled";
+  source: "subagent-settled" | "subagent-stall";
   name: string;
   childSessionId: string;
   status: SubagentRow["status"];
-  text: string; // 包装后的报告
+  text: string; // 包装后的报告（settled）/ 提醒文本（stall）
   usage?: TokenUsage;
 }
 ```
@@ -680,10 +698,12 @@ interface NoticeRow {
 
 ### 13.2 UI
 
-- 父时间线：子代理卡片（name / agent / description / 状态 / usage / 耗时 / 谁停的）；运行中可停止；点击打开子会话；`interrupted` 明示“已中断，可续聊”（不是死端）。
-- 子会话视图：右侧面板 tab（或全屏视图），读子账本的行；运行中走独立行订阅；已结算可续聊（`send_message`）。
+- 父时间线（批 3 修订）：子代理卡片是**单行过程行**（状态字形 / name / agent / description / usage / 耗时 / 打开子会话），和思考、工具行一起收进回合的「已工作 X 秒」折叠体——落定轮默认收起，展开才见卡片；运行中过程展开。卡片**不再内联报告**（报告在子会话与最终回答里），`interrupted` 明示“已中断，可续聊”（不是死端）。这份形状对齐 ZCode 的单行 Agent 卡 + 折叠过程 / dsh 的 turn-process 折叠。
+- 子会话视图：右侧面板 tab（或全屏视图），**复用主会话的回合壳**——`TurnBlock` + `turnTimings`：每轮有「工作中/已工作 N 秒」折叠头、过程分组、回合尾（时间/复制；不提供 fork——fork 的目标是父会话）；运行中底部「工作中 N 秒」计时。底部 composer 用主输入框同款白卡（发送/停止圆钮、Enter 提交、IME 保护），已结算可续聊（`send_message`）。
 - 子代理面板：当前父会话树的运行中/已结算列表、状态、usage、停止、导航（ZCode / dsh 的 Subagents 区块同形）。
-- 通知：notice 行（系统提示样式），不是用户气泡；展开可看报告，点进子会话看完整过程。排队卡里的 notice 条目只画一行“子代理结果待进场”，不渲染 XML，不可删、不可 promote。
+- 通知：`subagent/settled` 的 `NoticeRow` 仍在投影里（队列条目与模型下一轮可见），但**父时间线不再单独画一行**——状态并进卡片，报告去子会话看；`subagent-stall` 提醒仍进时间线（作为过程行随回合折叠）。排队卡里的 notice 条目只画一行“子代理结果待进场”，不渲染 XML，不可删、不可 promote。
+- 打开子会话：同一 `runId` 只开一个右侧 tab（已开则聚焦该 tab）；不同子代理各开各的 tab（ZCode 同款）。
+- 轮分堆全场归堆（2026-12-03 修订）：结算通知带**派发轮号**、却在更新的轮开始后才落到流尾——UI 轮分堆按 turn **全场归堆**（Map：晚到行并回原块尾部、块停在首见位置；ZCode `groupDraftUnits` 同一条规矩），不能「相邻才归堆」——后者把同一轮切成多块同 key，虚拟滚动按 key 记身高/DOM，key 撞车 = 叠影/空白/闪烁（interfaces #18；`turn-units.ts` 单测锁行为）。`subagent-stall` 行不带 turn，本就留在到达处自成一块可见。
 - 父时间线**不把子代理的工具调用当父自己的行**；ZCode 把子工具事件镜像进父事件流供卡片内折叠显示，我们不镜像（opencode / dsh / CC 同），卡片内的活动态由 `list_agents.activity` 与子会话行订阅喂。
 
 ### 13.3 REST / SDK
@@ -695,6 +715,8 @@ GET  /api/sessions/:id/subagents/:runId/rows?before=    → 子会话行翻页
 POST /api/sessions/:id/subagents/:runId/messages        { text } → 续聊
 POST /api/sessions/:id/subagents/:runId/interrupt       → 停止
 ```
+
+**子会话自愈（2026-12-03 修补，interfaces #19）**：客户端断档回拉走通用 `GET /api/sessions/:id/snapshot`——该端点顶层未中先查 `childEntry`，`ledgerEvents` 兜底扫描 `sessions/<父id>/subagents/<runId>/` 嵌套账本（重启后未装配子会话的历史也认得）；宿主另有数据保险丝：busy 会话 15s 无任何帧 → 重拉快照对账（`store.resync` 服务端领先/busy 翻转才应用）。此前两处 404 使事件泵断档后子会话永久失步（子 tab 卡「工作中」、不再实时输出，刷新才好）。
 
 既有 `DELETE /api/sessions/:id` 的 busy 判定只看父冲刷链——子代理在跑时父不 busy，直接整树删除会让子 harness 的写句柄悬空。删除路径先调 `subagents.disposeTree(sessionId)`（interrupt 运行中的、丢弃排队项、等子 harness 收尾），再走原删除。SDK 门面同形：`listSubagents` / `readSubagent` / `sendSubagentMessage` / `interruptSubagent`；双形态（client / runtime）行为一致。子会话行订阅：复用会话行 SSE 的 `?subagent=<runId>` 通道，或新增 `subagent/row` 事件；落码时在 interfaces.md 定稿（两者都只影响传输，不改行模型）。
 

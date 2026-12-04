@@ -25,6 +25,7 @@ import {
   GrepCard,
   McpCard,
   ReadCard,
+  SubagentControlCard,
   TerminalCard,
   WebFetchCard,
   WebSearchCard,
@@ -80,6 +81,11 @@ export const defaultToolViews: Record<string, ToolCallView> = {
   "tool.call.view.web_search": WebSearchCard,
   "tool.call.view.web_fetch": WebFetchCard,
   "tool.call.view.mcp": McpCard,
+  // 子代理控制四工具词表化（interfaces #19）：此前落通用卡画原始参数/JSON，用户看不懂
+  "tool.call.view.wait_agent": SubagentControlCard,
+  "tool.call.view.list_agents": SubagentControlCard,
+  "tool.call.view.send_message": SubagentControlCard,
+  "tool.call.view.interrupt_agent": SubagentControlCard,
 };
 
 /** keyed 审批卡 → 官方默认件（E6，D-057 延伸：词表 10→11，approval.view.<工具名>）。

@@ -230,6 +230,7 @@ test("子代理真 key：越界 shell → 快照外自动拒（子账本拒绝�
 test("子代理真 key（批 2）：子会话 composer 续聊 → 第二次结算通知；子代理面板上屏", async ({
   page,
 }) => {
+  test.setTimeout(600_000); // 真模型派发+探针轮询超 30s 默认档（real.e2e 同 600s 口径）
   const settings = (await (await fetch(`${base}/api/settings`)).json()) as { model?: string };
   const model = MODEL_OVERRIDE !== "" ? MODEL_OVERRIDE : settings.model;
   expect(model, "需要可用模型（settings 默认或 HENIRA_REAL_MODEL）").toBeTruthy();
@@ -267,11 +268,60 @@ test("子代理真 key（批 2）：子会话 composer 续聊 → 第二次结�
     page,
     "请用 subagent 工具派一个 general-purpose 子代理（description 写「续聊探针」），任务：列出当前工作目录里的文件名，然后用一句话报告。拿到结果后原样转述。",
   );
+  // 面板运行态探针（interfaces #19 附带）：趁子代理运行中打开面板，量行内文本元素是否
+  // 有一字宽塌陷（2026-12-03 活体乱码——运行态特有，钉死用）。子代理先结算则跳过。
+  await page.waitForSelector(".henira-subagent-card", { timeout: 60_000 });
+  let probed = false;
+  for (let i = 0; i < 120 && !probed; i++) {
+    const status = (await listSubagents(id)).at(-1)?.status;
+    if (status !== undefined && !["queued", "running"].includes(status)) break; // 已结算：没机会了
+    if ((await page.locator(".henira-subagent-panel").count()) === 0) {
+      const entry = page.locator("text=子代理面板").first();
+      if ((await entry.count()) > 0) await entry.click().catch(() => {});
+    }
+    if (
+      (await page.locator(".henira-subagent-panel").count()) > 0 &&
+      (await page.locator(".henira-subagent-panel-row", { hasText: "运行中" }).count()) > 0
+    ) {
+      probed = true;
+      break;
+    }
+    await page.waitForTimeout(1000);
+  }
+  if (probed) {
+    const probe = await page.evaluate(() => {
+      const bad: string[] = [];
+      document.querySelectorAll(".henira-subagent-panel-row *").forEach((el) => {
+        const text = (el.textContent ?? "").trim();
+        if (text.length >= 2 && el.children.length === 0) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width > 0 && rect.width < Math.max(18, text.length * 6)) {
+            bad.push(`${String(el.className)}:${text.slice(0, 10)}:${Math.round(rect.width)}px`);
+          }
+        }
+      });
+      return { bad, rows: document.querySelectorAll(".henira-subagent-panel-row").length };
+    });
+    await shot(page, "subagent-panel-running.png");
+    expect(probe.rows).toBeGreaterThan(0);
+    expect(probe.bad, `面板运行态塌陷元素: ${probe.bad.join("; ")}`).toEqual([]);
+  }
+
   const first = await waitForSettled(id);
   const runId = first.childSessionId;
   expect(first.status).toBe("completed");
 
-  // 打开子会话视图（卡片按钮）→ composer 可见 → 发第二条消息触发续聊
+  // 打开子会话视图（卡片按钮）：卡片在「已工作」折叠体里——落定轮先点开最后一个折叠头
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const open = page.locator(".henira-subagent-open").first();
+    if ((await open.count()) > 0 && (await open.isVisible().catch(() => false))) break;
+    const trigger = page.locator(".henira-turn-history-trigger").last();
+    if ((await trigger.count()) > 0) {
+      const expanded = await trigger.getAttribute("aria-expanded");
+      if (expanded === "false") await trigger.click().catch(() => {});
+    }
+    await page.waitForTimeout(500);
+  }
   await page.waitForSelector(".henira-subagent-open", { timeout: 30_000 });
   await page.click(".henira-subagent-open");
   await page.waitForSelector(".henira-subagent-composer-input", { timeout: 30_000 });

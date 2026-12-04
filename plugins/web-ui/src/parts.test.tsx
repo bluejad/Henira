@@ -10,6 +10,7 @@ import type {
   ServerFrame,
   SessionState,
   SessionSummary,
+  SubagentRow,
   ToolRow,
 } from "@henira/protocol";
 import { QUESTION_CUSTOM_MAX } from "@henira/protocol";
@@ -30,6 +31,7 @@ import { parseCompactCommand } from "./parts/composer-state.js";
 import { ContextUsageButton } from "./parts/context-usage.js";
 import { ReasoningView } from "./parts/conversation/reasoning.js";
 import { CompactionView } from "./parts/conversation/rows.js";
+import { SubagentCardView, SubagentsPanelView } from "./parts/conversation/subagent.js";
 import { Conversation } from "./parts/conversation.js";
 import { HeniraSelect } from "./parts/dropdown.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
@@ -972,6 +974,142 @@ describe("Composer", () => {
     const emptyCtx = fixtureCtx();
     const empty = render(<QueuePanel ctx={emptyCtx} />);
     expect(empty.container.querySelector(".henira-queue")).toBeNull();
+  });
+
+  it("M5 二修（四家对齐）：notice 不进排队面板——纯 notice 队列整面板不渲染", () => {
+    // ZCode/CC 排队期通知藏在用户视线外；进场后走通知行。2026-12-03 前的「待进场」卡无四家先例
+    const queue: QueuedPrompt[] = [
+      {
+        id: "n1",
+        kind: "notice",
+        text: '<subagent-result name="agent-1" status="completed">…</subagent-result>',
+        steer: false,
+        source: "subagent-settled",
+      },
+      { id: "n2", kind: "notice", text: "stall", steer: false, source: "subagent-stall" },
+      { id: "q1", kind: "prompt", text: "真人排队", steer: false },
+    ];
+    const mixed = fixtureCtx({
+      store: {
+        getSession: () => ({ rows: [] as Row[], state: { busy: true, queue } }),
+        subscribe: () => () => {},
+      },
+    });
+    const shown = render(<QueuePanel ctx={mixed} />);
+    expect(screen.getByText("真人排队")).toBeDefined();
+    expect(shown.container.querySelectorAll(".henira-queue-row")).toHaveLength(1);
+
+    const onlyNoticeQueue = queue.slice(0, 2);
+    const onlyNotices = fixtureCtx({
+      store: {
+        // getSnapshot 必须返回稳定引用——slice 提到闭包外（内联每次新数组会死循环）
+        getSession: () => ({
+          rows: [] as Row[],
+          state: { busy: true, queue: onlyNoticeQueue },
+        }),
+        subscribe: () => () => {},
+      },
+    });
+    const none = render(<QueuePanel ctx={onlyNotices} />);
+    expect(none.container.querySelector(".henira-queue")).toBeNull();
+  });
+
+  it("子代理卡片：停止失败当场露错（不吞 404）——interruptSubagent 拒绝 → 卡上错误行", async () => {
+    // 2026-12-03 活体：404 被 .catch(() => {}) 吞掉，停止按了没反应
+    const ctx = fixtureCtx();
+    (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
+      .fn()
+      .mockRejectedValue(new Error("subagent not found"));
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:1",
+      rowSeq: 1,
+      turn: "t1",
+      step: 0,
+      callId: "call-1",
+      name: "agent-1",
+      agent: "general-purpose",
+      description: "probe",
+      childSessionId: "run-1",
+      status: "running",
+    } as SubagentRow;
+    const { container } = render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.stop") }));
+    await waitFor(() =>
+      expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
+        "subagent not found",
+      ),
+    );
+  });
+
+  it("子代理卡片：打开子会话走宿主门面（宿主读当前 uiState 合并，行旧快照不参与）", () => {
+    const openTab = vi.fn();
+    const base = fixtureCtx();
+    (base.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const ctx = fixtureCtx({
+      client: base.client,
+      host: { ...base.host, openSubagentTab: openTab },
+    });
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:2",
+      rowSeq: 2,
+      turn: "t1",
+      step: 0,
+      callId: "call-2",
+      name: "agent-2",
+      agent: "general-purpose",
+      description: "probe",
+      childSessionId: "run-2",
+      status: "running",
+    } as SubagentRow;
+    render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
+    expect(openTab).toHaveBeenCalledWith("run-2", "agent-2");
+  });
+
+  it("子代理面板（三修）：运行中行有**文字**停止钮、失败当场露错；已结算行无停止钮", async () => {
+    const ctx = fixtureCtx();
+    const agents = [
+      {
+        name: "run-a",
+        agent: "general-purpose",
+        description: "在跑",
+        status: "running",
+        childSessionId: "run-a-id",
+        startedAt: 1,
+      },
+      {
+        name: "done-b",
+        agent: "general-purpose",
+        description: "完事",
+        status: "completed",
+        childSessionId: "done-b-id",
+        startedAt: 1,
+        endedAt: 2,
+      },
+    ];
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 1, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
+      .fn()
+      .mockRejectedValue(new Error("subagent not found"));
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("run-a")).toBeDefined());
+    const stop = screen.getByRole("button", { name: t("subagent.stop") });
+    expect(stop.textContent).toBe(t("subagent.stopPill")); // 文字钮可见（旧 20×20 图标钮判「没有停止按钮」）
+    fireEvent.click(stop);
+    await waitFor(() =>
+      expect(container.querySelector(".henira-subagent-panel-error")?.textContent).toContain(
+        "subagent not found",
+      ),
+    );
+    const cards = container.querySelectorAll(".henira-subagent-card");
+    expect(cards.length).toBe(2);
+    const doneCard = [...cards].find((c) => c.textContent?.includes("done-b"));
+    expect(doneCard?.querySelector(`button[aria-label='${t("subagent.stop")}']`)).toBeNull();
   });
 
   it("D-092 压缩队列项：显示 /compact + 压缩徽章、不可编辑；压缩中（无回合 busy）面板照常可见", async () => {
@@ -3196,9 +3334,13 @@ describe("行级挂载点（D-057）", () => {
       "tool.call.view.edit",
       "tool.call.view.glob",
       "tool.call.view.grep",
+      "tool.call.view.interrupt_agent",
+      "tool.call.view.list_agents",
       "tool.call.view.mcp",
       "tool.call.view.powershell",
       "tool.call.view.read",
+      "tool.call.view.send_message",
+      "tool.call.view.wait_agent",
       "tool.call.view.web_fetch",
       "tool.call.view.web_search",
       "tool.call.view.write",
@@ -3952,6 +4094,34 @@ describe("右栏 tab 框架（D-062 sidebar.right 官方默认件）", () => {
     fireEvent.click(screen.getByRole("button", { name: t("rightPanel.maximize") }));
     expect(container.querySelector(".henira-right-panel--max")).not.toBeNull();
     expect(screen.getByRole("button", { name: t("rightPanel.restore") })).not.toBeNull();
+  });
+
+  it("⌄ 清单去重（2026-12-03 拍板「就留个子代理面板吧」）：面板已开时固定入口不重复出；称呼统一「子代理面板」", () => {
+    const opened = render(
+      <RightPanel
+        {...rightCtx({
+          rightPanel: {
+            open: true,
+            active: "subagents-panel",
+            tabs: [{ id: "subagents-panel", kind: "subagents" }],
+          },
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: t("rightPanel.list") }));
+    expect(screen.getAllByRole("menuitem", { name: t("subagent.panel") }).length).toBe(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    opened.unmount();
+
+    render(
+      <RightPanel
+        {...rightCtx({
+          rightPanel: { open: true, active: "b1", tabs: [{ id: "b1", kind: "blank" }] },
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: t("rightPanel.list") }));
+    expect(screen.getAllByRole("menuitem", { name: t("subagent.panel") }).length).toBe(1);
   });
 });
 
@@ -5813,6 +5983,48 @@ describe("生命感（E3）", () => {
     expect(container.textContent).toContain("半截回答");
     expect(container.textContent).toContain(t("turn.stopped"));
     expect(container.textContent).toContain(t("tool.kind.ran")); // 折开态：工具行可见
+  });
+
+  // 2026-12-04：无用户行垫头的轮（子代理结算通知自动开轮）带 --leadless——间距查表给
+  // 头顶 20px 顶距（虚拟条目零间距堆叠，缝原来≈0）；有用户行的轮不带类（气泡自隔）。
+  it("通知轮（无用户行）带 --leadless 类，用户行垫头的轮不带", () => {
+    const rows: Row[] = [
+      { kind: "user", rowId: "u:1", rowSeq: 1, turn: "t-1", text: "派子代理", source: "send" },
+      {
+        kind: "assistant",
+        rowId: "a:1",
+        rowSeq: 2,
+        turn: "t-1",
+        step: 1,
+        text: "已派出",
+        streaming: false,
+      },
+      {
+        kind: "assistant",
+        rowId: "a:2",
+        rowSeq: 3,
+        turn: "t-2",
+        step: 1,
+        text: "explore-docs 已返回",
+        streaming: false,
+      },
+    ];
+    const ctx = ctxWithState(rows, {
+      busy: false,
+      turnTimings: {
+        "t-1": { durationMs: 4000, endedAt: 1_700_000_060_000, forkSeq: 3 },
+        "t-2": { durationMs: 3000, endedAt: 1_700_000_090_000, forkSeq: 4 },
+      },
+    });
+    const { container } = render(<Conversation {...ctx} />);
+    const groups = [...container.querySelectorAll(".henira-turn-group")];
+    expect(groups.length).toBe(2);
+    const leadless = groups.filter((g) => g.classList.contains("henira-turn-group--leadless"));
+    expect(leadless.length).toBe(1);
+    // 无用户行 → 组的第一个元素就是「已工作」头（20px 顶距加在它上方）
+    expect(leadless[0]?.firstElementChild?.classList.contains("henira-turn-history")).toBe(true);
+    const anchored = groups.find((g) => !g.classList.contains("henira-turn-group--leadless"));
+    expect(anchored?.querySelector(".henira-user-group")).not.toBeNull();
   });
 });
 

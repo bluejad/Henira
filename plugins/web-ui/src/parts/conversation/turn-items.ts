@@ -176,6 +176,9 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
       row.kind !== "approval" &&
       row.kind !== "question" &&
       !(row.kind === "error" && row.fatal === false) &&
+      // 结算通知并进卡片（状态/报告都在 SubagentRow 上）：时间线不再单独占一行。
+      // 队列里的 notice 条目保留——模型下一轮仍要看到；这里只是不重复画。
+      !(row.kind === "notice" && row.source === "subagent-settled") &&
       // 派发工具行 → 子代理卡片替代（卡由 subagent/start 行渲染，rowId 同锚点不漂移）
       !(
         row.kind === "tool" &&
@@ -211,8 +214,15 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
       );
       continue;
     }
-    // 压缩行是这一回合工作的一部分：显式接纳（否则含压缩行的长回合永远折不起来）
-    if (row.kind === "assistant" || row.kind === "tool" || row.kind === "compaction") {
+    // 压缩行是这一回合工作的一部分：显式接纳（否则含压缩行的长回合永远折不起来）；
+    // 子代理卡片与 stall 提醒同理——它们是过程，不是散行，进工作段才能跟着「已工作」折叠。
+    if (
+      row.kind === "assistant" ||
+      row.kind === "tool" ||
+      row.kind === "compaction" ||
+      row.kind === "subagent" ||
+      row.kind === "notice"
+    ) {
       work.push(row);
       continue;
     }

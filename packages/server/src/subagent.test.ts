@@ -288,6 +288,20 @@ describe("subagent server integration（M5 批 1）", () => {
         method: "POST",
       });
       expect(((await interruptRes.json()) as { ok: boolean }).ok).toBe(true);
+
+      // 断档回拉认得子会话（interfaces #19）：通用 /snapshot 端点对子 runId 也 200——
+      // 此前 registry.get 只查顶层 + ledgerEvents 不认 subagents/ 嵌套路径 → 404，
+      // 客户端 seq 跳号后子会话永久失步（子 tab 卡「工作中」）
+      const childSnapRes = await fetch(`${base}/api/sessions/${runId}/snapshot`);
+      expect(childSnapRes.status).toBe(200);
+      const childSnap = (await childSnapRes.json()) as {
+        sessionId: string;
+        rows: Array<{ kind: string }>;
+      };
+      expect(childSnap.sessionId).toBe(runId);
+      expect(childSnap.rows.some((row) => row.kind === "assistant")).toBe(true);
+      // 未装配子会话（进程内查无）也从磁盘嵌套账本兜底：直接打 ledgerEvents 语义
+      expect(await server.registry.ledgerEvents(runId)).toBeDefined();
     } finally {
       await close();
     }

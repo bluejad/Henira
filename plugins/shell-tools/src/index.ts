@@ -21,6 +21,20 @@ function gateFor(ctx: ToolContext, tool: string, args: unknown): FsGate {
   };
 }
 
+/** sleep 硬闸阈值（2026-12-03，例外取 [zcode] validateInput 同形，阈值同款 25s） */
+export const FOREGROUND_SLEEP_BLOCK_SECONDS = 25;
+
+/** sleep 硬闸（例外取 [zcode]）：独立/打头的 `sleep N` 且 N ≥ 25 秒直接拒——审批之前就拦。
+ *  活体教训：wait_agent 收走后 GLM 改跑 `sleep 45`/`sleep 60` 守夜，工具描述里的纪律句
+ *  劝不住；[zcode] 的答案是墙不是劝。只拦打头（standalone / 链首）——链中的短 sleep 不误伤。
+ *  返回被拦的秒数；不匹配返回 null */
+export function blockedForegroundSleep(command: string): number | null {
+  const m = /^\s*sleep\s+(\d+)(?:\s|$|;|&|\|)/.exec(command);
+  if (m === null) return null;
+  const seconds = Number(m[1]);
+  return seconds >= FOREGROUND_SLEEP_BLOCK_SECONDS ? seconds : null;
+}
+
 /** 结果渲染：stdout → [stderr] 分节 → [exit code] / [timed out]（dsh render 语义同形） */
 export function formatShellRun(r: {
   exitCode: number | null;
@@ -59,6 +73,8 @@ function makeShellTool(name: "bash" | "powershell", shell: ShellService): ToolDe
       "Use this for builds, git, package managers, and other terminal tasks. " +
       "The command runs in the session cwd; output is capped (last 20KB per stream). " +
       "Destructive system commands are hard-blocked; most commands require approval unless a permission rule allows them. " +
+      "A foreground `sleep` of 25 seconds or more is rejected — do not keep vigil with sleeps; " +
+      "when waiting on subagents, end your turn (their reports arrive as notices). " +
       "timeout is clamped to at most 600000ms; a timed-out command is killed (process tree) and partial output is returned.",
     name,
     inputSchema: {
@@ -73,6 +89,19 @@ function makeShellTool(name: "bash" | "powershell", shell: ShellService): ToolDe
       required: ["command"],
     },
     execute: async (args, ctx) => {
+      // sleep 硬闸（[zcode] validateInput 同位）：审批之前就拒，错误文案顺手教纪律
+      const command = String(args.command);
+      const blocked = blockedForegroundSleep(command);
+      if (blocked !== null) {
+        return {
+          content:
+            `[input] foreground \`sleep ${blocked}\` is blocked (≥ ${FOREGROUND_SLEEP_BLOCK_SECONDS}s). ` +
+            "Do not keep vigil with sleeps: if you are waiting on subagents, end your turn — " +
+            "their final reports arrive as notices and open a new turn; if you are waiting on a " +
+            "background command, rely on its completion notice.",
+          isError: true,
+        };
+      }
       const r = await shell.run(
         {
           command: String(args.command),

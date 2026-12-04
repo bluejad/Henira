@@ -245,6 +245,11 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
 
       // ── 账目重建（P1 对偶）：start 建卡、settled 收口（first-settle-wins 的读半边）──
       const book = new Map<string, BookEntry>();
+      /** 起名预留集（2026-12-03 原子化）：名字在同步段先落这里、book.set 后由 finally 释放。
+       *  不进 list/capacity（不闪卡不占额）——只用于查册防撞。活体教训：GLM 一句话并发派三
+       *  个，三个调用都在对方 book.set 前查册（中间隔着 await 刷新上限/解析模型），全领
+       *  agent-1 → Map 同键覆盖 → 前两个成幽灵：在跑、会结算，但 list/interrupt 查无此人。 */
+      const reserving = new Set<string>();
       /** 收尾态（disposeTree 起置 true）：阻止收口路径再启动排队项 */
       let disposing = false;
       const restoreEvent = (type: string, data: Record<string, unknown>, time: number): void => {
@@ -345,6 +350,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         return [
           "Subagent dispatch guidance:",
           "- Dispatch independent tasks together in ONE message; they run concurrently.",
+          "- After dispatching, do NOT sleep or poll while waiting (foreground `sleep` ≥ 25s is hard-blocked): continue with work that does not depend on the results, or end your turn — each final report arrives as a notice and opens a new turn. This rule exists because subagents run in the background, not because waiting is forbidden.",
           `- Concurrency limit is ${maxActive}. As you approach the limit, stop dispatching and wait for existing subagents to finish.`,
           "- Subagents share the parent's working directory with NO conflict detection: parallel shells, formatters or scripts can overwrite each other's changes. Coordinate explicitly; review the final diff and run relevant tests yourself.",
         ].join("\n");
@@ -882,7 +888,9 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               `unknown agent kind "${input.agent ?? ""}"; available: ${kinds.map((k) => k.name).join(", ")}`,
             );
           }
-          const usedNames = new Set(book.keys());
+          // 起名 + 预留（同步段，原子）：查册 = book ∪ reserving。名字先落预留集再进任何
+          // await——并发派发各查各的旧册、全领同名、后写覆盖先写（幽灵子代理）的竞态由此关死
+          const usedNames = new Set([...book.keys(), ...reserving]);
           const name =
             input.name ??
             (() => {
@@ -898,90 +906,107 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           if (usedNames.has(name)) {
             throw new Error(`subagent name "${name}" is already used in this session`);
           }
-          // 模型解析（调用级 > 工种 > 继承父）：解析失败抛错 → 工具错误，不建子会话（§11）
-          const wantedModel =
-            input.model ??
-            (kind.model !== "inherit" ? kind.model : undefined) ??
-            (await options.promptOptions()).modelId ??
-            undefined;
-          const resolved = await config.model(wantedModel);
-          const active = [...book.values()].filter(
-            (item) => item.status === "running" || item.status === "queued",
-          );
-          const queued = active.filter((item) => item.status === "queued").length;
-          if (active.length >= cachedLimits.maxActive && queued >= cachedLimits.maxQueued) {
-            throw new Error(
-              `subagent queue is full (${cachedLimits.maxQueued} queued, ${cachedLimits.maxActive} active); wait for existing subagents to settle`,
-            );
-          }
-          const entry: BookEntry = {
-            name,
-            agent: kind.name,
-            description: input.description,
-            runId: randomUUID(),
-            model: `${resolved.provider}/${resolved.model}`,
-            status: "queued",
-            callId: input.callId,
-            turn: input.turn || currentTurn,
-            step: currentStep,
-            fork: input.fork === true,
-            startedAt: Date.now(),
-            activations: 0,
-            usageTotal: {},
-            stallLevel: 0,
-            stallBase: Date.now(),
-            stallCount: 0,
-            snapshot: {},
-            prompt: input.prompt,
-          };
-          book.set(name, entry);
-          // fork 子代理（§5.2/§7.3）：切点 = 父账本最后一个 turn/end（当前 in-flight turn
-          // 不带；一个都没有则从空开始）
-          const forkAtSeq =
-            input.fork === true
-              ? [...session.events()].reverse().find((event) => event.type === "turn/end")?.seq
-              : undefined;
-          // 子 harness 建好才落 start（启动失败 = 工具错误、不建卡不建子会话，§11）
-          let handle: ChildAgentHandle;
+          reserving.add(name);
           try {
-            handle = await agentHost.create({
-              parentSessionId: session.header().id,
-              parentToolCallId: entry.callId,
-              runId: entry.runId,
-              name: entry.name,
-              agent: entry.agent,
-              description: entry.description,
-              cwd: session.header().cwd,
-              systemPrompt: kind.prompt,
-              model: { provider: resolved.provider, id: resolved.model },
-              tools: { allow: childToolFace(kind) },
-              maxTurns: kind.maxTurns,
-              ...(forkAtSeq !== undefined ? { forkAtSeq } : {}),
+            // 模型解析（调用级 > 工种 > 继承父）：解析失败抛错 → 工具错误，不建子会话（§11）
+            const wantedModel =
+              input.model ??
+              (kind.model !== "inherit" ? kind.model : undefined) ??
+              (await options.promptOptions()).modelId ??
+              undefined;
+            const resolved = await config.model(wantedModel);
+            const active = [...book.values()].filter(
+              (item) => item.status === "running" || item.status === "queued",
+            );
+            const queued = active.filter((item) => item.status === "queued").length;
+            if (active.length >= cachedLimits.maxActive && queued >= cachedLimits.maxQueued) {
+              throw new Error(
+                `subagent queue is full (${cachedLimits.maxQueued} queued, ${cachedLimits.maxActive} active); wait for existing subagents to settle`,
+              );
+            }
+            const entry: BookEntry = {
+              name,
+              agent: kind.name,
+              description: input.description,
+              runId: randomUUID(),
+              model: `${resolved.provider}/${resolved.model}`,
+              status: "queued",
+              callId: input.callId,
+              turn: input.turn || currentTurn,
+              step: currentStep,
+              fork: input.fork === true,
+              startedAt: Date.now(),
+              activations: 0,
+              usageTotal: {},
+              stallLevel: 0,
+              stallBase: Date.now(),
+              stallCount: 0,
+              snapshot: {},
+              prompt: input.prompt,
+            };
+            book.set(name, entry);
+            // fork 子代理（§5.2/§7.3）：切点 = 父账本最后一个 turn/end（当前 in-flight turn
+            // 不带；一个都没有则从空开始）
+            const forkAtSeq =
+              input.fork === true
+                ? [...session.events()].reverse().find((event) => event.type === "turn/end")?.seq
+                : undefined;
+            // 子 harness 建好才落 start（启动失败 = 工具错误、不建卡不建子会话，§11）
+            let handle: ChildAgentHandle;
+            try {
+              handle = await agentHost.create({
+                parentSessionId: session.header().id,
+                parentToolCallId: entry.callId,
+                runId: entry.runId,
+                name: entry.name,
+                agent: entry.agent,
+                description: entry.description,
+                cwd: session.header().cwd,
+                systemPrompt: kind.prompt,
+                model: { provider: resolved.provider, id: resolved.model },
+                tools: { allow: childToolFace(kind) },
+                maxTurns: kind.maxTurns,
+                ...(forkAtSeq !== undefined ? { forkAtSeq } : {}),
+              });
+            } catch (err) {
+              // 建子 harness 失败：名册回滚（名字不烧、不占并发/队列名额）——工具报错即可，
+              // 不留没有句柄的幽灵排队项（那种条目 live 永远 queued，只有重启对账才收口）
+              book.delete(name);
+              throw err;
+            }
+            entry.handle = handle;
+            await ensureSystemMessage(SUBAGENT_GUIDANCE_KEY, guidanceText());
+            await ensureSystemMessage(SUBAGENT_AGENTS_KEY, agentsListText());
+            entry.status = active.length < cachedLimits.maxActive ? "running" : "queued";
+            await session.append({
+              type: "subagent/start",
+              data: startPayload(entry, entry.status),
             });
-          } catch (err) {
-            // 建子 harness 失败：名册回滚（名字不烧、不占并发/队列名额）——工具报错即可，
-            // 不留没有句柄的幽灵排队项（那种条目 live 永远 queued，只有重启对账才收口）
-            book.delete(name);
-            throw err;
+            await writeMeta(entry);
+            await refreshStateSnapshot();
+            if (entry.status === "running") {
+              await launch(entry);
+            } else {
+              tryLaunchQueued();
+            }
+            return {
+              name,
+              childSessionId: entry.runId,
+              agent: entry.agent,
+              status: entry.status === "queued" ? "queued" : "running",
+            };
+          } finally {
+            // 预留释放（成功 = 名字已进 book；失败 = 名字不烧，可重用）——与 book.delete
+            // 回滚互补：book 收正式账，reserving 只管并发窗口
+            reserving.delete(name);
           }
-          entry.handle = handle;
-          await ensureSystemMessage(SUBAGENT_GUIDANCE_KEY, guidanceText());
-          await ensureSystemMessage(SUBAGENT_AGENTS_KEY, agentsListText());
-          entry.status = active.length < cachedLimits.maxActive ? "running" : "queued";
-          await session.append({ type: "subagent/start", data: startPayload(entry, entry.status) });
-          await writeMeta(entry);
-          await refreshStateSnapshot();
-          if (entry.status === "running") {
-            await launch(entry);
-          } else {
-            tryLaunchQueued();
-          }
-          return {
-            name,
-            childSessionId: entry.runId,
-            agent: entry.agent,
-            status: entry.status === "queued" ? "queued" : "running",
-          };
+        },
+        // 按 runId 中止（2026-12-03 二修）：UI 停止的钥匙是孩子 id，不走「runId→查名字」
+        // 绕路（四家同形；旧绕路在并发同名覆盖的名册下会 404——按钮死了都不报错）
+        interruptByRunId: async (runId, stoppedBy) => {
+          const entry = [...book.values()].find((item) => item.runId === runId);
+          if (entry === undefined) return false;
+          return service.interrupt(entry.name, stoppedBy);
         },
         interrupt: async (name, stoppedBy) => {
           const entry = book.get(name);
@@ -1158,28 +1183,47 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           return total;
         },
         waitInput: (timeoutMs, signal) => {
-          // 只认插话身份条目（notice / steer）；普通排队与 compact 意图不算（§5.5——否则
-          // 它们躺在队列里会让 wait_agent 立即返回、刷循环）
+          // 叫醒只认"会进场的输入"：notice / steer。普通排队消息在等待期间**升格为插话**
+          // （dsh wait_agent "including user steering" 同义）：用户中途发话必须能叫醒等待，
+          // 且升格后下一个 step 边界真进场——不升格它只会躺到回合末，等待被反复叫醒就刷
+          // 循环（§5.5 的原防）。compact 意图仍不算。
           const hasIncoming = (): boolean =>
             loop
               .pending()
               .some((e) => e.kind === "notice" || (e.kind === "prompt" && e.steer === true));
+          const promotePlain = async (): Promise<boolean> => {
+            if (signal?.aborted === true) return false;
+            const plain = loop.pending().filter((e) => e.kind === "prompt" && e.steer !== true);
+            if (plain.length === 0) return false;
+            for (const e of plain) await loop.steer(e.id).catch(() => false);
+            return true;
+          };
+          const wake = async (): Promise<boolean> => hasIncoming() || (await promotePlain());
           if (hasIncoming()) return Promise.resolve(false);
           return new Promise<boolean>((resolve) => {
             let off: (() => void) | undefined;
             let timer: ReturnType<typeof setTimeout> | undefined;
+            let settled = false;
             const done = (value: boolean): void => {
+              if (settled) return;
+              settled = true;
               off?.();
               if (timer !== undefined) clearTimeout(timer);
               signal?.removeEventListener("abort", onAbort);
               resolve(value);
             };
             const onAbort = (): void => done(false); // 取消 = 不等了（timedOut:false）
-            off = cx.events.on("queue/changed", () => {
-              if (hasIncoming()) done(false);
-            });
+            const onChanged = (): void => {
+              void wake()
+                .then((hit) => {
+                  if (hit) done(false);
+                })
+                .catch(() => {});
+            };
+            off = cx.events.on("queue/changed", onChanged);
             timer = setTimeout(() => done(true), timeoutMs);
             signal?.addEventListener("abort", onAbort, { once: true });
+            onChanged(); // 订阅后再补一次检查（入队与订阅撞拍的窗口）
           });
         },
         disposeTree: async () => {

@@ -13,6 +13,7 @@ export { McpCard } from "./mcp.js";
 export { ReadCard } from "./read.js";
 export { GlobCard, GrepCard } from "./search.js";
 export * from "./shell.js";
+export { SubagentControlCard } from "./subagent-control.js";
 export { TerminalCard } from "./terminal.js";
 export { WebFetchCard } from "./web-fetch.js";
 export { WebSearchCard } from "./web-search.js";

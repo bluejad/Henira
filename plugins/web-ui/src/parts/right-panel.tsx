@@ -129,7 +129,8 @@ function RightPanelView(props: {
     }
     if (tab.kind === "preview-image") return tab.title ?? ctx.t("preview.image");
     if (tab.kind === "subagent") return tab.title ?? ctx.t("subagent.tab");
-    if (tab.kind === "subagents") return tab.title ?? ctx.t("subagent.panelTab");
+    // 子代理面板 tab 与 ⌄ 清单固定入口统一称呼（2026-12-03 用户拍板「就留个子代理面板吧」）
+    if (tab.kind === "subagents") return tab.title ?? ctx.t("subagent.panel");
     return tab.kind;
   };
 
@@ -186,17 +187,20 @@ function RightPanelView(props: {
                   {Part.name}
                 </button>
               ))}
-              <button
-                type="button"
-                role="menuitem"
-                className="henira-menu-item"
-                onClick={() => {
-                  props.onOpenSubagents();
-                  setListOpen(false);
-                }}
-              >
-                {ctx.t("subagent.panel")}
-              </button>
+              {/* 面板已开时清单里不再重复固定入口（2026-12-03 用户拍板：只留一个「子代理面板」） */}
+              {tabs.some((tab) => tab.kind === "subagents") ? null : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="henira-menu-item"
+                  onClick={() => {
+                    props.onOpenSubagents();
+                    setListOpen(false);
+                  }}
+                >
+                  {ctx.t("subagent.panel")}
+                </button>
+              )}
             </span>
           ) : null}
         </span>

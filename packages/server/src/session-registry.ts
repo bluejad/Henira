@@ -591,12 +591,18 @@ export class SessionRegistry {
             },
             promptOptions: async () => {
               const ui = await readSessionUiState(ctx.directory);
+              // 权限模式与 web 发送口径同源（composer：会话记忆 ?? 全局默认 ?? ask）。
+              // 此前只读会话记忆——「完全访问」显示在芯片上、键却没落盘（从没动过开关）时
+              // 子代理拿到 undefined → 按 neverAsk 拒 bash（活体 2026-12-03：全访问的爹
+              // 生出没手的孩子，两个孩子乱摸到无文本收场）
+              const settings = await readSettings(this.#opts.globalDir);
+              const permissionMode = ui.permissionMode ?? settings?.permissionMode;
               return {
                 ...(ui.model !== undefined ? { modelId: ui.model } : {}),
                 ...(ui.reasoningEffort !== undefined
                   ? { reasoningEffort: ui.reasoningEffort }
                   : {}),
-                ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
+                ...(permissionMode !== undefined ? { permissionMode } : {}),
               };
             },
             warn: (message) => console.warn(`[server] 子代理：${message}`),
@@ -1142,13 +1148,36 @@ export class SessionRegistry {
       return undefined;
     }
     for (const key of keys) {
-      const file = path.join(projectsDir, key, "sessions", id, SESSION_LOG_FILE);
+      const events = await this.#readLedger(
+        path.join(projectsDir, key, "sessions", id, SESSION_LOG_FILE),
+      ).catch(() => undefined);
+      if (events !== undefined) return events;
+    }
+    // 子代理子会话账本（M5）嵌在父会话目录下：sessions/<父id>/subagents/<runId>/——
+    // 断档回拉 / 历史翻页对未装配子会话的兜底（interfaces #19）；扫描有界（每项目一次
+    // readdir + 每会话目录一次 stat，只在此路径未命中时才走）
+    for (const key of keys) {
+      const sessionsDir = path.join(projectsDir, key, "sessions");
+      let parents: string[] = [];
       try {
-        const lines = (await fs.readFile(file, "utf8")).split("\n").filter((l) => l.trim() !== "");
-        return lines.slice(1).map((line) => JSON.parse(line) as SessionEvent);
-      } catch {}
+        parents = await fs.readdir(sessionsDir);
+      } catch {
+        continue;
+      }
+      for (const parent of parents) {
+        const events = await this.#readLedger(
+          path.join(sessionsDir, parent, "subagents", id, SESSION_LOG_FILE),
+        ).catch(() => undefined);
+        if (events !== undefined) return events;
+      }
     }
     return undefined;
+  }
+
+  /** 读单份账本（首行 header 跳过，坏行抛给调用方按未命中处理） */
+  async #readLedger(file: string): Promise<SessionEvent[] | undefined> {
+    const lines = (await fs.readFile(file, "utf8")).split("\n").filter((l) => l.trim() !== "");
+    return lines.slice(1).map((line) => JSON.parse(line) as SessionEvent);
   }
 
   /** 行翻页（rows 端点数据源）：在订会话从投影行切片；磁盘历史会话从账本重建后切片。
@@ -1345,7 +1374,8 @@ export class SessionRegistry {
   static readonly CHILD_PREAMBLE = [
     "You are a subagent spawned by another session (the parent).",
     "- You cannot spawn further subagents; the subagent tools are not available to you.",
-    "- You cannot interact with the user: approval requests outside your granted snapshot are auto-denied (do not retry them), and there is no question tool. Write missing facts and limitations into your final report instead.",
+    "- You cannot interact with the user: there is no question tool — write missing facts and limitations into your final report instead.",
+    "- Approval follows the parent's permission mode: in full-access mode tools are allowed as the parent allows them; otherwise anything outside your granted snapshot is auto-denied (do not retry it) — route the blocker into your final report.",
     "- Work inside your working directory; use paths relative to it.",
     "- Finish with a clear final report as your last assistant message.",
   ].join("\n");

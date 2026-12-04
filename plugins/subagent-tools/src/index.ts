@@ -1,9 +1,12 @@
-// plugin-subagent-tools 工具件（M5 批 1，subagent.md §5）：subagent / list_agents /
-// wait_agent / interrupt_agent 四工具（send_message / subagent_fork 随批 2）。
-// 注入 ['subagents', 'session', 'config']：config 只为 modelSelection 开关（关 = model
-// 参数从 schema 消失，dsh 式整体关闭）；wait_agent 经 subagents.waitInput——工具件不直接
-// inject loop（§14）。派发不过审批（isConcurrencySafe + 权限检查下沉到子代理的工具，
-// subagent.md §5.7）。描述是静态文本；工种列表与派发指引由服务件写 system/message。
+// plugin-subagent-tools 工具件（M5 批 1，subagent.md §5）：缺省五工具——subagent /
+// subagent_fork / send_message / list_agents / interrupt_agent。wait_agent 缺省**不注册**
+// （2026-12-03 B+A：活体里 GLM 连传 timeoutMs=300000 守夜 2–5 分钟，纪律句劝不住——
+// ZCode 同款先例是直接废弃阻塞等，只留「派完收工、结果通知开新回合」；设置 waitTool=true
+// 才给，且窗口上限硬钳 60s（protocol WAIT_AGENT_MAX_MS））。
+// 注入 ['subagents', 'session', 'config']：config 为 modelSelection / waitTool 开关（关 =
+// 参数从 schema 消失 / 工具不注册，dsh 式整体关闭）；wait_agent 经 subagents.waitInput——
+// 工具件不直接 inject loop（§14）。派发不过审批（isConcurrencySafe + 权限检查下沉到子代理
+// 的工具，subagent.md §5.7）。描述是静态文本；工种列表与派发指引由服务件写 system/message。
 // 无名定义（ask-user 同款——工具件占槽无意义，register 即使命达成）。
 
 import type { ServiceDefinition } from "@henira/kernel";
@@ -34,6 +37,9 @@ export function subagentToolsPlugin(): ServiceDefinition {
       // schema 随装配定格——改开关新会话生效（装配每会话执行）
       const settings = (await config.get<SubagentSettings>("plugin-subagent")) ?? {};
       const modelSelectable = settings.modelSelection !== false;
+      // waitTool（§5.5 二修，缺省关）：give the model a wait tool at all? 缺省不给——
+      // 派完回合直接结束、报告通知开新回合（ZCode 弃阻塞等的同路）；显式开才注册。
+      const waitToolEnabled = settings.waitTool === true;
 
       const dispatch: ToolDefinition = {
         name: "subagent",
@@ -42,7 +48,9 @@ export function subagentToolsPlugin(): ServiceDefinition {
           "The subagent cannot see this conversation — write a self-contained prompt containing every fact, file path and constraint it needs. " +
           "It cannot spawn further subagents and cannot ask you or the user questions; missing facts go into its final report. " +
           "The tool result only confirms the launch — the final report arrives later as a notice in your context. " +
-          "Dispatch independent tasks together in one message so they run concurrently.",
+          "Dispatch independent tasks together in one message so they run concurrently. " +
+          "After dispatching, continue work that does not depend on the results, or end your turn — do not sleep or poll; " +
+          "each report arrives as a notice and opens a new turn if yours has already ended.",
         isConcurrencySafe: true,
         inputSchema: {
           type: "object",
@@ -279,7 +287,9 @@ export function subagentToolsPlugin(): ServiceDefinition {
       tools.register(fork);
       tools.register(sendMessage);
       tools.register(listAgents);
-      tools.register(waitAgent);
+      // wait_agent 缺省不注册（B+A，2026-12-03）：模型拿不到它就只能「派完收工」，
+      // 报告通知自动开新回合；显式 waitTool=true 才给（窗口上限 60s 已由常量钳死）
+      if (waitToolEnabled) tools.register(waitAgent);
       tools.register(interruptAgent);
     },
   };

@@ -233,6 +233,13 @@ export function createApp(deps: AppDeps): Hono {
     if (entry !== undefined) {
       return c.json(deps.registry.snapshotOf(entry, SNAPSHOT_TAIL_ROWS));
     }
+    // 子代理子会话（M5）：不在顶层 #entries（session-registry #children）——客户端断档
+    // 回拉（SDK 事件泵 seq 跳号 → GET /snapshot）必须认得子会话，否则回拉 404、
+    // 子会话视图永久失步（子 tab 卡「工作中」、刷新才好——interfaces #19）
+    const child = deps.registry.childEntry(id);
+    if (child !== undefined) {
+      return c.json(deps.registry.snapshotOf(child, SNAPSHOT_TAIL_ROWS));
+    }
     // 磁盘历史会话（本进程未装配）：从账本重建快照（真相兜底）
     const events = await deps.registry.ledgerEvents(id);
     if (events === undefined) return c.json({ error: "session not found" }, 404);
@@ -456,6 +463,13 @@ export function createApp(deps: AppDeps): Hono {
     if (!SUBAGENT_RUN_ID_RE.test(runId)) return c.json({ error: "invalid runId" }, 400);
     const subagents = await subagentsOf(c);
     if (subagents === undefined) return c.json({ error: "subagents unavailable" }, 404);
+    // 按 runId 直达名册条目（2026-12-03 二修：停止的钥匙 = 孩子 id，四家同形）；
+    // 旧服务件缺方法 = 回落「查名册按名字停」的老路
+    if (subagents.interruptByRunId !== undefined) {
+      const ok = await subagents.interruptByRunId(runId, "user");
+      if (!ok) return c.json({ error: "subagent not found" }, 404);
+      return c.json({ ok });
+    }
     const info = subagents.list().find((agent) => agent.childSessionId === runId);
     if (info === undefined) return c.json({ error: "subagent not found" }, 404);
     const ok = await subagents.interrupt(info.name, "user");

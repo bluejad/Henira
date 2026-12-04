@@ -560,6 +560,22 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       prefillRequest = request;
       render();
     },
+    openSubagentTab(runId: string, name: string) {
+      // 子会话 tab 合并在宿主侧做：这里读的是宿主**当前**的 uiState 闭包值——行卡/面板 ctx 里
+      // 冻结的旧快照不再参与（2026-12-03 活体：行 memo 比较器不比 uiState，部件侧各拿旧 tabs
+      // 互相顶掉，永远只剩最后点的一个）
+      const rp = uiState?.rightPanel;
+      const tabs: Array<{ id: string; kind: string } & Record<string, unknown>> = Array.isArray(
+        rp?.tabs,
+      )
+        ? [...rp.tabs]
+        : [];
+      const id = `sub-${runId}`;
+      if (!tabs.some((tab) => tab.id === id)) {
+        tabs.push({ id, kind: "subagent", title: name, childSessionId: runId });
+      }
+      updateUiState({ rightPanel: { open: true, active: id, tabs } });
+    },
     renderMarkdown(text: string, opts?: { streaming?: boolean }) {
       // markdown 落地（M4 批 A；E2 增量管线）：settled 臂在 markdown.ts（GFM；raw HTML
       // 不渲染），流式臂在 streaming-markdown.ts（冻结已完成块、每帧只重渲尾段）。
@@ -672,6 +688,9 @@ export function createWebApp(opts: WebAppOptions): WebApp {
   async function consumeFrames(signal: AbortSignal): Promise<void> {
     for await (const frame of opts.client.events()) {
       if (signal.aborted) break;
+      if (frame.kind !== "connected" && frame.kind !== "sessions.changed") {
+        lastFrameAt.set(frame.sessionId, Date.now());
+      }
       if (frame.kind === "connected") {
         // 重连（或首连）：断线期间的 busy 沿不可知——信用与起点一律出清，随后快照重建
         turnLedger.reset();
@@ -702,6 +721,30 @@ export function createWebApp(opts: WebAppOptions): WebApp {
 
   /** 帧流消费监督（R193）：单次异常不再静默吞掉——记日志、半秒后重建事件循环。
    *  客户端 events() 自己管重连；这里兜的是「消费方自己抛错把循环打死」这一类。 */
+  /** 数据保险丝（interfaces #19，opencode invalidate 限量版）：服务端心跳只证明「字节在
+   *  流」，不证明「数据在流」——半开连接 / 广播停摆时链接显示已连接、帧却永不再来，
+   *  界面静默冻死（busy 卡转圈、子 tab 不再实时输出，刷新才好）。busy 会话超过
+   *  FUSE_IDLE_MS 没有任何帧 → 主动重拉快照对账（store.resync：服务端领先/busy 翻转
+   *  才应用——长工具静默期无帧是常态，不空转）。参数对齐 dsh 握手硬闸 15s 档。 */
+  const FUSE_IDLE_MS = 15_000;
+  const FUSE_TICK_MS = 5_000;
+  const lastFrameAt = new Map<string, number>();
+  let fuseTimer: ReturnType<typeof setInterval> | undefined;
+  function startFuse(): void {
+    fuseTimer = setInterval(() => {
+      for (const id of store.busySessions()) {
+        const last = lastFrameAt.get(id);
+        if (last !== undefined && Date.now() - last <= FUSE_IDLE_MS) continue;
+        void opts.client
+          .snapshot(id)
+          .then((snapshot) => {
+            store.resync({ kind: "snapshot", sessionId: id, snapshot });
+          })
+          .catch(() => {});
+      }
+    }, FUSE_TICK_MS);
+  }
+
   function startFrameConsumption(): void {
     frameAbort = new AbortController();
     const signal = frameAbort.signal;
@@ -929,6 +972,7 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       root = createRoot(el);
       render();
       startFrameConsumption();
+      startFuse();
       linkUnsubscribe = opts.client.onLinkState?.((state) => {
         if (state === linkState) return;
         const reconnected = linkState === "reconnecting" && state === "connected";
@@ -997,6 +1041,8 @@ export function createWebApp(opts: WebAppOptions): WebApp {
     },
     async dispose() {
       frameAbort?.abort();
+      if (fuseTimer !== undefined) clearInterval(fuseTimer);
+      fuseTimer = undefined;
       linkUnsubscribe?.();
       linkUnsubscribe = undefined;
       if (keyListener !== undefined) window.removeEventListener("keydown", keyListener);

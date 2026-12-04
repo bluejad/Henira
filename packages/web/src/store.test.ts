@@ -306,4 +306,43 @@ describe("RowStore", () => {
     });
     expect(refetch).toHaveBeenCalledWith("s-1");
   });
+
+  it("resync：服务端领先或 busy 翻转才应用，长工具静默期不空转（interfaces #19）", () => {
+    const store = new RowStore();
+    store.applySnapshot({
+      ...snapshotFrame("s-1", 5),
+      snapshot: { ...snapshotFrame("s-1", 5).snapshot, state: { busy: true } },
+    });
+    // 同水位 + busy 未翻转（长工具无帧静默态）→ 不应用
+    const quiet = {
+      ...snapshotFrame("s-1", 5),
+      snapshot: { ...snapshotFrame("s-1", 5).snapshot, state: { busy: true } },
+    };
+    expect(store.resync(quiet)).toBe(false);
+    // 服务端领先（错过帧）→ 应用
+    expect(store.resync(snapshotFrame("s-1", 7))).toBe(true);
+    expect(store.getSession("s-1").state.busy).toBe(false);
+    // busy 翻转（结算帧丢失的终局态）→ 应用
+    store.applySnapshot({
+      ...snapshotFrame("s-1", 7),
+      snapshot: { ...snapshotFrame("s-1", 7).snapshot, state: { busy: true } },
+    });
+    expect(
+      store.resync({
+        ...snapshotFrame("s-1", 7),
+        snapshot: { ...snapshotFrame("s-1", 7).snapshot, state: { busy: false } },
+      }),
+    ).toBe(true);
+    expect(store.getSession("s-1").state.busy).toBe(false);
+  });
+
+  it("busySessions：只列 busy 会话（保险丝扫描面）", () => {
+    const store = new RowStore();
+    store.applySnapshot({
+      ...snapshotFrame("a", 1),
+      snapshot: { ...snapshotFrame("a", 1).snapshot, state: { busy: true } },
+    });
+    store.applySnapshot(snapshotFrame("b", 1));
+    expect(store.busySessions()).toEqual(["a"]);
+  });
 });

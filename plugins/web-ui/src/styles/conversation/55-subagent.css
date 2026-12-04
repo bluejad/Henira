@@ -2,23 +2,40 @@
    视觉对齐既有行语言：卡片 = 40-turn 的行卡基线 + 状态色 pill；通知行 = 45-compaction 的
    分隔线形态（系统提示样式，非用户气泡）。所有选择器 .henira-app 前缀起头（按钮基线纪律）。 */
 
+/* 父时间线卡片（批 3 修订）：单行摘要——状态字形 / 名字 / 工种 / 描述 / usage / 耗时 / 动作。
+   报告不在此展开（完整过程和报告去右侧子会话）。 */
 .henira-app .henira-subagent-card {
   border: 1px solid var(--henira-border);
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 5px 10px;
   margin: 4px 0;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
   background: var(--henira-bg-elev, transparent);
 }
 
-.henira-app .henira-subagent-head {
-  display: flex;
+.henira-app .henira-subagent-state {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.henira-app .henira-subagent-state--ok {
+  color: var(--henira-ok-text, var(--henira-info-text));
+}
+
+.henira-app .henira-subagent-state--run {
+  color: var(--henira-info-text);
+}
+
+.henira-app .henira-subagent-state--err {
+  color: var(--henira-danger-text, var(--henira-danger));
+}
+
+.henira-app .henira-subagent-state--off {
+  color: var(--henira-text-dim);
 }
 
 .henira-app .henira-subagent-name {
@@ -76,61 +93,76 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 120px;
 }
 
 .henira-app .henira-subagent-meta {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   font-size: 11px;
   color: var(--henira-text-dim);
+  margin-left: auto;
 }
 
 .henira-app .henira-subagent-error {
+  flex-basis: 100%;
   font-size: 12px;
   color: var(--henira-danger-text, var(--henira-danger));
 }
 
 .henira-app .henira-subagent-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
+  flex-shrink: 0;
 }
 
-.henira-app .henira-subagent-stop,
-.henira-app .henira-subagent-open {
+.henira-app .henira-subagent-stop {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  border: 1px solid var(--henira-border);
-  border-radius: 6px;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
-  color: var(--henira-text);
-  padding: 2px 8px;
+  color: var(--henira-text-dim);
   cursor: pointer;
 }
 
 .henira-app .henira-subagent-stop:hover {
   color: var(--henira-danger-text, var(--henira-danger));
+}
+
+/* 面板文字停止钮（2026-12-03 三修）：旧 20×20 图标钮被用户判「没有停止按钮」——
+   改成与打开子会话同款的文字 pill，常态就带危险色描边，hover 反白。 */
+.henira-app .henira-subagent-stop-pill {
+  color: var(--henira-danger-text, var(--henira-danger));
   border-color: var(--henira-danger-text, var(--henira-danger));
 }
 
-.henira-app .henira-subagent-open:hover {
-  border-color: var(--henira-text-dim);
+.henira-app .henira-subagent-stop-pill:hover {
+  background: var(--henira-danger-bg, transparent);
+  color: var(--henira-danger-text, var(--henira-danger));
+  border-color: var(--henira-danger-text, var(--henira-danger));
 }
 
-.henira-app .henira-subagent-report summary {
-  cursor: pointer;
-  font-size: 12px;
+.henira-app .henira-subagent-open {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  border: 1px solid var(--henira-border);
+  border-radius: 999px;
+  background: transparent;
   color: var(--henira-text-dim);
+  padding: 1px 8px;
+  cursor: pointer;
 }
 
-.henira-app .henira-subagent-report-body {
-  margin-top: 4px;
-  font-size: 12px;
-  max-height: 240px;
-  overflow: auto;
+.henira-app .henira-subagent-open:hover {
+  color: var(--henira-text);
+  border-color: var(--henira-text-dim);
 }
 
 /* 通知行：压缩行同款分隔线形态（系统提示样式，非用户气泡） */
@@ -169,7 +201,7 @@
   overflow: auto;
 }
 
-/* 右栏子会话视图 */
+/* 右栏子会话视图（批 3）：回合壳滚动区 + 底部 composer */
 .henira-app .henira-right-subagent,
 .henira-app .henira-subagent-session {
   display: flex;
@@ -180,17 +212,21 @@
   padding: 8px;
 }
 
-/* 批 2：子会话行区滚动 + 续聊 composer 贴底 */
 .henira-app .henira-right-subagent {
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 
 .henira-app .henira-subagent-session {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
+  padding: 8px;
 }
 
-.henira-app .henira-subagent-session-rows {
+/* 回合壳滚动区：TurnBlock 直接铺进来（和主时间线同一套行距/折叠） */
+.henira-app .henira-subagent-session-scroll {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -210,57 +246,24 @@
   cursor: pointer;
 }
 
-/* 续聊 composer（子会话视图底部）：输入框 + 发送；发送中禁用 */
+/* 续聊 composer：主输入框同款白卡（复用 .henira-composer / .henira-composer-card），
+   这里只负责贴底与分隔线。 */
 .henira-app .henira-subagent-composer {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
+  flex: 0 0 auto;
   border-top: 1px solid var(--henira-border);
   padding-top: 8px;
-  flex-wrap: wrap;
 }
 
-.henira-app .henira-subagent-composer-input {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  max-height: 120px;
-  resize: vertical;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--henira-text);
-  background: var(--henira-bg-elev, transparent);
-  border: 1px solid var(--henira-border);
-  border-radius: 6px;
-  padding: 6px 8px;
+.henira-app .henira-subagent-composer .henira-composer-card textarea {
+  font-size: 13px;
 }
 
-.henira-app .henira-subagent-composer-send {
-  font-size: 12px;
-  border: 1px solid var(--henira-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--henira-text);
-  padding: 4px 12px;
-  cursor: pointer;
-}
-
-.henira-app .henira-subagent-composer-send:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.henira-app .henira-subagent-composer-error {
-  flex-basis: 100%;
-  font-size: 11px;
-  color: var(--henira-danger-text, var(--henira-danger));
-}
-
-/* 子代理面板（批 2）：容量 + 树内列表（状态 / usage / 停止 / 导航） */
+/* 子代理面板（批 2；2026-12-03 三修）：容量头 + 紧凑行——行直接复用主对话卡片
+   .henira-subagent-card 同款类（用户判旧竖排大方框「不好看」）；面板只管列表节奏。 */
 .henira-app .henira-subagent-panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-height: 0;
   overflow: auto;
   padding: 8px;
@@ -275,44 +278,11 @@
   color: var(--henira-text-dim);
   border-bottom: 1px solid var(--henira-border);
   padding-bottom: 6px;
+  margin-bottom: 2px;
 }
 
-.henira-app .henira-subagent-panel-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border: 1px solid var(--henira-border);
-  border-radius: 8px;
-  padding: 8px 10px;
-  background: var(--henira-bg-elev, transparent);
-}
-
-.henira-app .henira-subagent-panel-row-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.henira-app .henira-subagent-panel-desc {
-  font-size: 12px;
-  color: var(--henira-text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.henira-app .henira-subagent-panel-meta {
-  display: flex;
-  gap: 12px;
-  font-size: 11px;
-  color: var(--henira-text-dim);
-}
-
-.henira-app .henira-subagent-panel-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+.henira-app .henira-subagent-panel .henira-subagent-card {
+  margin: 0;
 }
 
 .henira-app .henira-subagent-panel-error {

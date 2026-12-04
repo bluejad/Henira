@@ -89,3 +89,33 @@ describe("shell-tools execute __meta（终端卡数据源）", () => {
     expect(r.__meta).toMatchObject({ kind: "shell", exitCode: 0, stdout: "ok" });
   });
 });
+
+describe("sleep 硬闸（2026-12-03 二修，例外取 [zcode] validateInput 同形）", () => {
+  it("打头 sleep≥25s 拒在审批之前，<25s 与链中 sleep 不误伤", async () => {
+    let ran = 0;
+    const bash = (
+      await toolsWithShell({
+        run: async () => {
+          ran += 1;
+          return { exitCode: 0, stdout: "", stderr: "", durationMs: 1 };
+        },
+      })
+    ).get("bash");
+    if (bash === undefined) throw new Error("bash not registered");
+
+    // 活体守夜样本：GLM 派完子代理后 sleep 45 / sleep 60 守夜
+    for (const command of ["sleep 45", "sleep 60", "  sleep 300; echo done", "sleep 25"]) {
+      const r = await bash.execute({ command }, toolCtx);
+      expect(r.isError).toBe(true);
+      expect(r.content).toContain("blocked");
+    }
+    expect(ran).toBe(0); // 审批/执行都没发生
+
+    // 放行面：短 sleep、链中 sleep、非 sleep 命令
+    for (const command of ["sleep 20", "echo hi; sleep 45", "pwd"]) {
+      const r = await bash.execute({ command }, toolCtx);
+      expect(r.isError).not.toBe(true);
+    }
+    expect(ran).toBe(3);
+  });
+});

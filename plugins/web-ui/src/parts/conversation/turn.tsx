@@ -48,12 +48,15 @@ function TurnBlock({
   turnTimings,
   latestSettled,
   running,
+  showFork = true,
 }: {
   unit: TurnUnit;
   ctx: WebPartContext;
   turnTimings?: SessionState["turnTimings"];
   latestSettled?: boolean;
   running?: boolean;
+  /** 子会话视图（右栏）传 false：回合尾只留时间/复制 */
+  showFork?: boolean;
 }): React.ReactNode {
   const timing = unit.turn !== undefined ? turnTimings?.[unit.turn] : undefined;
   const layout = useMemo(() => buildTurnLayout(unit.rows), [unit.rows]);
@@ -115,8 +118,13 @@ function TurnBlock({
       </Fragment>
     );
   };
+  // 无用户行垫头的轮（子代理结算通知自动开轮）：头顶没有用户气泡隔开上一轮的尾行，
+  // 虚拟条目又零间距堆叠——加 --leadless 让间距查表给顶距（40-turn.css）
+  const leadless = layout.leading.length === 0;
   return (
-    <div className="henira-turn-group">
+    <div
+      className={leadless ? "henira-turn-group henira-turn-group--leadless" : "henira-turn-group"}
+    >
       {layout.leading.map((row) => (
         <RowView key={row.rowId} row={row} ctx={ctx} />
       ))}
@@ -148,6 +156,7 @@ function TurnBlock({
           ctx={ctx}
           timing={timing}
           alwaysVisible={latestSettled === true}
+          showFork={showFork}
         />
       ) : null}
     </div>

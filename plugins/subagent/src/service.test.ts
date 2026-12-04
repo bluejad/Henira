@@ -85,6 +85,12 @@ function mountHost(opts: HostOptions = {}) {
         pending.push({ id: `notice:${o.settleId}`, kind: "notice", steer: true });
         return { id: `notice:${o.settleId}` };
       },
+      steer: async (entryId: string) => {
+        const entry = pending.find((e) => e.id === entryId);
+        if (entry === undefined || entry.kind !== "prompt") return false;
+        entry.steer = true;
+        return true;
+      },
     }),
   } as never;
 
@@ -243,6 +249,28 @@ describe("subagent 服务件（M5 批 1）", () => {
     await harness.dispose();
   });
 
+  it("并发派发起名原子化（2026-12-03 活体）：同批三个互异名字、名册三条都在、可按 runId 停", async () => {
+    const { harness } = mountHost();
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    const results = await Promise.all([
+      service.dispatch(dispatchInput()),
+      service.dispatch(dispatchInput()),
+      service.dispatch(dispatchInput()),
+    ]);
+    // 旧竞态：三个都在对方 book.set 前查册 → 全领 agent-1 → Map 同键覆盖 → 名册只剩一条，
+    // 前两个成幽灵（在跑、会结算，list/interrupt 查无此人）
+    const names = results.map((r) => r.name);
+    expect(new Set(names).size).toBe(3);
+    const listed = service.list().map((agent) => agent.name);
+    for (const name of names) expect(listed).toContain(name);
+    expect(new Set(results.map((r) => r.childSessionId)).size).toBe(3);
+    // 停止的钥匙 = 孩子 id（四家同形）：interruptByRunId 直达名册条目
+    expect(await service.interruptByRunId?.(results[0].childSessionId, "model")).toBe(true);
+    await harness.dispose();
+  });
+
   it("未知工种：工具错误，不建子会话不掉容量", async () => {
     const { harness } = mountHost();
     await harness.start();
@@ -270,6 +298,36 @@ describe("subagent 服务件（M5 批 1）", () => {
 
     pending.length = 0; // 清掉上一步的「输入已到」——纯到时路径
     expect(await service.waitInput(20)).toBe(true);
+    await harness.dispose();
+  });
+
+  it("waitInput：普通排队消息在等待期间升格插话并叫醒（dsh user steering 同义）", async () => {
+    // ① 等待已在跑、用户中途发普通消息（Enter 排队）→ 升格 + 叫醒，条目真能在下一个
+    //    step 边界进场（不升格它只躺到回合末，等待会被它反复叫醒 → 刷循环）
+    const { harness, pending } = mountHost();
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+
+    const waiting = service.waitInput(60_000);
+    setTimeout(() => {
+      pending.push({ id: "q-1", kind: "prompt" });
+      cx.events.emit("queue/changed", {});
+    }, 10);
+    expect(await waiting).toBe(false);
+    expect(pending[0]?.steer).toBe(true);
+
+    // ② 入队早于 waitInput（订阅撞拍窗口）→ 初次检查即升格并返回 false
+    pending.length = 0; // ①的条目已升格，若留着会被 hasIncoming 直接命中、测不到②的初次升格
+    pending.push({ id: "q-2", kind: "prompt" });
+    expect(await service.waitInput(60_000)).toBe(false);
+    expect(pending[0]?.steer).toBe(true);
+
+    // ③ compact 意图不叫醒、也不升格：纯到时路径
+    pending.length = 0;
+    pending.push({ id: "q-3", kind: "compact", steer: false });
+    expect(await service.waitInput(20)).toBe(true);
+    expect(pending[0]?.steer).toBe(false);
     await harness.dispose();
   });
 

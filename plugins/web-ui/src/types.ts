@@ -615,4 +615,9 @@ export interface PluginUiHost {
    *  mcp/ 里声明过的 server（所有权闸，越权返回 failed）；React hook 语义，仅 render 期调用 */
   useResource(address: string): ResourceSnapshot;
   listPlugins(filter?: { category?: string }): Promise<PluginInfo[]>; // 批 C 实装（GET /api/plugins）
+  /** 打开子会话右栏 tab（同 runId 只开一个，ZCode/桌面端与 dsh 同形：键 = childSessionId）。
+   *  宿主侧合并时读**当前** uiState——部件的 ctx.uiState 可能被行 memo 冻结成旧快照，在部件侧
+   *  算 tabs 会互相顶掉（2026-12-03 活体：点第二张卡把第一个 tab 整张顶没）。可选——旧宿主缺 =
+   *  部件回落自管路径。 */
+  openSubagentTab?(runId: string, name: string): void;
 }

@@ -16,11 +16,14 @@ function TurnTailActions({
   ctx,
   timing,
   alwaysVisible,
+  showFork = true,
 }: {
   unit: TurnUnit;
   ctx: WebPartContext;
   timing: TurnTiming;
   alwaysVisible: boolean;
+  /** 子会话视图（右栏）不提供 fork——fork 的目标是父会话，不能在这里误用 */
+  showFork?: boolean;
 }) {
   const [forking, setForking] = useState(false);
   const copyText = useMemo(
@@ -48,7 +51,7 @@ function TurnTailActions({
     <div className="henira-turn-actions" data-actions-reveal={alwaysVisible ? "always" : "hover"}>
       <span className="henira-turn-time">{formatTurnClock(timing.endedAt)}</span>
       <CopyButton text={copyText} t={ctx.t} className="henira-turn-copy" />
-      {forkClient !== undefined ? (
+      {showFork && forkClient !== undefined ? (
         <button
           type="button"
           className="henira-turn-fork"

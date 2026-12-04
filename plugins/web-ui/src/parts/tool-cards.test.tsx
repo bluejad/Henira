@@ -17,6 +17,7 @@ import {
   GrepCard,
   McpCard,
   ReadCard,
+  SubagentControlCard,
   TerminalCard,
   ToolView,
   WriteCard,
@@ -880,5 +881,85 @@ describe("等待审批动词（P3①；2026-12-02 真 key 验收发现）", () =
     const text = renderHead(<TerminalCard row={row} ctx={ctx} />);
     expect(text).toContain("正在执行");
     expect(text).not.toContain("等待审批");
+  });
+});
+
+describe("SubagentControlCard（interfaces #19 词表化）", () => {
+  it("wait_agent：运行态带时长上限短语，完成态不露原始 JSON", () => {
+    const running = renderCard(
+      <SubagentControlCard
+        row={toolRow({ name: "wait_agent", status: "running", input: '{"timeoutMs":240000}' })}
+        ctx={ctx}
+      />,
+    );
+    expect(running).toContain("正在等待子代理");
+    expect(running).toContain("等待子代理结果 · 最长 4 分");
+    expect(running).not.toContain("timeoutMs");
+    const done = renderCard(
+      <SubagentControlCard
+        row={toolRow({
+          name: "wait_agent",
+          input: '{"timeoutMs":240000}',
+          output: { content: '{"timedOut":false}', isError: false, durationMs: 1200 },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(done).toContain("已等待子代理");
+    expect(done).toContain("等到了子代理结果");
+    const timeout = renderCard(
+      <SubagentControlCard
+        row={toolRow({
+          name: "wait_agent",
+          input: "{}",
+          output: { content: '{"timedOut":true}', isError: false, durationMs: 240000 },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(timeout).toContain("等到超时，没有子代理完成");
+  });
+
+  it("list_agents / send_message / interrupt_agent 各自短语", () => {
+    const listed = renderCard(
+      <SubagentControlCard
+        row={toolRow({
+          name: "list_agents",
+          input: "{}",
+          output: {
+            content: JSON.stringify({ running: 2, limit: 6, agents: [{}, {}] }),
+            isError: false,
+            durationMs: 5,
+          },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(listed).toContain("已查看子代理");
+    expect(listed).toContain("子代理清单");
+    expect(listed).toContain("2 个子代理");
+    const sent = renderCard(
+      <SubagentControlCard
+        row={toolRow({
+          name: "send_message",
+          input: JSON.stringify({ name: "gaps-scout", message: "补一下第 3 节" }),
+          output: { content: '{"ok":true}', isError: false, durationMs: 5 },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(sent).toContain("已给子代理发消息");
+    expect(sent).toContain("给子代理 gaps-scout");
+    const stopped = renderCard(
+      <SubagentControlCard
+        row={toolRow({
+          name: "interrupt_agent",
+          input: JSON.stringify({ name: "slow" }),
+          output: { content: '{"ok":true}', isError: false, durationMs: 5 },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(stopped).toContain("停止子代理 slow");
   });
 });

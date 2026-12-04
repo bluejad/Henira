@@ -32,6 +32,13 @@
 :where(.henira-turn-flow > .is-text + *) {
   margin-top: 12px;
 }
+/* 无用户行垫头的轮（2026-12-04 用户指认：子代理结算通知自动开轮，头顶缝≈0——
+   虚拟条目按 border-box 测高且条目间零间距，上一轮的尾操作行隐藏时只是 19px 空行
+   鬼影、可见时缝真正为 0；呼吸必须走组内 padding——margin 不进测高，绝对定位条目会
+   重叠。20px = 查表兜底档（lead * + * 同值）。 */
+:where(.henira-turn-group--leadless) {
+  padding-top: 20px;
+}
 
 /* ── 基座 ── */
 .henira-turn-group {

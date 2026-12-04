@@ -6,17 +6,25 @@
 
 import type {
   NoticeRow,
-  Row,
   SubagentInfo,
   SubagentRow,
   SubagentStatus,
   TokenUsage,
 } from "@henira/protocol";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
-import { CaretDownGlyph, StopGlyph } from "../icons.js";
-import { RowView } from "./rows.js";
+import {
+  CaretDownGlyph,
+  CheckGlyph,
+  SendGlyph,
+  SpinnerGlyph,
+  StopGlyph,
+  XGlyph,
+} from "../icons.js";
+import { formatWorkDuration } from "./format.js";
+import { TurnBlock } from "./turn.js";
+import { buildTurnUnits } from "./turn-units.js";
 
 const STATUS_TONE: Record<SubagentStatus, "ok" | "run" | "err" | "off"> = {
   queued: "run",
@@ -37,8 +45,38 @@ function StatusPill({ status, ctx }: { status: SubagentStatus; ctx: WebPartConte
   );
 }
 
-/** 打开子会话 tab（卡片 / 面板共用）：ui-state 持久引用，同 runId 只开一个 */
+/** 单行卡片行首状态（ZCode 同款：完成的勾/运行的转圈/失败的叉/停止的方块；不再占一个药丸） */
+function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartContext }) {
+  const tone = STATUS_TONE[status];
+  const Glyph =
+    status === "completed"
+      ? CheckGlyph
+      : status === "error"
+        ? XGlyph
+        : status === "running" || status === "queued"
+          ? SpinnerGlyph
+          : StopGlyph;
+  return (
+    <span
+      role="img"
+      className={`henira-subagent-state henira-subagent-state--${tone}`}
+      aria-label={ctx.t(`subagent.status.${status}`)}
+      title={ctx.t(`subagent.status.${status}`)}
+    >
+      <Glyph size={13} />
+    </span>
+  );
+}
+
+/** 打开子会话 tab（卡片 / 面板共用）：ui-state 持久引用，同 runId 只开一个。
+ *  优先宿主门面（宿主读当前 uiState 合并；行 memo 冻结的旧 ctx.uiState 不参与——
+ *  2026-12-03 活体：部件侧各拿旧 tabs 互相顶掉，永远只剩最后点的一个）；
+ *  旧宿主无门面 = 自管路径兜底。 */
 function openSubagentTab(ctx: WebPartContext, runId: string, name: string): void {
+  if (ctx.host.openSubagentTab !== undefined) {
+    ctx.host.openSubagentTab(runId, name);
+    return;
+  }
   const rp = ctx.uiState?.rightPanel;
   const tabs = Array.isArray(rp?.tabs) ? (rp?.tabs as unknown[]) : [];
   const id = `sub-${runId}`;
@@ -53,10 +91,12 @@ function openSubagentTab(ctx: WebPartContext, runId: string, name: string): void
   });
 }
 
-/** 父时间线卡片（SubagentRow）：运行中可停止（interruptSubagent，stoppedBy=user）；已结算
- *  可展开报告 + 打开子会话（右栏 tab kind:"subagent"，ui-state 持久引用，D-062/D-063） */
+/** 父时间线卡片（SubagentRow）：一行摘要（状态字形 / 名字 / 工种 / 描述 / usage / 耗时 /
+ *  打开子会话）；运行中可停止。报告不在这里展开——完整过程和报告统一去右侧子会话看
+ *  （ZCode Agent 行同款：父对话只留单行摘要，完整 child timeline 从右侧 tab 打开）。 */
 export function SubagentCardView({ row, ctx }: { row: SubagentRow; ctx: WebPartContext }) {
   const active = row.status === "running" || row.status === "queued";
+  const [stopError, setStopError] = useState<string | null>(null);
   const stoppable = active && ctx.client.interruptSubagent !== undefined && ctx.sessionId !== null;
   const openable =
     ctx.client.readSubagentSnapshot !== undefined &&
@@ -75,38 +115,29 @@ export function SubagentCardView({ row, ctx }: { row: SubagentRow; ctx: WebPartC
 
   return (
     <div className="henira-subagent-card" data-status={row.status}>
-      <div className="henira-subagent-head">
-        <span className="henira-subagent-name" title={row.name}>
-          {row.name}
+      <StatusGlyph status={row.status} ctx={ctx} />
+      <span className="henira-subagent-name" title={row.name}>
+        {row.name}
+      </span>
+      <span className="henira-subagent-kind">{row.agent}</span>
+      <span className="henira-subagent-desc" title={row.description}>
+        {row.description}
+      </span>
+      {row.stoppedBy !== undefined ? (
+        <span className="henira-subagent-stoppedby">
+          {ctx.t(`subagent.stoppedBy.${row.stoppedBy}`)}
         </span>
-        <span className="henira-subagent-kind">{row.agent}</span>
-        <StatusPill status={row.status} ctx={ctx} />
-        {row.stoppedBy !== undefined ? (
-          <span className="henira-subagent-stoppedby">
-            {ctx.t(`subagent.stoppedBy.${row.stoppedBy}`)}
-          </span>
-        ) : null}
-        <span className="henira-subagent-desc" title={row.description}>
-          {row.description}
-        </span>
-      </div>
-      <div className="henira-subagent-meta">
-        {usage !== undefined ? (
-          <span className="henira-subagent-usage">
-            {ctx.t("subagent.usage")} {usage}
-          </span>
-        ) : null}
+      ) : null}
+      <span className="henira-subagent-meta">
+        {usage !== undefined ? <span className="henira-subagent-usage">{usage}</span> : null}
         {row.durationMs !== undefined ? (
-          <span className="henira-subagent-duration">
-            {ctx.t("subagent.duration")} {(row.durationMs / 1000).toFixed(1)}s
-          </span>
+          <span className="henira-subagent-duration">{(row.durationMs / 1000).toFixed(1)}s</span>
         ) : null}
         {row.truncated === true ? (
           <span className="henira-subagent-truncated">{ctx.t("subagent.truncated")}</span>
         ) : null}
-      </div>
-      {row.error !== undefined ? <div className="henira-subagent-error">{row.error}</div> : null}
-      <div className="henira-subagent-actions">
+      </span>
+      <span className="henira-subagent-actions">
         {stoppable ? (
           <button
             type="button"
@@ -114,28 +145,36 @@ export function SubagentCardView({ row, ctx }: { row: SubagentRow; ctx: WebPartC
             aria-label={ctx.t("subagent.stop")}
             title={ctx.t("subagent.stop")}
             onClick={() => {
+              setStopError(null);
               void ctx.client
                 .interruptSubagent?.(ctx.sessionId as string, row.childSessionId)
-                .catch(() => {});
+                .then((res) => {
+                  if (res.ok !== true) setStopError(ctx.t("subagent.stopFailed"));
+                })
+                .catch((err: unknown) => {
+                  // 不吞错（2026-12-03 活体：404 被静默吞掉，停止按了没反应）
+                  setStopError(err instanceof Error ? err.message : String(err));
+                });
             }}
           >
             <StopGlyph size={12} />
-            {ctx.t("subagent.stop")}
           </button>
         ) : null}
         {openable ? (
-          <button type="button" className="henira-subagent-open" onClick={openChild}>
+          <button
+            type="button"
+            className="henira-subagent-open"
+            title={ctx.t("subagent.open")}
+            onClick={openChild}
+          >
             {row.status === "interrupted"
               ? ctx.t("subagent.openResumable")
               : ctx.t("subagent.open")}
           </button>
         ) : null}
-      </div>
-      {row.report !== undefined && row.report !== "" ? (
-        <details className="henira-subagent-report">
-          <summary>{ctx.t("subagent.report")}</summary>
-          <div className="henira-subagent-report-body">{ctx.host.renderMarkdown(row.report)}</div>
-        </details>
+      </span>
+      {row.error !== undefined || stopError !== null ? (
+        <div className="henira-subagent-error">{stopError ?? row.error}</div>
       ) : null}
     </div>
   );
@@ -161,8 +200,10 @@ export function NoticeView({ row, ctx }: { row: NoticeRow; ctx: WebPartContext }
 }
 
 /** 右栏子会话视图：快照装载（store.applyExternal 通道）→ 增量帧自然续播（同一 store 按
- *  runId 分册）→ 翻页走 subagentRows。子代理件缺席（旧宿主）= 空态提示，不炸面板。
- *  批 2：底部续聊 composer（运行中插话 / 已结算从子账本恢复新一轮）。 */
+ *  runId 分册）→ 翻页走 subagentRows。
+ *  批 3 修订：不再逐行平铺——复用主会话的回合壳（TurnBlock/turnTimings），「工作中/已工作
+ *  N 秒」、过程折叠、回合尾与主对话同形；底部续聊 composer 用主输入框同款白卡。
+ *  子代理件缺席（旧宿主）= 空态提示，不炸面板。 */
 export function SubagentSessionView({
   ctx,
   runId,
@@ -175,6 +216,10 @@ export function SubagentSessionView({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [stopError, setStopError] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const followRef = useRef(true); // 贴底意图：用户在底部时新行到达自动跟随
+
   useEffect(() => {
     if (parent === null || client.readSubagentSnapshot === undefined) return;
     if (ctx.store.has?.(runId) === true) return; // 已装载（tab 切回不重拉）
@@ -186,7 +231,53 @@ export function SubagentSessionView({
       .catch(() => {});
   }, [ctx, parent, runId, client]);
 
-  const view = ctx.store.getSession(parent === null ? null : runId);
+  const view = useSyncExternalStore(
+    ctx.store.subscribe,
+    () => ctx.store.getSession(parent === null ? null : runId),
+    () => ctx.store.getSession(parent === null ? null : runId),
+  );
+  const units = useMemo(() => buildTurnUnits(view.rows), [view.rows]);
+  const busy = view.state.busy === true;
+  const runningTurn = busy ? view.state.lastTurnId : undefined;
+  const turnTimings = view.state.turnTimings;
+  // 最新落定轮（回合尾操作常显判据）——与主时间线同规则
+  const lastSettledKey = useMemo(() => {
+    for (let i = units.length - 1; i >= 0; i--) {
+      const unit = units[i];
+      if (unit?.turn !== undefined && turnTimings?.[unit.turn] !== undefined) return unit.key;
+    }
+    return undefined;
+  }, [units, turnTimings]);
+
+  // 工作中计时（与主会话同口径：服务端 busySince 权威；缺省本地起表兜底）
+  const [localSince, setLocalSince] = useState<number | undefined>(undefined);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!busy) {
+      setLocalSince(undefined);
+      return undefined;
+    }
+    setLocalSince((prev) => prev ?? Date.now());
+    const timer = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [busy]);
+  const since = busy ? (view.state.busySince ?? localSince) : undefined;
+  const busySeconds = since !== undefined ? Math.floor((Date.now() - since) / 1000) : 0;
+
+  // 贴底：首载/新行时跟随；用户上滚后不抢视口
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view.rows 是「行变了」信号（效果体只读 DOM 高度）
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el !== null && followRef.current) el.scrollTop = el.scrollHeight;
+  }, [view.rows]);
+  const onScroll = (): void => {
+    const el = scrollRef.current;
+    if (el === null) return;
+    followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  };
+
   const loadOlder = (): void => {
     if (parent === null || client.subagentRows === undefined) return;
     const head = view.rows[0]?.rowSeq;
@@ -220,68 +311,131 @@ export function SubagentSessionView({
         setSending(false);
       });
   };
+  const stopChild = (): void => {
+    if (parent === null) return;
+    setStopError(null);
+    void client
+      .interruptSubagent?.(parent, runId)
+      .then((res) => {
+        if (res.ok !== true) setStopError(ctx.t("subagent.stopFailed"));
+      })
+      .catch((err: unknown) => {
+        // 不吞错（2026-12-03 活体：404 被静默吞掉，停止按了没反应）
+        setStopError(err instanceof Error ? err.message : String(err));
+      });
+  };
+  const autoGrow = (el: HTMLTextAreaElement): void => {
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  };
 
   if (client.readSubagentSnapshot === undefined) {
     return <div className="henira-right-empty">{ctx.t("subagent.viewUnavailable")}</div>;
   }
   return (
     <div className="henira-subagent-session">
-      <div className="henira-subagent-session-rows">
+      <div className="henira-subagent-session-scroll" ref={scrollRef} onScroll={onScroll}>
         {view.hasOlder === true ? (
           <button type="button" className="henira-subagent-older" onClick={loadOlder}>
             {ctx.t("subagent.loadOlder")}
           </button>
         ) : null}
-        {view.rows.map((row: Row) => (
-          <RowView key={row.rowId} row={row} ctx={ctx} />
+        {units.map((unit) => (
+          <TurnBlock
+            key={unit.key}
+            unit={unit}
+            ctx={ctx}
+            turnTimings={turnTimings}
+            latestSettled={unit.key === lastSettledKey}
+            running={unit.turn !== undefined && unit.turn === runningTurn}
+            showFork={false}
+          />
         ))}
         {view.rows.length === 0 ? (
           <div className="henira-right-empty">{ctx.t("subagent.empty")}</div>
         ) : null}
+        {busy ? (
+          <p className="henira-loading-dots">
+            <span>·</span>
+            <span>·</span>
+            <span>·</span> <span className="henira-sweep">{ctx.t("conversation.working")}</span>{" "}
+            <span className="henira-loading-duration">
+              {formatWorkDuration(busySeconds * 1000, ctx.t)}
+            </span>
+          </p>
+        ) : null}
       </div>
       {sendable ? (
         <form
-          className="henira-subagent-composer"
+          className="henira-composer henira-subagent-composer"
           onSubmit={(e) => {
             e.preventDefault();
             submit();
           }}
         >
-          <textarea
-            className="henira-subagent-composer-input"
-            value={draft}
-            rows={2}
-            placeholder={ctx.t("subagent.composePlaceholder")}
-            onChange={(e) => {
-              setDraft(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-          />
-          <button
-            type="submit"
-            className="henira-subagent-composer-send"
-            disabled={sending || draft.trim() === ""}
-          >
-            {ctx.t("subagent.send")}
-          </button>
-          {sendError !== null ? (
-            <div className="henira-subagent-composer-error">
-              {ctx.t("subagent.sendFailed")}: {sendError}
-            </div>
+          {stopError !== null ? (
+            <p role="alert" className="henira-send-error">
+              {ctx.t("subagent.stopFailed")}: {stopError}
+            </p>
           ) : null}
+          {sendError !== null ? (
+            <p role="alert" className="henira-send-error">
+              {ctx.t("subagent.sendFailed")}: {sendError}
+            </p>
+          ) : null}
+          <div className="henira-composer-card">
+            <textarea
+              className="henira-subagent-composer-input"
+              value={draft}
+              rows={1}
+              data-testid="subagent-composer-input"
+              placeholder={ctx.t("subagent.composePlaceholder")}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                autoGrow(e.target);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+            />
+            <div className="henira-composer-bar">
+              <span className="henira-composer-spacer" />
+              {busy && draft.trim() === "" ? (
+                <button
+                  type="button"
+                  className="henira-icon-round henira-stop"
+                  aria-label={ctx.t("composer.stop")}
+                  title={ctx.t("composer.stop")}
+                  onClick={stopChild}
+                >
+                  <StopGlyph size={16} />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="henira-icon-round henira-primary henira-subagent-composer-send"
+                  aria-label={ctx.t("subagent.send")}
+                  title={ctx.t("subagent.send")}
+                  disabled={sending || draft.trim() === ""}
+                >
+                  <SendGlyph size={16} />
+                </button>
+              )}
+            </div>
+          </div>
         </form>
       ) : null}
     </div>
   );
 }
 
-/** 子代理面板（批 2，subagent.md §13.2）：当前父会话树的运行中 / 已结算列表——状态、
- *  usage、停止、打开子会话。2s 轮询（面板打开期间）；数据源 = listSubagents。 */
+/** 子代理面板（批 2，subagent.md §13.2）：当前父会话树的运行中 / 已结算列表。2s 轮询
+ *  （面板打开期间）；数据源 = listSubagents。2026-12-03 三修：行改**主对话卡片同语言**
+ *  的紧凑单行（旧竖排大方框被用户判「不好看」）；停止改**文字钮**（旧 20×20 图标钮被
+ *  用户判「没有停止按钮」——小黑点不可辨识）；停止失败当场露错（旧 .catch 吞错漏网）。 */
 export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.ReactNode {
   const parent = ctx.sessionId;
   const client = ctx.client;
@@ -293,6 +447,7 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
     agents: SubagentInfo[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stopError, setStopError] = useState<string | null>(null);
   useEffect(() => {
     if (parent === null || client.listSubagents === undefined) return;
     let cancelled = false;
@@ -321,6 +476,18 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
     return <div className="henira-right-empty">{ctx.t("subagent.viewUnavailable")}</div>;
   }
   const usage = data?.usage;
+  const stop = (agent: SubagentInfo): void => {
+    if (parent === null) return;
+    setStopError(null);
+    void client
+      .interruptSubagent?.(parent, agent.childSessionId)
+      .then((res) => {
+        if (res.ok !== true) setStopError(ctx.t("subagent.stopFailed"));
+      })
+      .catch((err: unknown) => {
+        setStopError(err instanceof Error ? err.message : String(err));
+      });
+  };
   return (
     <div className="henira-subagent-panel">
       <div className="henira-subagent-panel-head">
@@ -339,43 +506,41 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
         ) : null}
       </div>
       {error !== null ? <div className="henira-subagent-panel-error">{error}</div> : null}
+      {stopError !== null ? <div className="henira-subagent-panel-error">{stopError}</div> : null}
       {(data?.agents ?? []).map((agent) => {
         const active = agent.status === "running" || agent.status === "queued";
         return (
-          <div key={agent.name} className="henira-subagent-panel-row" data-status={agent.status}>
-            <div className="henira-subagent-panel-row-head">
-              <span className="henira-subagent-name">{agent.name}</span>
-              <span className="henira-subagent-kind">{agent.agent}</span>
-              <StatusPill status={agent.status} ctx={ctx} />
-            </div>
-            <div className="henira-subagent-panel-desc" title={agent.description}>
+          <div key={agent.name} className="henira-subagent-card" data-status={agent.status}>
+            <StatusGlyph status={agent.status} ctx={ctx} />
+            <span className="henira-subagent-name" title={agent.name}>
+              {agent.name}
+            </span>
+            <span className="henira-subagent-kind">{agent.agent}</span>
+            <span className="henira-subagent-desc" title={agent.description}>
               {agent.description}
-            </div>
-            <div className="henira-subagent-panel-meta">
+            </span>
+            <span className="henira-subagent-meta">
               {agent.usage !== undefined ? (
-                <span>
-                  {ctx.t("subagent.usage")}{" "}
+                <span className="henira-subagent-usage">
                   {`${formatTokens(agent.usage.inputTokens ?? 0)}→${formatTokens(agent.usage.outputTokens ?? 0)}`}
                 </span>
               ) : null}
               {agent.startedAt !== undefined && agent.endedAt !== undefined ? (
-                <span>
-                  {ctx.t("subagent.duration")}{" "}
+                <span className="henira-subagent-duration">
                   {((agent.endedAt - agent.startedAt) / 1000).toFixed(1)}s
                 </span>
               ) : null}
-            </div>
-            <div className="henira-subagent-panel-actions">
+            </span>
+            <span className="henira-subagent-actions">
               {active && client.interruptSubagent !== undefined && parent !== null ? (
                 <button
                   type="button"
-                  className="henira-subagent-stop"
-                  onClick={() => {
-                    void client.interruptSubagent?.(parent, agent.childSessionId).catch(() => {});
-                  }}
+                  className="henira-subagent-open henira-subagent-stop-pill"
+                  aria-label={ctx.t("subagent.stop")}
+                  title={ctx.t("subagent.stop")}
+                  onClick={() => stop(agent)}
                 >
-                  <StopGlyph size={12} />
-                  {ctx.t("subagent.stop")}
+                  {ctx.t("subagent.stopPill")}
                 </button>
               ) : null}
               {client.readSubagentSnapshot !== undefined && agent.childSessionId !== "" ? (
@@ -389,7 +554,7 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
                   {ctx.t("subagent.open")}
                 </button>
               ) : null}
-            </div>
+            </span>
           </div>
         );
       })}

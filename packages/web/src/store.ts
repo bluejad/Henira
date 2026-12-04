@@ -112,6 +112,32 @@ export class RowStore {
     this.#touch(frame.sessionId);
   }
 
+  /** busy 会话 id 清单（宿主数据保险丝用：只对运行中的会话做无帧对账） */
+  busySessions(): string[] {
+    const out: string[] = [];
+    for (const [id, session] of this.#sessions) {
+      if (session.state.busy === true) out.push(id);
+    }
+    return out;
+  }
+
+  /** 保险丝重同步（interfaces #19）：服务端**领先**（水位更高）或 busy 翻转才应用——
+   *  长工具静默期（本来就无帧、状态没变）不应用，避免 15s 一枪的空转重渲染；
+   *  应用走 applySnapshot 整体替换（与断档重拉同口径；翻页历史只在真落后时坍缩）。
+   *  返回是否应用（测试判据）。 */
+  resync(frame: Extract<ServerFrame, { kind: "snapshot" }>): boolean {
+    const session = this.#sessions.get(frame.sessionId);
+    if (session === undefined) {
+      this.applySnapshot(frame);
+      return true;
+    }
+    if (frame.snapshot.seq > session.lastSeq || frame.snapshot.state.busy !== session.state.busy) {
+      this.applySnapshot(frame);
+      return true;
+    }
+    return false;
+  }
+
   applyFrame(frame: Extract<ServerFrame, { kind: "delta" }>): void {
     const session = this.#ensure(frame.sessionId);
     const expected = session.lastSeq + 1;

@@ -52,6 +52,36 @@ function user(value: string): Row {
   return { kind: "user", ...nextId("u"), turn: "t-1", text: value, source: "send" };
 }
 
+function subagentRow(): Row {
+  return {
+    kind: "subagent",
+    ...nextId("s"),
+    turn: "t-1",
+    step: 1,
+    callId: "call-1",
+    name: "agent-1",
+    agent: "general-purpose",
+    description: "续聊探针",
+    childSessionId: "child-1",
+    status: "running",
+  };
+}
+
+function noticeRow(source: "subagent-settled" | "subagent-stall"): Row {
+  return {
+    kind: "notice",
+    ...nextId("n"),
+    turn: "t-1",
+    step: 1,
+    source,
+    name: "agent-1",
+    childSessionId: "child-1",
+    status: "completed",
+    text: "报告全文",
+    settleId: "child-1#1",
+  };
+}
+
 describe("buildProcessItems（过程分组）", () => {
   it("思考 + 单工具 = 两项成组（思考也算一项，不是只数工具）", () => {
     const items = buildProcessItems([thinking(), tool("read", { file_path: "a.ts" })]);
@@ -391,5 +421,39 @@ describe("buildTurnLayout（轮布局）", () => {
       return segment.items.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows));
     });
     expect(all.some((row) => row.kind === "error")).toBe(false);
+  });
+
+  // 批 3：子代理卡片是过程（不是散行）——有子代理的轮必须照常折叠；settled 通知并进卡片。
+  it("含子代理卡片与 settled 通知的轮可折叠：卡片进工作段，通知不再单独成行", () => {
+    const layout = buildTurnLayout([
+      user("派个子代理"),
+      thinking(),
+      subagentRow(),
+      noticeRow("subagent-settled"),
+      tool("wait_agent"),
+      text("子代理已返回"),
+    ]);
+    expect(layout.foldable).toBe(true);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["work", "text"]);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    const rows = work.items.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows));
+    expect(rows.some((row) => row.kind === "subagent")).toBe(true);
+    expect(rows.some((row) => row.kind === "notice")).toBe(false); // settled 通知已被过滤
+    expect(rows.some((row) => row.kind === "tool" && row.name === "wait_agent")).toBe(true);
+  });
+
+  it("stall 提醒留在时间线、进工作段：不破坏折叠", () => {
+    const layout = buildTurnLayout([
+      user("派个子代理"),
+      subagentRow(),
+      noticeRow("subagent-stall"),
+      text("还在跑"),
+    ]);
+    expect(layout.foldable).toBe(true);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    const rows = work.items.flatMap((item) => (item.kind === "row" ? [item.row] : item.rows));
+    expect(rows.some((row) => row.kind === "notice")).toBe(true);
   });
 });
