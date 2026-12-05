@@ -123,10 +123,10 @@ function requestPermission(req: PermissionRequest): Promise<{
 - 项目规则文件**存在但读不了 / 不是 JSON 对象**（手改语法错）→ 写盘拒绝、原文件不动，本次审批降级为一次放行——整份重写会把用户其他规则静默丢掉；只有文件缺失才新建；
 - 规则身份（R199）= protocol canonical key（decision + tool + 命令/路径约束；键序/未知字段无关）：添加幂等、文件删除、账本撤销、UI key 共用；管理面删除命中全部相同条目、未命中不写盘、保留其余原始条目与顶层字段。
 
-### 3.2 子代理的审批（定稿 · 2026-11-13，D-039；**2026-12-03 v1.4 改判——一律不问**，见 [subagent.md](./subagent.md) §3.9 / §8）
+### 3.2 子智能体的审批（定稿 · 2026-11-13，D-039；**2026-12-03 v1.4 改判——一律不问**，见 [subagent.md](./subagent.md) §3.9 / §8）
 
-- **~~前台子代理会问 / 后台永不问~~ → 一律不问（2026-12-03 所有者拍板）**：子代理是提示注入高危上下文，不允许向用户发起任何交互——每次 activation 起点做一次**权限快照**（PromptOptions = 父会话当前记忆 + 父会话级允许集以 `source:'delegation'` 种入子账本），activation 内恒定；**快照之内放行、快照之外一律拒、永不问**（dsh 固定 `never` / CC 后台自动拒同派）。审批插件以「永不问」装配（`approvalPlugin({ neverAsk: true })`，不接 interaction 槽）：规则链 + 会话允许快照 + 元数据自动放行 + full 模式照常走完，边界上直接落 `approval/decided{decision:'rejected', reason:'subagent-no-ask'}`——审计对只有 decided、没有 asked 等人段；
-- **继承父会话规则（快照形态）**：父会话里点过的"本会话允许"在子代理起点种入一份副本（子账本单看即可重建"它被授予过什么"）；父后来再点不影响在跑的子代理，只影响下一次 activation（续聊重新快照）；
+- **~~前台子智能体会问 / 后台永不问~~ → 一律不问（2026-12-03 所有者拍板）**：子智能体是提示注入高危上下文，不允许向用户发起任何交互——每次 activation 起点做一次**权限快照**（PromptOptions = 父会话当前记忆 + 父会话级允许集以 `source:'delegation'` 种入子账本），activation 内恒定；**快照之内放行、快照之外一律拒、永不问**（dsh 固定 `never` / CC 后台自动拒同派）。审批插件以「永不问」装配（`approvalPlugin({ neverAsk: true })`，不接 interaction 槽）：规则链 + 会话允许快照 + 元数据自动放行 + full 模式照常走完，边界上直接落 `approval/decided{decision:'rejected', reason:'subagent-no-ask'}`——审计对只有 decided、没有 asked 等人段；
+- **继承父会话规则（快照形态）**：父会话里点过的"本会话允许"在子智能体起点种入一份副本（子账本单看即可重建"它被授予过什么"）；父后来再点不影响在跑的子智能体，只影响下一次 activation（续聊重新快照）；
 - ~~与 dsh 的差异留档~~（已消解）：v1.4 改判后与 dsh `never`（`child-agent.ts:247-254`）同派；转发父 UI 的旧设计挪 [subagent.md](./subagent.md) §17 挂账（回头条件见彼处）。
 
 ### 3.3 PermissionRequest 载荷（定稿 · 2026-11-14，D-046）
@@ -162,7 +162,7 @@ function requestPermission(req: PermissionRequest): Promise<{
 
 _已定稿：凭据硬拒清单 → 官方 approval 插件承担（D-012④，2026-11-11）。_
 _已定稿：审批事件对在回合内 + 先落 decided 再执行；权限两层存储（2026-11-12）。_
-_已定稿：判定链补默认放行层与灾难硬拒；子代理审批 = 前台问 / 后台拒 / 继承规则（D-039，2026-11-13）。_
+_已定稿：判定链补默认放行层与灾难硬拒；子智能体审批 = 前台问 / 后台拒 / 继承规则（D-039，2026-11-13）。_
 _已定稿：工具结果统一出口截断 + 超限落盘留路径（2026-11-13）。_
 _已定稿：PermissionRequest 载荷 = {tool, args 全文, reason?}，显示折叠归界面 UI（D-046，2026-11-14）。_
 _已定稿：权限管理面 = 设置管持久规则 / chip 管本会话、逐条撤销与删除、坏文件不覆盖（D-082，2026-11-24）。

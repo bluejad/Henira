@@ -75,7 +75,7 @@ interface SessionHeader {
 
 - **`request/header`** 是**每次模型请求**的快照：`model`（实际能力字段取值）、`params`（温度 / maxTokens 等）、`toolNames`（这次投影给模型的工具名）、`systemPromptHash`（系统消息内容的哈希）。它让 P1 的"任何请求都可重建"成为字面事实；**不含任何凭据**；
 - `assistant/attempt` 记**每次失败 / 中断的流残余**（`content` 是已收到的部分），重试各留一条；永不进模型历史；
-- `tool/*` 的 `origin` 区分主代理与子代理（`{kind:'subagent', id}`）；`meta` 是带外通道（检查点、引用、图片），不进模型上下文（P4）；
+- `tool/*` 的 `origin` 区分主代理与子智能体（`{kind:'subagent', id}`）；`meta` 是带外通道（检查点、引用、图片），不进模型上下文（P4）；
 - `system/message.key`（可选，用拥有者前缀，如 `tasks/state`）：**同名只投影最新一条**——用于"状态提醒"这类会被反复刷新的内容；旧的从模型视野消失、日志里保留（规则见 §4）；
 - `user/message.attachments[].path` **必须相对会话目录**（如 `attachments/<seq>/<文件名>`），禁止绝对路径、禁止嵌 `sessionId`——fork 零改写的前提；
 - 附件在**宿主入口统一校验**（定稿 · 2026-11-13）：单文件 20MB、图片 5MB、单条消息总量 50MB、个数 ≤100（经验值，经配置可调）；超限整条拒收并提示；
@@ -100,11 +100,11 @@ interface SessionHeader {
 | `interrupted` | 崩溃后的补记：开档时发现回合有 `start` 无 `end`，补写收尾 |
 | `forked`      | fork 切在半回合处，为复制出的前缀补写收尾                 |
 
-`aborted.cause`：`user`（用户 Esc）· `parent`（父代理取消子代理）· `hook`（熔断插件否决）· `disposed`（宿主关闭）。
+`aborted.cause`：`user`（用户 Esc）· `parent`（父代理取消子智能体）· `hook`（熔断插件否决）· `disposed`（宿主关闭）。
 
 ### 2.5 `ignorable` 与 `surfaceOp` 的边界
 
-- `ignorable` 只回答"不认识这个事件时能不能跳过"，**不表示事件不重要**——对话事实与审计事实**永不**标 `true`；默认 false 就是 fail-closed 在事件层的形态。例外两例（均为 session 包注册的基础事件、停用所属插件后旧账本仍可打开）：`compaction/*` 标 `ignorable: true`（观测值/界面状态，不是审计事实，compaction.md I-11）；`subagent/*` **不标**（委托、结算与无进展提醒是事实，M5 批 1/批 2 落码——停用子代理插件后含 `subagent/*` 的旧会话照常打开、卡片照常投影，[subagent.md](./subagent.md) §12.1）；
+- `ignorable` 只回答"不认识这个事件时能不能跳过"，**不表示事件不重要**——对话事实与审计事实**永不**标 `true`；默认 false 就是 fail-closed 在事件层的形态。例外两例（均为 session 包注册的基础事件、停用所属插件后旧账本仍可打开）：`compaction/*` 标 `ignorable: true`（观测值/界面状态，不是审计事实，compaction.md I-11）；`subagent/*` **不标**（委托、结算与无进展提醒是事实，M5 批 1/批 2 落码——停用子智能体插件后含 `subagent/*` 的旧会话照常打开、卡片照常投影，[subagent.md](./subagent.md) §12.1）；
 - `surfaceOp` 只出现在三个消息类事件上：缺省 `'append'`，或 `{op:'replace', startSeq, endSeq}`。它是**压缩唯一的机制入口**（§4），也是插件唯一能影响派生历史的合法方式。
 
 ## 3. 注册表与派生清单（已定）
@@ -157,5 +157,5 @@ interface SessionHeader {
 - 切点落在回合中间时（复制出的前缀有 `turn/start` 无 `turn/end`），**在末尾补写 `turn/end{reason:'forked'}`**，让新会话从自洽状态开始；
 - **切点处的悬挂工具调用一并收口（D-085 / R202）**：开回合内每个有 `tool/call` 无 `tool/result` 的调用，在 `turn/end{forked}` **之前**逐个追加合成 `tool/result`（`isError: true`、`durationMs: 0`，英文文案说明「分叉点后父会话可能已完成该调用，不要盲目重试」）；不补 `step/end`（无读者要求）。源会话不动——子账本因此自洽，任何消费者重放都不需要理解悬挂，模型历史也不依赖派生的孤儿兜底；
 - **复制而非引用**：新会话不依赖源文件，源会话被删也不影响；代价是文本重复，可接受（会话远小于检查点）；
-- 会话目录内的附件、子代理记录、侧问、计划与任务文件随目录复制，相对路径原样有效；嵌套侧问的新 header 写入新的 `parentSession`；分叉点早于最新状态时，`plans/` 与 `tasks/` 按日志重建到分叉点（见 [data-directory.md](./data-directory.md) §2.2）；
+- 会话目录内的附件、子智能体记录、侧问、计划与任务文件随目录复制，相对路径原样有效；**子智能体只复制切点前已委托的**（`subagent/start` 落在切点之前的连子账本随走、子账本 header 的 `parentSession` 改写为新父；切点后委托的不复制——新父账本里没有委托记录，复制过去会成孤儿）；嵌套侧问的新 header 写入新的 `parentSession`；分叉点早于最新状态时，`plans/` 与 `tasks/` 按日志重建到分叉点（见 [data-directory.md](./data-directory.md) §2.2）；
 - **replay**：把日志重放给消费者（UI 回放、调试、未来评测输入）——同一套 `applyEvent(visitor)` 机制。

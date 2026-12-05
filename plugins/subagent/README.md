@@ -1,10 +1,10 @@
 # @henira/plugin-subagent
 
-子代理编排服务件（M5 批 1，占 `subagents` 槽）：把一整段任务派给**独立子会话**——自己的账本、自己的上下文窗口、自己的循环与工具面。一律后台 job；报告只走 notice（经 loop 队列 `kind:"notice"` 条目，不解冻中断冻结）；**审批永不问**（快照内放行、快照外自动拒——`reason:"subagent-no-ask"`；`ask_user` 从子工具面结构性剔除）。
+子智能体编排服务件（M5 批 1，占 `subagents` 槽）：把一整段任务派给**独立子会话**——自己的账本、自己的上下文窗口、自己的循环与工具面。一律后台 job；报告只走 notice（经 loop 队列 `kind:"notice"` 条目，不解冻中断冻结）；**审批永不问**（快照内放行、快照外自动拒——`reason:"subagent-no-ask"`；`ask_user` 从子工具面结构性剔除）。
 
 - 设计文档：[subagent.md](../../docs/20-architecture/subagent.md)（v1.4，四家亲证复核 + 所有者拍板 §3.9）
 - 契约出处：[interfaces.md](../../docs/20-architecture/interfaces.md) subagent 段（`SubagentService` / `AgentHostService` / §19 拍板记录）
-- 深度 1 是结构锁：子 harness 由宿主（`agentHost` 缝）装配且不装本族插件——子代理的工具面里没有 `subagent`
+- 深度 1 是结构锁：子 harness 由宿主（`agentHost` 缝）装配且不装本族插件——子智能体的工具面里没有 `subagent`
 - 并发 8 + FIFO 队列 32（per 父会话树）；重启恢复 = 父账本重建 + 懒挂载对账（`reconcile()`，宿主挂载后调用一次）
 
 ## 用法
