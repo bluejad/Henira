@@ -746,6 +746,19 @@ interface ShellService {
 // facade）。测试：host.test.tsx 新增「选定在飞时 sendPrompt 等待而非当场拒」（挂起
 // createSession 控拍：等待中 prompt 零调用 → 放行 → sessionId=s-1 落地）；facade e2e 本地
 // 全套 48 绿。
+// 31. 子代理面板十四修——行弃 inline 皮改渲染派发卡本卡（2026-12-05，用户拍板「直接复用，
+// 一套代码一套样式」）：右栏面板行与中间时间线派发卡同源同形——SubagentDispatchCard 抽
+// 卡核（SubagentDispatchCardBody：折面 ToolRowChrome + 收据一行一词 + 动作排 + 任务内容），
+// 时间线/面板各配薄适配器（ToolRow+partner / listSubagents 的 SubagentInfo→SubagentCardData）；
+// 面板 persistKey 挂 `:panel:` 命名空间防与时间线折叠记忆互串；面板数据源不带派发 prompt →
+// 「任务内容」节自动缺席，其余（状态/子会话/任务名称/耗时/代号/工种/用量/失败信息+👁/⏹）
+// 一像素不差。共享受件（StatusGlyph/openSubagentTab/STATUS_TONE/SubagentCardData）拆
+// subagent-shared.tsx 断 import 环（面板→派发卡→共享件单向）。旧「动作一击直达在右栏面板」
+// 教义随 inline 皮退役（两处都是折叠卡、动作都在展开体；停止入口余三处：两卡展开体+子会话
+// tab）。空态换自有词 `subagent.panelEmpty`（「本会话还没有子代理。」——旧借子会话句
+// 「此子代理还没有可见活动。」）；面板 inline 皮专用 CSS 死规则拆除（name 40% 截断/margin 0）。
+// 测试 web-ui 296 绿（面板四测改卡形断言：折面不露代号/停止来源进收据/时长进收据/卡数
+// 选择器 .henira-subagent-dispatch）。
 ```
 
 | REST / SDK（批 1 四端点 + 批 2 续聊，双形态）                | 说明                                                                                      |

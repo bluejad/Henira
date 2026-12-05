@@ -78,13 +78,6 @@
   white-space: nowrap;
 }
 
-/* 面板窄列：名字最多 40%，剩下给目标（靠名字认人，但别把目标挤没） */
-.henira-app .henira-subagent-panel .henira-subagent-name {
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .henira-app .henira-subagent-status {
   font-size: 11px;
   border-radius: 999px;
@@ -336,9 +329,8 @@
   white-space: nowrap;
 }
 
-.henira-app .henira-subagent-panel .henira-subagent-card {
-  margin: 0;
-}
+/* 面板行（十四修）= 派发卡本卡，行皮专用规则（name 40% 截断 / margin 归零）随
+   inline 皮退役——卡片样式全在 .henira-subagent-dispatch 一处。 */
 
 .henira-app .henira-subagent-panel-error {
   font-size: 12px;

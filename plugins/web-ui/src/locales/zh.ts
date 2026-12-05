@@ -564,6 +564,7 @@ export const zh = {
   "subagent.loadOlder": "加载更早",
   "subagent.loadMore": "加载更多",
   "subagent.empty": "此子代理还没有可见活动。",
+  "subagent.panelEmpty": "本会话还没有子代理。",
   "subagent.panel": "子代理面板",
   "subagent.familyUsage": "累计 tokens",
   "subagent.capacity": "并发",

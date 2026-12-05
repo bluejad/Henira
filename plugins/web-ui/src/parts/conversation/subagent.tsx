@@ -2,6 +2,9 @@
 //   SubagentCardView — 父时间线卡片（SubagentRow；派发的 ToolRow 已被轮布局滤除，本卡替代）
 //   NoticeView      — 结算通知行（NoticeRow；系统提示样式，非用户气泡；展开看报告）
 //   SubagentSessionView — 右栏子会话视图（readSubagentSnapshot 装载 + 增量帧续播 + 行翻页）
+// 右栏「子代理」面板行（SubagentsPanelView）自十四修起改渲染派发卡本卡
+// （SubagentPanelCard，见 subagent-dispatch.tsx）——与时间线同一份代码同一批样式。
+// 状态盘/打开子会话/行数据形状住 subagent-shared.tsx（断 import 环：面板 → 派发卡 → 共享件）。
 // 状态词表 = SubagentStatus；数据全部来自行（store 契约），卡片不自行拉取。
 
 import type {
@@ -14,28 +17,17 @@ import type {
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
-import {
-  CaretDownGlyph,
-  CheckDiscGlyph,
-  EyeGlyph,
-  ProhibitGlyph,
-  SendGlyph,
-  SpinnerDiscGlyph,
-  StopGlyph,
-  XCircleGlyph,
-} from "../icons.js";
+import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph } from "../icons.js";
 import { formatWorkDuration } from "./format.js";
+import { SubagentPanelCard } from "./subagent-dispatch.js";
+import {
+  openSubagentTab,
+  STATUS_TONE,
+  StatusGlyph,
+  type SubagentCardData,
+} from "./subagent-shared.js";
 import { TurnBlock } from "./turn.js";
 import { buildTurnUnits } from "./turn-units.js";
-
-const STATUS_TONE: Record<SubagentStatus, "ok" | "run" | "err" | "off"> = {
-  queued: "run",
-  running: "run",
-  completed: "ok",
-  error: "err",
-  cancelled: "off",
-  interrupted: "off",
-};
 
 /** 状态 pill（复用 henira-user-source pill 视觉；i18n key 随状态） */
 function StatusPill({ status, ctx }: { status: SubagentStatus; ctx: WebPartContext }) {
@@ -46,78 +38,6 @@ function StatusPill({ status, ctx }: { status: SubagentStatus; ctx: WebPartConte
     </span>
   );
 }
-
-/** 行首状态图标（2026-12-04 用户实拍指认「○ / ✓」丑）：统一圆盘族——
- *  完成=实心盘+勾、失败=叉盘、停止=斜杠盘、运行=实心盘缺角（fill）转圈。
- *  形状/字重同族，粗细一致，15px 下看得清（不再细描边糊成小点；运行态此前漏在
- *  族外用细圈 CircleNotch，用户一眼认出「还是原来的图标」）。
- *  导出给派发卡（subagent-dispatch.tsx）共用同族。 */
-export function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartContext }) {
-  const tone = STATUS_TONE[status];
-  const Glyph =
-    status === "completed"
-      ? CheckDiscGlyph
-      : status === "error"
-        ? XCircleGlyph
-        : status === "running" || status === "queued"
-          ? SpinnerDiscGlyph
-          : ProhibitGlyph;
-  return (
-    <span
-      role="img"
-      className={`henira-subagent-state henira-subagent-state--${tone}`}
-      aria-label={ctx.t(`subagent.status.${status}`)}
-      title={ctx.t(`subagent.status.${status}`)}
-    >
-      <Glyph size={15} />
-    </span>
-  );
-}
-
-/** 打开子会话 tab（卡片 / 面板共用）：ui-state 持久引用，同 runId 只开一个。
- *  优先宿主门面（宿主读当前 uiState 合并；行 memo 冻结的旧 ctx.uiState 不参与——
- *  2026-12-03 活体：部件侧各拿旧 tabs 互相顶掉，永远只剩最后点的一个）；
- *  旧宿主无门面 = 自管路径兜底。tab 标题 = 人读的描述（2026-12-04 用户拍板，
- *  「探索图片网站子项目」不显示代号 explore-site；代号仍在面板行第二位可对号）。 */
-export function openSubagentTab(
-  ctx: WebPartContext,
-  runId: string,
-  name: string,
-  title: string,
-): void {
-  if (ctx.host.openSubagentTab !== undefined) {
-    ctx.host.openSubagentTab(runId, name, title);
-    return;
-  }
-  const rp = ctx.uiState?.rightPanel;
-  const tabs = Array.isArray(rp?.tabs) ? (rp?.tabs as unknown[]) : [];
-  const id = `sub-${runId}`;
-  const existing = tabs.find(
-    (tab) => typeof tab === "object" && tab !== null && (tab as { id?: string }).id === id,
-  );
-  if (existing === undefined) {
-    tabs.push({ id, kind: "subagent", title, childSessionId: runId });
-  } else if (typeof existing === "object" && existing !== null) {
-    (existing as { title?: string }).title = title;
-  }
-  ctx.updateUiState?.({
-    rightPanel: { open: true, active: id, tabs: tabs as never },
-  });
-}
-
-/** 行数据（时间线卡与面板行共用；幂等归一两个来源） */
-type SubagentRowData = {
-  childSessionId: string;
-  name: string;
-  agent: string;
-  description: string;
-  status: SubagentStatus;
-  usage?: TokenUsage;
-  durationMs?: number;
-  stoppedBy?: "user" | "model" | "system";
-  truncated?: boolean;
-  error?: string;
-};
 
 /** 子代理行（2026-12-04 重做 + 五修，主参考 [zcode] 对话流 Agent 行 = 标准工具行语言。
  *  行序 = 用户 ASCII 逐字拍板：[16px 图标] [探索内容] [代号] [工种] [用量 · 耗时] ‖ [状态词 ⏹ 👁 贴右一组]。
@@ -132,7 +52,7 @@ function SubagentRowView({
   data,
 }: {
   ctx: WebPartContext;
-  data: SubagentRowData;
+  data: SubagentCardData;
 }): React.ReactNode {
   const active = data.status === "running" || data.status === "queued";
   const [stopError, setStopError] = useState<string | null>(null);
@@ -505,12 +425,15 @@ export function SubagentSessionView({
 
 /** 子代理面板（批 2，subagent.md §13.2）：当前父会话树的子代理列表。2s 轮询（面板打开
  *  期间）；数据源 = listSubagents。2026-12-03 三修：行改**主对话卡片同语言**的紧凑单行
- *  （旧竖排大方框被用户判「不好看」）；停止改**文字钮**（旧 20×20 图标钮被用户判「没有
- *  停止按钮」——小黑点不可辨识）；停止失败当场露错（旧 .catch 吞错漏网）。
+ *  （旧竖排大方框被用户判「不好看」）。
  *  2026-12-04 十修（用户拍板）：排序改创建时间倒序（服务端单键）；界面翻页——首屏 20 条
  *  「加载更多」每次 +20（shownCount 是组件状态，跨 2s 轮询保持；切会话重置）。
  *  2026-12-04 十一修（用户拍板）：头右侧「已加载 N/M」——N=已渲染行数、M=服务端返回
- *  全量（≤200 保险闸；超限会话 M 封顶 200，真总数需协议补 total 字段，现无此需求）。 */
+ *  全量（≤200 保险闸；超限会话 M 封顶 200，真总数需协议补 total 字段，现无此需求）。
+ *  2026-12-05 十四修（用户拍板「直接复用」）：行弃 inline 单行皮，改渲染派发卡本卡
+ *  （SubagentPanelCard）——折面/收据体/动作排与中间时间线一像素不差，一套代码一套样式；
+ *  面板只留列表节奏（并发头 / 已加载 N/M / 分页）。空态不再借子会话句（旧文案
+ *  「此子代理还没有可见活动。」是子会话视图的词），面板有自己的词。 */
 const SUBAGENT_PANEL_PAGE = 20;
 
 export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.ReactNode {
@@ -573,25 +496,7 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
       </div>
       {error !== null ? <div className="henira-subagent-panel-error">{error}</div> : null}
       {(data?.agents ?? []).slice(0, shownCount).map((agent) => (
-        <SubagentRowView
-          key={agent.name}
-          ctx={ctx}
-          data={{
-            childSessionId: agent.childSessionId,
-            name: agent.name,
-            agent: agent.agent,
-            description: agent.description,
-            status: agent.status,
-            usage: agent.usage,
-            durationMs:
-              agent.startedAt !== undefined && agent.endedAt !== undefined
-                ? agent.endedAt - agent.startedAt
-                : undefined,
-            stoppedBy: agent.stoppedBy,
-            truncated: agent.truncated,
-            error: agent.error,
-          }}
-        />
+        <SubagentPanelCard key={agent.name} ctx={ctx} agent={agent} />
       ))}
       {data !== null && data.agents.length > shownCount ? (
         <button
@@ -603,7 +508,7 @@ export function SubagentsPanelView({ ctx }: { ctx: WebPartContext }): React.Reac
         </button>
       ) : null}
       {(data?.agents ?? []).length === 0 ? (
-        <div className="henira-right-empty">{ctx.t("subagent.empty")}</div>
+        <div className="henira-right-empty">{ctx.t("subagent.panelEmpty")}</div>
       ) : null}
     </div>
   );
