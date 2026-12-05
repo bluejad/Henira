@@ -161,7 +161,7 @@ function dispatchRoute(opts: {
     if (isChildRequest(req)) {
       return hasToolResult(req) ? opts.childReply : opts.childTool;
     }
-    if (lastUserText(req).includes("<subagent-result")) {
+    if (lastUserText(req).includes("Background subagent")) {
       return [mockText(opts.ack ?? "acknowledged"), mockFinish()];
     }
     if (!hasToolResult(req)) return dispatchCall(opts.description, opts.prompt);
@@ -672,7 +672,7 @@ describe("subagent server integration（M5 批 1）", () => {
         }
         return [mockText("first done"), mockFinish()];
       }
-      if (lastUserText(req).includes("<subagent-result")) {
+      if (lastUserText(req).includes("Background subagent")) {
         return [mockText("acknowledged"), mockFinish()];
       }
       if (!hasToolResult(req)) return dispatchCall("probe", "long task");
@@ -738,6 +738,15 @@ describe("subagent server integration（M5 批 1）", () => {
         };
         return snap.state.busy !== true;
       });
+      // 子账本抬头三字段（2026-12-05 审查 ⑥）：服务端装配的子会话首行带父会话 id /
+      // 父工具调用 id / 子代理身份块（SDK 路早已正确，server 路此前的漏透传回归锁）
+      const firstLine = (
+        await fs.readFile(path.join(parentDir, "subagents", runId, SESSION_LOG_FILE), "utf8")
+      ).split("\n")[0];
+      const childHeader = JSON.parse(firstLine ?? "{}") as Record<string, unknown>;
+      expect(childHeader.parentSession).toBe(id);
+      expect(childHeader.parentToolCallId).toBe("call-1");
+      expect(childHeader.subagent).toMatchObject({ name: "agent-1", depth: 1 });
       // 结算后子 harness 已释放：删除父会话（含整棵子目录）成功
       const del = await fetch(`${base}/api/sessions/${id}`, { method: "DELETE" });
       expect(del.status).toBe(200);
@@ -836,7 +845,7 @@ describe("subagent server integration（M5 批 1）", () => {
     const route: Route = (req) => {
       if (isChildRequest(req)) return [mockText("fork done"), mockFinish()];
       const last = lastUserText(req);
-      if (last.includes("<subagent-result")) return [mockText("acknowledged"), mockFinish()];
+      if (last.includes("Background subagent")) return [mockText("acknowledged"), mockFinish()];
       if (last.includes("seed history")) return [mockText("seed reply"), mockFinish()];
       if (last.includes("now fork it") && !hasToolResult(req)) {
         return [

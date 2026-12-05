@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSession, type SessionHandle } from "./index.js";
+import { createSession, type SessionHandle, seedForkLedger } from "./index.js";
 
 // fork / replay 语义（session.md §6）：前缀复制、半回合补 forked 收尾、整目录随走、
 // 复制而非引用（源不动）、复制后互不影响。
@@ -298,5 +298,47 @@ describe("replay", () => {
       seen.push(e.type);
     });
     expect(seen).toEqual(["turn/start", "user/message"]);
+  });
+});
+
+describe("seedForkLedger 剥父域系统提示（2026-12-05 收口审查 ④）", () => {
+  it("subagent/guidance / subagent/agents / subagents/state 三 key 不进子账本；其余事件原样", async () => {
+    // 活体实锚：fork 子代理自称「能看到」父域的子代理上下文——三 key 是父会话的派发
+    // 记忆，子会话挂载时会自己写新的，带着旧的进场 = 泄漏
+    const targetDir = path.join(root, "child-seed");
+    const header = { version: 1 as const, id: "run-seed", createdAt: 1, cwd: root };
+    const mk = (key: string, content: string) => ({
+      seq: 0,
+      time: 1,
+      type: "system/message",
+      data: { turn: "t1", step: 1, key, content },
+    });
+    const sourceEvents = [
+      { seq: 1, time: 1, type: "user/message", data: { turn: "t1", step: 0, content: "hi" } },
+      mk("subagent/guidance", "parent guidance"),
+      mk("subagent/agents", "parent kinds"),
+      mk("subagents/state", "parent state"),
+      mk("subagent/other", "keep me"),
+      { seq: 6, time: 2, type: "turn/start", data: { turn: "t1" } },
+      { seq: 7, time: 3, type: "turn/end", data: { turn: "t1", reason: "completed" } },
+    ].map((event, i) => ({ ...event, seq: i + 1 }));
+    await seedForkLedger({ targetDir, header, sourceEvents, atSeq: 7 });
+    const raw = await fs.readFile(path.join(targetDir, "session.v1.jsonl"), "utf8");
+    const lines = raw.split("\n").filter((line) => line.trim() !== "");
+    expect(lines[0]).toBe(JSON.stringify(header)); // 首行 header 原样
+    const events = lines
+      .slice(1)
+      .map(
+        (line) => JSON.parse(line) as { type: string; data: { key?: string; content?: string } },
+      );
+    const keys = events
+      .filter((event) => event.type === "system/message")
+      .map((event) => event.data.key);
+    expect(keys).toEqual(["subagent/other"]); // 三个父域 key 被剥、无关 key 保留
+    expect(events.some((event) => event.type === "user/message")).toBe(true);
+    expect(events.some((event) => event.type === "turn/end")).toBe(true);
+    // seq 保原值留空洞（读路不依赖连续 seq；store 追加按 lastSeq+1 单调）
+    const seqs = events.map((event) => (event as unknown as { seq: number }).seq);
+    expect(seqs).toEqual([1, 5, 6, 7]);
   });
 });

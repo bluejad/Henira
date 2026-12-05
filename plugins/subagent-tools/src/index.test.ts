@@ -23,6 +23,44 @@ function mount(settings: Record<string, unknown> | undefined): Mounted {
         timeouts.push(timeoutMs);
         return false;
       },
+      capacity: () => ({ running: 2, limit: 8, queued: 1, queueLimit: 32 }),
+      list: () => [
+        {
+          name: "old-done",
+          agent: "explore",
+          description: "d-old",
+          status: "completed",
+          childSessionId: "r1",
+          startedAt: 100,
+          report: "SHOULD-NOT-LEAK",
+          truncated: true,
+        },
+        {
+          name: "run-b",
+          agent: "explore",
+          description: "d-b",
+          status: "running",
+          childSessionId: "r2",
+          startedAt: 300,
+          activity: { lastProgressAt: 1, runningTools: [] },
+        },
+        {
+          name: "run-a",
+          agent: "explore",
+          description: "d-a",
+          status: "running",
+          childSessionId: "r3",
+          startedAt: 200,
+        },
+        {
+          name: "queued-c",
+          agent: "explore",
+          description: "d-c",
+          status: "queued",
+          childSessionId: "r4",
+          startedAt: 400,
+        },
+      ],
     }),
   } as never;
   const configStub: ServiceDefinition = {
@@ -78,5 +116,38 @@ describe("工具面注册（B+A：wait_agent 缺省关）", () => {
     const ok = await wait.execute({ timeoutMs: 60_000 }, ctx);
     expect(ok.isError).not.toBe(true);
     expect(m.timeouts).toEqual([60_000]);
+  });
+
+  it("list_agents 行裁成 dsh 形 + running 在前（2026-12-05 审查 ⑤）：report 不外泄、顺序兑现描述", async () => {
+    const m = mount(undefined);
+    await m.start();
+    const list = m.registered.find((tool) => tool.name === "list_agents");
+    expect(list).toBeDefined();
+    if (list === undefined) return;
+    const result = await list.execute({}, { signal: undefined } as never);
+    const parsed = JSON.parse(result.content) as {
+      running: number;
+      limit: number;
+      agents: Array<Record<string, unknown>>;
+    };
+    expect(parsed.running).toBe(3); // capacity.running + queued
+    expect(parsed.limit).toBe(8);
+    // running 在前（新在前），随后 queued、completed（服务件列表的创建倒序在工具层重排）
+    expect(parsed.agents.map((agent) => agent.name)).toEqual([
+      "run-b",
+      "run-a",
+      "queued-c",
+      "old-done",
+    ]);
+    // 行形状 = {name, status, description}(+running 的 activity)；report/truncated 不外泄
+    expect(JSON.stringify(parsed.agents)).not.toContain("SHOULD-NOT-LEAK");
+    for (const agent of parsed.agents) {
+      const keys = Object.keys(agent).sort();
+      expect(keys).toEqual(
+        agent.activity !== undefined
+          ? ["activity", "description", "name", "status"]
+          : ["description", "name", "status"],
+      );
+    }
   });
 });

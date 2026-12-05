@@ -483,14 +483,18 @@ export function createApp(deps: AppDeps): Hono {
     if (!SUBAGENT_RUN_ID_RE.test(runId)) return c.json({ error: "invalid runId" }, 400);
     const subagents = await subagentsOf(c);
     if (subagents === undefined) return c.json({ error: "subagents unavailable" }, 404);
-    const info = subagents.list().find((agent) => agent.childSessionId === runId);
-    if (info === undefined) return c.json({ error: "subagent not found" }, 404);
+    // runId 直查名字（2026-12-05 审查 ⑨）：不吃 list() 的 200 条保险闸——超闸会话照常可续。
+    // 旧服务件缺方法 = 回落「查名册按名字」老路（照 interrupt 路的兼容形）
+    const name =
+      subagents.resolveByRunId?.(runId) ??
+      subagents.list().find((agent) => agent.childSessionId === runId)?.name;
+    if (name === undefined) return c.json({ error: "subagent not found" }, 404);
     const parsed = z
       .object({ text: z.string().trim().min(1) })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "text required" }, 400);
     try {
-      const result = await subagents.message(info.name, parsed.data.text);
+      const result = await subagents.message(name, parsed.data.text);
       return c.json(result);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);

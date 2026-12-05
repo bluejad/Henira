@@ -29,6 +29,10 @@ afterEach(async () => {
 interface HostOptions {
   /** agentHost.create 抛错的谓词（测回滚；可做成「只失败一次」） */
   failCreate?: (input: { name: string; agent: string }) => boolean;
+  /** create 挂起闸（建立窗竞态测试用）：返回的 promise 放行前 create 不返回 */
+  gateCreate?: (input: { name: string }) => Promise<void>;
+  /** session.append 抛错注入（结算落账失败测试用） */
+  failAppend?: (type: string) => boolean;
   /** config.get("plugin-subagent") 的返回值（并发上限等） */
   settings?: {
     maxActive?: number;
@@ -60,6 +64,7 @@ function mountHost(opts: HostOptions = {}) {
   const runs: string[] = [];
   let creates = 0;
 
+  const disposed: string[] = [];
   const sessionStub: ServiceDefinition = {
     name: "session",
     start: () => ({
@@ -67,6 +72,7 @@ function mountHost(opts: HostOptions = {}) {
       directory: path.join(root, "sess"),
       events: () => events,
       append: async (input: { type: string; data: Record<string, unknown> }) => {
+        if (opts.failAppend?.(input.type) === true) throw new Error("append injected failure");
         const event = { ...input, seq: events.length + 1, time: Date.now() };
         events.push(event);
         return event;
@@ -112,6 +118,7 @@ function mountHost(opts: HostOptions = {}) {
     name: "agentHost",
     start: () => ({
       create: async (input: { name: string; agent: string; runId: string }) => {
+        if (opts.gateCreate !== undefined) await opts.gateCreate(input);
         if (opts.failCreate?.(input) === true) throw new Error("assembly failed");
         creates += 1;
         let release!: () => void;
@@ -148,7 +155,9 @@ function mountHost(opts: HostOptions = {}) {
             lastProgressAt: opts.activityAt ?? Date.now(),
             runningTools: [],
           }),
-          dispose: async () => {},
+          dispose: async () => {
+            disposed.push(input.runId);
+          },
         };
         return handle;
       },
@@ -168,7 +177,17 @@ function mountHost(opts: HostOptions = {}) {
         warn: () => {},
       }),
     );
-  return { harness, events, sent, notices, pending, sends, runs, creates: () => creates };
+  return {
+    harness,
+    events,
+    sent,
+    notices,
+    pending,
+    sends,
+    runs,
+    creates: () => creates,
+    disposed,
+  };
 }
 
 async function waitUntil(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
@@ -737,6 +756,301 @@ describe("孤儿收口审计（2026-12-04 三本账对齐批）", () => {
     await waitUntil(() => events.some((event) => event.type === "subagent/settled"));
     const settled = events.find((event) => event.type === "subagent/settled");
     expect(settled?.data).toMatchObject({ status: "cancelled", stoppedBy: "user" });
+    await harness.dispose();
+  });
+});
+
+describe("建立推迟与恢复对齐（2026-12-05 收口审查批）", () => {
+  const startEvent = (
+    name: string,
+    runId: string,
+    callId: string,
+    seq: number,
+    time: number,
+    status = "running",
+  ) => ({
+    type: "subagent/start",
+    seq,
+    time,
+    data: {
+      turn: "t1",
+      step: 1,
+      name,
+      childSessionId: runId,
+      agent: "explore",
+      callId,
+      depth: 1,
+      status,
+    },
+  });
+
+  it("①建立推迟：排队项派发不建 harness（creates 不涨），拿到槽位才建；撞车窗不再产出假「启动失败」", async () => {
+    const { harness, events, creates, runs } = mountHost({ settings: { maxActive: 1 } });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+
+    await service.dispatch(dispatchInput({ name: "a" }));
+    const queued = await service.dispatch(dispatchInput({ name: "b" }));
+    expect(queued.status).toBe("queued");
+    expect(creates()).toBe(1); // 旧实现派发即建（=2）；推迟后排队项不建
+
+    // a 收口 → tryLaunchQueued 启动 b（此刻才建）→ 正常进 run，无假错误结算
+    await service.interrupt("a", "model");
+    await waitUntil(() => runs.length === 2);
+    expect(creates()).toBe(2);
+    expect(service.list().find((agent) => agent.name === "b")?.status).toBe("running");
+    const settleds = events.filter((event) => event.type === "subagent/settled");
+    expect(
+      settleds.some((event) => String(event.data.report ?? "").includes("failed to start")),
+    ).toBe(false);
+    await harness.dispose();
+  });
+
+  it("①建立窗重入闸：create 挂起期间兄弟再结算，同一条目不双启动", async () => {
+    let releaseB!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseB = resolve;
+    });
+    const { harness, events, creates, runs } = mountHost({
+      settings: { maxActive: 2 },
+      gateCreate: async (input) => {
+        if (input.name === "b") await gate;
+      },
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+
+    await service.dispatch(dispatchInput({ name: "a1" }));
+    await service.dispatch(dispatchInput({ name: "a2" }));
+    const b = await service.dispatch(dispatchInput({ name: "b" }));
+    expect(b.status).toBe("queued");
+    expect(creates()).toBe(2); // a1/a2 派发即建（直启路）；b 未建
+
+    // a1 收口 → b 启动 → create 挂在闸上（状态已翻 running 占位）
+    await service.interrupt("a1", "model");
+    await waitUntil(() => service.list().find((agent) => agent.name === "b")?.status === "running");
+    // a2 收口 → 第二个 tryLaunchQueued 不得再捡 b（running 占位挡住）
+    await service.interrupt("a2", "model");
+    await waitUntil(
+      () => service.list().find((agent) => agent.name === "a2")?.status === "cancelled",
+    );
+    releaseB();
+    await waitUntil(() => runs.length === 3);
+    expect(creates()).toBe(3); // b 只建一次、只 run 一次
+    const settleds = events.filter((event) => event.type === "subagent/settled");
+    expect(settleds.every((event) => event.data.name !== "b")).toBe(true); // b 无错误结算
+    await harness.dispose();
+  });
+
+  it("②重启回放清残留：续聊后的完成行不再挂旧 stoppedBy / 旧报告", async () => {
+    const t0 = 1_700_000_000_000;
+    const settled = (seq: number, time: number, data: Record<string, unknown>) => ({
+      type: "subagent/settled",
+      seq,
+      time,
+      data: {
+        turn: "t1",
+        step: 1,
+        settleId: String(data.settleId),
+        name: "agent-1",
+        childSessionId: "run-1",
+        runId: "run-1",
+        agent: "explore",
+        callId: "call-1",
+        usage: { inputTokens: 1, outputTokens: 1 },
+        toolUseCount: 0,
+        durationMs: 1_000,
+        ...data,
+      },
+    });
+    const { harness } = mountHost({
+      seedEvents: [
+        startEvent("agent-1", "run-1", "call-1", 1, t0),
+        settled(2, t0 + 1_000, {
+          status: "interrupted",
+          stoppedBy: "system",
+          settleId: "run-1#1",
+          report: "",
+        }),
+        startEvent("agent-1", "run-1", "call-1", 3, t0 + 2_000), // 续聊重落 start
+        settled(4, t0 + 3_000, {
+          status: "completed",
+          settleId: "run-1#2",
+          report: "第二轮最终报告",
+        }),
+      ],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    const row = service.list().find((agent) => agent.name === "agent-1");
+    expect(row?.status).toBe("completed");
+    expect(row?.stoppedBy).toBeUndefined(); // 旧实现残留 system
+    expect(row?.error).toBeUndefined();
+    await harness.dispose();
+  });
+
+  it("③崩溃恢复 endedAt 取子账本最后活动：不用恢复时刻，未竟时长=真活动跨度", async () => {
+    const t0 = 1_700_000_000_000;
+    const childDir = path.join(root, "sess", "subagents", "run-m");
+    await fs.mkdir(childDir, { recursive: true });
+    // 死在回合中途：无 turn/end，最后一次活动 = assistant 事件（t0+3000）
+    const childLedger = [
+      JSON.stringify({ version: 1, id: "run-m", createdAt: t0, cwd: root }),
+      JSON.stringify({ type: "turn/start", seq: 1, time: t0 + 1_000, data: { turn: "c1" } }),
+      JSON.stringify({
+        type: "assistant/message",
+        seq: 2,
+        time: t0 + 3_000,
+        data: { turn: "c1", step: 1, content: "进行中", model: "m", finishReason: "stop" },
+      }),
+    ].join("\n");
+    await fs.writeFile(path.join(childDir, "session.v1.jsonl"), `${childLedger}\n`, "utf8");
+    const { harness, events } = mountHost({
+      seedEvents: [startEvent("explore-m", "run-m", "call-m", 1, t0)],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    await service.reconcile();
+    const row = service.list()[0];
+    expect(row?.status).toBe("interrupted");
+    expect(row?.endedAt).toBe(t0 + 3_000); // 旧实现 = Date.now()（恢复时刻，面板虚高）
+    const settled = events.find((event) => event.type === "subagent/settled");
+    expect(settled?.data.durationMs).toBe(3_000); // lastActivity(t0+3000) − startedAt(t0)
+    await harness.dispose();
+  });
+
+  it("⑧结算落账失败不漏收尾：句柄照常释放、排队项照常推进、无异常外逃", async () => {
+    let settledFails = 0;
+    const { harness, runs, disposed } = mountHost({
+      settings: { maxActive: 1 },
+      failAppend: (type) => {
+        if (type === "subagent/settled" && settledFails === 0) {
+          settledFails += 1;
+          return true;
+        }
+        return false;
+      },
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+
+    const a = await service.dispatch(dispatchInput({ name: "a" }));
+    await service.dispatch(dispatchInput({ name: "b" }));
+    await service.interrupt("a", "model");
+    // 落账失败被保险吃掉：a 的句柄照常释放、b 照常被推进启动
+    await waitUntil(() => runs.length === 2);
+    expect(settledFails).toBe(1);
+    expect(disposed).toContain(a.childSessionId);
+    expect(service.list().find((agent) => agent.name === "b")?.status).toBe("running");
+    await harness.dispose();
+  });
+
+  it("⑨resolveByRunId：超 list() 200 保险闸的 runId 照查得到名字", async () => {
+    const t0 = 1_700_000_000_000;
+    const starts = Array.from({ length: 205 }, (_, i) =>
+      startEvent(`a-${i}`, `run-a-${i}`, `call-${i}`, i + 1, t0 + i),
+    );
+    const { harness } = mountHost({ seedEvents: starts });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    expect(service.list()).toHaveLength(200); // 闸照旧
+    expect(service.resolveByRunId?.("run-a-0")).toBe("a-0"); // 最老的（被闸截掉）也查得到
+    expect(service.resolveByRunId?.("run-a-204")).toBe("a-204");
+    expect(service.resolveByRunId?.("run-nope")).toBeUndefined();
+    await harness.dispose();
+  });
+
+  it("⑫并发派发指引只写一份：guidance / agents 各恰一条 system/message", async () => {
+    const { harness, events } = mountHost();
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    await Promise.all(Array.from({ length: 10 }, () => service.dispatch(dispatchInput())));
+    const guidance = events.filter(
+      (event) => event.type === "system/message" && event.data.key === "subagent/guidance",
+    );
+    const agents = events.filter(
+      (event) => event.type === "system/message" && event.data.key === "subagent/agents",
+    );
+    expect(guidance).toHaveLength(1); // 旧实现并发判等各判旧值：×2
+    expect(agents).toHaveLength(1); // 旧实现：×3
+    await harness.dispose();
+  });
+
+  it("③b中断收口登记簿同步 stoppedBy（#28-⑤ 漏网处）：账本有 system、名册不再缺", async () => {
+    const t0 = 1_700_000_000_000;
+    const childDir = path.join(root, "sess", "subagents", "run-i");
+    await fs.mkdir(childDir, { recursive: true });
+    // 子账本有终局 turn/end{interrupted}（启动修理合成的形状）→ reconcile 走 finished 分支
+    const childLedger = [
+      JSON.stringify({ version: 1, id: "run-i", createdAt: t0, cwd: root }),
+      JSON.stringify({ type: "turn/start", seq: 1, time: t0 + 1_000, data: { turn: "c1" } }),
+      JSON.stringify({
+        type: "turn/end",
+        seq: 2,
+        time: t0 + 4_000,
+        data: { turn: "c1", reason: "interrupted" },
+      }),
+    ].join("\n");
+    await fs.writeFile(path.join(childDir, "session.v1.jsonl"), `${childLedger}\n`, "utf8");
+    const { harness, events } = mountHost({
+      seedEvents: [startEvent("agent-i", "run-i", "call-i", 1, t0)],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    await service.reconcile();
+    const row = service.list()[0];
+    expect(row?.status).toBe("interrupted");
+    expect(row?.stoppedBy).toBe("system"); // 活体实锚：漏写时行 undefined，回放后才「自己好」
+    const settled = events.find((event) => event.type === "subagent/settled");
+    expect(settled?.data).toMatchObject({ status: "interrupted", stoppedBy: "system" });
+    await harness.dispose();
+  });
+
+  it("⑤list 不再携带 report/truncated（面板轮询瘦身）：error 等其余字段照常", async () => {
+    const t0 = 1_700_000_000_000;
+    const { harness } = mountHost({
+      seedEvents: [
+        startEvent("agent-1", "run-1", "call-1", 1, t0),
+        {
+          type: "subagent/settled",
+          seq: 2,
+          time: t0 + 1_000,
+          data: {
+            turn: "t1",
+            step: 1,
+            settleId: "run-1#1",
+            name: "agent-1",
+            childSessionId: "run-1",
+            runId: "run-1",
+            agent: "explore",
+            callId: "call-1",
+            status: "error",
+            error: "boom",
+            report: "长报告",
+            truncated: true,
+            usage: { inputTokens: 1, outputTokens: 1 },
+            toolUseCount: 0,
+            durationMs: 1_000,
+          },
+        },
+      ],
+    });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    const row = service.list()[0];
+    expect(row?.status).toBe("error");
+    expect(row?.error).toBe("boom");
+    expect(row?.report).toBeUndefined();
+    expect(row?.truncated).toBeUndefined();
     await harness.dispose();
   });
 });

@@ -842,11 +842,13 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     return session;
   };
 
-  /** 子代理系统提示（§7.3 spawn preamble）：与 server SessionRegistry.CHILD_PREAMBLE 同文 */
+  /** 子代理系统提示（§7.3 spawn preamble）：与 server SessionRegistry.CHILD_PREAMBLE 同文
+   *  （自动送达句 2026-12-05 审查批补，dsh withResultDeliveryGuidance 口径） */
   const CHILD_PREAMBLE = [
     "You are a subagent spawned by another session (the parent).",
     "- You cannot spawn further subagents; the subagent tools are not available to you.",
     "- You cannot interact with the user: approval requests outside your granted snapshot are auto-denied (do not retry them), and there is no question tool. Write missing facts and limitations into your final report instead.",
+    "- Your final answer is delivered automatically to the parent; the parent does not receive your full transcript, tool output, or reasoning — include the result and relevant evidence in that answer.",
     "- Work inside your working directory; use paths relative to it.",
     "- Finish with a clear final report as your last assistant message.",
   ].join("\n");

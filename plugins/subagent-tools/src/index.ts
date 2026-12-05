@@ -59,7 +59,9 @@ export function subagentToolsPlugin(): ServiceDefinition {
               type: "string",
               minLength: 1,
               maxLength: 120,
-              description: "Short label (3-5 words) for UI and the child session title.",
+              description:
+                "Short label (3-5 words) for UI and the child session title. " +
+                "Use the language of the user's current request.",
             },
             prompt: {
               type: "string",
@@ -189,11 +191,28 @@ export function subagentToolsPlugin(): ServiceDefinition {
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         async execute(): Promise<ToolResult> {
           const capacity = subagents.capacity();
+          // 行裁成 dsh 形 {name, status, description, activity?}（2026-12-05 审查 ⑤）：
+          // report 已在结算通知里给过，usage/childSessionId 模型用不上（控制工具全按名字）。
+          // 排序兑现描述承诺「running 在前、新在前」——服务件 list() 的创建时间倒序是
+          // 面板排序（2026-12-04 用户拍板），工具输出按 dsh 另排，两者互不牵动
+          const agents = subagents
+            .list()
+            .sort(
+              (a, b) =>
+                Number(b.status === "running") - Number(a.status === "running") ||
+                (b.startedAt ?? 0) - (a.startedAt ?? 0),
+            )
+            .map((agent) => ({
+              name: agent.name,
+              status: agent.status,
+              description: agent.description,
+              ...(agent.activity !== undefined ? { activity: agent.activity } : {}),
+            }));
           return {
             content: JSON.stringify({
               running: capacity.running + capacity.queued,
               limit: capacity.limit,
-              agents: subagents.list(),
+              agents,
             }),
           };
         },

@@ -892,8 +892,8 @@ describe("SubagentControlCard（interfaces #19 词表化）", () => {
         ctx={ctx}
       />,
     );
-    expect(running).toContain("正在等待子代理");
-    expect(running).toContain("等待子代理结果 · 最长 4 分");
+    expect(running).toContain("正在等待子智能体");
+    expect(running).toContain("等待子智能体结果 · 最长 4 分");
     expect(running).not.toContain("timeoutMs");
     const done = renderCard(
       <SubagentControlCard
@@ -905,8 +905,8 @@ describe("SubagentControlCard（interfaces #19 词表化）", () => {
         ctx={ctx}
       />,
     );
-    expect(done).toContain("已等待子代理");
-    expect(done).toContain("等到了子代理结果");
+    expect(done).toContain("已等待子智能体");
+    expect(done).toContain("等到了子智能体结果");
     const timeout = renderCard(
       <SubagentControlCard
         row={toolRow({
@@ -917,7 +917,7 @@ describe("SubagentControlCard（interfaces #19 词表化）", () => {
         ctx={ctx}
       />,
     );
-    expect(timeout).toContain("等到超时，没有子代理完成");
+    expect(timeout).toContain("等到超时，没有子智能体完成");
   });
 
   it("list_agents / send_message / interrupt_agent 各自短语", () => {
@@ -935,9 +935,9 @@ describe("SubagentControlCard（interfaces #19 词表化）", () => {
         ctx={ctx}
       />,
     );
-    expect(listed).toContain("已查看子代理");
-    expect(listed).toContain("子代理清单");
-    expect(listed).toContain("2 个子代理");
+    expect(listed).toContain("已查看子智能体");
+    expect(listed).toContain("子智能体清单");
+    expect(listed).toContain("2 个子智能体");
     const sent = renderCard(
       <SubagentControlCard
         row={toolRow({
@@ -948,8 +948,8 @@ describe("SubagentControlCard（interfaces #19 词表化）", () => {
         ctx={ctx}
       />,
     );
-    expect(sent).toContain("已给子代理发消息");
-    expect(sent).toContain("给子代理 gaps-scout");
+    expect(sent).toContain("已给子智能体发消息");
+    expect(sent).toContain("给子智能体 gaps-scout");
     const stopped = renderCard(
       <SubagentControlCard
         row={toolRow({
@@ -960,6 +960,6 @@ describe("SubagentControlCard（interfaces #19 词表化）", () => {
         ctx={ctx}
       />,
     );
-    expect(stopped).toContain("停止子代理 slow");
+    expect(stopped).toContain("停止子智能体 slow");
   });
 });

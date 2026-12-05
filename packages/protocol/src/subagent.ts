@@ -234,6 +234,9 @@ export interface SubagentService {
    *  按 id 直达名册条目，不走「runId→查名字」绕路（四家同形：停止钥匙 = 孩子 id）。
    *  可选——旧服务件缺 = 调用方回落 list().find 路径 */
   interruptByRunId?(runId: string, stoppedBy: "user" | "model"): Promise<boolean>;
+  /** 按 runId 直查名字（2026-12-05 审查 ⑨）：续聊端点的钥匙是 runId，不吃 list() 的
+   *  200 条保险闸。可选——旧服务件缺 = 调用方回落 list().find 路径 */
+  resolveByRunId?(runId: string): string | undefined;
   /** 续聊（send_message，批 2，subagent.md §5.3）：运行中 = 插话进子 loop 队列（step 边界
    *  进场）；排队中 = 追加到任务正文；已结算 = 从子账本恢复子 Agent 开新一轮（占并发槽，
    *  槽满抛错）。名字不存在抛错 */

@@ -5,10 +5,26 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { SessionEvent, SessionHeader } from "@henira/protocol";
+import {
+  type SessionEvent,
+  type SessionHeader,
+  SUBAGENT_AGENTS_KEY,
+  SUBAGENT_GUIDANCE_KEY,
+  SUBAGENT_STATE_KEY,
+} from "@henira/protocol";
 import { atomicWriteFile } from "./atomic.js";
 import { acquireSessionLock, SESSION_LOCK_FILE } from "./lock.js";
 import { SESSION_LOG_FILE, SessionStore } from "./store.js";
+
+/** fork 种子剥离的父域 system/message key（2026-12-05 审查 ④）：派发指引/工种表/状态
+ *  快照是父会话的派发记忆——fork 子代理是独立会话，挂载时会自己写一份新的；带着旧
+ *  的进场，子代理会「看到」父域的子代理上下文（活体实锚：fork 子自称能看到）。seq
+ *  保原值留空洞：store 追加按 lastSeq+1 单调，读路不依赖连续 seq */
+const FORK_STRIP_KEYS = new Set<string>([
+  SUBAGENT_GUIDANCE_KEY,
+  SUBAGENT_AGENTS_KEY,
+  SUBAGENT_STATE_KEY,
+]);
 
 export class ForkCutOutOfRangeError extends Error {
   constructor(cut: number, lastSeq: number) {
@@ -54,7 +70,14 @@ export async function seedForkLedger(opts: SeedForkOptions): Promise<void> {
     opts.sourceEvents.length > 0 ? opts.sourceEvents[opts.sourceEvents.length - 1].seq : 0;
   const cut = opts.atSeq ?? lastSeq;
   if (cut < 0 || cut > lastSeq) throw new ForkCutOutOfRangeError(cut, lastSeq);
-  const prefix = opts.sourceEvents.filter((event) => event.seq <= cut);
+  const prefix = opts.sourceEvents.filter(
+    (event) =>
+      event.seq <= cut &&
+      !(
+        event.type === "system/message" &&
+        FORK_STRIP_KEYS.has(String((event.data as { key?: unknown }).key ?? ""))
+      ),
+  );
   await fs.mkdir(opts.targetDir, { recursive: true });
   const lock = await acquireSessionLock(opts.targetDir);
   let handle: fs.FileHandle | null = null;
@@ -63,10 +86,10 @@ export async function seedForkLedger(opts: SeedForkOptions): Promise<void> {
     await handle.writeFile(`${JSON.stringify(opts.header)}\n`);
     for (const event of prefix) await handle.writeFile(`${JSON.stringify(event)}\n`);
     await handle.sync();
-  } catch (err) {
-    await handle?.close();
-    throw err;
   } finally {
+    // 句柄必须关（2026-12-05 活体实锚）：成功路漏 close 让 fd 靠 GC 兜底——Windows 上
+    // 打开着的句柄挡住挂载时 repair 的 rename（EPERM），fork 整体失败
+    await handle?.close().catch(() => {});
     await lock.release();
   }
 }

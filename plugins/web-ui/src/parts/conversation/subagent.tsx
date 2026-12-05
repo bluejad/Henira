@@ -39,7 +39,7 @@ function StatusPill({ status, ctx }: { status: SubagentStatus; ctx: WebPartConte
   );
 }
 
-/** 子代理行（2026-12-04 重做 + 五修，主参考 [zcode] 对话流 Agent 行 = 标准工具行语言。
+/** 子代理行（2026-12-04 重做 + 五修，主参考 [dsh]（2026-12-03 基线拍板）对话流 Agent 行 = 标准工具行语言。
  *  行序 = 用户 ASCII 逐字拍板：[16px 图标] [探索内容] [代号] [工种] [用量 · 耗时] ‖ [状态词 ⏹ 👁 贴右一组]。
  *  上一版固定列栅格被用户判「太丑」：固定列给空值预留位置 → 运行中行中间一个洞、描述被挤成
  *  三个字；这版不预留格子、没内容就不出现。**改样式不动内容**（用户指认「又丢信息了」）。
@@ -172,15 +172,17 @@ export function SubagentCardView({ row, ctx }: { row: SubagentRow; ctx: WebPartC
 }
 
 /** 结算通知行（NoticeRow）：系统提示样式一行 + 展开报告。进场的通知在模型侧走
- *  user/message（source=subagent-settled，不投影 UserRow）——本行是 UI 唯一呈现 */
+ *  user/message（source=subagent-settled，不投影 UserRow）；本行在官方时间线只接
+ *  stall 行（settled 已并进派发卡，subagent.notice 死词条随 2026-12-05 审查批删除）
+ *  ——非 stall 行（自定义宿主直喂）退化为 名 + 状态盘，不再依赖死词条 */
 export function NoticeView({ row, ctx }: { row: NoticeRow; ctx: WebPartContext }) {
   const stall = row.source === "subagent-stall";
   return (
     <details className="henira-notice-row" data-status={row.status} data-source={row.source}>
       <summary>
-        <span className="henira-notice-label">
-          {stall ? ctx.t("subagent.stallNotice") : ctx.t("subagent.notice")}
-        </span>
+        {stall ? (
+          <span className="henira-notice-label">{ctx.t("subagent.stallNotice")}</span>
+        ) : null}
         <span className="henira-notice-name">{row.name}</span>
         {stall ? null : <StatusPill status={row.status} ctx={ctx} />}
         <CaretDownGlyph size={10} />

@@ -1489,7 +1489,7 @@ describe.each(forms.map((f) => [f.name, f] as const))("排队卡（E1）双形�
           mockFinish(),
         ];
       }
-      if (lastUser(req).includes("<subagent-result")) {
+      if (lastUser(req).includes("Background subagent")) {
         return [mockText("acknowledged"), mockFinish()];
       }
       if (!hasToolResult(req)) {

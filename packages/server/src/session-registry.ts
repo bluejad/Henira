@@ -393,6 +393,10 @@ export class SessionRegistry {
     mcpServers: McpServerSpec[];
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
+    /** 子会话身份三字段（ctx 顶层，sdk runtime 同形；plugin-session 开档写进账本抬头） */
+    parentSession?: string;
+    parentToolCallId?: string;
+    subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
     /** 子 harness 形态（M5 批 1，subagent.md §7.1）：审批「永不问」装配 + 工具注册面
      *  白名单 + 不挂 interaction 槽（注入 interaction 的件跳过——子代理永不向用户发起交互）；
      *  maxTurns = 工种步上限（映射 loop maxStepsPerTurn，subagent.md §7.4）；delegation =
@@ -975,6 +979,12 @@ export class SessionRegistry {
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settings, entryId),
       ...(child !== undefined
         ? {
+            // 身份三字段以 ctx 顶层透传（2026-12-05 审查 ⑥，照 sdk runtime.ts 形状）——
+            // 此前只透传 registerAllow/maxTurns/delegation，子账本抬头缺
+            // parentSession/parentToolCallId/subagent（活体实锚：q2 子账本首行只有四字段）
+            parentSession: child.parentSession,
+            parentToolCallId: child.parentToolCallId,
+            subagentHeader: child.subagent,
             child: {
               registerAllow: child.registerAllow,
               ...(child.maxTurns !== undefined ? { maxTurns: child.maxTurns } : {}),
@@ -1408,12 +1418,15 @@ export class SessionRegistry {
   // ── 子代理宿主缝（M5 批 1，subagent.md §7.1）──────────────────────────
 
   /** 子代理系统提示（§7.3 spawn preamble，key=subagent/preamble）：被派发的身份、永不问、
-   *  报告纪律、cwd 规则。role（工种正文）由宿主另行写入 key=subagent/role */
+   *  报告纪律、cwd 规则。role（工种正文）由宿主另行写入 key=subagent/role。
+   *  自动送达句取 dsh（continuation-messages.ts:83-96 withResultDeliveryGuidance 原句口径，
+   *  2026-12-05 审查补缺口；relay 分支裁去——我们没有子→父消息通道） */
   static readonly CHILD_PREAMBLE = [
     "You are a subagent spawned by another session (the parent).",
     "- You cannot spawn further subagents; the subagent tools are not available to you.",
     "- You cannot interact with the user: there is no question tool — write missing facts and limitations into your final report instead.",
     "- Approval follows the parent's permission mode: in full-access mode tools are allowed as the parent allows them; otherwise anything outside your granted snapshot is auto-denied (do not retry it) — route the blocker into your final report.",
+    "- Your final answer is delivered automatically to the parent; the parent does not receive your full transcript, tool output, or reasoning — include the result and relevant evidence in that answer.",
     "- Work inside your working directory; use paths relative to it.",
     "- Finish with a clear final report as your last assistant message.",
   ].join("\n");
