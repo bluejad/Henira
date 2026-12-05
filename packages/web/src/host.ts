@@ -93,6 +93,8 @@ export interface WebApp {
   setTheme(theme: string, cssUrl?: string): void;
   /** 安全模式运行时切换（双击 Alt 的宿主入口） */
   setSafeMode(on: boolean): void;
+  /** 插件宿主门面本体（第三方件经 hostFor 拿绑定副本，这里是原件） */
+  host: PluginUiHost;
 }
 
 export function createWebApp(opts: WebAppOptions): WebApp {
@@ -100,6 +102,10 @@ export function createWebApp(opts: WebAppOptions): WebApp {
   let root: Root | undefined;
   let container: HTMLElement | undefined;
   let sessionId: string | null = null;
+  /** boot 会话选定的在飞承诺（mount 时赋值）：插件件可与三连 HTTP 竞速先挂出——
+   *  sendPrompt 见 sessionId=null 先等它（dsh 准入纪律「不拒收已发起的发送」）；
+   *  未 mount 时 = 已结算空承诺，null 判定照旧当拍拒（真没会话可发） */
+  let bootSelection: Promise<void> = Promise.resolve();
   let sessionCwd = "";
   let theme: string = opts.theme ?? "light";
   /** 当前生效语言 id（官方 zh 或语言包 lang）：设置弹窗语言页显示生效值（审查 P3-b） */
@@ -501,6 +507,10 @@ export function createWebApp(opts: WebAppOptions): WebApp {
   // ── PluginUiHost 门面（官方件共享基座；第三方件经 hostFor(pluginId) 拿绑定副本）──
   const hostFacade: PluginUiHost = {
     async sendPrompt(text: string) {
+      if (sessionId === null) {
+        // boot 选定可能在插件挂出之后才结算（三连 HTTP 与插件装载竞速）——等它，不当场拒
+        await bootSelection;
+      }
       if (sessionId === null) {
         fireTurnFinished({ ok: false, reason: "submit_failed" }); // D-028：提交失败 / 未进入回合
         throw new Error("no active session");
@@ -1000,8 +1010,11 @@ export function createWebApp(opts: WebAppOptions): WebApp {
         }
       });
       // 初始选择（D-063 还原语义）：全局"上次选中"在列表则选它；否则最新更新（列表首）/建新。
-      // 旧服务器无 getUiState 端点 → 回落原行为，不阻塞启动
-      void (async () => {
+      // 旧服务器无 getUiState 端点 → 回落原行为，不阻塞启动。承诺存外层 bootSelection：
+      // 插件件可在选定完成前挂出并发起发送（插件装载与这三连 HTTP 竞速，CI 慢机实锤）——
+      // sendPrompt 见 sessionId=null 先等它而非当场拒。boot 崩溃时承诺照旧结算，
+      // sessionId 仍 null → sendPrompt 按原语义拒（真没会话可发）。
+      bootSelection = (async () => {
         const bootUi: Promise<GlobalUiState> =
           opts.client.getUiState !== undefined
             ? opts.client.getUiState().catch(() => ({ lastSessionId: null }))
@@ -1073,5 +1086,8 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       renderSlots();
       render();
     },
+    // 插件宿主门面本体（第三方件经 hostFor 拿绑定副本；嵌入方/测试拿原件直达 sendPrompt
+    // 等 API——boot 选定竞态的回归锁就从这面进）
+    host: hostFacade,
   };
 }

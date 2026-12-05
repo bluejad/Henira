@@ -989,4 +989,41 @@ describe("createWebApp", () => {
       vi.useRealTimers();
     }
   });
+
+  it("facade sendPrompt：boot 选定在飞时等待而非当场拒（CI facade e2e 根因锁，2026-12-05）", async () => {
+    // 竞态形态（CI 慢机实锤）：插件件可先于会话选定挂出并发起 sendPrompt——旧代码见
+    // sessionId=null 当场抛「no active session」，探针只显示 error。修后 = 等 bootSelection
+    // 结算再发（dsh agent.send() 无拒绝路径同构）；boot 失败仍按原语义拒。
+    let resolveCreate!: (value: {
+      id: string;
+      cwd: string;
+      updatedAt: number;
+      busy: boolean;
+    }) => void;
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const client = fakeClient({
+      createSession: () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        }),
+      prompt,
+    });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const app = createWebApp({ client });
+    app.mount(el); // bootSelection 开始竞速（createSession 挂起中）
+    try {
+      const pending = app.host.sendPrompt("hello"); // 此时 sessionId 仍 null
+      await new Promise((r) => setTimeout(r, 30));
+      expect(prompt).not.toHaveBeenCalled(); // 还在等选定——未拒未发
+      resolveCreate({ id: "s-1", cwd: "C:/demo", updatedAt: 0, busy: false });
+      const receipt = await pending; // 选定结算后照常发出
+      expect(receipt.sessionId).toBe("s-1");
+      expect(prompt).toHaveBeenCalledTimes(1);
+      expect(prompt).toHaveBeenCalledWith("s-1", "hello");
+    } finally {
+      await app.dispose();
+      el.remove();
+    }
+  });
 });
