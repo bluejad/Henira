@@ -18,8 +18,8 @@ import {
   asHeniraContext,
   type ChildAgentHandle,
   type ChildSettlement,
-  SUBAGENT_AGENTS_KEY,
-  SUBAGENT_GUIDANCE_KEY,
+  SUBAGENT_AGENTS_SOURCE,
+  SUBAGENT_GUIDANCE_SOURCE,
   SUBAGENT_LIST_MAX,
   SUBAGENT_MAX_ACTIVE,
   SUBAGENT_MAX_QUEUED,
@@ -29,8 +29,8 @@ import {
   SUBAGENT_STALL_NOTIFY_MS,
   SUBAGENT_STALL_SOURCE,
   SUBAGENT_STATE_DESCRIPTION_MAX,
-  SUBAGENT_STATE_KEY,
   SUBAGENT_STATE_MAX,
+  SUBAGENT_STATE_SOURCE,
   SUBAGENT_STILL_RUNNING_MAX,
   type SubagentActivity,
   type SubagentInfo,
@@ -358,7 +358,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         }
       }
 
-      // ── 派发上下文（指引 + 工种列表 system/message，同名 key 最新者胜；内容等值跳过）──
+      // ── 派发上下文（指引 + 工种列表：追加式 user/message，内容等值跳过）──
       const guidanceText = (): string => {
         const { maxActive } = cachedLimits;
         return [
@@ -383,35 +383,90 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               }`,
           ),
         ].join("\n");
-      // 写链串行化（refreshStateSnapshot 同款）：并发派发各自「读最新→判等→追加」会各判
-      // 一次旧值、重复追加同内容（2026-12-05 活体：10 连发 guidance×2、agents×3）
-      let systemWriteTail: Promise<void> = Promise.resolve();
-      const ensureSystemMessage = (key: string, content: string): Promise<void> => {
-        const run = systemWriteTail.then(async () => {
-          let latest: string | undefined;
-          for (const event of session.events()) {
-            if (event.type !== "system/message") continue;
-            const data = event.data as { key?: unknown; content?: unknown };
-            if (data.key !== key) continue;
-            latest = typeof data.content === "string" ? data.content : undefined;
-          }
-          if (latest === content) return;
-          await session.append({
-            type: "system/message",
-            data: { turn: currentTurn || "dispatch", step: currentStep, content, key },
-          });
-        });
-        systemWriteTail = run.catch((err: unknown) => {
-          warn(
-            `system/message write failed (${key}): ${err instanceof Error ? err.message : String(err)}`,
-          );
-        });
-        return systemWriteTail;
+      // ── 模型专用注记（2026-12-13 缓存铁律，session.md §4）──
+      // 运行期状态一律 **追加** `user/message`（source 标记 → 投影不产行、只进模型历史），
+      // 不得再写 `system/message`：系统块被适配器并进 `instructions`（请求第 0 个 token），
+      // 同名 key 改写 = 指令前缀从中间变化 = 其后整个对话按全价重算（实测单次
+      // `349,248 → 0`，40 份账本累计重算 117 万 token）。追加式前缀只增不改，缓存不失效。
+      // 写链串行化：并发派发各自「读最新→判等→追加」会各判一次旧值、重复追加同内容
+      // （2026-12-05 活体：10 连发 guidance×2、agents×3）。
+      const noteContent = new Map<string, string>();
+      for (const event of session.events()) {
+        if (event.type !== "user/message") continue;
+        const data = event.data as { source?: unknown; content?: unknown };
+        if (typeof data.source === "string" && typeof data.content === "string") {
+          noteContent.set(data.source, data.content);
+        }
+      }
+      // 落账时机（2026-12-13 活体一拍修正）：`user/message` 若落在 `tool/call` 与
+      // `tool/result` **之间**，派生历史会变成 assistant(tool_calls) → user → tool，
+      // 破坏工具配对（provider 400「Tool result is missing for tool call」）。派发/结算
+      // 都发生在工具执行期间，故：工具有在飞调用时只排队，等下一个 `loop/pre-step`
+      // （步边界，必无在飞调用）再落账并随本步请求可见。
+      const pendingNotes = new Map<string, { content: string; force: boolean }>();
+      const toolCallInFlight = (): boolean => {
+        const open = new Map<string, string>(); // callId → turn
+        for (const event of session.events()) {
+          const data = event.data as { callId?: unknown; turn?: unknown };
+          const callId = String(data.callId ?? "");
+          if (event.type === "tool/call") open.set(callId, String(data.turn ?? ""));
+          else if (event.type === "tool/result") open.delete(callId);
+        }
+        for (const turn of open.values()) if (turn === currentTurn) return true;
+        return false; // 跨回合孤儿（被打断无 result）不堵排队
       };
+      let noteWriteTail: Promise<void> = Promise.resolve();
+      /** 落账排队中的注记；force = 压缩后重发（旧注记可能被替换区间遮蔽）。返回真正落下的条目 */
+      const flushModelNotes = (): Promise<Array<{ source: string; content: string }>> => {
+        const run = noteWriteTail.then(async () => {
+          const landed: Array<{ source: string; content: string }> = [];
+          for (const [source, note] of [...pendingNotes]) {
+            pendingNotes.delete(source);
+            if (!note.force && noteContent.get(source) === note.content) continue;
+            await session.append({
+              type: "user/message",
+              data: {
+                turn: currentTurn || "dispatch",
+                step: currentStep,
+                content: note.content,
+                source,
+              },
+            });
+            noteContent.set(source, note.content);
+            landed.push({ source, content: note.content });
+          }
+          return landed;
+        });
+        noteWriteTail = run.then(
+          () => undefined,
+          (err: unknown) => {
+            warn(`model note write failed: ${err instanceof Error ? err.message : String(err)}`);
+          },
+        );
+        return run;
+      };
+      const appendModelNote = (source: string, content: string, force = false): Promise<void> => {
+        pendingNotes.set(source, { content, force });
+        return toolCallInFlight() ? Promise.resolve() : flushModelNotes().then(() => undefined);
+      };
+      // 步边界兜底：工具有在飞调用时排下的注记在这里落账，并随本步请求一并可见
+      cx.events.onWaterfall("loop/pre-step", async (raw, next) => {
+        const value = raw as { messages?: unknown };
+        // 无排队 = 零成本放行；仍有在飞调用（被打断的孤儿）→ 留到回合切换后再落
+        if (pendingNotes.size === 0 || toolCallInFlight()) return next(value);
+        const landed = await flushModelNotes();
+        if (landed.length > 0 && Array.isArray(value.messages)) {
+          value.messages = [
+            ...value.messages,
+            ...landed.map((note) => ({ role: "user", content: note.content })),
+          ];
+        }
+        return next(value);
+      });
 
       /** 父压缩子代理快照（批 2，subagent.md §7.5）：运行中优先 + 最近已结算，≤20 条；
-       *  追加 `system/message key=subagents/state`（同名最新者胜），永远在压缩遮蔽区之外——
-       *  压缩后模型仍知道谁在跑、去哪看。运行集变化与每次父压缩后刷新 */
+       *  追加 `user/message source=subagent-state`（append-only；投影不产行、只进模型历史）。
+       *  只渲染文本，不决定时机——写入时机见下面 compaction/active 钩子：只在压缩后写一次。 */
       const stateSnapshotText = (): string => {
         const active = [...book.values()]
           .filter((item) => item.status === "running" || item.status === "queued")
@@ -427,7 +482,8 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             : `${chars.slice(0, SUBAGENT_STATE_DESCRIPTION_MAX).join("")}…`;
         };
         return [
-          "Subagents of this session (state snapshot; running first, then most recently settled):",
+          "Subagents of this session (state snapshot; running first, then most recently settled; " +
+            "this supersedes any earlier subagent snapshot):",
           ...picked.map(
             (item) =>
               `- ${item.name} (${item.agent}, ${item.status}): ${clip(item.description)} — child ${item.runId}`,
@@ -435,41 +491,15 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           ...(picked.length === 0 ? ["- (none)"] : []),
         ].join("\n");
       };
-      // 最新只驻内存（挂载时从账本取一次）：结算频繁时不每次全账本扫描；写入串行化，
-      // 避免并发刷新各判一次旧值、重复追加同内容
-      let stateContent: string | undefined;
-      for (const event of session.events()) {
-        if (event.type !== "system/message") continue;
-        const data = event.data as { key?: unknown; content?: unknown };
-        if (data.key === SUBAGENT_STATE_KEY && typeof data.content === "string") {
-          stateContent = data.content;
-        }
-      }
-      let stateWriteTail: Promise<void> = Promise.resolve();
-      const refreshStateSnapshot = (): Promise<void> => {
-        const run = stateWriteTail.then(async () => {
-          const content = stateSnapshotText();
-          if (content === stateContent) return;
-          await session.append({
-            type: "system/message",
-            data: {
-              turn: currentTurn || "dispatch",
-              step: currentStep,
-              content,
-              key: SUBAGENT_STATE_KEY,
-            },
-          });
-          stateContent = content;
-        });
-        stateWriteTail = run.catch((err: unknown) => {
-          warn(`subagents/state write failed: ${err instanceof Error ? err.message : String(err)}`);
-        });
-        return stateWriteTail;
-      };
-      // 父压缩完成后刷新（compaction 插件的 active 事件；压缩件缺席 = 不会压缩，无需快照）
+      // 快照**只在压缩之后写一次**（2026-12-13 收敛，对齐 dsh「完成时推、平时可查」）：
+      // 替换区间已改写历史，缓存本来就要重算，这一次写入是免费的；平时（派发 / 结算）
+      // 不再推运行态——模型靠 `list_agents` 查、靠结算通知里的 stillRunning 知道剩余。
+      // 旧实现每次派发/结算都推一条：既在历史里累积，又是这次缓存与工具配对 bug 的来源。
       cx.events.on("compaction/active", (payload: unknown) => {
         const active = (payload as { active?: unknown }).active;
-        if (active === false) void refreshStateSnapshot();
+        if (active !== false) return;
+        if (book.size === 0) return; // 从没用过子智能体：不写空快照
+        void appendModelNote(SUBAGENT_STATE_SOURCE, stateSnapshotText(), true);
       });
 
       // ── 结算 ──
@@ -740,7 +770,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           // 结算即收尾：子 harness 释放（文件锁 / SSE 订阅）——续聊由 message() 从子账本
           // 重新装配（§5.3/§12.3）；批 1 只丢引用不 dispose 会悬住锁，Windows 上删父目录 EBUSY
           await handle?.dispose().catch(() => {});
-          await refreshStateSnapshot();
           tryLaunchQueued(); // 空出槽位 → FIFO 推进
         } finally {
           releaseSettling();
@@ -892,7 +921,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               if (next === undefined) return;
               try {
                 await launch(next);
-                await refreshStateSnapshot();
               } catch (err) {
                 // 启动失败：条目收口 error，不占槽（派发已回执 queued——失败走通知）
                 const message = err instanceof Error ? err.message : String(err);
@@ -916,7 +944,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
                   error: message,
                 });
                 await deliverNotice(next, settleId, next.report).catch(() => {});
-                await refreshStateSnapshot();
                 tryLaunchQueued(); // 启动失败的条目已出 active（排队→error）→ 继续推进
               }
             }
@@ -1066,15 +1093,14 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             }
             // 建立（agentHost.create）推迟到 launch（审查 ①+⑩）：派发只挂号、落 start
             // 事件、写 meta——排队卡立即出现；排队项不再持子目录锁
-            await ensureSystemMessage(SUBAGENT_GUIDANCE_KEY, guidanceText());
-            await ensureSystemMessage(SUBAGENT_AGENTS_KEY, agentsListText());
+            await appendModelNote(SUBAGENT_GUIDANCE_SOURCE, guidanceText());
+            await appendModelNote(SUBAGENT_AGENTS_SOURCE, agentsListText());
             entry.status = active.length < cachedLimits.maxActive ? "running" : "queued";
             await session.append({
               type: "subagent/start",
               data: startPayload(entry, entry.status),
             });
             await writeMeta(entry);
-            await refreshStateSnapshot();
             if (entry.status === "running") {
               try {
                 await launch(entry);
@@ -1160,7 +1186,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             // 排队项的子 harness 已装配（锁在）则一并收尾；建立推迟后排队项通常无句柄
             //（no-op），有句柄 = 已在启动窗（锁在）——同样收尾不悬挂
             await handle?.dispose().catch(() => {});
-            await refreshStateSnapshot();
             return true;
           }
           if (entry.handle === undefined) {
@@ -1177,7 +1202,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               },
               stoppedBy,
             );
-            await refreshStateSnapshot();
             return true;
           }
           entry.pendingStop = stoppedBy;
@@ -1287,7 +1311,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             await session.append({ type: "subagent/start", data: startPayload(entry, "running") });
             await session.append({ type: "subagent/message", data: anchor });
             await writeMeta(entry);
-            await refreshStateSnapshot();
             await launch(entry, text, { prefix: false }); // 续聊不带 spawn 前导
             return { ok: true };
           } finally {
@@ -1604,7 +1627,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               permissionMode: snapshot.permissionMode,
             });
           }
-          await refreshStateSnapshot();
         },
       };
 

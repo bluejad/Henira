@@ -807,6 +807,8 @@
 - **理由**：语义参数（2000 行 / 120s / 600s / 阈值 3 / head_limit 250）全部取四仓共识值，模型与用户都无需学新约定；守卫语义取有守卫的三家（未读不覆盖是防 clobber 的行为底线）；JS grep 是零依赖发布面的必然选择（ZCode JS 兜底先例证明可行）；breaker 双机制是 D-058 文字（否决）与参照物实践（回合内提醒）的并集——纯否决盖不住「永不完成」的跑飞回合（bail 缝只在回合将结束时触发），纯提醒又缺 D-013⑤ 要求的否决生产消费者；不洗 shell 环境是因为洗了就坏 `git push` / `npm publish` 这类合法流程，而 D-030 的威胁模型（credentials.json 值外泄）本就不经环境变量。
 - **备注**：落点 = interfaces.md（`## fs` / `## shell` 契约小节 / SlotMap / 能力服务表三行）、tools-approval.md（围栏段落落码标注）、packages.md（六行 ✓）、loop.md（turn-stopping 典型插件列）、50-open（挂账行）、roadmap M4 判据回填。验收随批：mock 会话跑完 read→write→edit→bash 全链、停用 fs 服务 → fs 工具全体缺席、breaker 提醒行与 veto 续跑、e2e 审批卡全链、冷构建模拟绿。**R153 审查修复补丁（2026-11-20，提交 `3059849` / `7bfabdd`，真实模型验收过）**：grep files 模式截断判据按文件数（`FsGrepResult.totalFiles`）；grep `path` 支持单文件；read 补 50MB 整文件帽（先帽后读）；read 部分读判据收紧（显式 limit 覆盖全文件不算部分）；edit 混合换行只受理单行编辑（多行 `old` 报 `mixed_line_endings`）；shell abort 与超时同款杀树升级（TERM→3s→KILL）；glob `total` 恒为命中全量；grep 上下文行 `-` 分隔 + `-n:false` 生效；breaker「用户插话重置」落码（loop 广播 bus `user/steer`，streak/reminders 清零、maxStreak/steps 保留）。
 
+- **修订（2026-12-13，Windows bash 解析）**：决定 5 的「bash 走 PATH」在 Windows 上是错的——PATH 里的裸 `bash` 是 WSL 启动器（`C:\Windows\System32\bash.exe` / `WindowsApps` 存根），它不认盘符路径与会话 cwd，症状是 `node`/`npx`/`git` 全找不到（本机实锚：git 装在 `E:\SoftwareInstall\Git`，`where bash` 只给 System32 与 WindowsApps）。**改为**：win32 必须解析 Git Bash——固定安装位 → PATH 里 `git.exe` 反推安装根（`bin\bash.exe` + `git-bash.exe` 双证，防代理 shim）→ 非 System32/WindowsApps 的 bash（MSYS2/Cygwin 兜底）→ 可行动报错。参照 [zcode] `adapters/src/exec/bash-shell-provider.ts:209-226` + `packages/shared/src/node/windowsGitBashDiscovery/discovery.ts:10-13,77-90`；[dsh] 直接 spawn `bash`（`shell/bash-local/src/index.ts:188`）未做发现，本仓取其反。判据 = `shells.test.ts` 探测矩阵 + `shell.test.ts` 真实 spawn 两红转绿。
+
 ## D-066 先看后做：参照系取证升级为普适默认 + 交付声明与故障分型
 
 - **状态**：已定 · 2026-11-22 · 过程纪律（不改变任何产品协议）；AGENTS.md「干活顺序」「裁决与验收」同批落条目
@@ -1390,3 +1392,48 @@
 - **理由**：首发要的是「装得上、跑得起来、文档自洽」；版本/工具/发布权三件事一次定死，后续 0.1.x 只做内容。手工首发把 2FA 与回滚都留在人手里，CI 自动发布等第一轮真实发布暴露问题后再接。
 - **落点**：`.changeset/config.json` + `.changeset/v0-1-0.md`；`scripts/sync-publish-metadata.mjs` / `release.mjs` / `pack-all.mjs` / `copy-web-dist.mjs`；`.github/workflows/release.yml`；`packages/server/src/server.ts`（locateWebDist）+ `web-dist.test.ts`；26 包元数据与 LICENSE；`README.md`；`plugins.md` 定稿审（手动安装 / 版本兼容 / 状态模型 / 计数）；`interfaces.md`（defaultPreset 18 条 id-only / PluginInfo）；`packages.md`（30 包）。
 - **测试 / 验收**：七门禁 + bundle + e2e；`pnpm changeset status`；`pnpm pack:all` 26 tarball 清单（无 `workspace:` 残留、LICENSE 在内）；干净目录装全量 tarball → `henira serve --mock` 出 index.html + mock 回合；`npm publish --dry-run` 验元数据；真 publish 后 `npx @henira/cli@0.1.0 serve --mock` 冒烟已通过（2026-12-01，UI 200 + mock 回合）。
+
+## D-099 任务族裁剪：三件砍成两件（todo + goal），plan 退场、jobs 维持 backlog（R235）
+
+- **状态**：已定 · 2026-12-13 · 用户与助手多轮讨论后拍板（todo/task 合一、plan 砍、goal 新增、jobs/schedule 维持 backlog）；**纯决策批，零码零测试**——todo / goal 两份设计文档未起草，本条只定名单与形状边界。
+- **背景**：M5 任务族原规划三件（tasks / plan / todo，D-041；D-049 拆为 tasks 服务件 + plan / todo 工具件；plans/ tasks/ 文件住处见 D-063 与 data-directory §2.2）。用户以自身智能体使用经验质疑三件必要性，随后四家对照 + 行业演进调研佐证。
+- **取证（四家 + 行业演进，2026-12-13）**：
+  - **dsh**：todo / plan / goal 独立包（另有 jobs / schedule）——分得最细的一家，但「tasks 持久主线」在四家里均无直接同构物（ZCode 的 task-facts / task-groups 是产品级会话任务账本，桌面/跨端对账用，非模型清单）。
+  - **Claude Code**：只有 TodoWrite（清单）+ Plan Mode（**交互模式非服务**）。Claude Code 团队成员 bcherny（2026-12 公开）自认：「plan mode has always been a prompt — it has never changed the toolset… plan mode was useful, and is no longer useful」。
+  - **OpenCode**：只有 todowrite 工具形态。
+  - **Cyrene-Agent**（开源 harness，2026-08 设计文档）：显式删除 LangGraph Plan 体系（Planner / Replanner / TaskPlan 全移除），「不再有 Plan 和 Todo 两套 source of truth 并存」，todo 升格为 Agent State 由模型经 update_todo 工具维护。
+  - **行业两派收敛同点**：plan 作为**机制**在退场（Claude Code prompt 技巧退场、Cyrene 删除双真相源）；plan 作为**普通 md 文件**存活（GitHub Spec Kit / AWS Kiro 的 plan.md / tasks.md 即文件形态）。
+- **决定**：
+  1. **plan 退场——不做任何形态**（无插件、无服务、无专用工具、无将来服务化口子）。功能被现有机制全覆盖：批量批准 = `ask_user` 现成提问卡；先批后动 = 现有 `permissionMode` 按次绑定（D-080）；计划文本 = 模型经 fs 工具写普通 md；批准事实落账 = approval 现有 decided 通道。**计划多版本历史 = 伪需求**（用户经验裁决：实际开发只向前、不对即此刻纠正、无「回到某版计划」动作；且会话账本天然已记全部往来，另立版本表 = 第二真相源）。原 D-049 的 plan 工具件取消。
+  2. **tasks + todo 合一为一件，更名 `plugin-todo`**（D-041 的 "tasks" 名弃用）：一种会话级持久清单，**无 scope 双轨**（收回回合级自动失效设想——Claude Code 单清单不分 scope 实证多年无污染，「开新活先清桌面」是模型内化行为，机制化 scope 反引入回合界定时序竞态面）；「一条主线」规则保留（D-041 原判据）；「状态对不上时按日志重建」判据保留。更名理由：`TodoWrite / update_todo` 形态在训练数据海量存在、模型先验最强；"task" 与 subagent 域「任务正文」及将来 goal/jobs 语义撞车；竞品谱系（dsh / Claude Code / OpenCode / Cyrene）全部站 todo。
+  3. **存储形态定账本事件**：todo 变更 = 会话账本 `todo/*` 事件一行，**不建独立文件/文件夹/旁挂 json**——**修订 D-063 与 data-directory §2.2 的文件方案**（`plans/index.json` + `tasks/<id>.json` 作废）。理由：会话账本底座（原子写 + fsync / 崩溃恢复半行截断 / 重放 / fork 前缀复制）成本已全额付出，旁挂文件 = 第二真相源；Claude Code 的旁挂是「无逐事件账本底座」逼出的将就，非更优。重放 = 全账本顺序扫描（工具调用事件交错不影响，key 去重最新者胜与 derive 同通道）；模型几百次工具调用不更新清单不会丢数据，只有「显示过时」的纪律面（工具描述纪律句 + UI 显示最后更新时间）。**回合打断不自动收口未竟条目**——「用户停了」≠「任务作废」，自动收口 = 编造事实（违反账实要真话，与 repairTime「不发明空洞时长」同原则）；新回合模型见面自行收口（工具描述/指引纪律句注入），「一条主线」规则兜底。
+  4. **goal 新增一件（进 M5）**：独立语义不可被 todo 覆盖——自动续跑（目标未达成引擎自动开下一轮）、终局判定（completed / blocked / 轮数上限）、资源预算与熔断；结构参照 dsh goal 包（唯一参照家，取证义务比 todo 重），续跑预算 / 熔断参数自研（活体后定）。
+  5. **jobs / schedule 维持发布后 backlog**：subagent 已覆盖「后台作业 + 完成通知 + 按 id 中止」全语义；无非模型后台负载的真实需求（D-023「无真需求不自研」模板第三次应用：无热加载→内核自研不加热插拔、无请求真需求→不造参数、无 plan 机制真需求→不建 plan）。
+  6. **名单与文档同步**：D-041 二批名单经 D-091（compaction 提前）/ D-096（web 族四件替代 fetch）演化后，余量 = **todo + goal** 两件；D-041 / D-049 / D-063 中任务族相关段落以本条为准。packages.md / plugins.md / principles.md / interfaces.md 能力服务表 / data-directory.md 的任务族三包计数与 `plans/` `tasks/` 目录设计**随 todo / goal 设计文档定稿批统一改写**（「对应 interfaces 小节未定稿不落码」既有规矩；本条只立名单，不动五份文档以免半改状态）。
+- **理由**：总纲 = 机制跟着真实需求走，不在零成本窗口之外付重构代价（M5 设计文档未起草 = 裁剪零成本窗口）；「模型执笔 + 账本当纸 + UI 念稿」与本仓 P1 对偶同一条哲学——todo 从 UI 效果升格为账本事实，与 Cyrene 的 Agent State 升格同向而底座更硬（逐事件账本 vs 整包 checkpoint）。
+- **代价**：五份架构文档的任务族段落进入「已裁决待改写」状态，M5 落码前必须清账（见决定 6）；goal 参照系薄（仅 dsh 一家），设计文档需补「参照系无此物」式如实记录。
+- **非目标**：偏离自动检测（hooks 族远期事）；计划版本化；todo 的 scope 参数；回合结束自动收口；独立 todo 存储文件；tasks 名保留。
+- **备注**：落点 = 本条 + roadmap M5（名单与判据）+ 50-open 🟡 设计文档条目改写；后续 = todo / goal 两份设计文档新起草（M5 立项时）→ interfaces.md 能力服务表 / data-directory / packages / plugins / principles 五文档计数与目录统一改写（随设计文档批）。
+- **修订（2026-12-13 同日，四家源码取证补强）**：todo / goal 四家实现实证后（dsh / OpenCode / ZCode 源码 + Claude Code 行为层），三点补定：
+  1. **工具写入方式定死 = 全量重写**——四家零例外（dsh `todo_write` last-write-wins `todo/tool-todo/src/index.ts:177-194`；OpenCode todowrite 提示词原文 "Send the full list on every call; it replaces the previous one"；ZCode TodoWrite 事务先删后插全量替换 `todos.ts:30-47`；CC TodoWrite 同形），无一家做增量 op、无 id 字段（dsh 故意极简 types.ts:23-28）。决定 3 的存储 = 账本事件投影与 **dsh 完全同构**（`todo/write` 事件 append + 投影 fold 取最新 `index.ts:237,161-172`）。
+  2. **防忘更新从纪律句升级为机械催更 cadence**——dsh 在 `agent/pre-step` 注入 `<system-reminder>` 默认 64 步间隔（reminder.ts:16-18）、ZCode 10 个 assistant 轮未用即提醒。间隔值设计文档定稿时拍板。
+  3. **跨回合持久的补强件 = resume/新回合重注入权威态**（借 ZCode：`resume.ts:454-463` 把清单渲染成 "Current session todo state (authoritative)" 注入上下文）——解决持久清单的「新回合模型失明」。**记录一处与 dsh 的真实分歧**：dsh 的 todo 是回合内的（`turn/start` 投影清空 `index.ts:161-172`），本仓选跨回合持久（多数派：OpenCode 跟消息历史 / ZCode 持久 / CC 持久；且持久是 tasks 半边合并进来的原语义，回合清空会使合一失去意义）——机制层全借 dsh（事件投影 / 全量重写 / ≤1 in_progress 校验可选 / 催更 cadence），此处为唯一显式偏离。**goal = 结构全借 dsh**（armed 易失激活位 + 持久轮次预算账 + ≥3 连续轮 blocked + 每轮强制落盘检查点 + 重启降级 disarm，goal-round-driver/index.ts:146-221、goal/src/index.ts:241、tool-goal/index.ts:39；goal 与 todo 零数据关联，两件分开做的裁决策获实证支持）。
+
+## D-100 系统提示 append-only 铁律：system/message 一次性写入，运行期状态改追加式 user/message
+
+- **状态**：已定 · 2026-12-13 · 用户追问「系统块会不会把缓存命中率打死」后实测并拍板（删首次使用兜底 = 选 A；子智能体状态迁追加式 = 方案 1+2）。
+- **背景**：todo 批收尾时发现系统块是缓存杀手。机制：llm 适配器把**全部** `system/message` 拼成一个 `instructions` 串（`plugins/llm/src/messages.ts:14-19`，注入点 `plugins/llm/src/service.ts:48,66`），它落在请求的**第 0 个 token 位置**——任何一条系统块增删改，其后整个对话按全价重算。
+- **取证（真 key，40 份账本，会话内配对，已剔除压缩干扰）**：
+  - 系统块写入后的首个请求 16 次里 12 次缓存归零（75%）；无写入的 370 次里 37 次（10%）；
+  - 归因 11 × `subagents/state` + 1 × `subagent/agents`，累计 **1,175,168 token** 重算；最贵 `349,248 → 0`、`304,768 → 128`、`276,608 → 128`；
+  - todo 三种注入（system 角色）7 次里 6 次归零；改尾部 user 消息后同场景 A/B：glm-5.3 27% → 91%/96%，deepseek-flash 0% → 77%（两回合间隔 60s，残差为 provider 缓存写入延迟——同会话无注入步骤亦可见）；
+  - 参照系：dsh 尾部 `createUserMessage`（`todo/tool-todo/src/reminder.ts:163-175`）、ZCode 中段 system 一律降级为 `<system-reminder>` 包裹的 user（`runtime/helpers/provider-mid-conversation-system.ts:163-175`）——**没有一家把运行期提醒写进系统提示**。
+- **决定**：
+  1. **铁律**：`system/message` 是 append-only 的一次性块，只在会话首个 LLM 请求之前写定；**同名 key 刷新作废**——session.md 原口径「key 防重复（同名最新）+ 原地刷新」是错的（旧块从历史中间抽走、新块塞到末尾 = 改写指令前缀），已改写（§2.2 / §4）。
+  2. **运行期状态正道**：追加 `user/message` + `source` 标记（投影白名单外 → 不产行、只进模型历史），或 `loop/pre-step` 尾部注入并以 `<system-reminder>` 包裹。**唯一例外**：压缩之后可写一次——替换区间已改写历史，缓存本来就要重算。
+  3. **实现迁移**：`subagents/state` / `subagent/guidance` / `subagent/agents` 从 `system/message`（同名 key 覆盖）迁到 append-only `user/message`（`source` 三值）；压缩完成后**强制重发**状态快照（旧注记可能落在替换区间里被遮蔽，内容没变也要重发）；fork 剥离在三 key 之外补按 source 剥离。
+  4. **删除首次使用兜底提示**（本回合 ≥3/6 次工具调用且无清单 → 注入）：判据是自研、四家无同款（dsh 纯语义 / OpenCode "3+ distinct steps" / ZCode 不写判据）；实测 5 次触发仅 2 次促成，且两次全在 deepseek-flash、三次空炮全在 glm-5.3。todo 的模型可见机制收敛为三件：常驻系统块 + 回合重注入 + 催更。
+- **理由**：前缀缓存按字节比，位置 0 的任何改写都是全局代价；append-only 让前缀只增不改。用户裁决：**文档不对就改，不要继续错下去**——错的不是某个实现，是 session.md 那条鼓励改写的规则。
+- **代价**：追加式注记在历史里累积（多次派发/结算叠多份快照），由压缩回收；旧账本里的 system/message 快照仍按老规则重放（不改写历史，只改新写入路径）。
+- **非目标**：不改 compaction 的 replace 语义；暂不加缓存命中率闸门（先观察真实使用）。
+- **备注**：落点 = session.md §2.2/§4、todo.md §5④/§11、subagent.md §5.7/§7.5/§9、interfaces.md #13、subagent-tools README、protocol（`TodoInjectReason` 去 first-use；新增 `SUBAGENT_*_SOURCE`）；验证 = todo 20/20、subagent service 28/28、session fork 11/11、全仓见交付报告。

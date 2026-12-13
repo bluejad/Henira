@@ -23,7 +23,7 @@
 - 不是线程/协程：不共享上下文，不共享消息历史。
 - 不是新内核机制：kernel 包零改动；协议面是工具 + 服务 + 事件变体 + 行类型 + 若干服务选项（§4.1）。
 - 不是 sidechat：sidechat 是**用户**发起的嵌套小会话；subagent 是**模型**发起的执行委派。
-- 不是 tasks：tasks 管“一条主线”的待办状态；subagent 管“这段活派给谁干”。
+- 不是 todo：todo 管“一条主线”的待办状态（D-099 合一后的清单件）；subagent 管“这段活派给谁干”。
 
 **边界**
 
@@ -159,7 +159,7 @@
 | 2   | P1   | 合成通知走 `loop.send()` 闲路径会 `clearPause()`，击穿用户的中断冻结                                       | 合成投递**不解冻**：冻结态只入队不启链                                                                                   | A    |
 | 3   | P1   | 委托时的权限语义未定（活绑定 vs 快照）                                                                     | 每次 activation 起点同步快照（PromptOptions + 父会话级允许规则）落子账本，activation 内恒定                              | B    |
 | 4   | P1   | 通知无转义、无幂等 id；对账补发会双投递                                                                    | 全字段 XML 转义；`settleId` 贯穿 settled / 队列条目 / `user/message.queueId`；对账按 settleId 查重（账本 + 队列）        | B+A  |
-| 5   | P1   | 并发指引缺两段现成文案（上限数值 + 并行写冲突警告）                                                        | `system/message key=subagent/guidance` 动态段（§5.7）                                                                    | B    |
+| 5   | P1   | 并发指引缺两段现成文案（上限数值 + 并行写冲突警告）                                                        | `user/message source=subagent-guidance` 动态段（§5.7）                                                                    | B    |
 | 6   | P2   | 子智能体审批 / 提问卡在父 UI **没有数据源**（卡由父会话行驱动，子账本事件父投影器看不到）                  | 交互事件带 `origin` 转发进父会话 `InteractionService` 并落父账本 → 父投影器出带角标的卡；答案按 `requestId` 回路由（§8） | A    |
 | 7   | P2   | “继承父会话规则”无机制（会话级允许折叠自本 harness 账本）                                                  | 同 3：父会话级允许规则快照注入子审批状态                                                                                 | A    |
 | 8   | P2   | `approval: ask` 在父为 full 时不可表达                                                                     | 权威经 `PromptOptions.permissionMode` 按次携带（D-080），子智能体每次 run 取 min(父, 工种)                               | A    |
@@ -167,7 +167,7 @@
 | 10  | P2   | 通知条目污染排队卡（按纯文本渲染 XML、可删、可 promote）                                                   | `QUEUED_KINDS` 加 `notice`：不可删 / 不可 promote，排队卡只画一行状态                                                    | A    |
 | 11  | P2   | 通知开的回合没有 PromptOptions 权威（会兜底回 ask、模型回落默认）                                          | 通知条目携带父会话当前记忆（模型 / 思考档 / 权限档）                                                                     | A    |
 | 12  | P2   | 名字“空闲”集合未定义                                                                                       | 父会话**全史唯一、永不复用**（已结算子智能体仍可按名寻址）                                                               | A    |
-| 13  | P2   | 父压缩后模型对在跑子智能体失忆                                                                             | `system/message key=subagents/state` 快照，集合变化与每次 `compaction/end` 后重写（§7.5）                                | B    |
+| 13  | P2   | 父压缩后模型对在跑子智能体失忆                                                                             | 只在父压缩后写一条 `user/message source=subagent-state` 快照；平时靠 `list_agents` + 结算通知 `stillRunning`（§7.5）        | B    |
 | 14  | P2   | 完成通知缺“仍在跑”清单                                                                                     | 尾部附 `still-running` 段（opencode 同款，§11）                                                                          | B    |
 | 15  | P2   | `wait_agent` 防自旋：队列里的 compact 意图 / 普通排队项会让它立即返回刷循环                                | 只认**下一 step 边界会进场**的条目；越界报错不钳（§5.5）                                                                 | B    |
 | 16  | P2   | `list_agents.activity` 无上限                                                                              | 在途工具 ≤5 条、summary / description ≤200 字符（ZCode 同款）                                                            | B    |
@@ -190,7 +190,7 @@
 | 1   | 确认 | 锁实现 `session/src/lock.ts`     | 命名管道 `\\.\pipe\henira-lock-<sha1(resolve(dir)) 前 24 hex>`（win32 先折小写）；`session.lock` 只是诊断文件、不参与判决；内核仲裁、无 pid 探活——「按目录取单写者锁」成立，子目录是天然独立锁域                                                                                  |
 | 2   | 确认 | 卡片数据源 `composer-dock.tsx`   | pending 卡从账本行（`ApprovalRow` / `QuestionRow`）算（:159-187）；`ServerInteraction.listPending()` 无呈现消费者——镜像事件进父账本即出卡，UI 零改动                                                                                                                              |
 | 3   | 确认 | 账本校验 `validators.ts:141/192` | 只要求 `turn` 非空、`step ≥ 0`，不校验回合存在；两类行的 rowId 按 `requestId`（`projection.ts:279/359`）——父空闲时可用合成锚                                                                                                                                                      |
-| 4   | 确认 | 派生去重 `derive.ts:31-45`       | `key` 同名只取 seq 最大、`ignorable` 跳过——`system/message key=subagents/state` 快照机制成立（新快照写在 `compaction/end` 之后，旧快照自动退出模型视野）                                                                                                                          |
+| 4   | 确认 | 派生去重 `derive.ts:31-45`       | 追加式 `user/message source=subagent-state` 快照成立：`source` 在投影白名单外 → 不产行、只进模型历史；append-only 让指令前缀只增不改（2026-12-13 缓存铁律，旧同名-key 覆盖口径作废；写入时机收敛为"只在压缩后"，平时不推）                                                                                                                          |
 | 5   | 确认 | 执行侧 `registry.ts:51-64`       | `resolve(name)` 按名直取、不经过滤——§4.1 #8「补执行侧强制」确有必要（现只有声明式 `project(filter)`）                                                                                                                                                                             |
 | 6   | 确认 | 冲刷链先例 `loop/service.ts:328` | `enqueueCompact` 即 notice 的现成形状：入队后仅在 `!drainChainAlive && !queuePaused` 才开链——§12.3「冻结只入队」有既有实现可循                                                                                                                                                    |
 | 7   | 修订 | §8 父侧镜像的**写入者**          | 原文「父的 approval / ask-user 插件经带 `origin` 的请求落父账本」机制不成立：插件跑在子 harness、只写子账本。改为「转发 broker 经父 `SessionService` 写镜像事件」；补父空闲合成锚 `turn="subagent:<runId>"` / `step=0`（校验见 #3）；补子中断 / 父销毁时镜像行按 `cancelled` 收口 |
@@ -372,8 +372,8 @@ kernel 包（装配 / 槽位机制）零改动；上表全部是词表与选项�
 
 ### 5.7 工具描述、指引与工种列表
 
-- 六个工具的 `description` 是**静态文本**；工种列表写进父会话的 `system/message`（key `subagent/agents`，同名最新者胜）：`- name: description (tools: …)`。四家三种做法——CC / ZCode 走 attachment（CC 注释原文：保 tools-block 缓存不被每次 agent 加载打爆）、opencode 拼进工具描述、dsh 用 schema enum；我们取与 attachment 同效的账本内 `system/message`：工具描述静态，列表变化只追加不改前缀。
-- **派发指引**是另一条 `system/message`（key `subagent/guidance`，含运行时数值所以不能进静态描述），上限变化时重写。五段照 dsh / ZCode 原文改写：①“相互独立的任务放在**同一条消息**里一起派发，它们并发运行”；②“派完后**别 sleep 别轮询**（前台 `sleep` ≥ 25s 已被硬闸拒绝）——继续干不依赖结果的活或直接结束回合，每份最终报告以 notice 到场并自动开新回合”（2026-12-03 补：纪律只放工具描述劝不住，活体两连败后挪进 system message 并配 bash 硬闸，§3.10 #4）；③“**收齐子智能体结果再给用户最终答复**”（dsh `tool-subagent/src/index.ts:224` 原句；2026-12-05 审查批补缺）；④“并发上限 N；接近上限时别再派，等现有子智能体结束”；⑤“子智能体**共享父的工作目录、没有冲突检测**——并行的 shell / 格式化器 / 脚本会互相覆盖改动，要显式协调；集成者必须自己 review 最终 diff 并跑相关测试”。
+- 六个工具的 `description` 是**静态文本**；工种列表作为模型专用注记写进父会话账本：**追加式 `user/message`（`source="subagent-agents"`，投影不产行）**：`- name: description (tools: …)`。四家三种做法——CC / ZCode 走 attachment（CC 注释原文：保 tools-block 缓存不被每次 agent 加载打爆）、opencode 拼进工具描述、dsh 用 schema enum；我们取与 attachment 同效的账本内注记。**2026-12-13 缓存修正**：原实现是 `system/message key=subagent/agents`，旧文写的"列表变化只追加不改前缀"是错的——`system` 块被适配器并进 `instructions`（请求第 0 位），追加一条也等于在指令串里插内容，其后全部重算；改成 append-only user 消息后前缀只增不改。
+- **派发指引**是另一条同类注记（`source="subagent-guidance"`，含运行时数值所以不能进静态描述），内容变化时追加一条新的（声明取代旧条）。五段照 dsh / ZCode 原文改写：①"相互独立的任务放在**同一条消息**里一起派发，它们并发运行"；②"派完后**别 sleep 别轮询**（前台 `sleep` ≥ 25s 已被硬闸拒绝）——继续干不依赖结果的活或直接结束回合，每份最终报告以 notice 到场并自动开新回合"（2026-12-03 补：纪律只放工具描述劝不住，活体两连败后挪进模型视野并配 bash 硬闸，§3.10 #4）；③"**收齐子智能体结果再给用户最终答复**"（dsh `tool-subagent/src/index.ts:224` 原句；2026-12-05 审查批补缺）；④"并发上限 N；接近上限时别再派，等现有子智能体结束"；⑤"子智能体**共享父的工作目录、没有冲突检测**——并行的 shell / 格式化器 / 脚本会互相覆盖改动，要显式协调；集成者必须自己 review 最终 diff 并跑相关测试"。
 - `description` 参数的描述补 dsh 原句 “Use the language of the user's current request.”（2026-12-05 审查批补缺）；子智能体前导补自动送达句（§7.3）。
 - 工种列表在会话挂载时发现一次（指纹变化 = 重装配 = 重发现）；被父规则拒绝派发的工种不进列表（opencode 同款，依赖工具级参数规则，挂账 §17）。
 - 工具元数据：六个工具都 `isConcurrencySafe: true`（同一 assistant 消息可并行调用；派发本身不弹审批——CC 默认同；opencode / ZCode 可按工种 deny rule，挂账 §17）。`readOnly` / `destructive` / `needsApproval` 字段未落（权限检查下沉到子智能体的工具，派发过 `isConcurrencySafe` 自动放行）。
@@ -524,7 +524,13 @@ interface SubagentSessionHeader extends SessionHeader {
 
 ### 7.5 父压缩时的子智能体快照
 
-长会话里父会话压缩后，派生历史被摘要替换，模型会对在跑的子智能体失忆——notice 进场时成了一条无名消息。处理（opencode `<subagents>` 检查点同款思路，但不改 compaction 插件）：服务件在**运行中子智能体集合变化时**与**每次父 `compaction/end` 后**，向父账本追加一条 `system/message key=subagents/state`（同名只投影最新，session.md §2 规则）：运行中优先 + 最近已结算，共 ≤20 条，每条 `name / agent / description（≤120 字符）/ childSessionId / status`。它永远在压缩遮蔽区之外，压缩后模型仍知道谁在跑、去哪看。
+长会话里父会话压缩后，派生历史被摘要替换，模型会对在跑的子智能体失忆。处理（2026-12-13 收敛，对齐 [dsh]「完成时推、平时可查」）：**只在每次父压缩完成后写一条** `user/message source="subagent-state"`（append-only；投影白名单外 → 不产行、只进模型历史），内容 = 运行中优先 + 最近已结算 ≤20 条，每条 `name / agent / description（≤120 字符）/ childSessionId / status`，首行声明"取代此前的子智能体快照"。
+
+**平时（派发 / 结算）不再推运行态**——模型靠 `list_agents` 查（[dsh] `tool-subagent-control/src/list-agents.ts:44-56` 同形，我们多给 `activity`），靠结算通知里的 `stillRunning` 知道还剩谁。**为什么只在压缩后写**：替换区间已改写历史，缓存本来就要重算，这一次写入免费；而每次派发/结算都写会让历史累积快照，且是下面两个坑的来源。
+
+**当天踩过的两个坑（留档）**：①原实现用 `system/message` 同名 key 覆盖，每次派发/结算都让指令前缀在中间变化，实测单次 `349,248 → 0`、40 份账本累计 117 万 token 重算；②改成 append-only `user/message` 后，派发/结算发生在 `subagent` 工具执行期间，当场追加会夹在 `tool/call` 与 `tool/result` 之间，派生历史破坏工具配对、provider 400「Tool result is missing for tool call」——故注记先排队，等下一个 `loop/pre-step`（步边界）再落账（`session.md` §4「落账时机」）。
+
+**与 dsh 的唯一差异**：dsh 压缩后不补快照（纯拉取），我们补一条——因为本仓缓存规则允许这次免费写入，dsh 没有等价机制。判据随之改：不再要求"任何时候都知道谁在跑"，只要求"压缩后自愈 + 平时可查"。
 
 ---
 
@@ -762,7 +768,7 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 - [x] fork（子智能体）：只带最后一个 `turn/end` 之前的轮；当前 in-flight turn 不带；无完成轮从空开始；前缀只捕获一次；父域三 key 被剥（2026-12-05 审查批）。
 - [x] fork（父会话）：切点前的子智能体连账本一起被复制、header `parentSession` 改写；切点后的不复制；队列 notice 条目被过滤。
 - [x] 删除父会话：运行中子智能体先被 interrupt、句柄收尾，再删目录。
-- [x] 父压缩：压缩后 `subagents/state` 快照仍在模型视野；运行中子智能体不丢。
+- [x] 父压缩：压缩后写一条 `subagents/state` 快照（此时缓存本来就要重算，写入免费），运行中子智能体不丢；平时不推、`list_agents` 可查（2026-12-13 收敛后口径）。
 - [x] 无进展提醒（第二批）：15min 首次、翻倍、上限 4h；提醒进 notice 通道；不杀。
 - [x] 停用兼容：停用 `plugin-subagent` 后，含 `subagent/*` 的旧会话照常打开、卡片照常投影。
 - [x] UI：派发卡（收据一行一词 + “已中断，可续聊”）/ 子会话视图 / 子智能体面板（派发卡本卡）；父时间线不出现子智能体工具行、不出子智能体审批卡。
@@ -855,7 +861,7 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 | 名词              | 「子代理」（自造）                                           | 「子智能体」（dsh 同词）；「子会话」不动（dsh 里子会话 = 会话本身）                                                        |
 | 结算通知正文      | `<subagent-result>` XML 壳（ZCode/opencode 形）              | dsh 句形：总结句 + `Its closing message:` / `It left no closing message.`                                                  |
 | 模型可见三句      | 缺                                                           | 「收齐结果再答复」（指引）、「用用户当前请求的语言」（description 参数）、「最终答复自动送达、父看不到完整过程」（子前导） |
-| fork 带走父域指引 | 三 key 原样抄进子账本                                        | 前缀剥 `subagent/guidance` / `subagent/agents` / `subagents/state`                                                         |
+| fork 带走父域指引 | 三 key 原样抄进子账本                                        | 前缀剥 `subagent/guidance` / `subagent/agents` / `subagents/state` 三 key + `subagent-*` 三 source（2026-12-13 追加式迁移后补）                                                         |
 | 子账本抬头        | 服务端路缺 `parentSession` / `parentToolCallId` / `subagent` | 三字段透传（SDK 路本就正确）                                                                                               |
 | 建立时机          | 派发即建子 harness（撞车窗 + 快照拍早）                      | 建立推迟到 activation 时刻（dsh 名额同步预留的等价收严）                                                                   |
 

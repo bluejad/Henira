@@ -31,11 +31,19 @@ export const SUBAGENT_STILL_RUNNING_MAX = 20;
 export const SUBAGENT_STALL_NOTIFY_MS = 15 * 60 * 1000;
 export const SUBAGENT_STALL_MAX_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
-/** 父压缩子代理快照（subagent.md §7.5）：system/message key，同名最新者胜。
- *  条数上限 20（运行中优先），描述截断 120 码点 */
+/** 父压缩子代理快照（subagent.md §7.5）：追加式 `user/message`（source 标记，投影不产行）。
+ *  条数上限 20（运行中优先），描述截断 120 码点。
+ *  **2026-12-13 缓存铁律**：运行期状态不得再写 `system/message`——适配器把全部系统块
+ *  拼成 `instructions`（请求第 0 位），同名 key 改写 = 指令前缀从中间变化 = 其后整个对话
+ *  按全价重算（实测单次 `349,248 → 0`）。追加式 user 消息前缀只增不改，缓存不失效。 */
 export const SUBAGENT_STATE_KEY = "subagents/state";
 export const SUBAGENT_STATE_MAX = 20;
 export const SUBAGENT_STATE_DESCRIPTION_MAX = 120;
+
+/** 模型专用注记的 `user/message.source`（投影白名单外 → 不产行、只进模型历史） */
+export const SUBAGENT_STATE_SOURCE = "subagent-state";
+export const SUBAGENT_GUIDANCE_SOURCE = "subagent-guidance";
+export const SUBAGENT_AGENTS_SOURCE = "subagent-agents";
 
 /** `wait_agent` 超时（subagent.md §5.5）：缺省 30s，合法区间 10s–60s，越界报错（不钳）。
  *  上限 2026-12-03 从 1h 硬钳到 60s：活体里 GLM 连传 timeoutMs=300000 守着等 2–5 分钟

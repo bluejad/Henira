@@ -79,7 +79,12 @@ export class Projection {
           source === "compaction" ||
           source === "compaction-digest" ||
           source === "subagent-settled" ||
-          source === "subagent-stall"
+          source === "subagent-stall" ||
+          // 子智能体运行期注记（2026-12-13 缓存铁律）：append-only 的模型专用消息，
+          // 只进模型历史，不产用户气泡（同 subagent-settled 姿态）
+          source === "subagent-state" ||
+          source === "subagent-guidance" ||
+          source === "subagent-agents"
         ) {
           return [];
         }

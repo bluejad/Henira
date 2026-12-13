@@ -184,8 +184,11 @@ export function subagentToolsPlugin(): ServiceDefinition {
       const listAgents: ToolDefinition = {
         name: "list_agents",
         description:
-          "List the subagents of this session (running first, newest first) with capacity info, " +
+          "List the subagents of this session (running first, newest first) with capacity info (running/limit), " +
           "plus a non-blocking activity snapshot of each running subagent (last progress time and tools in flight). " +
+          "While you remain active you are notified when a child finishes — there is no need to keep polling. " +
+          "`running` only means a turn is executing; it does not indicate completion, success or failure. " +
+          "After a context compaction, call this to see which subagents are still running. " +
           "Use it to glance at what your subagents are doing without waiting.",
         isConcurrencySafe: true,
         inputSchema: { type: "object", properties: {}, additionalProperties: false },

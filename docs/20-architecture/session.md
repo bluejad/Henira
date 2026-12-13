@@ -76,7 +76,7 @@ interface SessionHeader {
 - **`request/header`** 是**每次模型请求**的快照：`model`（实际能力字段取值）、`params`（温度 / maxTokens 等）、`toolNames`（这次投影给模型的工具名）、`systemPromptHash`（系统消息内容的哈希）。它让 P1 的"任何请求都可重建"成为字面事实；**不含任何凭据**；
 - `assistant/attempt` 记**每次失败 / 中断的流残余**（`content` 是已收到的部分），重试各留一条；永不进模型历史；
 - `tool/*` 的 `origin` 区分主代理与子智能体（`{kind:'subagent', id}`）；`meta` 是带外通道（检查点、引用、图片），不进模型上下文（P4）；
-- `system/message.key`（可选，用拥有者前缀，如 `tasks/state`）：**同名只投影最新一条**——用于"状态提醒"这类会被反复刷新的内容；旧的从模型视野消失、日志里保留（规则见 §4）；
+- `system/message.key`（可选，用拥有者前缀，如 `subagent/agents`）：**同名只投影最新一条**——**只给"全账本写一次"的一次性块用**（基底身份 / 工种表 / 派发指引 / 规划纪律）。**写入后不得再写同名 key**：同名刷新 = 指令前缀从中间变化 = 其后整个对话按全价重算（2026-12-13 实测，§4 写入门槛）。运行期会变的状态改走**追加式 `user/message` + `source` 标记**（投影白名单外 → 不产行、只进模型历史），不再用 key 覆盖；
 - `user/message.attachments[].path` **必须相对会话目录**（如 `attachments/<seq>/<文件名>`），禁止绝对路径、禁止嵌 `sessionId`——fork 零改写的前提；
 - 附件在**宿主入口统一校验**（定稿 · 2026-11-13）：单文件 20MB、图片 5MB、单条消息总量 50MB、个数 ≤100（经验值，经配置可调）；超限整条拒收并提示；
 - `usage` 只记在 `step/end`（一次请求周期一份），不在 `assistant/message` 重复；`finishReason` 只在 `assistant/message`；
@@ -136,9 +136,15 @@ interface SessionHeader {
 
 **系统提示的组装（定稿 · 2026-11-13）**：
 
-- **机制不新增**：系统提示 = 流水账里的 `system/message` 消息——各插件自注自的块、`key` 防重复（同名最新），账本本身就是组装结果（标记防重复 + 原地刷新）；
+- **机制不新增**：系统提示 = 流水账里的 `system/message` 消息——各插件自注自的块、账本本身就是组装结果；
+- **铁律：`system/message` 是 append-only 的一次性块**（2026-12-13 缓存实测加锁，**取代旧口径"同名最新者胜"**——旧口径本身是错的，它把旧块从历史中间抽走、新块塞到末尾，等于原地改写指令前缀）。llm 适配器把**全部** `system/message` 拼成一个 `instructions` 串（`plugins/llm/src/messages.ts:14-19`，注入点 `plugins/llm/src/service.ts:48,66`），它落在请求的**第 0 个 token 位置**——**任何一条系统块增删改，前缀从第一个 token 起就对不上，其后整个对话按全价重算**。三条边界：
+  - **允许**：会话首个 LLM 请求之前写定的一次性块（基底身份 / 工种表 / 派发指引 / 规划纪律），写完即永不再写同名 key；
+  - **禁止**：用同名 key 刷新运行期状态（派发/结算/进度这类会变的内容）；
+  - **运行期状态的正道**：**追加式 `user/message` + `source` 标记**（投影白名单外 → 不产行、只进模型历史），或 `loop/pre-step` 尾部注入并包 `<system-reminder>`（[dsh] `packages/todo/tool-todo/src/reminder.ts:163-175`、[zcode] `runtime/helpers/provider-mid-conversation-system.ts:163-175`：提醒一律是尾部 user 消息）。追加式前缀只增不改，缓存不失效。**落账时机有硬约束**：该 user 消息**不得落在 `tool/call` 与 `tool/result` 之间**——派生会变成 assistant(tool_calls) → user → tool，破坏工具配对，provider 直接 400「Tool result is missing for tool call」（2026-12-13 活体实锚）。派发 / 结算这类发生在工具执行期间的状态更新，必须**排队到下一个 `loop/pre-step`**（步边界，必无在飞调用）再落账，并随该步请求一并可见。
+  - **唯一例外**：压缩之后允许写一次——替换区间已改写历史，缓存本来就要重算（§4「压缩后重注入」）。
+  - **实测底账**（真 key，40 份账本，会话内配对，已剔除压缩干扰）：系统块写入后的首个请求 16 次里 12 次缓存归零（75%），无写入的 370 次里 37 次（10%）；归因 11×`subagents/state` + 1×`subagent/agents`，累计 **1,175,168 token** 重算，最贵一次 `349,248 → 0`；
 - **基底身份归官方 loop 插件**：会话初始化注入一条基底 `system/message`（"你是谁"）；换 loop 者自担基底。P9-3 的"零用户可见文案"不禁给模型看的提示词——dsh `system-prompt` 包、OpenCode `system.txt` 都在引擎侧带提示词；
-- **块顺序 = `seq` 顺序**（先注在前），天然稳定——顺序稳定 = 前缀逐字节稳定 = 模型厂商缓存命中（OpenCode 按共享度排序 `context.ts:162-164`、Claude Code 缓存边界标记，多家实证）；
+- **块顺序 = `seq` 顺序**（先注在前），天然稳定——顺序稳定 = 前缀逐字节稳定 = 模型厂商缓存命中（OpenCode 按共享度排序 `context.ts:162-164`、Claude Code 缓存边界标记，多家实证）；**但"稳定"要求内容也稳定**：同名 key 刷新 = 块内容变了 = 它之后（含全部消息）全部失效，上条实测即此；
 - **压缩不碰头部系统块**：替换区间不得覆盖会话头部连续的 system 块（保前缀缓存；compaction 设计文档的硬约束之一）。
 
 ## 5. JSONL 持久化（已定）
@@ -157,5 +163,5 @@ interface SessionHeader {
 - 切点落在回合中间时（复制出的前缀有 `turn/start` 无 `turn/end`），**在末尾补写 `turn/end{reason:'forked'}`**，让新会话从自洽状态开始；
 - **切点处的悬挂工具调用一并收口（D-085 / R202）**：开回合内每个有 `tool/call` 无 `tool/result` 的调用，在 `turn/end{forked}` **之前**逐个追加合成 `tool/result`（`isError: true`、`durationMs: 0`，英文文案说明「分叉点后父会话可能已完成该调用，不要盲目重试」）；不补 `step/end`（无读者要求）。源会话不动——子账本因此自洽，任何消费者重放都不需要理解悬挂，模型历史也不依赖派生的孤儿兜底；
 - **复制而非引用**：新会话不依赖源文件，源会话被删也不影响；代价是文本重复，可接受（会话远小于检查点）；
-- 会话目录内的附件、子智能体记录、侧问、计划与任务文件随目录复制，相对路径原样有效；**子智能体只复制切点前已委托的**（`subagent/start` 落在切点之前的连子账本随走、子账本 header 的 `parentSession` 改写为新父；切点后委托的不复制——新父账本里没有委托记录，复制过去会成孤儿）；嵌套侧问的新 header 写入新的 `parentSession`；分叉点早于最新状态时，`plans/` 与 `tasks/` 按日志重建到分叉点（见 [data-directory.md](./data-directory.md) §2.2）；
+- 会话目录内的附件、子智能体记录、侧问随目录复制，相对路径原样有效；**子智能体只复制切点前已委托的**（`subagent/start` 落在切点之前的连子账本随走、子账本 header 的 `parentSession` 改写为新父；切点后委托的不复制——新父账本里没有委托记录，复制过去会成孤儿）；嵌套侧问的新 header 写入新的 `parentSession`；**任务清单随账本前缀复制天然一致**（`todo/*` 事件在账本内，无独立文件——D-099），fork 到更早位置时清单即切点时刻的状态，无需额外重建（原"plans/ 与 tasks/ 按日志重建"随 D-063 文件方案一并取消）。
 - **replay**：把日志重放给消费者（UI 回放、调试、未来评测输入）——同一套 `applyEvent(visitor)` 机制。

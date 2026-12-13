@@ -302,9 +302,10 @@ describe("replay", () => {
 });
 
 describe("seedForkLedger 剥父域系统提示（2026-12-05 收口审查 ④）", () => {
-  it("subagent/guidance / subagent/agents / subagents/state 三 key 不进子账本；其余事件原样", async () => {
+  it("三个父域 key 与三个 subagent-* source 不进子账本；其余事件原样", async () => {
     // 活体实锚：fork 子代理自称「能看到」父域的子代理上下文——三 key 是父会话的派发
-    // 记忆，子会话挂载时会自己写新的，带着旧的进场 = 泄漏
+    // 记忆，子会话挂载时会自己写新的，带着旧的进场 = 泄漏。2026-12-13 缓存铁律把三个
+    // 注记从 system/message 迁到 append-only user/message（source 标记），剥离语义不变
     const targetDir = path.join(root, "child-seed");
     const header = { version: 1 as const, id: "run-seed", createdAt: 1, cwd: root };
     const mk = (key: string, content: string) => ({
@@ -313,16 +314,25 @@ describe("seedForkLedger 剥父域系统提示（2026-12-05 收口审查 ④）"
       type: "system/message",
       data: { turn: "t1", step: 1, key, content },
     });
+    const mkNote = (source: string, content: string) => ({
+      seq: 0,
+      time: 1,
+      type: "user/message",
+      data: { turn: "t1", step: 1, source, content },
+    });
     const sourceEvents = [
       { seq: 1, time: 1, type: "user/message", data: { turn: "t1", step: 0, content: "hi" } },
       mk("subagent/guidance", "parent guidance"),
       mk("subagent/agents", "parent kinds"),
       mk("subagents/state", "parent state"),
       mk("subagent/other", "keep me"),
+      mkNote("subagent-guidance", "parent note guidance"),
+      mkNote("subagent-state", "parent note state"),
+      mkNote("send", "hello"),
       { seq: 6, time: 2, type: "turn/start", data: { turn: "t1" } },
       { seq: 7, time: 3, type: "turn/end", data: { turn: "t1", reason: "completed" } },
     ].map((event, i) => ({ ...event, seq: i + 1 }));
-    await seedForkLedger({ targetDir, header, sourceEvents, atSeq: 7 });
+    await seedForkLedger({ targetDir, header, sourceEvents, atSeq: 10 });
     const raw = await fs.readFile(path.join(targetDir, "session.v1.jsonl"), "utf8");
     const lines = raw.split("\n").filter((line) => line.trim() !== "");
     expect(lines[0]).toBe(JSON.stringify(header)); // 首行 header 原样
@@ -335,10 +345,14 @@ describe("seedForkLedger 剥父域系统提示（2026-12-05 收口审查 ④）"
       .filter((event) => event.type === "system/message")
       .map((event) => event.data.key);
     expect(keys).toEqual(["subagent/other"]); // 三个父域 key 被剥、无关 key 保留
-    expect(events.some((event) => event.type === "user/message")).toBe(true);
+    // 父域注记（subagent-* source）被剥；普通用户消息保留
+    const userTexts = events
+      .filter((event) => event.type === "user/message")
+      .map((event) => (event as unknown as { data: { content: string } }).data.content);
+    expect(userTexts).toEqual(["hi", "hello"]);
     expect(events.some((event) => event.type === "turn/end")).toBe(true);
     // seq 保原值留空洞（读路不依赖连续 seq；store 追加按 lastSeq+1 单调）
     const seqs = events.map((event) => (event as unknown as { seq: number }).seq);
-    expect(seqs).toEqual([1, 5, 6, 7]);
+    expect(seqs).toEqual([1, 5, 8, 9, 10]);
   });
 });

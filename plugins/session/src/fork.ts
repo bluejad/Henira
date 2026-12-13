@@ -9,8 +9,11 @@ import {
   type SessionEvent,
   type SessionHeader,
   SUBAGENT_AGENTS_KEY,
+  SUBAGENT_AGENTS_SOURCE,
   SUBAGENT_GUIDANCE_KEY,
+  SUBAGENT_GUIDANCE_SOURCE,
   SUBAGENT_STATE_KEY,
+  SUBAGENT_STATE_SOURCE,
 } from "@henira/protocol";
 import { atomicWriteFile } from "./atomic.js";
 import { acquireSessionLock, SESSION_LOCK_FILE } from "./lock.js";
@@ -24,6 +27,14 @@ const FORK_STRIP_KEYS = new Set<string>([
   SUBAGENT_GUIDANCE_KEY,
   SUBAGENT_AGENTS_KEY,
   SUBAGENT_STATE_KEY,
+]);
+
+/** fork 种子同样剥离的父域 user/message source（2026-12-13 缓存铁律改追加式后新增）：
+ *  三个注记从 system 块迁到这里，剥离语义不变——父会话的派发记忆不随 fork 进场 */
+const FORK_STRIP_SOURCES = new Set<string>([
+  SUBAGENT_GUIDANCE_SOURCE,
+  SUBAGENT_AGENTS_SOURCE,
+  SUBAGENT_STATE_SOURCE,
 ]);
 
 export class ForkCutOutOfRangeError extends Error {
@@ -76,6 +87,10 @@ export async function seedForkLedger(opts: SeedForkOptions): Promise<void> {
       !(
         event.type === "system/message" &&
         FORK_STRIP_KEYS.has(String((event.data as { key?: unknown }).key ?? ""))
+      ) &&
+      !(
+        event.type === "user/message" &&
+        FORK_STRIP_SOURCES.has(String((event.data as { source?: unknown }).source ?? ""))
       ),
   );
   await fs.mkdir(opts.targetDir, { recursive: true });

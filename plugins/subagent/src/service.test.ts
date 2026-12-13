@@ -556,25 +556,53 @@ describe("subagent 服务件（M5 批 1）", () => {
     await harness.dispose();
   });
 
-  it("subagents/state：派发与结算刷新同名 system/message（压缩后模型仍知道谁在跑）", async () => {
+  it("subagents/state：派发/结算不推运行态（对齐 dsh「平时可查」），压缩后写一条快照", async () => {
     const { harness, events } = mountHost();
     await harness.start();
     const cx = asHeniraContext(harness.context);
     const service = cx.get("subagents");
     await service.dispatch(dispatchInput());
-    const latest = (): string | undefined => {
-      let content: string | undefined;
-      for (const event of events) {
-        if (event.type !== "system/message") continue;
-        if (event.data.key !== "subagents/state") continue;
-        content = String(event.data.content ?? "");
-      }
-      return content;
-    };
-    expect(latest()).toContain("agent-1");
-    expect(latest()).toContain("running");
+    const snapshots = (): string[] =>
+      events
+        .filter((event) => event.type === "user/message" && event.data.source === "subagent-state")
+        .map((event) => String(event.data.content ?? ""));
+    expect(snapshots()).toHaveLength(0); // 派发不推
     await service.interrupt("agent-1", "model");
-    await waitUntil(() => latest()?.includes("cancelled") === true);
+    expect(snapshots()).toHaveLength(0); // 结算也不推
+    // 压缩后写一条：此时替换区间已改写历史，缓存本来就要重算，写入是免费的
+    cx.events.emit("compaction/active", { active: false });
+    await waitUntil(() => snapshots().length === 1);
+    expect(snapshots()[0]).toContain("agent-1");
+    expect(snapshots()[0]).toContain("cancelled");
+    // 每次压缩都重发（force）：内容相同也不跳过——旧快照可能已被替换区间遮蔽
+    cx.events.emit("compaction/active", { active: false });
+    await waitUntil(() => snapshots().length === 2);
+    // 缓存铁律：本件全程不写 system/message（那条路会让指令前缀从中间变化）
+    expect(events.some((event) => event.type === "system/message")).toBe(false);
+    await harness.dispose();
+  });
+
+  it("subagents/state：从没用过子智能体时压缩不写空快照", async () => {
+    const { harness, events } = mountHost();
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    // 守卫在 appendModelNote 之前同步返回：无需等待异步链，立即断言即可
+    cx.events.emit("compaction/active", { active: false });
+    // 若守卫被删，写入会走 Promise 链——给两个宏任务窗口，负向断言才咬得住回归
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(
+      events.filter(
+        (event) => event.type === "user/message" && event.data.source === "subagent-state",
+      ),
+    ).toHaveLength(0);
+    // 压缩还在进行中（active:true）也不写
+    cx.events.emit("compaction/active", { active: true });
+    expect(
+      events.filter(
+        (event) => event.type === "user/message" && event.data.source === "subagent-state",
+      ),
+    ).toHaveLength(0);
     await harness.dispose();
   });
 });
@@ -966,17 +994,17 @@ describe("建立推迟与恢复对齐（2026-12-05 收口审查批）", () => {
     await harness.dispose();
   });
 
-  it("⑫并发派发指引只写一份：guidance / agents 各恰一条 system/message", async () => {
+  it("⑫并发派发指引只写一份：guidance / agents 各恰一条 user/message", async () => {
     const { harness, events } = mountHost();
     await harness.start();
     const cx = asHeniraContext(harness.context);
     const service = cx.get("subagents");
     await Promise.all(Array.from({ length: 10 }, () => service.dispatch(dispatchInput())));
     const guidance = events.filter(
-      (event) => event.type === "system/message" && event.data.key === "subagent/guidance",
+      (event) => event.type === "user/message" && event.data.source === "subagent-guidance",
     );
     const agents = events.filter(
-      (event) => event.type === "system/message" && event.data.key === "subagent/agents",
+      (event) => event.type === "user/message" && event.data.source === "subagent-agents",
     );
     expect(guidance).toHaveLength(1); // 旧实现并发判等各判旧值：×2
     expect(agents).toHaveLength(1); // 旧实现：×3
