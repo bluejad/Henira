@@ -15,6 +15,7 @@ export { GlobCard, GrepCard } from "./search.js";
 export * from "./shell.js";
 export { SubagentControlCard } from "./subagent-control.js";
 export { TerminalCard } from "./terminal.js";
+export { TodoCard } from "./todo-card.js";
 export { WebFetchCard } from "./web-fetch.js";
 export { WebSearchCard } from "./web-search.js";
 export { WriteCard } from "./write.js";

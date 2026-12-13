@@ -203,6 +203,17 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
     void frames;
   });
 
+  it("出厂默认装配注册 todo_write（接线锁：defaultPreset 有条目 ≠ 内置工厂真装上——两份同构 switch 缺 case 时 default 分支静默跳过，2026-12-13 活体前查获）", async () => {
+    const handle = await form.make([[mockText("好的"), mockFinish("stop")]]);
+    const session = await handle.facade.createSession();
+    await handle.facade.prompt(session.id, "列个清单");
+    const requests = await waitFor(() => {
+      const list = handle.mockRequests();
+      return list.length >= 1 ? list : undefined;
+    }) as { tools: { name: string }[] }[];
+    expect(requests[0].tools.some((t) => t.name === "todo_write")).toBe(true);
+  });
+
   it("会话 updatedAt 随活动推进（R189：列表排序真源，不再停在建会话时刻）", async () => {
     const { facade } = await form.make([[mockText("回复正文"), mockFinish("stop")]]);
     const session = await facade.createSession();

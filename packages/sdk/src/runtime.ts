@@ -58,6 +58,7 @@ import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
 import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
 import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
+import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
   type AgentHostService,
@@ -288,6 +289,10 @@ function builtinDefinition(
     }
     case "plugin-subagent-tools":
       return entry.definition ?? subagentToolsPlugin();
+    case "plugin-todo":
+      // 任务清单（D-099 / todo.md）：外圈官方件——defaultPreset 在册，工厂在此注册；
+      // 缺 case 会走 default 静默跳过（工具不注册但 /api/plugins 照数清单，假绿）
+      return entry.definition ?? todoPlugin();
     default:
       if (entry.definition !== undefined) return entry.definition;
       console.warn(`[sdk] 插件：清单条目 "${entry.id}" 无 definition——跳过`);

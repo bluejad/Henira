@@ -31,7 +31,7 @@ Offline demo: built-in mock model, no API key required. Open the address printed
 - **事件溯源会话**：JSONL 账本、回放、fork；模型历史派生而非存储。Event-sourced sessions: JSONL ledger, replay, fork; model history is derived, not stored.
 - **双形态 SDK**：进程内 runtime 与远端 client，同一门面同一行词表。Dual-form SDK: in-process runtime and remote client, one facade, one row vocabulary.
 - **HTTP + SSE 宿主**：REST + 流式行投影 + 断档不猜的重连协议。HTTP + SSE host: REST, streaming row projection, gap-free reconnect protocol.
-- **19 个官方插件**：fs / shell / web 搜索与抓取 / 压缩 / MCP / 审批 / 提问 / 熔断；全部可整包替换。19 official plugins: fs, shell, web search & fetch, compaction, MCP, approval, ask-user, breaker — all replaceable as whole packages.
+- **20 个官方插件**：fs / shell / web 搜索与抓取 / 压缩 / MCP / 审批 / 提问 / 熔断 / 任务清单；全部可整包替换。20 official plugins: fs, shell, web search & fetch, compaction, MCP, approval, ask-user, breaker, todo — all replaceable as whole packages.
 - **可嵌入 Web 界面**：React + `createWebApp(client)`；官方界面本身也是插件。Embeddable web UI: React + `createWebApp(client)`; the official UI is itself a plugin.
 - **插件规范**：版本目录 + 内容包 + `engine/` 代码槽；手动安装，无市场入口（v0.1.0）。Plugin spec: version directories, content packs, `engine/` code slot; manual install, no marketplace entry (v0.1.0).
 

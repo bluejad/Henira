@@ -4,7 +4,7 @@
 > 回答一个问题：Henira 跑起来以后，数据放哪、谁写、能不能删。
 > 设计输入：公开实现的存储层对照——Claude Code 的 per-cwd 项目目录、dsh 会话存储、OpenCode 全局 + 项目分家（D-004 / D-047）。
 >
-> **落码现状（2026-12-02 反向核对）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/<version>/`、`plugins-data/<id>/`（管理面占用展示 / 显式删除；仍无生产写者）。**计划未落码** = `meta.json`（预留）、`attachments/`、`subagents/`、`sidechats/`、`plans/`、`tasks/`、`memory/`、`checkpoints/`（只读删不写）、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读；当前无生产写者。
+> **落码现状（2026-12-02 反向核对）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/<version>/`、`plugins-data/<id>/`（管理面占用展示 / 显式删除；仍无生产写者）。**计划未落码** = `meta.json`（预留）、`attachments/`、`subagents/`、`sidechats/`、`memory/`、`checkpoints/`（只读删不写）、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读；当前无生产写者。**D-099 修订（2026-12-13）**：原计划的 `plans/` `tasks/` 目录**取消**——任务清单改落会话账本 `todo/*` 事件（§2.2）。
 
 ---
 
@@ -43,11 +43,6 @@
 │       │       │   └─ <runId>.jsonl
 │       │       ├─ sidechats/         # 本会话的侧问（计划，M5）
 │       │       │   └─ <sideChatId>/  #   嵌套小会话，结构与会话目录相同
-│       │       ├─ plans/             # 本会话的计划（计划，M5）
-│       │       │   ├─ index.json     #   计划清单：slug / active / createdAt
-│       │       │   └─ <slug>.md      #   计划正文（纯 markdown）
-│       │       ├─ tasks/             # 本会话的任务（计划，M5）
-│       │       │   └─ <id>.json      #   一个任务一个文件
 │       │       ├─ queue.json         # 忙时排队条目（D-045；tmp+rename 原子重写，进场/直发时移除并落账）
 │       │       ├─ artifacts/         # 工具输出 spill（>`<callId>.txt`；E4 输出截断落盘）
 │       │       ├─ session.lock       # 单写者锁（O_EXCL + PID 存活；session 插件持有）
@@ -84,68 +79,28 @@
 | 附件         | `attachments/`（计划，未落码）                                                                                                                            | 文件，被日志用相对路径引用                                                             |
 | 工具输出溢出 | `artifacts/<callId>.txt`                                                                                                                                  | 截断 spill（头部预览进 content 尾注、完整输出落盘；ToolContext.artifactsDir，M4 批 A） |
 | 另一条对话   | `subagents/<runId>/`（已落码 M5 批 1：一目录一子会话——`session.v1.jsonl` + `meta.json` + 子 loop 自己的 `queue.json`）、`sidechats/<sideChatId>/`（计划） | 各自一份日志                                                                           |
-| 当前状态文件 | `plans/`、`tasks/`（计划）、`queue.json`（已落码）                                                                                                        | `plans/` `tasks/` 计划写者 = 任务服务（D-049）；`queue.json` = loop 插件（D-045）      |
+| 当前状态文件 | `queue.json`（已落码）；任务清单 = 账本 `todo/*` 事件（D-099，无独立文件）                              | `queue.json` = loop 插件（D-045）；todo 写者 = todo 插件经账本（D-099）               |
 | 界面绑定状态 | `ui-state.json`（本会话）＋ `state/ui.json`（全局上次选中）                                                                                               | 整份原子重写、不进事件账本；写者 = web 宿主经 server（D-063，已落码）                  |
 
 - **路径一律相对会话目录**（禁止绝对路径、禁止嵌 `sessionId`）——删除会话 = 删一个目录，fork = 复制一个目录，零路径改写；工具输出截断的 `truncated.path` 同规则（R202 起写 `artifacts/<callId>.txt`，尾注同用相对路径）；
-- **侧问就是一个挂在主问上的主问**：`sidechats/<sideChatId>/` 是嵌套的小会话目录，结构与会话目录完全相同（自己的日志、`meta.json`、附件、计划、任务），header 的 `parentSession` 指向父会话。它不能并进主日志——侧问有独立的消息历史与独立的循环，常与主对话同时进行；混写会让主日志不再是一条直线，回合成对、压缩区间、崩溃补收尾全部要按线程重做；
+- **侧问就是一个挂在主问上的主问**：`sidechats/<sideChatId>/` 是嵌套的小会话目录，结构与会话目录完全相同（自己的日志、`meta.json`、附件），header 的 `parentSession` 指向父会话。它不能并进主日志——侧问有独立的消息历史与独立的循环，常与主对话同时进行；混写会让主日志不再是一条直线，回合成对、压缩区间、崩溃补收尾全部要按线程重做；
 - **子智能体记录**是父会话派出的分身留下的日志，同一 JSONL 格式，**一个子会话一个目录**（M5 批 1 落码，[subagent.md](./subagent.md) §12.2——SessionStore 按目录取单写者锁；子智能体不进顶层会话列表，删父会话 = 先收尾子智能体再删整棵目录）；
-- **设计依据**：附件、子智能体记录、侧问、任务、计划全部是**会话级数据**，跟着会话目录走——删除 / fork 只动一个目录、相对路径零改写；把它们放项目级目录则每个消费者都要按 `sessionId` 过滤。侧问做成嵌套小会话后，"没有父目录就没有侧问"，孤儿残渣结构上不可能出现。
+- **设计依据**：附件、子智能体记录、侧问全部是**会话级数据**，跟着会话目录走——删除 / fork 只动一个目录、相对路径零改写；把它们放项目级目录则每个消费者都要按 `sessionId` 过滤。侧问做成嵌套小会话后，"没有父目录就没有侧问"，孤儿残渣结构上不可能出现。任务清单原也按会话级文件设计（D-063），**D-099 改定落账本事件**——账本本身即会话级（随目录走），且省掉第二份存储。
 - **界面绑定状态**（D-063，已落码·界面持久化批 2026-11-18；rightPanel/rightWidth/模型·思考会话级记忆随三栏骨架批接线）：草稿 / 面板宽度 / 右栏 tab 引用 / 会话级模型·思考档·权限模式记忆（composer 回填用——权威在每次请求携带，引擎无会话态；账本 request/header.params 记每回合实际生效档，turn/start 记每回合权限档——D-080）住会话目录 `ui-state.json`——"和各自会话绑定"由目录生命周期天然保证（删会话随整树走）；跨会话的"上次选中"住全局 `state/ui.json`。两者都不进事件账本（状态是"现在的样子"不是历史，同 queue.json 先例）；右栏 tab 只存引用（插件 id + 面板 id；预览 tab = 文件 path+rowId / 图片 URL src）——data: 内联图是内容不是引用，宿主落盘前剔除（只活在本页内存，R189）；预览正文同样不落任何文件（R190 工作区读取端点 `GET /api/sessions/:id/file` 只读响应、不写 ui-state / 插件数据区；行翻页出窗后按 path 现场重读）；插件内部状态归 `plugins-data/<id>/`；一个 owner 一个文件，绝不两个写者整份重写同一文件（§2.2 同规矩）。折叠组**不入档**（用户裁决 2026-11-18）：刷新 / 重启只展开选中会话所在组、其余组收起；平时的折叠 / 展开是纯本地临时态。
 - **重启续聊（懒挂载 attach，已落码 2026-11-18）**：serve 重启后磁盘历史会话的只读路径（列表 / 快照 / rows / ui-state）走磁盘兜底照旧；首次**写**操作（prompt / steer / interrupt / approvals / files）按需重建运行体（定位会话目录 → 读账本头核验 id/cwd → 装配 harness → 投影从账本补账，含崩溃补写行）——会话目录自身就是重建的全部输入（本节"同生共死"的另一面）；同一活进程在订即幂等返回，另一活进程持 `session.lock` → 409 `session_busy`。
 
-### 2.2 计划与任务文件（2026-11-12）
+### 2.2 任务清单 = 账本事件（D-099 修订，2026-12-13）
 
-任务 / 计划字段为通用清单结构（id / planId / status / 子项），取舍见下。
+原设计（2026-11-12，D-063）为独立文件：`tasks/<id>.json`（一个任务一个文件）+ `plans/index.json` + `plans/<slug>.md`。**D-099 裁剪后作废**：plan 不做、清单合一为 todo 且**变更直接落会话账本 `todo/*` 事件**，不建任何独立文件/目录。
 
-**`tasks/<id>.json`**——一个任务一个文件：
+- **写入通道**：模型经 `todo_write` 工具**全量重写**（无增量 op、无 id 字段——四家实证零例外），每次调用追加一行 `todo/*` 事件；账本是唯一存储，"当前清单" = 事件重放（key 去重最新者胜，与 derive 同通道）；
+- **无第二份存储**：原文件方案的两难（"日志照记 + 文件是现在的样子"需双向同步）随文件取消而消失——账本既是历史也是现状；
+- **崩溃 / fork / 回滚**：全部白捡账本既有能力（半行截断恢复、前缀复制带清单、重放重建到任意点）；
+- **回合打断不自动收口**：未竟条目原样保留（自动收口 = 编造事实），新回合由 todo 插件向模型**重注入权威态**（借 ZCode "Current session todo state (authoritative)" 同款），模型见面自行收口；
+- **一条主线**：同一时刻最多一条活动主线（D-041 判据沿用）；
+- **催更 cadence**：模型 N 步未更新清单时注入提醒（dsh 64 步 / ZCode 10 轮实证，间隔值随设计文档定稿）。
 
-```json
-{
-  "id": "t-pmg424s8",
-  "planId": "tang-poets",
-  "status": "in_progress",
-  "active": true,
-  "description": "写诗人介绍",
-  "subtasks": [
-    { "id": "sub-0", "content": "读现有体例", "status": "completed" },
-    { "id": "sub-1", "content": "写李白", "status": "todo" }
-  ],
-  "createdAt": "2026-11-12T05:38:18.220Z",
-  "updatedAt": "2026-11-12T05:46:38.260Z"
-}
-```
-
-- `planId` 可选：挂在计划下的任务才有，独立任务没有；
-- 任务状态：`todo` · `in_progress` · `completed` · `blocked`；子项状态：`todo` · `in_progress` · `completed` · `skipped`；
-- 刻意不设两样：`sessionId`（文件已在该会话目录里，留着 fork 后要逐个改写）与 `path`（派生的绝对路径，本就不该落盘）。
-
-**`plans/<slug>.md`**——计划正文，纯 markdown，不含任何元数据。
-
-**`plans/index.json`**——计划清单：
-
-```json
-{
-  "version": 1,
-  "plans": [{ "slug": "tang-poets", "active": true, "createdAt": "2026-11-12T05:30:00.000Z" }]
-}
-```
-
-**会话文件里刻意不留的字段**：
-
-| 会话文件字段 | 每项内容                                         | Henira                                                                                                                                         |
-| ------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tasks[]`    | `id`, `sessionId`, `planId?`, `active`           | **不设**——四个字段任务文件里全有；`tasks/` 只装本会话的任务，列目录即清单（"全项目任务混在一个目录、读完再按 `sessionId` 过滤"的做法才需要它） |
-| `plans[]`    | `id`, `slug`, `sessionId`, `active`, `createdAt` | 搬到 `plans/index.json`（去掉 `sessionId`；`id` 与 `slug` 重复，只留 `slug`）                                                                  |
-
-不放 `meta.json`：那是 session 插件的文件，两个插件各自整份重写同一个文件会互相覆盖。
-
-**规则**：
-
-1. **任务服务（`plugin-tasks` 服务件，D-049）是这两个目录的唯一写者**——计划 / 任务工具件、界面操作、第三方插件一律经任务服务落盘；不支持手工改文件；
-2. **同一时刻只有一条主线**：最多一个激活计划、一个激活任务；历史保留，可再激活；
-3. **日志照记**：每次改动照样落会话日志，工具结果里带改动后的状态——日志仍是事实源，这两个目录是"现在的样子"；
-4. **对不上时按日志重建**：崩溃残留、回滚、分叉到更早位置时，把这两个目录重建到日志对应的那一刻。
+原 `tasks/<id>.json` / `plans/` 的字段取舍细则（id / planId / subtasks / 状态枚举等）随文件方案一并作废；todo 条目形状（content / status 等）随 [todo 设计文档](./todo.md) 定稿。
 
 ### 2.3 全局设置 settings.json（D-015）
 
@@ -225,7 +180,7 @@
 
 ## 5. 每类数据的写者与生命周期
 
-> **落码状态**：`meta.json` / `attachments/` / `subagents/` / `sidechats/` / `plans/` / `tasks/` / `memory/` / `checkpoints/` / `logs/` / `cache/` 当前无生产写者（计划件，随 M5/M6 或发布后落地）；`plugins-data/` 管理面读面/删除已落码、仍无生产写者；已落码行见 §1 顶部注。
+> **落码状态**：`meta.json` / `attachments/` / `subagents/` / `sidechats/` / `memory/` / `checkpoints/` / `logs/` / `cache/` 当前无生产写者（计划件，随 M5/M6 或发布后落地；`plans/` `tasks/` 已随 D-099 取消——任务清单落账本事件）；`plugins-data/` 管理面读面/删除已落码、仍无生产写者；已落码行见 §1 顶部注。
 
 | 数据                | 写者                                                       | 变不变                      | 删除影响                                      |
 | ------------------- | ---------------------------------------------------------- | --------------------------- | --------------------------------------------- |
@@ -234,7 +189,7 @@
 | `attachments/`      | session 插件                                               | 新增                        | 丢附件引用                                    |
 | `subagents/`        | subagent 插件                                              | 只追加                      | 丢子智能体过程记录，主会话还在                |
 | `sidechats/`        | session 插件（侧问即小会话）                               | 同会话目录                  | 丢该侧问，主会话还在                          |
-| `plans/` · `tasks/` | 任务服务（plugin-tasks，D-049；计划 / 任务工具件经它写入） | 增删改（原子重写）          | 丢计划 / 任务的当前状态（可按日志重建）       |
+| `todo/*` 事件       | todo 插件（经账本 append，D-099）                          | 只追加（账本内）            | 清单状态随账本保留（重放重建，无独立文件）    |
 | `queue.json`        | loop 插件（忙时排队，D-045）                               | 增删（tmp+rename 原子重写） | 丢排队条目（未发送的用户消息）                |
 | `ui-state.json`     | web 宿主（经 server REST 整份收写，D-063）                 | 常改（整份原子重写）        | 丢界面态（草稿 / tab / 宽度），会话还在       |
 | `memory/`           | memory 插件                                                | 偶尔改                      | 丢项目记忆                                    |
@@ -261,7 +216,7 @@
 | 操作（网页界面） | 删除范围                                                                                                                     | 不删什么                             |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | 删除项目         | `projects/<key>/` + `checkpoints/<key>/` + `projects.json` 条目                                                              | 插件、全局配置、全局记忆             |
-| 删除会话         | `projects/<key>/sessions/<sessionId>/` 整个目录（含 meta、attachments、subagents、sidechats、plans、tasks、queue、ui-state） | 其他会话、项目记忆                   |
+| 删除会话         | `projects/<key>/sessions/<sessionId>/` 整个目录（含 meta、attachments、subagents、sidechats、queue、ui-state；todo 清单在账本内随目录走） | 其他会话、项目记忆                   |
 | 卸载插件         | `plugins/<id>/`（用户级或项目级）；`plugins-data/<id>/` 默认保留，数据区可单独显式删除（D-029）                              | 其他插件、配置、插件数据（默认保留） |
 | 清空缓存         | `cache/`（**未落码**；无该目录与操作）                                                                                       | 一切用户数据                         |
 | 回收检查点       | `checkpoints/<key>/objects/` 中无引用的 blob（**未落码**；当前只随项目删除清理）                                             | 会话、manifest 引用的 blob           |

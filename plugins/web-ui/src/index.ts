@@ -9,6 +9,7 @@ export {
   defaultApprovalViews,
   defaultChainEntries,
   defaultComposerBar,
+  defaultComposerDockExtras,
   defaultComposerSeats,
   defaultParts,
   defaultPreviewViews,
@@ -52,6 +53,7 @@ export { DetailPane, DisclosureRow, type DisclosureRowProps, Pill } from "./part
 export { SessionList } from "./parts/session-list.js";
 export { SettingsModal } from "./parts/settings-modal.js";
 export { SlotBoundary } from "./parts/slot-boundary.js";
+export { TodoDock } from "./parts/todo-dock.js";
 export {
   AskUserCard,
   buildDiffRows,

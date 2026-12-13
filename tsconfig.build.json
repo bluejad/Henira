@@ -83,6 +83,9 @@
       "path": "plugins/compaction"
     },
     {
+      "path": "plugins/todo"
+    },
+    {
       "path": "plugins/web-ui"
     }
   ]

@@ -53,6 +53,7 @@
     "@henira/plugin-shell-tools": "workspace:*",
     "@henira/plugin-subagent": "workspace:*",
     "@henira/plugin-subagent-tools": "workspace:*",
+    "@henira/plugin-todo": "workspace:*",
     "@henira/plugin-tools": "workspace:*",
     "@henira/protocol": "workspace:*"
   },

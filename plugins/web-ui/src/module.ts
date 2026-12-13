@@ -18,6 +18,7 @@ import { OfficialPreviewView, PREVIEW_WILDCARD_SLOT } from "./parts/preview.js";
 import { QueueDock } from "./parts/queue-dock.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { SessionList } from "./parts/session-list.js";
+import { TodoDock } from "./parts/todo-dock.js";
 import {
   AskUserCard,
   EditCard,
@@ -27,6 +28,7 @@ import {
   ReadCard,
   SubagentControlCard,
   TerminalCard,
+  TodoCard,
   WebFetchCard,
   WebSearchCard,
   WriteCard,
@@ -62,6 +64,12 @@ export const defaultComposerSeats: Record<string, WebPart> = {
   "composer.dock": QueueDock,
 };
 
+/** composer.dock 追加官方条目（todo 批 2026-12-13，todo.md §9）：TodoDock 任务进度条，
+ *  order −10 排 QueueDock 排队面板上方（排队卡仍贴输入卡）。插件通道与安全模式同灌。 */
+export const defaultComposerDockExtras: readonly { name: string; part: WebPart; order: number }[] = [
+  { name: "composer.dock", part: TodoDock, order: -10 },
+];
+
 /** chain 槽官方条目（R182）：composer.takeover = 接管选举；审批与提问（R184）两个官方条目 */
 export const defaultChainEntries: Record<string, ChainEntry[]> = {
   "composer.takeover": [questionTakeover, approvalTakeover],
@@ -81,6 +89,7 @@ export const defaultToolViews: Record<string, ToolCallView> = {
   "tool.call.view.web_search": WebSearchCard,
   "tool.call.view.web_fetch": WebFetchCard,
   "tool.call.view.mcp": McpCard,
+  "tool.call.view.todo_write": TodoCard,
   // 子代理控制四工具词表化（interfaces #19）：此前落通用卡画原始参数/JSON，用户看不懂
   "tool.call.view.wait_agent": SubagentControlCard,
   "tool.call.view.list_agents": SubagentControlCard,
@@ -126,6 +135,10 @@ export function webUiModule(ctx: UiModuleContext): Disposable {
   // R183：四席官方默认件（model 单槽认领、dock 列表；left/right 官方空）
   for (const [name, part] of Object.entries(defaultComposerSeats)) {
     disposables.push(ctx.registerSlot(name, part));
+  }
+  // TodoDock 常驻进度条（order −10 排排队面板上方；安全模式同灌，host.ts 同表）
+  for (const { name, part, order } of defaultComposerDockExtras) {
+    disposables.push(ctx.registerSlot(name, part, { order }));
   }
   for (const [name, entries] of Object.entries(defaultChainEntries)) {
     for (const entry of entries) {

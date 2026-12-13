@@ -1,0 +1,60 @@
+/* ── 任务清单卡（tool.call.view.todo_write 的展开体，todo.md §9）──
+   2026-12-13 视觉统一：状态符号 = Phosphor 圆盘族（与 composer 上方任务面板同族，
+   todo-status.tsx 共享映射）；<ul> 无序号——任务清单不是序列，序号是假信息。
+   配色守自家语义分工：完成=ok-text；进行中=主文字 strong（不挪用 warn 琥珀——自家
+   warn 是告警）；待办=次级灰；取消=更浅灰 + 删除线。 */
+.henira-todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.henira-todo-item {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  min-width: 0;
+  min-height: 22px;
+  font-size: var(--henira-fs-base);
+  line-height: 20px;
+}
+.henira-todo-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--henira-text-subtlest);
+}
+.henira-todo-mark.is-completed {
+  color: var(--henira-ok-text);
+}
+.henira-todo-mark.is-in_progress {
+  color: var(--henira-text-strong);
+}
+.henira-todo-mark.is-pending {
+  color: var(--henira-text-subtlest);
+}
+.henira-todo-mark.is-cancelled {
+  color: var(--henira-text-subtlest);
+}
+.henira-todo-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.henira-todo-item.is-completed .henira-todo-content {
+  color: var(--henira-text-muted);
+}
+.henira-todo-item.is-in_progress .henira-todo-content {
+  color: var(--henira-text-strong);
+  font-weight: 500;
+}
+.henira-todo-item.is-cancelled .henira-todo-content {
+  color: var(--henira-text-subtlest);
+  text-decoration: line-through;
+}
+.henira-todo-more {
+  margin-top: 2px;
+  color: var(--henira-text-subtlest);
+  font-size: var(--henira-fs-sm);
+}

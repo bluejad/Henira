@@ -15,6 +15,8 @@ import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
+import { CircleDashedIcon } from "@phosphor-icons/react/dist/csr/CircleDashed";
+import { CircleHalfIcon } from "@phosphor-icons/react/dist/csr/CircleHalf";
 import { CircleNotchIcon } from "@phosphor-icons/react/dist/csr/CircleNotch";
 import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { FileCodeIcon } from "@phosphor-icons/react/dist/csr/FileCode";
@@ -25,6 +27,7 @@ import { GlobeIcon } from "@phosphor-icons/react/dist/csr/Globe";
 import { HandIcon } from "@phosphor-icons/react/dist/csr/Hand";
 import { HorseIcon } from "@phosphor-icons/react/dist/csr/Horse";
 import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
+import { ListChecksIcon } from "@phosphor-icons/react/dist/csr/ListChecks";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { PencilIcon } from "@phosphor-icons/react/dist/csr/Pencil";
 import { PlugIcon } from "@phosphor-icons/react/dist/csr/Plug";
@@ -103,6 +106,12 @@ export function QuestionGlyph(props: Props) {
   return <QuestionIcon size={props.size ?? 14} color={props.color} weight="bold" />;
 }
 
+/** 任务清单工具行图标（todo_write 身份；D-099）——清单+勾，与圆盘族状态图标分工：
+ *  身份进工具行，状态进清单条目 */
+export function ListChecksGlyph(props: Props) {
+  return <ListChecksIcon size={props.size ?? 16} color={props.color} weight="bold" />;
+}
+
 export function CaretGlyph(props: Props) {
   return <CaretRightIcon size={props.size ?? 14} color={props.color} weight="bold" />;
 }
@@ -144,6 +153,21 @@ export function XCircleGlyph(props: Props) {
 /** 运行：实心盘缺角（CircleNotch fill）——形状进族，转起来是 loader，静止也读作盘 */
 export function SpinnerDiscGlyph(props: Props) {
   return <CircleNotchIcon size={props.size ?? 15} color={props.color} weight="fill" />;
+}
+
+/** 任务清单状态族（todo 批 2026-12-13）：同族圆盘形状、fill 字重——
+ *  完成 = 实心盘+勾（CheckDiscGlyph）、进行中 = 半圆盘（半满=正在做）、
+ *  待办 = 虚线盘（还没填上）、取消 = 禁止盘（ProhibitGlyph）。文本符号（×/→/□/−）
+ *  不进族——它们不是图标，只是符号（2026-12-04 家族同因：细描边符号在 15px 下糊）。 */
+
+/** 进行中：半圆盘（fill）——同族圆盘，半满读作"正在做这一条" */
+export function HalfDiscGlyph(props: Props) {
+  return <CircleHalfIcon size={props.size ?? 15} color={props.color} weight="fill" />;
+}
+
+/** 待办：虚线盘（bold 虚线在 15px 下仍可辨——比实心小点更明确地读作"空的"） */
+export function DashedDiscGlyph(props: Props) {
+  return <CircleDashedIcon size={props.size ?? 15} color={props.color} weight="bold" />;
 }
 
 /** 代码块伪文件名文件图标（E4 头部条——语言串按文件名样式显示的视觉锚） */

@@ -19,6 +19,7 @@ import {
   ReadCard,
   SubagentControlCard,
   TerminalCard,
+  TodoCard,
   ToolView,
   WriteCard,
 } from "./tool-cards.js";
@@ -961,5 +962,100 @@ describe("SubagentControlCard（interfaces #19 词表化）", () => {
       />,
     );
     expect(stopped).toContain("停止子智能体 slow");
+  });
+});
+
+describe("TodoCard（D-099）", () => {
+  const TODO_META = {
+    kind: "todo",
+    todos: [
+      { content: "写 search-index", status: "completed" },
+      { content: "改 app.js", status: "in_progress" },
+      { content: "跑构建", status: "pending" },
+    ],
+  };
+
+  it("done 态：清单卡展开体状态分色 + 头行进度计数", () => {
+    const view = render(
+      <TodoCard
+        row={toolRow({
+          name: "todo_write",
+          input: JSON.stringify({ todos: TODO_META.todos }),
+          output: {
+            content: "Todo list updated",
+            isError: false,
+            durationMs: 3,
+            meta: TODO_META,
+          },
+        })}
+        ctx={ctx}
+      />,
+    );
+    for (const btn of [
+      ...view.container.querySelectorAll('[role="button"][aria-expanded="false"]'),
+    ]) {
+      fireEvent.click(btn);
+    }
+    const text = view.container.textContent ?? "";
+    expect(text).toContain("已更新任务清单");
+    expect(text).toContain("已完成 1 / 共 3");
+    expect(text).toContain("写 search-index");
+    expect(text).toContain("改 app.js");
+    expect(text).toContain("跑构建");
+    // 状态符号 = 圆盘族图标（2026-12-13 视觉统一；文本符号 ×/→/□ 已退场）
+    expect(view.container.querySelectorAll('[data-status="completed"]').length).toBe(1);
+    expect(view.container.querySelectorAll('[data-status="in_progress"]').length).toBe(1);
+    expect(view.container.querySelectorAll('[data-status="pending"]').length).toBe(1);
+    // 清单不是序列——无 <ol> 序号
+    expect(view.container.querySelectorAll("ol").length).toBe(0);
+  });
+
+  it("running 态：类别词「正在更新任务清单」", () => {
+    const head = renderHead(
+      <TodoCard
+        row={toolRow({
+          name: "todo_write",
+          status: "running",
+          input: "{}",
+          output: { content: "", isError: false, durationMs: 0, meta: TODO_META },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(head).toContain("正在更新任务清单");
+  });
+
+  it("meta 缺席 → 头行保底、无展开体（宁缺毋滥降级）", () => {
+    const head = renderHead(
+      <TodoCard
+        row={toolRow({
+          name: "todo_write",
+          input: JSON.stringify({ todos: TODO_META.todos }),
+          output: { content: "Todo list updated", isError: false, durationMs: 2 },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(head).toContain("已更新任务清单");
+    expect(head).not.toContain("写 search-index");
+  });
+
+  it("meta 形状不过（kind 不符）→ 同样降级", () => {
+    const head = renderHead(
+      <TodoCard
+        row={toolRow({
+          name: "todo_write",
+          input: "{}",
+          output: {
+            content: "x",
+            isError: false,
+            durationMs: 1,
+            meta: { kind: "shell", todos: [] },
+          },
+        })}
+        ctx={ctx}
+      />,
+    );
+    expect(head).not.toContain("写 search-index");
   });
 });

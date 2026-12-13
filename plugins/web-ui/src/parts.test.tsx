@@ -46,6 +46,7 @@ import { QueuePanel } from "./parts/queue-panel.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { SessionList } from "./parts/session-list.js";
 import { SettingsModal } from "./parts/settings-modal.js";
+import { TodoDock } from "./parts/todo-dock.js";
 import { AskUserCard, McpCard, ReadCard, WebFetchCard, WebSearchCard } from "./parts/tool-cards.js";
 import type {
   ComposerApi,
@@ -3625,12 +3626,13 @@ describe("行级挂载点（D-057）", () => {
       host,
     });
     // D-062 UI 侧子项：layout 框架件 + sidebar.right 右栏件随骨架批入列（区域级五名）
-    // E5：defaultToolViews 七工具键 + mcp 总缝，官方 keyed 注册示范（D-057 全语义闭环）
+    // E5：defaultToolViews 八工具键 + mcp 总缝，官方 keyed 注册示范（D-057 全语义闭环；todo_write 随 D-099 入列）
     // E6：defaultApprovalViews 八审批键（approval.view.<工具名>，词表 10→11）
     // R182：composer 座位拆出 composer.bar（fallback）+ composer.takeover chain（审批条目）
     // R183：四席官方默认件 = composer.model（单槽模型席）+ composer.dock（排队面板）；
     //       composer.left/right 官方空不注册
     // R184：ask_user 痕迹卡入 keyed 缝；提问接管条目入 chain（priority 5 压过审批）
+    // todo 批 2026-12-13：composer.dock 第二官方件 TodoDock（order −10 排排队面板上方）
     expect([...registered].sort()).toEqual([
       "approval.view.bash",
       "approval.view.edit",
@@ -3642,6 +3644,7 @@ describe("行级挂载点（D-057）", () => {
       "approval.view.write",
       "composer",
       "composer.bar",
+      "composer.dock",
       "composer.dock",
       "composer.model",
       "conversation",
@@ -3660,6 +3663,7 @@ describe("行级挂载点（D-057）", () => {
       "tool.call.view.powershell",
       "tool.call.view.read",
       "tool.call.view.send_message",
+      "tool.call.view.todo_write",
       "tool.call.view.wait_agent",
       "tool.call.view.web_fetch",
       "tool.call.view.web_search",
@@ -7037,5 +7041,125 @@ describe("手动压缩经输入框提交（D-092）", () => {
     second.rerender(composerTree(idle.ctx));
     fireEvent.change(areaOf(second.container), { target: { value: "" } });
     expect(areaOf(second.container).value).toBe("");
+  });
+});
+
+// ── TodoDock（任务进度条：composer.dock 第二官方条目，todo.md §9 / D-099 方案 A）──
+describe("TodoDock（任务进度条）", () => {
+  const todoItem = (content: string, status: string) => ({ content, status });
+  const mkTodoRow = (seq: number, meta: unknown): Row =>
+    ({
+      kind: "tool",
+      rowId: `t:t-9:1:w${seq}`,
+      rowSeq: seq,
+      turn: "t-9",
+      step: 1,
+      callId: `w${seq}`,
+      name: "todo_write",
+      status: "done",
+      input: JSON.stringify({ todos: [] }),
+      output: { content: "ok", isError: false, durationMs: 1, ...(meta === undefined ? {} : { meta }) },
+    }) as unknown as Row;
+  const userRow = (seq: number, turn = "t-9"): Row =>
+    ({ kind: "user", rowId: `u:${seq}`, rowSeq: seq, turn, text: "继续", source: "send" }) as Row;
+  const assistantRow = (seq: number, interrupted = false): Row =>
+    ({
+      kind: "assistant",
+      rowId: `a:${seq}`,
+      rowSeq: seq,
+      turn: "t-9",
+      step: 1,
+      text: "……",
+      streaming: false,
+      ...(interrupted ? { interrupted: true } : {}),
+    }) as unknown as Row;
+  function todoCtx(rows: Row[]): WebPartContext {
+    const snapshot = { rows, state: { busy: false } }; // 引用稳定（useSyncExternalStore 语义）
+    return fixtureCtx({
+      store: { getSession: () => snapshot, subscribe: () => () => {} },
+    } as unknown as Partial<WebPartContext>);
+  }
+  const workingTodos = [
+    todoItem("分析 schema 差异", "completed"),
+    todoItem("编写迁移脚本", "in_progress"),
+    todoItem("验证回滚", "pending"),
+    todoItem("清理临时表", "cancelled"),
+  ];
+
+  it("无清单不渲染：无 todo_write 行 / meta 缺失 / meta kind 不符 / todos 空（宁缺毋滥）", () => {
+    expect(render(<TodoDock {...todoCtx([])} />).container.textContent).toBe("");
+    expect(render(<TodoDock {...todoCtx([userRow(1)])} />).container.textContent).toBe("");
+    expect(render(<TodoDock {...todoCtx([mkTodoRow(1, undefined)])} />).container.textContent).toBe("");
+    expect(
+      render(<TodoDock {...todoCtx([mkTodoRow(1, { kind: "shell", todos: [] })])} />).container
+        .textContent,
+    ).toBe("");
+    expect(
+      render(<TodoDock {...todoCtx([mkTodoRow(1, { kind: "todo", todos: [] })])} />).container
+        .textContent,
+    ).toBe("");
+  });
+
+  it("非终态常驻窄条：计数 + 当前 in_progress 条目；默认收起，展开列全清单（符号同流内卡）", () => {
+    const { container } = render(
+      <TodoDock {...todoCtx([userRow(1), mkTodoRow(2, { kind: "todo", todos: workingTodos })])} />,
+    );
+    const text = container.textContent;
+    expect(text).toContain("编写迁移脚本"); // 当前项露出（in_progress）
+    expect(text).toContain("1/4"); // 计数（小字，不是头条）
+    expect(text).not.toContain("验证回滚"); // 收起态不列全清单
+    // 胶囊形态 + 圆盘族图标（data-status 钩子）
+    expect(container.querySelector(".henira-todo-pill")).not.toBeNull();
+    expect(container.querySelector('[data-status="in_progress"]')).not.toBeNull();
+    expect(container.querySelector(".henira-todo-panel")).toBeNull(); // 默认收起
+    fireEvent.click(screen.getByRole("button", { name: /展开任务清单/ }));
+    const panel = container.querySelector(".henira-todo-panel");
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain("分析 schema 差异");
+    expect(panel?.textContent).toContain("验证回滚");
+    expect(panel?.textContent).toContain("清理临时表");
+    // 四态各一枚圆盘族图标
+    expect(panel?.querySelectorAll('[data-status="completed"]').length).toBe(1);
+    expect(panel?.querySelectorAll('[data-status="in_progress"]').length).toBe(1);
+    expect(panel?.querySelectorAll('[data-status="pending"]').length).toBe(1);
+    expect(panel?.querySelectorAll('[data-status="cancelled"]').length).toBe(1);
+  });
+
+  it("全终态收口一行（已完成），不再显示当前项；可展开回看且不消失", () => {
+    const doneTodos = [
+      todoItem("分析 schema 差异", "completed"),
+      todoItem("编写迁移脚本", "completed"),
+      todoItem("验证回滚", "cancelled"),
+    ];
+    const { container } = render(
+      <TodoDock {...todoCtx([userRow(1), mkTodoRow(2, { kind: "todo", todos: doneTodos })])} />,
+    );
+    const text = container.textContent;
+    expect(text).toContain("2/3");
+    expect(text).toContain(t("composer.todo.done"));
+    expect(container.querySelector('[data-status="in_progress"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /展开任务清单/ }));
+    expect(container.querySelector(".henira-todo-panel")?.textContent).toContain("验证回滚");
+  });
+
+  it("中断角标：最新写入后且最后一条 user 行后存在 interrupted 行 → 显示；新 user 行无新中断 → 消退", () => {
+    const todos = { kind: "todo", todos: workingTodos };
+    const hit = render(
+      <TodoDock {...todoCtx([userRow(1), mkTodoRow(2, todos), assistantRow(3, true)])} />,
+    );
+    expect(hit.container.textContent).toContain(t("composer.todo.interrupted"));
+    cleanup();
+    const cleared = render(
+      <TodoDock
+        {...todoCtx([
+          userRow(1),
+          mkTodoRow(2, todos),
+          assistantRow(3, true),
+          userRow(4, "t-10"),
+          assistantRow(5),
+        ])}
+      />,
+    );
+    expect(cleared.container.textContent).not.toContain(t("composer.todo.interrupted"));
   });
 });

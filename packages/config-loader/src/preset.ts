@@ -48,6 +48,9 @@ export const defaultPreset: PluginEntry[] = [
   // 宿主提供（server / SDK runtime）。两者可停用（外圈官方件同规）
   { id: "plugin-subagent" },
   { id: "plugin-subagent-tools" },
+  // 任务清单（D-099 / todo.md）：模型自维护执行清单——todo_write 全量重写落账本
+  // todo/* 事件；外圈可停用（停用后带 todo/* 事件的账本照常打开，I-11）
+  { id: "plugin-todo" },
 ];
 
 /** 官方随包技能目录清单（D-026；官方技能随 M6 plugin-skills 落地，此前为空） */

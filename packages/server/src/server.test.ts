@@ -3283,7 +3283,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
     };
   }
 
-  it("默认装配：fs / shell 槽在场 + 八工具注册（含 ask_user）+ breaker 无名件 + /api/plugins 官方 13 条", async () => {
+  it("默认装配：fs / shell 槽在场 + 八工具注册（含 ask_user）+ breaker 无名件 + /api/plugins 官方 14 条可见（外圈官方件）", async () => {
     const { server, dataDir, base, cleanup } = await makeServer([]);
     try {
       const entry = await server.registry.create({ cwd: dataDir });
@@ -3310,7 +3310,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(20); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）
+      expect(list.plugins).toHaveLength(21); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo（D-099）
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",

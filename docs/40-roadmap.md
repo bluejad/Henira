@@ -86,15 +86,16 @@
 
 ## M5 官方插件二批
 
-**前置**：plugin-subagent 设计文档已出（[subagent.md](./20-architecture/subagent.md)，2026-12-02 工作稿 v1.4——四家亲证复核 + 两路独立盲审 + 本仓补读 + 所有者拍板「子智能体审批/提问一律不问」（§3.9 改判，2026-12-03 已批准）；改动面清单见 §4.1；落码按 §16 分批）；plugin-tasks 设计文档同批定稿；**plugin-compaction 已提前落码（2026-11-26，D-091，不再等 M5）**
+**前置**：plugin-subagent 设计文档已出（[subagent.md](./20-architecture/subagent.md)，2026-12-02 工作稿 v1.4——四家亲证复核 + 两路独立盲审 + 本仓补读 + 所有者拍板「子智能体审批/提问一律不问」（§3.9 改判，2026-12-03 已批准）；改动面清单见 §4.1；落码按 §16 分批）；**plugin-todo / plugin-goal 设计文档同批定稿（任务族经 D-099 裁剪：三件砍两件，todo / goal 两份设计文档新起草）**；**plugin-compaction 已提前落码（2026-11-26，D-091，不再等 M5）**
 
-**内容**：plugin-subagent / 任务族三件（tasks / plan / todo）（D-041；服务化拆包 D-049——tasks / subagent 服务契约随本批设计文档定稿；plugin-compaction 已提前落码，D-091；**web 族四件（web / web-tools / web-search-deepseek / web-search-tavily）已提前落码（2026-11-28，D-096）替代原计划单件 plugin-fetch**）
+**内容**：plugin-subagent / 任务族两件（**todo / goal**——**D-099 裁剪**：plan 退场、tasks 名弃用、无 scope 双轨、存储定账本事件；D-041 / D-049 / D-063 任务族段落以 D-099 为准；服务化拆包 D-049 中 plan 工具件随之取消，todo 服务契约随本批设计文档定稿；plugin-compaction 已提前落码，D-091；**web 族四件（web / web-tools / web-search-deepseek / web-search-tavily）已提前落码（2026-11-28，D-096）替代原计划单件 plugin-fetch**）
 
 **完成判据**：
 
 - [ ] 压缩插件在超预算会话上触发且失败可见（P2）；替换区间不碰头部系统块（[session.md](./20-architecture/session.md) §4）有测试
 - [x] subagent：并发上限 / 嵌套深度 / 取消传导 / 后台完成注入守卫有测试（审批规则见 [tools-approval.md](./20-architecture/tools-approval.md) §3.2；**✓ M5 批 1 已落码 2026-12-03**：agentHost 缝（server / SDK 双形态）+ 服务件/工具件 + notice 全套（幂等/转义/不解冻）+ 审批永不问（快照 + 自动拒 `subagent-no-ask`）+ 恢复对账 + UI 卡片/子会话视图；单测+集成四景（[packages/server/src/subagent.test.ts](../../packages/server/src/subagent.test.ts)）+ 真 key 两景过（Agnes glm-5.3-flash：explore 侦察 completed + general-purpose 越界 shell 自动拒，截图 artifacts/real/subagent-*.png）；**批 2 已落码 2026-12-03**：send_message 续聊（REST + SDK + 子会话 composer）/ subagent_fork / 父会话 fork 复制规则 / 子智能体面板 / 无进展提醒 / 父压缩 `subagents/state` 快照 / usage 汇总；单测 + 集成七景 + SDK 双形态 + 真 key 续聊景（截图 artifacts/real/subagent-batch2-*.png）；**批 3 呈现修订 2026-12-03**：子智能体卡片单行进「已工作」折叠体（settled 通知不进时间线）、右栏子会话复用主回合壳（已工作 N 秒/折叠/回合尾）+ 主 composer 白卡、同 runId tab 去重（已开则聚焦）；1920 宽屏活体截图复核 artifacts/real/ 另存；**批 3 修补（同日）**：轮分堆改按 turn 全场归堆——晚到结算通知带旧轮号曾把同轮切成多块同 key（叠影/空白/闪烁根因；interfaces #18 + turn-units 单测锁；活体复测重灾区会话：轮头各一次、零叠影、静置收敛）；**批 3 修补二（同日）**：SSE 子会话自愈（snapshot 路由 childEntry 兜底 + ledgerEvents 扫 subagents/ 嵌套账本 + 宿主 15s 数据保险丝 store.resync，interfaces #19——子 tab 断流后卡「工作中」不再实时输出、刷新才好的根因）+ 子智能体控制四工具行词表化（interfaces #20，wait_agent 原始 JSON 没人看得懂）；**批 3 修补三（同日）**：等待期间用户可提问——waitInput 把等待期普通排队消息升格插话并叫醒（dsh「including user steering」同义，interfaces #21）+ 派发工具描述补 dsh 守夜纪律句 + 输入框占位补 Ctrl+Enter 插话提示（诱因：GLM 连排 wait_agent 长守 3–5 分钟，用户 Enter 被锁到回合末）；**批 3 修补四（同日）**：wait_agent 缺省不注册（B，ZCode 弃阻塞等同路——派完收工、报告通知开新回合）+ 开启也硬钳 60s 窗口（A；诱因：修补三后 GLM 仍三次传 timeoutMs=300000 守夜 114.9/3.1/44.2s，软指引失效走机械闸，interfaces #22）；**批 3 修补五（同日，真浏览器点击验收批）**：活体六枪全修 + 参考基线拍板「主参考 [dsh]，例外 [zcode]」——①tab 合并挪宿主门面（行 memo 冻结旧 uiState 互顶，interfaces #23①）；②停止按 runId 直达 + UI 不吞错（#23②）；③派发起名+预留同步原子，幽灵子智能体根除（#23③）；④sleep 硬闸 ≥25s 拒 + 纪律句进 system message（#23④，例外取 [ZCode]）；⑤「子智能体结果待进场」占位卡删除（#23⑤，无四家先例）；⑥孩子权限与 composer 同口径下放 full（#23⑥）
-- [ ] tasks："一条主线"规则有测试；状态对不上时按日志重建走得通
+- [ ] todo："一条主线"规则有测试；状态对不上时按日志重建走得通；todo 变更落会话账本 `todo/*` 事件（不建独立文件/旁挂 json，D-099）；回合打断不自动收口未竟条目（新回合模型见面自行收口）
+- [ ] goal：自动续跑（目标未达成开下一轮）/ 终局判定（completed / blocked / 轮数上限）/ 预算与熔断有测试（结构参照 dsh goal 包，参数自研，D-099）
 - [x] web_search / web_fetch 免问（D-039 默认放行层）在判定链测试覆盖（✓ D-096：approval service.test「web 工具同走默认放行层」）
 - [ ] 本批插件仅经公共注册路径装载（P8 复查）
 
@@ -108,7 +109,7 @@
 
 - [ ] 读者冒烟：mock 插件包带 skills / mcp / hooks / commands 四类槽位——新会话里技能目录注入且可激活、MCP 工具进注册表、钩子拦截与放行正确、命令进输入框且 `$ARGUMENTS` 替换正确；外部 `.agents/skills` 根只读生效（D-020）
 - [ ] AI 创建插件：按《插件规范》创建一个内容包（槽位 / 界面 / 引擎模块），新会话生效；带 `engine/` 的包走确认卡流程、同 id 替换后失败可回落官方（D-048）；坏清单插件被跳过且告警可见
-- [ ] 23 个官方插件全部发布，全部仅经公共注册路径装载（P8 终验）
+- [ ] 25 个官方插件全部发布（D-099 裁剪后目标数），全部仅经公共注册路径装载（P8 终验）
 
 ---
 

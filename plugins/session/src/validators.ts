@@ -357,6 +357,31 @@ const schemas: Record<string, z.ZodType> = {
     truncated: z.boolean().optional(),
     error: z.string().optional(),
   }),
+  // 任务清单（D-099 / todo.md §3）：session 包注册为基础事件（I-11 同路——停用 plugin-todo
+  // 后带 todo/* 事件的账本照常打开）；写入方（plugin-todo）一律带 ignorable: true。
+  // 全量重写语义：todos 恒为完整清单，重放取最后一条即当前状态（无增量 op、无 id——
+  // 四家实证零例外，D-099 修订注）。回合打断不自动收口——未竟条目原样保留。
+  "todo/write": z.object({
+    turn: z.string().min(1),
+    step: z.number().int().nonnegative(),
+    todos: z
+      .array(
+        z.object({
+          content: z.string().min(1),
+          status: z.enum(["pending", "in_progress", "completed", "cancelled"]),
+        }),
+      )
+      .min(1),
+  }),
+  // 注入记账（todo.md §5 / P1「模型可见 ⟺ 已落日志」）：重注入与催更的**原文**落账，
+  // 读取方不消费（ignorable → 不进派生表面、不产生行）——只为「任何一次请求都能从账本
+  // 重建」。渲染措辞日后调整也不影响旧账本已记下的真相。
+  "todo/inject": z.object({
+    turn: z.string().min(1),
+    step: z.number().int().nonnegative(),
+    reason: z.enum(["turn-reinject", "reminder", "both"]),
+    text: z.string().min(1),
+  }),
 };
 
 /** 官方基础变体进注册表：核心包直接写 map（保留域，D-051 备注） */

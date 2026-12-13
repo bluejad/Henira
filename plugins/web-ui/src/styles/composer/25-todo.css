@@ -1,0 +1,214 @@
+/* ── 任务进度条（TodoDock：composer.dock 第二官方条目，todo.md §9 / D-099 方案 A）──
+   v4（2026-12-13 视觉返工第四轮，用户指认后重做）：
+   - 面板底 = **--henira-card-surface**（主题面色：浅色暖灰 #f2f1ed / 深色 #1f1f1f）——
+     纯白（--henira-panel）与暖底不同温，用户已否决；曾误用 --henira-accent（按钮色，
+     浅色近黑 / 深色近白）→ 面板与主题**正好相反**，已撤；
+   - 收拢 = 扁椭圆胶囊（22px 高 / 9999px 圆角 / 12px 字），读作椭圆不是圆角按钮；
+   - 面板向上弹（absolute bottom:100%，left:0 贴胶囊左缘，不遮输入区）；
+   - 图标 = Phosphor 圆盘族（icons.tsx「状态实心圆盘族」）：完成=实心盘+勾 / 进行中=半圆盘 /
+     待办=虚线盘 / 取消=禁止盘；状态色守自家语义分工（完成=ok-text；进行中=主文字 strong
+     ——**warn 琥珀只留给告警**；待办/取消=次级灰）。 */
+.henira-todo-dock {
+  position: relative;
+  display: inline-flex; /* 宽度自适应——面板定位贴胶囊，不贴全宽 dock 容器 */
+  margin: 0 0 var(--henira-space-2);
+}
+/* ── 胶囊触发钮 ──
+   注意：`.henira-app button` 基线（0,2,1）会接管 border-radius / padding / background /
+   border——不加 .henira-app 前缀的规则（0,1,0）被压制，胶囊会渲染成 6px 圆角矩形
+   （同款坑见 20-queue.css 的前缀注释）。 */
+.henira-app .henira-todo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  max-width: 100%;
+  height: 30px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text);
+  background: var(--henira-card-bg);
+  border: none; /* 面不靠描边（自家视觉语言）；边界由底色 + 浮起影给出 */
+  border-radius: 9999px; /* 30px 高 + 9999px 圆角 = 两端纯半圆的椭圆 */
+  box-shadow: var(--henira-shadow-pop); /* 浮起（ZCode 同款 chip 的浮起影） */
+  cursor: pointer;
+  text-align: left;
+}
+.henira-app .henira-todo-pill:hover {
+  background: var(--henira-surface-hover);
+}
+.henira-app .henira-todo-pill[aria-expanded="true"] {
+  background: var(--henira-surface);
+}
+.henira-app .henira-todo-pill:focus-visible {
+  outline: 1px solid var(--henira-info-text);
+}
+/* 深色主题：暗底上阴影等于不存在（tokens 注释：暗色只留近距离接触影，避免大范围发灰）——
+   浮起改由「面提亮一档 + 发丝边」给（暗色惯例：层级靠明度不靠投影）。 */
+.henira-app[data-theme="dark"] .henira-todo-pill {
+  background: color-mix(in srgb, var(--henira-text) 9%, var(--henira-bg));
+  border: 1px solid var(--henira-border);
+  box-shadow: var(--henira-shadow-composer); /* 深色同档接触影（不写裸 rgb——颜色全走 token） */
+}
+.henira-app[data-theme="dark"] .henira-todo-pill:hover {
+  background: color-mix(in srgb, var(--henira-text) 13%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+}
+.henira-app[data-theme="dark"] .henira-todo-pill[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--henira-text) 13%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+}
+.henira-todo-pill-text {
+  min-width: 0;
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--henira-text-strong);
+}
+.henira-todo-pill-count {
+  flex-shrink: 0;
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text-subtlest);
+  font-variant-numeric: tabular-nums;
+}
+/* 中断角标：告警色只出现在这里（warn = 告警语义，全仓唯一新用法） */
+.henira-todo-pill-warn {
+  flex-shrink: 0;
+  background: var(--henira-warn-bg);
+  color: var(--henira-warn-text);
+  border-radius: 9999px;
+  padding: 0 9px;
+  font-size: var(--henira-fs-sm);
+  line-height: 18px;
+}
+.henira-todo-pill-caret {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--henira-text-subtlest);
+  transition: transform 0.12s ease;
+}
+.henira-app .henira-todo-pill[aria-expanded="true"] .henira-todo-pill-caret {
+  transform: rotate(180deg);
+}
+/* ── 状态图标（圆盘族）── */
+.henira-todo-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--henira-text-subtlest);
+}
+.henira-todo-icon.is-completed {
+  color: var(--henira-ok-text);
+}
+.henira-todo-icon.is-in_progress {
+  color: var(--henira-text-strong);
+}
+.henira-todo-icon.is-pending {
+  color: var(--henira-text-subtlest);
+}
+.henira-todo-icon.is-cancelled {
+  color: var(--henira-text-subtlest);
+}
+/* ── 面板：向上弹（absolute bottom:100%）── */
+.henira-todo-panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0; /* 贴胶囊左缘（曾用 right:0——相对全宽 dock 容器，面板飘到视口右缘） */
+  z-index: 65;
+  width: max-content; /* 随条目长度生长，不早收 */
+  min-width: 340px;
+  max-width: min(520px, 70vw);
+  padding: var(--henira-space-2);
+  background: var(--henira-card-surface); /* 主题面色（浅色暖灰 #f2f1ed / 深色 #1f1f1f）——
+     与工具结果卡同族；纯白（--henira-panel）与暖底不同温，看着像没上色的贴片 */
+  color: var(--henira-text);
+  border: 1px solid var(--henira-border-strong);
+  border-radius: var(--henira-radius-card);
+  box-shadow: var(--henira-shadow-pop);
+  animation: henira-todo-panel-in 0.12s ease;
+}
+.henira-todo-panel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+/* 深色主题面板：card-surface 贴底色太近，提一档 + 加重投影（暗底投影要更黑才读得出） */
+.henira-app[data-theme="dark"] .henira-todo-panel {
+  background: color-mix(in srgb, var(--henira-text) 7%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+  box-shadow: var(--henira-shadow-pop);
+}
+.henira-todo-panel-item {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  min-width: 0;
+  min-height: 30px;
+  padding: 1px var(--henira-space-2);
+  border-radius: var(--henira-radius);
+  font-size: var(--henira-fs-base);
+  line-height: 20px;
+  color: var(--henira-text);
+}
+.henira-todo-panel-item:hover {
+  background: var(--henira-surface-hover);
+}
+.henira-todo-panel-item.is-completed {
+  color: var(--henira-text-muted);
+}
+.henira-todo-panel-item.is-in_progress {
+  color: var(--henira-text-strong);
+  font-weight: 500;
+}
+.henira-todo-panel-item.is-pending {
+  color: var(--henira-text);
+}
+.henira-todo-panel-item.is-cancelled {
+  color: var(--henira-text-subtlest);
+}
+.henira-todo-panel-item.is-cancelled .henira-todo-panel-text {
+  text-decoration: line-through;
+}
+.henira-todo-panel-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.henira-todo-panel-foot {
+  margin-top: var(--henira-space-2);
+  padding: var(--henira-space-2) var(--henira-space-2) 1px;
+  border-top: 1px solid var(--henira-border);
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text-subtlest);
+  border-top-color: var(--henira-border);
+  font-variant-numeric: tabular-nums;
+}
+.henira-todo-panel-more {
+  padding: var(--henira-space-2) var(--henira-space-2) 0;
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text-subtlest);
+}
+@keyframes henira-todo-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .henira-todo-panel {
+    animation: none;
+  }
+  .henira-todo-pill-caret {
+    transition: none;
+  }
+}

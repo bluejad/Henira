@@ -222,6 +222,9 @@ importers:
       '@henira/plugin-subagent-tools':
         specifier: workspace:*
         version: link:../../plugins/subagent-tools
+      '@henira/plugin-todo':
+        specifier: workspace:*
+        version: link:../../plugins/todo
       '@henira/plugin-tools':
         specifier: workspace:*
         version: link:../../plugins/tools
@@ -292,6 +295,9 @@ importers:
       '@henira/plugin-subagent-tools':
         specifier: workspace:*
         version: link:../../plugins/subagent-tools
+      '@henira/plugin-todo':
+        specifier: workspace:*
+        version: link:../../plugins/todo
       '@henira/plugin-tools':
         specifier: workspace:*
         version: link:../../plugins/tools
@@ -610,6 +616,19 @@ importers:
         version: 24.19.2
 
   plugins/subagent-tools:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/todo:
     dependencies:
       '@henira/protocol':
         specifier: workspace:*

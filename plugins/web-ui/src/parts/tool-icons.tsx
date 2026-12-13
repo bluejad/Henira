@@ -4,6 +4,7 @@ import type { WorkCategory } from "./conversation/turn-items.js";
 import {
   BrainGlyph,
   GlobeGlyph,
+  ListChecksGlyph,
   MagnifierGlyph,
   PencilGlyph,
   PlugGlyph,
@@ -21,6 +22,7 @@ function toolGlyph(name: string, size = 16): React.ReactNode {
   if (name === "edit" || name === "write") return <PencilGlyph size={size} />;
   if (name.startsWith("mcp__") || name === "mcp") return <PlugGlyph size={size} />;
   if (name === "ask_user") return <QuestionGlyph size={size} />;
+  if (name === "todo_write") return <ListChecksGlyph size={size} />;
   return <WrenchGlyph size={size} />;
 }
 

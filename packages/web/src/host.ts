@@ -14,6 +14,7 @@ import {
   defaultApprovalViews,
   defaultChainEntries,
   defaultComposerBar,
+  defaultComposerDockExtras,
   defaultComposerSeats,
   defaultParts,
   defaultPreviewViews,
@@ -306,6 +307,10 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       // R183 四席官方默认件（model 认领 single、dock 排队面板；left/right 官方空）
       for (const [name, part] of Object.entries(defaultComposerSeats)) {
         official.registerSlot(name, part);
+      }
+      // TodoDock 常驻进度条（order −10 排排队面板上方——与插件通道 webUiModule 同表）
+      for (const { name, part, order } of defaultComposerDockExtras) {
+        official.registerSlot(name, part, { order });
       }
       for (const [name, entries] of Object.entries(defaultChainEntries)) {
         for (const entry of entries) official.registerChainSlot(name, entry);
