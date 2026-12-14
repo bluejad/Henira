@@ -51,6 +51,10 @@ export const defaultPreset: PluginEntry[] = [
   // 任务清单（D-099 / todo.md）：模型自维护执行清单——todo_write 全量重写落账本
   // todo/* 事件；外圈可停用（停用后带 todo/* 事件的账本照常打开，I-11）
   { id: "plugin-todo" },
+  // 长时目标（D-099 / goal.md v1.1）：自动续跑 / 终局判定 / 预算熔断——goal/change 全量
+  // 快照落账本；外圈可停用（停用后带 goal/change 事件的账本照常打开，I-11；armed 易失
+  // 点火位不落账——重启不复活，点火权归人类）。inject loop：无 loop 提供者不装载（D-049）
+  { id: "plugin-goal" },
 ];
 
 /** 官方随包技能目录清单（D-026；官方技能随 M6 plugin-skills 落地，此前为空） */

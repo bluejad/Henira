@@ -94,6 +94,28 @@ const schemas: Record<string, z.ZodType> = {
     surfaceOp: surfaceOpSchema.optional(),
     // D-086：队列冲刷产生的回合带排队条目 id（客户端把排队回执对回回合；直接发送/插话不带）
     queueId: z.string().min(1).optional(),
+    // goal-round 轮对账键（goal 批，interfaces goal 段）：轮次折算的唯一凭据——
+    // source="goal-round" 时必带且必须配套，其余来源不得带（fold 据此校验轮序）
+    goalId: z.string().min(1).optional(),
+    round: z.number().int().positive().optional(),
+  }).check((ctx) => {
+    const { value } = ctx;
+    const isGoalRound = value.source === "goal-round";
+    const hasPair = value.goalId !== undefined && value.round !== undefined;
+    if (isGoalRound && !hasPair) {
+      ctx.issues.push({
+        code: "custom",
+        message: "goal-round user/message requires goalId and round",
+        input: ctx.value,
+      });
+    }
+    if (!isGoalRound && (value.goalId !== undefined || value.round !== undefined)) {
+      ctx.issues.push({
+        code: "custom",
+        message: "goalId/round are only valid with source goal-round",
+        input: ctx.value,
+      });
+    }
   }),
   "system/message": z.object({
     turn: z.string().min(1),
@@ -382,6 +404,72 @@ const schemas: Record<string, z.ZodType> = {
     reason: z.enum(["turn-reinject", "reminder", "both"]),
     text: z.string().min(1),
   }),
+  // 长时目标（D-099 / goal.md v1.1 / interfaces goal 段）：session 包注册为基础事件
+  // （I-11——停用 plugin-goal 后带 goal/change 事件的账本照常打开）；写入方（plugin-goal）
+  // 一律带 ignorable: true。全量快照语义（dsh goal/change 同构）：非 clear 变更 goal 必带，
+  // 最新快照即状态（与 todo/write 同哲学）；clear 为 tombstone（cleared + clearedAt，无 goal）。
+  // turn/step 可缺省——UI 端点操作可发生在回合之外（approval/revoked 同款先例，宁缺勿假）。
+  "goal/change": z
+    .object({
+      turn: z.string().min(1).optional(),
+      step: z.number().int().nonnegative().optional(),
+      op: z.enum(["create", "edit", "pause", "resume", "complete", "block", "clear"]),
+      goal: z
+        .object({
+          goalId: z.string().min(1),
+          revision: z.number().int().positive(),
+          phase: z.enum(["active", "paused", "blocked", "complete"]),
+          text: z.string().min(1),
+          maxRounds: z.number().int().positive(),
+          blockedReason: z
+            .object({ code: z.string().min(1), message: z.string().min(1) })
+            .optional(),
+        })
+        .optional(),
+      cleared: z
+        .object({ goalId: z.string().min(1), revision: z.number().int().positive() })
+        .optional(),
+      clearedAt: z.number().nonnegative().optional(),
+      roundsStarted: z.number().int().nonnegative(),
+      createdAt: z.number().nonnegative(),
+      updatedAt: z.number().nonnegative(),
+      summary: z.string().min(1).optional(),
+      by: z.enum(["user", "model", "engine"]).optional(),
+    })
+    .check((ctx) => {
+      const { value } = ctx;
+      if (value.op === "clear") {
+        if (value.goal !== undefined) {
+          ctx.issues.push({ code: "custom", message: "clear change must not carry goal", input: ctx.value });
+        }
+        if (value.cleared === undefined || value.clearedAt === undefined) {
+          ctx.issues.push({ code: "custom", message: "clear change requires cleared and clearedAt", input: ctx.value });
+        }
+        return;
+      }
+      if (value.goal === undefined) {
+        ctx.issues.push({ code: "custom", message: `${value.op} change requires goal snapshot`, input: ctx.value });
+        return;
+      }
+      if (value.cleared !== undefined || value.clearedAt !== undefined) {
+        ctx.issues.push({ code: "custom", message: "cleared fields are only valid with op clear", input: ctx.value });
+      }
+      if (value.goal.blockedReason !== undefined && value.op !== "block") {
+        ctx.issues.push({ code: "custom", message: "blockedReason is only valid with op block", input: ctx.value });
+      }
+      if (value.op === "block" && value.goal.blockedReason === undefined) {
+        ctx.issues.push({ code: "custom", message: "block change requires goal.blockedReason", input: ctx.value });
+      }
+      if (value.op === "complete" && value.summary === undefined) {
+        ctx.issues.push({ code: "custom", message: "complete change requires summary", input: ctx.value });
+      }
+      if (value.op === "create" && (value.goal.revision !== 1 || value.roundsStarted !== 0)) {
+        ctx.issues.push({ code: "custom", message: "create requires revision 1 and zero rounds", input: ctx.value });
+      }
+      if (value.updatedAt < value.createdAt) {
+        ctx.issues.push({ code: "custom", message: "updatedAt cannot precede createdAt", input: ctx.value });
+      }
+    }),
 };
 
 /** 官方基础变体进注册表：核心包直接写 map（保留域，D-051 备注） */

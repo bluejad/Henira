@@ -74,6 +74,11 @@ export interface HeniraClientLike {
     sessionId: string,
     instructions?: string,
   ): Promise<{ state: "accepted" | "queued" | "skipped" | "rejected"; reason?: string }>;
+  /** 长时目标 UI 操作（可选，goal 批）：pause / resume / clear——撤目标是人类意志
+   *  （模型无 clear 工具）；宿主缺方法 = 横幅动作钮禁用 */
+  goalPause?(sessionId: string): Promise<boolean>;
+  goalResume?(sessionId: string): Promise<boolean>;
+  goalClear?(sessionId: string): Promise<boolean>;
   /** 轮尾分叉（可选，E4）：按账本 seq 前缀复制出新会话，返回子会话 id；宿主缺方法 = 轮尾 fork 钮不渲染 */
   fork?(sessionId: string, atSeq?: number): Promise<string>;
   /** scope:'session'/'project' = 允许范围（E6/R198：decided{scope,rule} 落账 → 同命令免 ask）；

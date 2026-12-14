@@ -37,8 +37,10 @@ export interface PromptOptions {
 
 /** 队列条目类型（D-092）：prompt = 普通消息；compact = 手动压缩维护意图；notice =
  *  子代理结算通知（M5 批 1，subagent.md §12.3）——插话身份（step 边界进场）、不可删除
- *  / 提升、合成投递不解冻中断冻结。三者共用同一条 FIFO 与同一个冲刷链。 */
-export const QUEUED_KINDS = ["prompt", "compact", "notice"] as const;
+ *  / 提升、合成投递不解冻中断冻结；goal-round = 自动续跑轮（goal 批 2026-12-14，interfaces
+ *  goal 段）——带来源对账键、不可删/提升、冻结只入队不解冻（点火权归人类）。共用同一条
+ *  FIFO 与同一个冲刷链。 */
+export const QUEUED_KINDS = ["prompt", "compact", "notice", "goal-round"] as const;
 export type QueuedKind = (typeof QUEUED_KINDS)[number];
 
 /** 手动压缩的提交形状（D-092）：输入框里的一行命令——首词即本串，其后为说明（可空）。
@@ -68,10 +70,14 @@ export interface QueuedPrompt {
   permissionMode?: PermissionMode;
   /** compact 项的用户说明（≤ COMPACTION_INSTRUCTIONS_MAX；prompt 不带） */
   instructions?: string;
-  /** notice 项：投递来源（"subagent-settled" / 批 2 "subagent-stall"；进场落
-   *  user/message.source）与对账键（settleId；条目 id = `notice:<settleId>`）。仅 notice 条目带 */
+  /** goal-round 条目（goal 批 2026-12-14）：source 恒 "goal-round"，goalId/round/goalRevision
+   *  = 投递对账键（过期条目由 plugin-goal 监听 queue/changed 自查清理；冲刷时 goalId/round
+   *  落开场 user/message 供折算，goalRevision 供 CAS 对账） */
   source?: string;
   settleId?: string;
+  goalId?: string;
+  round?: number;
+  goalRevision?: number;
 }
 
 /** loop/pre-step 载荷（waterfall；compaction.md §4.1）：在 runStep 内、派生之后
@@ -144,7 +150,16 @@ export interface LoopService {
    */
   send(
     prompt: string,
-    opts?: { steer?: boolean; source?: string; settleId?: string } & PromptOptions,
+    opts?: {
+      steer?: boolean;
+      source?: string;
+      settleId?: string;
+      /** goal-round 语义（source="goal-round" 时必带）：自动续跑轮对账键——条目落
+       *  goalId/round/goalRevision、冲刷时 goalId/round 进开场 user/message（interfaces goal 段） */
+      goalId?: string;
+      round?: number;
+      goalRevision?: number;
+    } & PromptOptions,
   ): Promise<QueuedPrompt>;
   /** 当前排队条目快照（排队卡 UI 数据源；投影态——非账本事实，P9-1 不变） */
   pending(): QueuedPrompt[];

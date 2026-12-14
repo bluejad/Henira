@@ -58,6 +58,7 @@ import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
 import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
 import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
+import { bannerOf, goalPlugin } from "@henira/plugin-goal";
 import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
@@ -69,6 +70,7 @@ import {
   decodeUtf8Prefix,
   deriveSessionTitle,
   type GlobalUiState,
+  type GoalService,
   type InteractionAnswer,
   type InteractionRequest,
   type InteractionService,
@@ -293,10 +295,54 @@ function builtinDefinition(
       // 任务清单（D-099 / todo.md）：外圈官方件——defaultPreset 在册，工厂在此注册；
       // 缺 case 会走 default 静默跳过（工具不注册但 /api/plugins 照数清单，假绿）
       return entry.definition ?? todoPlugin();
+    case "plugin-goal":
+      // 长时目标（D-099 / goal.md v1.1）：与 server 同构——goal 服务槽 + 三工具 + 驱动器；
+      // 投轮档位快照每次投轮时重取（ui-state 与输入框提交同源）
+      return (
+        entry.definition ??
+        goalPlugin({
+          promptOptions: async () => {
+            const ui = await readSessionUiState(ctx.directory);
+            return {
+              ...(ui.model !== undefined ? { modelId: ui.model } : {}),
+              ...(ui.reasoningEffort !== undefined
+                ? { reasoningEffort: ui.reasoningEffort }
+                : {}),
+              ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
+            };
+          },
+          warn: (message) => console.warn(`[sdk] goal：${message}`),
+        })
+      );
     default:
       if (entry.definition !== undefined) return entry.definition;
       console.warn(`[sdk] 插件：清单条目 "${entry.id}" 无 definition——跳过`);
       return undefined;
+  }
+}
+
+/** 长时目标 UI 操作（goal 批）：服务内部取 current ref（UI 单线程人手点）；goal 缺席
+ *  false（横幅不渲染）；GoalError false（预算闸 / 相位非法 / stale——state.goal 推送带详情） */
+async function goalAction(
+  session: { ctx: { get(slot: "goal"): GoalService } },
+  action: "pause" | "resume" | "clear",
+): Promise<boolean> {
+  let goal: GoalService;
+  try {
+    goal = session.ctx.get("goal");
+  } catch {
+    return false;
+  }
+  const current = goal.get();
+  if (current === undefined) return false;
+  const ref = { goalId: current.goalId, revision: current.revision };
+  try {
+    if (action === "pause") await goal.pause(ref, "user");
+    else if (action === "resume") await goal.resume(ref, "user");
+    else await goal.clear(ref, "user");
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -544,7 +590,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
       if (
         ctx.child !== undefined &&
-        (entry.id === "plugin-subagent" || entry.id === "plugin-subagent-tools")
+        (entry.id === "plugin-subagent" ||
+          entry.id === "plugin-subagent-tools" ||
+          entry.id === "plugin-goal")
       ) {
         continue;
       }
@@ -819,6 +867,30 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         },
       ]);
     });
+    // 长时目标活态（goal 批，与 server 同形）：goal/changed → SessionState.goal；
+    // 插件 start 的广播早于本监听——挂载后问一次初值（goal 缺席静默跳过）
+    session.ctx.events.on("goal/changed", (payload) => {
+      const goal = (payload as { goal?: unknown }).goal;
+      projection.state.goal = (goal ?? undefined) as SessionState["goal"];
+      publish(id, [
+        {
+          op: "state.updated",
+          state: stateWithQueue(projection.state, session.ctx),
+        },
+      ]);
+    });
+    try {
+      const view = session.ctx.get("goal").get();
+      projection.state.goal = view === undefined ? undefined : bannerOf(view);
+      publish(id, [
+        {
+          op: "state.updated",
+          state: stateWithQueue(projection.state, session.ctx),
+        },
+      ]);
+    } catch {
+      // goal 槽不在册（停用 / 子 harness / 自定义清单）——横幅不显示，不猜
+    }
     // 余量恢复（与 server 同形，compaction.md §4.11）：监听已挂，读数随快照送达
     try {
       await session.ctx.get("loop").restoreContext?.();
@@ -1140,6 +1212,18 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         return { state: "rejected", reason: "compaction-unavailable" } satisfies CompactionResponse;
       }
       return service.request(instructions !== undefined ? { instructions } : undefined);
+    },
+
+    async goalPause(sessionId) {
+      return goalAction(requireSession(sessions, sessionId), "pause");
+    },
+
+    async goalResume(sessionId) {
+      return goalAction(requireSession(sessions, sessionId), "resume");
+    },
+
+    async goalClear(sessionId) {
+      return goalAction(requireSession(sessions, sessionId), "clear");
     },
 
     async fork(sessionId, atSeq) {

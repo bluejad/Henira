@@ -167,6 +167,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
       /** 单回合执行（channel 包装；事件双喂：本生成器 + 总线 loop/event）。
        *  queueId = 队列条目 id（D-086：只由冲刷分支传入，落进 user/message 供客户端对账）。
        *  source = 开场 user/message 来源词（M5 批 1：子代理通知/子 harness 任务改写；缺省 send）。
+       *  goal = goal-round 轮对账键（goal 批：落进开场 user/message 供轮次折算）。
        *  只管一个回合，队列续冲在 drainQueue（D-092：压缩与消息共用冲刷链）。 */
       async function* executeTurn(
         prompt: string,
@@ -174,6 +175,8 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         opts?: PromptOptions,
         queueId?: string,
         source?: string,
+        goalId?: string,
+        round?: number,
       ): AsyncGenerator<LoopEvent> {
         const channel = new EventChannel();
         const core = runTurnCore(
@@ -192,6 +195,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           opts,
           queueId,
           source,
+          goalId !== undefined && round !== undefined ? { goalId, round } : undefined,
         );
         const settled = core.then(
           () => channel.close(),
@@ -262,7 +266,9 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               permissionMode: next.permissionMode,
             },
             next.id,
-            next.kind === "notice" ? next.source : undefined,
+            next.kind === "notice" || next.kind === "goal-round" ? next.source : undefined,
+            next.kind === "goal-round" ? next.goalId : undefined,
+            next.kind === "goal-round" ? next.round : undefined,
           );
         }
       }
@@ -311,6 +317,10 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             //（下一拍由 promote 自己开新链，不能抢跑）
             if (!queuePaused && !promoteArmed && queue.pending.length > 0) {
               startChainWith((signal) => drainQueue(signal));
+            } else if (!queuePaused && !promoteArmed && queue.pending.length === 0) {
+              // 全闲边沿（goal 批，loop.md §4）：链死 + 队空 + 未冻结——goal 驱动器唯一
+              // 投轮触发点（此前链死无任何广播，闲边沿只能轮询）；不落账本（投影态纪律）
+              cx.events.emit("loop/idle", {});
             }
           })
           .catch(() => {});
@@ -334,10 +344,33 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             drainChainAlive = false;
             current = undefined;
             currentController = undefined;
+            // run() 直跑路径的全闲边沿同广播（startChainWith finally 同款；SDK 形态下
+            // goal 驱动器靠它点火）
+            if (!queuePaused && queue.pending.length === 0) {
+              cx.events.emit("loop/idle", {});
+            }
           }
         },
 
         async send(prompt, opts) {
+          // goal-round 语义（goal 批，interfaces goal 段）：自动续跑轮——忙时入队（回合级
+          // FIFO，非插话）、闲时未冻结起链照常消费、冻结只入队不解冻（点火权归人类：
+          // 用户中断后自动轮不得自己开跑，等 resume()/人类消息顺带冲出）
+          if (opts?.source === "goal-round" && opts.goalId !== undefined && opts.round !== undefined) {
+            const entry = await queue.enqueueGoalRound(prompt, {
+              goalId: opts.goalId,
+              round: opts.round,
+              goalRevision: opts.goalRevision ?? 0,
+              modelId: opts.modelId,
+              reasoningEffort: opts.reasoningEffort,
+              permissionMode: opts.permissionMode,
+            });
+            broadcastQueue();
+            if (!drainChainAlive && !queuePaused) {
+              startChainWith((signal) => drainQueue(signal));
+            }
+            return entry;
+          }
           // notice 语义（M5 批 1，subagent.md §12.3）：合成投递——忙时入队（插话身份）、
           // 闲且未冻结照常直接开新回合（下一个结果开新回合）、冻结时只入队不解冻
           //（不走 send() 的「用户主动发新消息 = 重新上路」语义，不把用户排队的真消息
@@ -413,7 +446,8 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           if (entry === undefined) return false;
           // notice 不可提升（M5 批 1）：子代理结果只按插话身份进场——抢占会把用户排队的
           // 真消息甩在身后（subagent.md §4.1 #4 / §12.3）
-          if (entry.kind === "notice") return false;
+          // goal-round 同守卫（goal 批）：自动续跑轮不是可抢占的人类意图
+          if (entry.kind === "notice" || entry.kind === "goal-round") return false;
           // 压缩项提升 = 把它挪到队头后由冲刷链立即消费（D-092：与消息同一套「立即发送」）。
           // 先挪队头再打断：旧链收尾时条目已在正确位置，新链从队头开跑（压缩或紧随其后）
           if (entry.kind === "compact") {

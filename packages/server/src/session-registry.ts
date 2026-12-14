@@ -52,6 +52,7 @@ import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
 import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
 import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
+import { bannerOf, goalPlugin } from "@henira/plugin-goal";
 import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import { webPlugin } from "@henira/plugin-web";
@@ -417,9 +418,12 @@ export class SessionRegistry {
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
       // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
+      // 也不装长时目标（goal 批：自动续跑只属顶层会话——子 harness 由父驱动，无续跑语义）
       if (
         ctx.child !== undefined &&
-        (entry.id === "plugin-subagent" || entry.id === "plugin-subagent-tools")
+        (entry.id === "plugin-subagent" ||
+          entry.id === "plugin-subagent-tools" ||
+          entry.id === "plugin-goal")
       ) {
         continue;
       }
@@ -620,6 +624,29 @@ export class SessionRegistry {
         // 任务清单（D-099 / todo.md）：外圈官方件——与 sdk #builtinDefinition 同构；
         // 缺 case 会走 default 静默跳过（工具不注册但 /api/plugins 照数清单，假绿）
         return entry.definition ?? todoPlugin();
+      case "plugin-goal": {
+        // 长时目标（D-099 / goal.md v1.1）：goal 服务槽（端点桥 pause/resume/clear）+
+        // 三工具 + 续跑驱动器。投轮档位快照每次投轮时重取（ui-state 与输入框提交同源，
+        // subagent 通知投递同款纪律）
+        return (
+          entry.definition ??
+          goalPlugin({
+            promptOptions: async () => {
+              const latest = await readSessionUiState(ctx.directory);
+              const latestSettings = await readSettings(this.#opts.globalDir);
+              const mode = latest.permissionMode ?? latestSettings?.permissionMode;
+              return {
+                ...(latest.model !== undefined ? { modelId: latest.model } : {}),
+                ...(latest.reasoningEffort !== undefined
+                  ? { reasoningEffort: latest.reasoningEffort }
+                  : {}),
+                ...(mode !== undefined ? { permissionMode: mode } : {}),
+              };
+            },
+            warn: (message) => console.warn(`[server] goal：${message}`),
+          })
+        );
+      }
       default:
         if (entry.definition !== undefined) return entry.definition;
         console.warn(`[server] 插件：清单条目 "${entry.id}" 无 definition——跳过`);
@@ -1096,6 +1123,29 @@ export class SessionRegistry {
         { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
       ]);
     });
+
+    // 长时目标活态（goal 批，interfaces goal 段）→ SessionState.goal（键级整体替换）：
+    // plugin-goal 广播 banner 摘要（或 null = 无目标 / 损坏）；durable 相位以账本为准
+    entry.ctx.events.on("goal/changed", (payload) => {
+      const goal = (payload as { goal?: unknown }).goal;
+      projection.state.goal = (goal ?? undefined) as SessionState["goal"];
+      this.#opts.fanout.publish(id, [
+        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+      ]);
+    });
+
+    // 挂载初值问询（goal 批）：插件 start 的广播早于本监听注册——服务在册即问一次
+    // （restoreContext 同款时机）；goal 缺席（停用 / 自定义清单）静默跳过
+    try {
+      const goalService = entry.ctx.get("goal");
+      const view = goalService.get();
+      projection.state.goal = view === undefined ? undefined : bannerOf(view);
+      this.#opts.fanout.publish(id, [
+        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+      ]);
+    } catch {
+      // goal 槽不在册（停用 / 子 harness / 自定义清单）——横幅不显示，不猜
+    }
 
     return entry;
   }

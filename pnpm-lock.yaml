@@ -198,6 +198,9 @@ importers:
       '@henira/plugin-fs-tools':
         specifier: workspace:*
         version: link:../../plugins/fs-tools
+      '@henira/plugin-goal':
+        specifier: workspace:*
+        version: link:../../plugins/goal
       '@henira/plugin-llm':
         specifier: workspace:*
         version: link:../../plugins/llm
@@ -271,6 +274,9 @@ importers:
       '@henira/plugin-fs-tools':
         specifier: workspace:*
         version: link:../../plugins/fs-tools
+      '@henira/plugin-goal':
+        specifier: workspace:*
+        version: link:../../plugins/goal
       '@henira/plugin-llm':
         specifier: workspace:*
         version: link:../../plugins/llm
@@ -485,6 +491,19 @@ importers:
         version: 24.19.2
 
   plugins/fs-tools:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/goal:
     dependencies:
       '@henira/protocol':
         specifier: workspace:*

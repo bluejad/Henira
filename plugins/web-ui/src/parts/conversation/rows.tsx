@@ -78,7 +78,13 @@ const RowView = memo(
 function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
   return (
     <div className="henira-user-group">
-      {row.source === "steer" || row.source === "veto" || row.source === "breaker" ? (
+      {row.source === "goal-round" ? (
+        <div className="henira-user-source">
+          <Pill bg="var(--henira-info-bg)" color="var(--henira-info-text)">
+            {ctx.t("conversation.source.goalRound")}
+          </Pill>
+        </div>
+      ) : row.source === "steer" || row.source === "veto" || row.source === "breaker" ? (
         <div className="henira-user-source">
           <Pill bg="var(--henira-info-bg)" color="var(--henira-info-text)">
             {row.source}

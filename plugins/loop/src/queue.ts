@@ -118,6 +118,29 @@ export class PromptQueue {
     return this.#push(entry);
   }
 
+  /** 自动续跑轮（goal 批 2026-12-14，interfaces goal 段）：普通 FIFO 身份（回合级进场，
+   *  非插话）、带 goalId/round/goalRevision 对账键、不可删不可提升（守卫在 service——
+   *  插件侧过期自查的 remove 例外）。冻结语义分派在 service.send（只入队不解冻，点火权归人类）。 */
+  async enqueueGoalRound(
+    text: string,
+    opts: { goalId: string; round: number; goalRevision: number } & PromptOptions,
+  ): Promise<QueueEntry> {
+    return this.#push({
+      id: newId(),
+      kind: "goal-round",
+      text,
+      steer: false,
+      source: "goal-round",
+      goalId: opts.goalId,
+      round: opts.round,
+      goalRevision: opts.goalRevision,
+      ...(opts.modelId !== undefined ? { modelId: opts.modelId } : {}),
+      ...(opts.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
+      ...(opts.permissionMode !== undefined ? { permissionMode: opts.permissionMode } : {}),
+      queuedAt: Date.now(),
+    });
+  }
+
   /** 条目"立即发送"（D-045）：steer 升格；条目不存在或不是 prompt 返回 false */
   async steer(entryId: string): Promise<boolean> {
     const entry = this.#entries.find((e) => e.id === entryId);
@@ -138,7 +161,8 @@ export class PromptQueue {
 
   /** claim：取走全部插话条目（step 边界进场，[zcode] turn-guide-drain.ts:9-31 同槽位）；
    *  compact 项不是插话（维护意图只按 FIFO 消费）；notice 项是插话身份（M5 批 1——
-   *  子代理结算不等回合结束，下一个 step 边界就进场） */
+   *  子代理结算不等回合结束，下一个 step 边界就进场）；goal-round 项不是插话（自动轮
+   *  按回合级 FIFO 进场，不塞 step 边界） */
   async claimSteers(): Promise<QueueEntry[]> {
     const steers = this.#entries.filter(
       (e) => e.kind === "notice" || (e.steer && e.kind === "prompt"),
@@ -202,14 +226,16 @@ function newId(): string {
 }
 
 /** 装载归一：v1 无 kind → prompt；字段类型不对的条目丢弃（损坏的队列项不能带病消费）。
- *  notice 条目带 source/settleId（M5 批 1）；旧代码读新队列文件把 notice 归 prompt——
- *  降级场景可接受（排队卡少一行型别、进场语义等价） */
+ *  notice 条目带 source/settleId（M5 批 1）；goal-round 条目带 source/goalId/round（goal 批）；
+ *  旧代码读新队列文件把 notice 归 prompt——降级场景可接受（排队卡少一行型别、进场语义等价） */
 function normalizeEntry(value: unknown): QueueEntry | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const entry = value as Record<string, unknown>;
   if (typeof entry.id !== "string" || typeof entry.text !== "string") return undefined;
   const kind: QueuedKind =
-    entry.kind === "compact" || entry.kind === "notice" ? entry.kind : "prompt";
+    entry.kind === "compact" || entry.kind === "notice" || entry.kind === "goal-round"
+      ? entry.kind
+      : "prompt";
   return {
     id: entry.id,
     kind,
@@ -229,6 +255,12 @@ function normalizeEntry(value: unknown): QueueEntry | undefined {
     ...(kind === "notice" && typeof entry.settleId === "string"
       ? { settleId: entry.settleId }
       : {}),
+    ...(kind === "goal-round" && typeof entry.goalId === "string" ? { goalId: entry.goalId } : {}),
+    ...(kind === "goal-round" && typeof entry.round === "number" ? { round: entry.round } : {}),
+    ...(kind === "goal-round" && typeof entry.goalRevision === "number"
+      ? { goalRevision: entry.goalRevision }
+      : {}),
+    ...(kind === "goal-round" && typeof entry.source === "string" ? { source: entry.source } : {}),
     queuedAt: typeof entry.queuedAt === "number" ? entry.queuedAt : Date.now(),
   };
 }

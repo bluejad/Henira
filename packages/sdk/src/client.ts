@@ -181,6 +181,30 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       );
     },
 
+    async goalPause(sessionId) {
+      const res = await requestJson<{ ok: boolean }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/goal/pause`,
+        { method: "POST" },
+      ).catch(() => ({ ok: false }) as { ok: boolean });
+      return res.ok;
+    },
+
+    async goalResume(sessionId) {
+      const res = await requestJson<{ ok: boolean }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/goal/resume`,
+        { method: "POST" },
+      ).catch(() => ({ ok: false }) as { ok: boolean });
+      return res.ok;
+    },
+
+    async goalClear(sessionId) {
+      const res = await requestJson<{ ok: boolean }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/goal/clear`,
+        { method: "POST" },
+      ).catch(() => ({ ok: false }) as { ok: boolean });
+      return res.ok;
+    },
+
     async fork(sessionId, atSeq) {
       const res = await requestJson<{ ok: boolean; id: string }>(
         `/api/sessions/${encodeURIComponent(sessionId)}/fork`,

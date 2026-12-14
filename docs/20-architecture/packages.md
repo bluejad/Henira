@@ -36,8 +36,8 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │                                              C1 薄客户端连本地 server，终端自身不起服务
 ├── plugins\                        ← 全部官方插件（与社区插件同权、同一条注册路径，
 │   │                                  任何包可被整包替换——位置即宣言，D-012③）；
-│   │                                  当前已落码 20 个（含 subagent），下列
-│   │                                  todo / goal / skills / hooks / commands 为计划件（M5/M6；任务族经 D-099 裁剪）
+│   │                                  当前已落码 22 个（含 subagent / todo / goal），下列
+│   │                                  skills / hooks / commands 为计划件（M6）
 │   ├── session\          @henira/plugin-session       事件溯源会话（官方默认实现）
 │   ├── llm\              @henira/plugin-llm           StreamEvent 实现 + AI SDK 适配器
 │   ├── tools\            @henira/plugin-tools         工具注册表 + 五段执行管线
@@ -62,7 +62,8 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │   │                                                 变更落会话账本 todo/* 事件（无独立文件）；
 │   │                                                 "一条主线"规则；todo_write 全量重写
 │   ├── goal\             @henira/plugin-goal          长时目标件（D-099）：自动续跑 / 终局判定 / 预算熔断
-│   │                                                 （结构参照 dsh goal 包；原 tasks / plan 件经 D-099 裁剪）
+│   │                                                 （✓ 已落码 2026-12-14：goal/change 全量快照 + 三工具 +
+│   │                                                 loop/idle 驱动；结构参照 dsh goal 包；原 tasks / plan 件经 D-099 裁剪）
 │   ├── skills\           @henira/plugin-skills        技能读者（扫插件包 skills/：目录先行、激活注全文）
 │   ├── mcp\              @henira/plugin-mcp           MCP 读者（按 mcp/ 起进程 / 连远程，工具转接进注册表）
 │   ├── hooks\            @henira/plugin-hooks         钩子读者（事件上执行插件包 hooks/ 声明的外部命令）
@@ -100,7 +101,7 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
       ▲                       ▲
       └───────────┬───────────┘
                   │ 一切插件与宿主只依赖这两层
-plugins/*（当前 21 个已实现官方插件；目标 25 个——D-099 裁剪后，其余 4 个随 M5/M6 落地：goal / skills / hooks / commands——服务件 + 工具件按族分包，D-049 / D-058 / R184 / D-099）
+plugins/*（当前 22 个已实现官方插件；目标 25 个——D-099 裁剪后，其余 3 个随 M6 落地：skills / hooks / commands——服务件 + 工具件按族分包，D-049 / D-058 / R184 / D-099）
    · 插件彼此【禁止 import 对方实现】——运行时通过槽位（ctx.session / ctx.loop …）互相消费
    · 工具件注入服务件（ctx.get，D-049）——能力共享唯一通道；服务件被关 / 换 → 注入它的工具件不装载 + 告警
    · 需要共享的类型/纯函数 → 下沉 protocol，不允许插件间直接依赖
@@ -135,7 +136,7 @@ plugins/*（当前 21 个已实现官方插件；目标 25 个——D-099 裁剪
 | `plugin-web-search-deepseek` | DeepSeek 原生搜索 provider（Anthropic 兼容 `/messages` + `web_search_20250305`；key 复用 `providers["deepseek"]`）。**✓ 已落码（D-096）**                                                                                                                                                                              | 不做选择 / 截断（服务层的事）；零 env 读取（D-013②）                           |
 | `plugin-web-search-tavily`   | Tavily 搜索 provider（REST `POST api.tavily.com/search`；key = `providers["tavily"]`）。**✓ 已落码（D-096）**                                                                                                                                                                                                          | 同上                                                                           |
 | `plugin-todo` ✓ 已落码（D-099） | 任务清单件（D-099）：模型自维护执行清单——`todo_write` 全量重写工具、变更落会话账本 `todo/*` 事件（无独立文件，重放重建）、"同一时刻只有一条主线"规则、催更 cadence（缺省 24 步，settings 可配；活体定标后回写 todo.md §5）、回合打断不自动收口（新回合重注入权威态）                                                                                                                                                        | 无 scope 双轨（不自动失效）；不做 plan（D-099）；不 import 压缩与循环的实现（只挂总线事件） |
-| `plugin-goal`                | 长时目标件（D-099）：目标生命周期（active / paused / blocked / complete）+ 自动续跑驱动（armed 易失激活位 + 持久轮次预算账；重启降级、点火权归人类）+ 预算熔断（结构参照 dsh goal 包，参数待活体定标）                                                                                                                                                                                   | 不做计划 / 清单（todo 的事）；不自动复活（重启后须人类重新激活）               |
+| `plugin-goal` ✓ 已落码（goal 批 2026-12-14） | 长时目标件（D-099）：目标生命周期（active / paused / blocked / complete）+ 自动续跑驱动（armed 易失激活位 + 持久轮次预算账；重启降级、点火权归人类）+ 预算熔断（goal/change 全量快照 + 三工具 + loop/idle 驱动；结构参照 dsh goal 包，参数待活体定标）                                                                                                                                                                                   | 不做计划 / 清单（todo 的事）；不自动复活（重启后须人类重新激活）               |
 | `plugin-skills`              | 技能读者：扫已装插件包的 `skills/`（agentskills.io 标准 SKILL.md）、`.agents/skills` 只读根与官方随包 `skills/`；五级优先级见 [plugins.md](./plugins.md) §4（D-032），两级披露（会话初始化注目录、激活才注全文）                                                                                                       | 不做导入 / 同步管线（D-019）；不创建 / 不迁移外部技能目录（D-020）；不进内核   |
 | `plugin-mcp`                 | MCP 读者：按插件包 `mcp/` 定义起进程 / 连远程（标准 MCP 协议，兼容 `.mcp.json` 生态写法），把工具转接进注册表（坏服务器退避重连）。**✓ 已落码（D-064，批 C 收尾）**——官方 SDK、确认指纹、${credential:} 宿主注入、McpService + useResource 同批                                                                        | 不做循环；不做导入 / 同步管线（D-019）                                         |
 | `plugin-hooks`               | 钩子读者：事件上执行插件包 `hooks/` 声明的外部命令（stdin 灌事件、退出码裁决、fail-open；兼认生态聚合 `hooks.json` 写法）                                                                                                                                                                                              | 不做审批策略（approval 的事）；拦截语义经测试锁定                              |

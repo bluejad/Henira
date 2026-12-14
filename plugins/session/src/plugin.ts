@@ -37,9 +37,9 @@ export interface SessionPluginOptions {
 export function sessionPlugin(options: SessionPluginOptions): ServiceDefinition<SessionHandle> {
   return {
     name: "session",
-    async start() {
+    async start(ctx) {
       // kernel 在 start 返回后把返回值发布为槽位值（interfaces.md kernel 段）
-      return createSession({
+      const inner = await createSession({
         dir: options.directory,
         cwd: options.cwd,
         id: options.id,
@@ -49,6 +49,19 @@ export function sessionPlugin(options: SessionPluginOptions): ServiceDefinition<
         delegation: options.delegation,
         user: options.user,
       });
+      // session/appended 总线广播（goal 批 2026-12-14，session.md §3）：append 结算后
+      // emit { event }（含 seq）。持有「账本派生状态」的插件靠它实时感知非自写事件
+      // （goal-round 的 user/message 由 loop 落账——goal 的轮次折算不能等重放）。
+      // 契约不变：广播挂壳层，SessionService 无回调面。inner 的属性全为闭包箭头函数，spread 安全。
+      const handle: SessionHandle = {
+        ...inner,
+        append: async (input) => {
+          const event = await inner.append(input);
+          ctx.events.emit("session/appended", { event });
+          return event;
+        },
+      };
+      return handle;
     },
     async stop(svc) {
       // stop 只收服务自身资源：文件锁与句柄（interfaces.md kernel 段两条约定）。

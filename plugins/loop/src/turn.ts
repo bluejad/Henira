@@ -70,6 +70,7 @@ export async function runTurnCore(
   opts?: PromptOptions,
   queueId?: string,
   source?: string,
+  goal?: { goalId: string; round: number },
 ): Promise<TurnEndReason> {
   const { session, ctx } = deps; // llm / tools / approval / config 由 runStep 经 deps 取用
   const turn = `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
@@ -100,6 +101,8 @@ export async function runTurnCore(
       content: prompt,
       source: source ?? "send",
       ...(queueId !== undefined ? { queueId } : {}),
+      // goal-round 轮对账键（goal 批）：轮次折算的唯一凭据（interfaces goal 段）
+      ...(goal !== undefined ? { goalId: goal.goalId, round: goal.round } : {}),
     },
   });
   // 权限模式随回合开场落账 + 广播（D-080：approval 靠 turn/start 跟踪本回合模式；

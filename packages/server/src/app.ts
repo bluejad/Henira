@@ -28,6 +28,8 @@ import {
   decodeUtf8Prefix,
   deriveSessionTitle,
   fitsApprovalFeedback,
+  GoalError,
+  type GoalService,
   looksBinary,
   PERMISSION_MODES,
   type PermissionRule,
@@ -369,6 +371,38 @@ export function createApp(deps: AppDeps): Hono {
     );
     return c.json(response);
   });
+
+  // ── 长时目标 UI 操作（goal 批，interfaces goal 段）：pause / resume / clear——
+  // 撤目标是人类意志（clear 无模型工具）；服务内部取 current ref（UI 单线程人手点）。
+  // goal 件缺席（停用 / 子 harness）= 404；GoalError → 409（预算闸 / 相位非法 / stale）
+  async function goalAction(
+    c: Context,
+    action: "pause" | "resume" | "clear",
+  ): Promise<Response> {
+    const entry = await requireEntry(c, deps);
+    if (entry === undefined) return c.json({ error: "session not found" }, 404);
+    let goal: GoalService;
+    try {
+      goal = entry.ctx.get("goal");
+    } catch {
+      return c.json({ error: "goal unavailable" }, 404);
+    }
+    const current = goal.get();
+    if (current === undefined) return c.json({ error: "no current goal" }, 409);
+    try {
+      const ref = { goalId: current.goalId, revision: current.revision };
+      if (action === "pause") await goal.pause(ref, "user");
+      else if (action === "resume") await goal.resume(ref, "user");
+      else await goal.clear(ref, "user");
+      return c.json({ ok: true });
+    } catch (err) {
+      if (err instanceof GoalError) return c.json({ error: err.message, code: err.code }, 409);
+      throw err;
+    }
+  }
+  app.post("/api/sessions/:id/goal/pause", (c) => goalAction(c, "pause"));
+  app.post("/api/sessions/:id/goal/resume", (c) => goalAction(c, "resume"));
+  app.post("/api/sessions/:id/goal/clear", (c) => goalAction(c, "clear"));
 
   // 轮尾分叉（E4；session.md §6）：按 seq 前缀复制出新会话并装配入册，返回子会话 id；
   // atSeq 缺省 = 复制到最新；越界切点 400（ForkCutOutOfRangeError）

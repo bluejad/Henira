@@ -18,13 +18,15 @@ export function formatSessionTitle(text: string, maxChars = SESSION_TITLE_MAX): 
 
 /** 合成来源（不进标题）：breaker = 熔断续跑；compaction / compaction-digest = 压缩替换记录
  *  （compaction.md §4.7——否则压缩摘要可能成为会话标题）；subagent-settled = 子代理结算
- *  通知（M5 批 1——报告不该抢会话标题） */
+ *  通知（M5 批 1——报告不该抢会话标题）；goal-round = 自动续跑轮（goal 批——引擎输入
+ *  不该抢会话标题） */
 export const SYNTHETIC_USER_SOURCES: ReadonlySet<string> = new Set([
   "breaker",
   "compaction",
   "compaction-digest",
   "subagent-settled",
   "subagent-stall",
+  "goal-round",
 ]);
 
 /** 从投影行派生标题：首条有文本的非合成来源用户消息。 */

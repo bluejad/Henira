@@ -7,6 +7,7 @@ import type { ApprovalService } from "./approval.js";
 import type { CompactionService } from "./compaction.js";
 import type { ConfigService } from "./config.js";
 import type { FsService } from "./fs.js";
+import type { GoalService } from "./goal.js";
 import type { InteractionService } from "./interaction.js";
 import type { LlmService } from "./llm.js";
 import type { LoopService } from "./loop.js";
@@ -30,6 +31,7 @@ export interface SlotMap {
   config: ConfigService;
   mcp: McpService;
   fs: FsService;
+  goal: GoalService;
   shell: ShellService;
   compaction: CompactionService;
   web: WebService;

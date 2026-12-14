@@ -113,6 +113,7 @@ interface SessionHeader {
 - 消费端封闭处用 `assertNever` 收尾；
 - `KNOWN_EVENT_TYPES`、schema 反查表、客户端事件清单**全部从注册表派生**，禁止手抄（P9 红线 5）；
 - 未知类型只有两条路：`ignorable: true` → 跳过；否则抛 `UnknownEventTypeError` 并**拒绝重建会话**。
+- **`session/appended` 总线广播（goal 批 2026-12-14）**：session 插件在每次 `append` 结算后向总线 emit `{ event }`（载荷 = 已落账事件含 seq；不落账本，投影态纪律同 `queue/changed`）。`SessionService` 契约不变（无回调面）——广播挂在插件壳层，不进槽位接口。消费者：持有「账本派生状态」的插件（goal 的轮次折算实时性——goal-round 的 `user/message` 由 loop 落账，goal 插件必须实时感知才能推进内存 fold；否则重放值滞后、驱动器会重投同一轮）。
 
 ## 4. deriveMessages 派生规则（已定）
 

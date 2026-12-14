@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ComposerApi, WebPart, WebPartContext } from "../types.js";
 import { ContextUsageButton } from "./context-usage.js";
+import { GoalBanner } from "./goal-banner.js";
 import { SendGlyph, StopGlyph } from "./icons.js";
 import { PermissionChip } from "./permission-menu.js";
 import { SlotBoundary } from "./slot-boundary.js";
@@ -142,6 +143,7 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
         </p>
       ) : null}
       <CompactionBanner ctx={ctx} />
+      <GoalBanner ctx={ctx} />
       <div className="henira-composer-card">
         <textarea
           ref={setArea}

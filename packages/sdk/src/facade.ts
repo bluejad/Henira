@@ -132,6 +132,12 @@ export interface HeniraFacade {
   /** 手动压缩（compaction.md §4.10）：说明可空（≤2000 码点）；返回四态
    *  { state, reason? }。未装压缩件 → rejected/compaction-unavailable */
   compact(sessionId: string, instructions?: string): Promise<CompactionResponse>;
+  /** 长时目标 UI 操作（goal 批，interfaces goal 段）：pause / resume / clear——撤目标是
+   *  人类意志（模型无 clear 工具）；服务内部取 current ref。goal 缺席 / GoalError → false
+   *  （state.goal 推送带详情） */
+  goalPause(sessionId: string): Promise<boolean>;
+  goalResume(sessionId: string): Promise<boolean>;
+  goalClear(sessionId: string): Promise<boolean>;
   /** 轮尾分叉（E4；session.md §6）：按账本 seq 前缀复制出新会话（parentSession 指源，
    *  半回合切点补写 turn/end{forked}），子会话装配入册；返回子会话 id。atSeq 缺省 = 复制到最新 */
   fork(sessionId: string, atSeq?: number): Promise<string>;

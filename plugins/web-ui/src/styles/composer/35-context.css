@@ -219,3 +219,45 @@
 .henira-app .henira-compaction-banner button:hover:not(:disabled) {
   background: color-mix(in srgb, currentcolor 12%, transparent);
 }
+
+/* 长时目标横幅（goal 批，goal.md §8）：composer 之上常驻（压缩横幅同形）；
+   armed = info 色（推进中），其余相位 warn 色（需要人看一眼） */
+.henira-goal-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--henira-space-2);
+  margin-bottom: var(--henira-space-2);
+  padding: 6px 10px;
+  border-radius: var(--henira-radius);
+  background: var(--henira-warn-bg);
+  color: var(--henira-warn-text);
+  font-size: var(--henira-fs-sm);
+}
+.henira-goal-banner[data-phase="active"] {
+  background: var(--henira-info-bg);
+  color: var(--henira-info-text);
+}
+.henira-goal-banner-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.henira-goal-banner-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.henira-app .henira-goal-banner button {
+  appearance: none;
+  border: 1px solid currentcolor;
+  border-radius: var(--henira-radius);
+  background: transparent;
+  color: inherit;
+  font-size: var(--henira-fs-sm);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.henira-app .henira-goal-banner button:hover:not(:disabled) {
+  background: color-mix(in srgb, currentcolor 12%, transparent);
+}

@@ -8,6 +8,7 @@
 import type { Decision } from "./approval.js";
 import type { CompactionState, CompactionTrigger } from "./compaction.js";
 import type { ContextReading } from "./context-meter.js";
+import type { GoalBanner } from "./goal.js";
 import type { QuestionAnswer, QuestionSpec } from "./interaction.js";
 import type { ReasoningEffort, TokenUsage } from "./llm.js";
 import type { PermissionMode, QueuedPrompt } from "./loop.js";
@@ -258,6 +259,10 @@ export interface SessionState {
    *  compaction/skipped → 宿主并入。受理响应只有 accepted/queued/rejected——消费时才知道的
    *  结果走这里。界面按 id 变化提示一次（快照带来的旧回执不重放）；下一次压缩开始即清 */
   compactionNotice?: { id: string; reason: "history-insufficient" };
+  /** 长时目标活态摘要（goal 批，interfaces goal 段）：plugin-goal 广播 goal/changed → 宿主并入；
+   *  banner 不落账本（投影态 P9-1，durable 相位以账本为准）；activation 在场（「待点火」即
+   *  重启后的样子）。无目标 / 插件缺席时缺省 */
+  goal?: GoalBanner;
 }
 
 export interface SessionSnapshot {
