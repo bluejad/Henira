@@ -293,7 +293,7 @@
 .henira-goal-pill-text {
   flex: 0 1 auto; /* v1.7：允许在窄窗内收缩（省略号由下方规则给） */
   min-width: 0;
-  max-width: 28ch; /* 目标常长句——v1.7 实拍「胶囊太长」再收一档（38ch→28ch） */
+  max-width: 16ch; /* v1.8 用户实拍再指「胶囊太长了」：28ch→16ch（约 230px 整颗） */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

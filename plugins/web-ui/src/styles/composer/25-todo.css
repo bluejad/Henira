@@ -63,8 +63,9 @@
   border-color: var(--henira-border-strong);
 }
 .henira-todo-pill-text {
+  flex: 0 1 auto; /* v1.8：允许在窄窗/封顶宽内收缩（省略号由下方规则给） */
   min-width: 0;
-  max-width: 46ch;
+  max-width: 20ch; /* v1.8 用户实拍「胶囊太长了」：46ch→20ch（展开面板仍是全文） */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

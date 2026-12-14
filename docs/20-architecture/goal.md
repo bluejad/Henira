@@ -134,6 +134,8 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 **v1.5（2026-12-14 用户拍板——条形改胶囊 + 面板，v1.3 的「36px 独立卡」形状作废）**：
 
+- **v1.8（2026-12-14 实拍再指「胶囊太长了」）**：文本上限再收——goal 28ch→16ch、todo 46ch→20ch（todo 同步，v1.7 前它一直是 46ch）；展开面板仍显示全文。实测：宽/窄两档胶囊宽 goal 237px、todo 312px（原 327/507）。
+
 - **v1.7（2026-12-14 实拍指认三处返工——v1.6 落地后用户实拍）**：①**面板标题不明显**——标题改 14px / 600 / 主文字 strong + 左侧图标（goal 用 TargetGlyph、todo 用 ListChecksGlyph）+ 底部分隔线；②**胶囊太宽、窄窗不跟中间栏缩**——胶囊/面板宽度改跟**中间栏（输入框列、对话列）**：composer-dock 用 ResizeObserver 写 `--henira-composer-inline-size`（内容盒宽），面板 `min-width/max-width: min(340/520px, var(...))`，胶囊 `max-width: 100%` + 文本 flex-shrink 省略；③胶囊文本上限 38ch→28ch；面板补 `box-sizing: border-box`（否则窄窗宽出 18px）。**未跟视口 70vw**（v1.6 前用 70vw，窗口被侧栏挤压时撑出中间栏被裁——实拍指认）；
 
 - **v1.6（2026-12-14 实拍指认三处返工——v1.5 首版胶囊落地后用户实拍指认）**：①**两胶囊同行紧贴无间隙**——todo / goal 两件都是 `inline-flex`，同行零间距；间距放**前一个件（todo）的右边距** 8px（放后一个件的 margin-left 会在换行时缩进，实测证伪后改）；②**面板边距自造**——v1.5 首版自造了 fulltext / 动作行边距（内容贴边、动作行多余 margin），与 todo 面板不同族；v1.6 面板结构与取值**逐值照抄 `.henira-todo-panel*`**（面板 padding 8px / 条目行盒 padding 1px 8px + min-height 30px / foot padding 8px 8px 1px + border-top），不临场发明；③**编辑框窄成一条**——单行 input 装不下长目标；v1.6 改**多行 textarea**（面板吃满 `min(520px, 70vw)` 宽、随草稿长高、Enter 保存 / Shift+Enter 换行 / Esc 只取消编辑），dsh InlineEditor「随多行目标生长、动作留末行」同向。**另加面板标题行**（用户拍板：todo / goal 面板都加）——行盒沿用面板条目盒、字色降一档，不另造间距。教训归类：**没取证**（改形状前未逐值核对 todo 面板盒模型，凭印象写边距）。
