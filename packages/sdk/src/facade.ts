@@ -132,9 +132,10 @@ export interface HeniraFacade {
   /** 手动压缩（compaction.md §4.10）：说明可空（≤2000 码点）；返回四态
    *  { state, reason? }。未装压缩件 → rejected/compaction-unavailable */
   compact(sessionId: string, instructions?: string): Promise<CompactionResponse>;
-  /** 长时目标 UI 操作（goal 批，interfaces goal 段）：pause / resume / clear——撤目标是
-   *  人类意志（模型无 clear 工具）；服务内部取 current ref。goal 缺席 / GoalError → false
-   *  （state.goal 推送带详情） */
+  /** 长时目标 UI 操作（goal 批，interfaces goal 段）：edit（改目标文本，dsh GoalBar
+   *  同款）/ pause / resume / clear——撤目标是人类意志（模型无 clear 工具）；服务内部
+   *  取 current ref。goal 缺席 / GoalError → false（state.goal 推送带详情） */
+  goalEdit(sessionId: string, text: string): Promise<boolean>;
   goalPause(sessionId: string): Promise<boolean>;
   goalResume(sessionId: string): Promise<boolean>;
   goalClear(sessionId: string): Promise<boolean>;

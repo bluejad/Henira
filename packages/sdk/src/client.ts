@@ -181,6 +181,14 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       );
     },
 
+    async goalEdit(sessionId, text) {
+      const res = await requestJson<{ ok: boolean }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/goal/edit`,
+        { method: "POST", body: JSON.stringify({ text }) },
+      ).catch(() => ({ ok: false }) as { ok: boolean });
+      return res.ok;
+    },
+
     async goalPause(sessionId) {
       const res = await requestJson<{ ok: boolean }>(
         `/api/sessions/${encodeURIComponent(sessionId)}/goal/pause`,

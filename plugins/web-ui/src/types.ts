@@ -74,8 +74,9 @@ export interface HeniraClientLike {
     sessionId: string,
     instructions?: string,
   ): Promise<{ state: "accepted" | "queued" | "skipped" | "rejected"; reason?: string }>;
-  /** 长时目标 UI 操作（可选，goal 批）：pause / resume / clear——撤目标是人类意志
-   *  （模型无 clear 工具）；宿主缺方法 = 横幅动作钮禁用 */
+  /** 长时目标 UI 操作（可选，goal 批）：edit（改目标文本，dsh GoalBar 同款）/ pause /
+   *  resume / clear——撤目标是人类意志（模型无 clear 工具）；宿主缺方法 = 条上动作钮禁用 */
+  goalEdit?(sessionId: string, text: string): Promise<boolean>;
   goalPause?(sessionId: string): Promise<boolean>;
   goalResume?(sessionId: string): Promise<boolean>;
   goalClear?(sessionId: string): Promise<boolean>;

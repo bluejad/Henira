@@ -372,12 +372,12 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(response);
   });
 
-  // ── 长时目标 UI 操作（goal 批，interfaces goal 段）：pause / resume / clear——
-  // 撤目标是人类意志（clear 无模型工具）；服务内部取 current ref（UI 单线程人手点）。
-  // goal 件缺席（停用 / 子 harness）= 404；GoalError → 409（预算闸 / 相位非法 / stale）
+  // ── 长时目标 UI 操作（goal 批，interfaces goal 段）：edit / pause / resume / clear——
+  // 撤目标是人类意志（clear 无模型工具）；edit 对齐 dsh GoalBar（ui-goal：条内改目标文本，
+  // CAS 内部取 current ref）。goal 件缺席（停用 / 子 harness）= 404；GoalError → 409
   async function goalAction(
     c: Context,
-    action: "pause" | "resume" | "clear",
+    action: "pause" | "resume" | "clear" | "edit",
   ): Promise<Response> {
     const entry = await requireEntry(c, deps);
     if (entry === undefined) return c.json({ error: "session not found" }, 404);
@@ -387,12 +387,21 @@ export function createApp(deps: AppDeps): Hono {
     } catch {
       return c.json({ error: "goal unavailable" }, 404);
     }
+    let text: string | undefined;
+    if (action === "edit") {
+      const parsed = z
+        .object({ text: z.string().min(1) })
+        .safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: "text required" }, 400);
+      text = parsed.data.text;
+    }
     const current = goal.get();
     if (current === undefined) return c.json({ error: "no current goal" }, 409);
     try {
       const ref = { goalId: current.goalId, revision: current.revision };
       if (action === "pause") await goal.pause(ref, "user");
       else if (action === "resume") await goal.resume(ref, "user");
+      else if (action === "edit") await goal.edit(ref, { text: text as string }, "user");
       else await goal.clear(ref, "user");
       return c.json({ ok: true });
     } catch (err) {
@@ -403,6 +412,7 @@ export function createApp(deps: AppDeps): Hono {
   app.post("/api/sessions/:id/goal/pause", (c) => goalAction(c, "pause"));
   app.post("/api/sessions/:id/goal/resume", (c) => goalAction(c, "resume"));
   app.post("/api/sessions/:id/goal/clear", (c) => goalAction(c, "clear"));
+  app.post("/api/sessions/:id/goal/edit", (c) => goalAction(c, "edit"));
 
   // 轮尾分叉（E4；session.md §6）：按 seq 前缀复制出新会话并装配入册，返回子会话 id；
   // atSeq 缺省 = 复制到最新；越界切点 400（ForkCutOutOfRangeError）

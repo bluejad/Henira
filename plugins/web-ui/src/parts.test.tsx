@@ -4,6 +4,7 @@
 import type {
   ApprovalRow,
   AssistantRow,
+  GoalBanner,
   QuestionRow,
   QueuedPrompt,
   Row,
@@ -44,6 +45,7 @@ import { QuestionCard } from "./parts/question-card.js";
 import { QueueDock } from "./parts/queue-dock.js";
 import { QueuePanel } from "./parts/queue-panel.js";
 import { RightPanel } from "./parts/right-panel.js";
+import { GoalDock } from "./parts/goal-dock.js";
 import { SessionList } from "./parts/session-list.js";
 import { SettingsModal } from "./parts/settings-modal.js";
 import { TodoDock } from "./parts/todo-dock.js";
@@ -3633,6 +3635,7 @@ describe("行级挂载点（D-057）", () => {
     //       composer.left/right 官方空不注册
     // R184：ask_user 痕迹卡入 keyed 缝；提问接管条目入 chain（priority 5 压过审批）
     // todo 批 2026-12-13：composer.dock 第二官方件 TodoDock（order −10 排排队面板上方）
+    // goal 批 2026-12-14：composer.dock 第三官方件 GoalDock（order 5 最贴输入卡）
     expect([...registered].sort()).toEqual([
       "approval.view.bash",
       "approval.view.edit",
@@ -3644,6 +3647,7 @@ describe("行级挂载点（D-057）", () => {
       "approval.view.write",
       "composer",
       "composer.bar",
+      "composer.dock",
       "composer.dock",
       "composer.dock",
       "composer.model",
@@ -7161,5 +7165,124 @@ describe("TodoDock（任务进度条）", () => {
       />,
     );
     expect(cleared.container.textContent).not.toContain(t("composer.todo.interrupted"));
+  });
+});
+
+// ── GoalDock（会话目标条：composer.dock 第三官方条目，goal 批 / dsh ui-goal GoalBar
+//    行为层同形：相位标签 + 目标全文 + ✎/🗑/⏯ 三钮；complete 不渲染；轮数不上条）──
+describe("GoalDock（会话目标条）", () => {
+  const goalState = (over: Partial<GoalBanner> = {}): GoalBanner => ({
+    goalId: "g-1",
+    revision: 1,
+    phase: "active",
+    text: "把 X 迁移完并全量过测",
+    roundsStarted: 2,
+    maxRounds: 256,
+    activation: "armed",
+    ...over,
+  });
+  function goalCtx(
+    goal: GoalBanner | undefined,
+    client?: Partial<HeniraClientLike>,
+  ): WebPartContext {
+    const snapshot = { rows: [], state: goal === undefined ? {} : { goal } };
+    return fixtureCtx({
+      store: { getSession: () => snapshot, subscribe: () => () => {} },
+      client: {
+        goalEdit: async () => true,
+        goalPause: async () => true,
+        goalResume: async () => true,
+        goalClear: async () => true,
+        ...client,
+      },
+    } as unknown as Partial<WebPartContext>);
+  }
+
+  it("无目标 / complete 不渲染（dsh 同款：完成即无条，账本留档不变）", () => {
+    expect(render(<GoalDock {...goalCtx(undefined)} />).container.textContent).toBe("");
+    expect(
+      render(<GoalDock {...goalCtx(goalState({ phase: "complete", activation: "disarmed" }))} />)
+        .container.textContent,
+    ).toBe("");
+  });
+
+  it("active+armed：「进行中」+ 目标全文 + 三钮；轮数不上条（dsh 同款）", () => {
+    const { container } = render(<GoalDock {...goalCtx(goalState())} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain(t("goal.phase.active"));
+    expect(text).toContain("把 X 迁移完并全量过测");
+    expect(text).not.toContain("2/256");
+    expect(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="' + t("goal.action.clear") + '"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="' + t("goal.action.pause") + '"]')).not.toBeNull();
+  });
+
+  it("active+disarmed：「待点火」+ 恢复钮（重启不复活的 UI 面——人类点火）", () => {
+    const { container } = render(
+      <GoalDock {...goalCtx(goalState({ activation: "disarmed" }))} />,
+    );
+    expect(container.textContent).toContain(t("goal.phase.active.disarmed"));
+    expect(container.querySelector('[aria-label="' + t("goal.action.resume") + '"]')).not.toBeNull();
+  });
+
+  it("paused：「已暂停」+ 恢复钮；blocked：原因随目标全文展示", () => {
+    const paused = render(<GoalDock {...goalCtx(goalState({ phase: "paused", activation: "disarmed" }))} />);
+    expect(paused.container.textContent).toContain(t("goal.phase.paused"));
+    expect(paused.container.querySelector('[aria-label="' + t("goal.action.resume") + '"]')).not.toBeNull();
+    const blocked = render(
+      <GoalDock
+        {...goalCtx(
+          goalState({
+            phase: "blocked",
+            activation: "disarmed",
+            blockedReason: { code: "round-limit", message: "预算耗尽" },
+          }),
+        )}
+      />,
+    );
+    expect(blocked.container.textContent).toContain(t("goal.phase.blocked"));
+    expect(blocked.container.textContent).toContain("预算耗尽");
+  });
+
+  it("编辑：✎ 进 inline 输入，Enter 保存调 goalEdit(新文本)", async () => {
+    const edit = vi.fn(async () => true);
+    const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
+    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    const input = container.querySelector(".henira-goal-edit") as HTMLInputElement;
+    expect(input).not.toBeNull();
+    expect(input.value).toBe("把 X 迁移完并全量过测"); // 草稿 = 当前目标全文（dsh 同款）
+    fireEvent.change(input, { target: { value: "改后的目标" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(edit).toHaveBeenCalledWith("s-1", "改后的目标"));
+  });
+
+  it("暂停钮调 goalPause；恢复钮调 goalResume；client 缺方法 = 对应钮禁用", async () => {
+    const pause = vi.fn(async () => true);
+    const resume = vi.fn(async () => true);
+    const armed = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
+    fireEvent.click(armed.container.querySelector('[aria-label="' + t("goal.action.pause") + '"]')!);
+    await waitFor(() => expect(pause).toHaveBeenCalled());
+    cleanup();
+    const disarmed = render(
+      <GoalDock {...goalCtx(goalState({ activation: "disarmed" }), { goalResume: resume })} />,
+    );
+    fireEvent.click(disarmed.container.querySelector('[aria-label="' + t("goal.action.resume") + '"]')!);
+    await waitFor(() => expect(resume).toHaveBeenCalled());
+    cleanup();
+    const noClient = render(<GoalDock {...goalCtx(goalState(), { goalPause: undefined })} />);
+    const pauseBtn = noClient.container.querySelector(
+      '[aria-label="' + t("goal.action.pause") + '"]',
+    ) as HTMLButtonElement;
+    expect(pauseBtn.disabled).toBe(true);
+  });
+
+  it("放弃带 confirm 守卫调 goalClear", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const clear = vi.fn(async () => true);
+    const { container } = render(<GoalDock {...goalCtx(goalState(), { goalClear: clear })} />);
+    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.clear") + '"]')!);
+    await waitFor(() => expect(clear).toHaveBeenCalled());
+    expect(confirm).toHaveBeenCalled();
+    confirm.mockRestore();
   });
 });

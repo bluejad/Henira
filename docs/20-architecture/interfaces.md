@@ -887,9 +887,11 @@ interface GoalChangeEventData {
 - **鉴权（工具面，账本自判——ToolContext 无回合信息）**：人类回合 = 当前回合内出现过 `source:"send"` 的 user/message（dsh `hasDirectHumanInput` 同构）；goal-round 回合 = 出现过匹配当前目标 `{goalId, revision, round}` 的 goal-round user/message。create/edit/pause/resume 仅人类回合；complete/blocked 两者皆可；模型 resume paused 拒；blocked 在 goal-round 内受轮数下闸（`roundsStarted ≥ blockedThreshold`，人类回合不闸）；
 - **工具面三件**：`get_goal` / `create_goal` / `update_goal{goal_id, revision, action, objective?, max_goal_rounds?, blocked_reason?}`（dsh 同形；工具 md 随包 tools/）；常驻系统块 `goal/policy`（缺席补写一次，D-100 一次性缓存失效）；
 - **驱动器**：`loop/idle` 边沿投轮（条件 = armed + active + 队列无 goal-round 在队 + 上一轮已收尾）；预算耗尽 → `block{round-limit}`；人类 resume（UI）自查投轮；armed × turn/end.reason 映射见 goal.md §3（completed 保持、其余 disarm）；
-- **REST（server；sdk client 三方法同构）**：
+- **UI（web-ui，v1.2 对齐 dsh ui-goal）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡；dsh `conversation.input.dock` GoalBar 行为层同形）——goal 图标 + 相位标签（进行中/**待点火**/已暂停/已阻塞）+ 目标全文 + ✎ 编辑（条内 inline 改文本）/ 🗑 放弃（confirm）/ ⏯ 暂停恢复单钮；**complete 不渲染条**、轮数不上条、pendingRef 防连点、goalId 变化重置编辑态（dsh GoalBar.tsx:43-173 同构）；goal-round 的 user 行投影 UserRow（「自动续跑」徽章）+ 标题派生合成来源；
+- **REST（server；sdk client 四方法同构）**：
   | 端点 | 说明 |
   | --- | --- |
+  | `POST /api/sessions/:id/goal/edit {text}` | 改目标文本（dsh GoalBar onEdit 同款，仅文本；v1.2 加） |
   | `POST /api/sessions/:id/goal/pause` | 暂停自动续跑（服务内部取 current ref；200 {ok} / 409 {error}） |
   | `POST /api/sessions/:id/goal/resume` | 人类点火（预算耗尽 409 round-limit） |
   | `POST /api/sessions/:id/goal/clear` | 撤目标（终局，账本留档） |

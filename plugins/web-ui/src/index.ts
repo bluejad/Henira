@@ -48,6 +48,7 @@ export {
 } from "./parts/preview-slot.js";
 export { QuestionAnswers, QuestionCard } from "./parts/question-card.js";
 export { QueueDock } from "./parts/queue-dock.js";
+export { GoalDock } from "./parts/goal-dock.js";
 export { RightPanel } from "./parts/right-panel.js";
 export { DetailPane, DisclosureRow, type DisclosureRowProps, Pill } from "./parts/row-chrome.js";
 export { SessionList } from "./parts/session-list.js";

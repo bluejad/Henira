@@ -29,7 +29,9 @@ import { HorseIcon } from "@phosphor-icons/react/dist/csr/Horse";
 import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
 import { ListChecksIcon } from "@phosphor-icons/react/dist/csr/ListChecks";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { PencilIcon } from "@phosphor-icons/react/dist/csr/Pencil";
+import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
 import { PlugIcon } from "@phosphor-icons/react/dist/csr/Plug";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
@@ -38,7 +40,9 @@ import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
 import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
 import { SidebarSimpleIcon } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 import { StopIcon } from "@phosphor-icons/react/dist/csr/Stop";
+import { TargetIcon } from "@phosphor-icons/react/dist/csr/Target";
 import { TerminalIcon } from "@phosphor-icons/react/dist/csr/Terminal";
+import { TrashIcon } from "@phosphor-icons/react/dist/csr/Trash";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { WrenchIcon } from "@phosphor-icons/react/dist/csr/Wrench";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
@@ -248,4 +252,24 @@ export function ImageGlyph(props: Props) {
 /** 文件 chip 图标（读/编辑/写入的文件名前置） */
 export function FileGlyph(props: Props) {
   return <FileTextIcon size={props.size ?? 16} color={props.color} weight="bold" />;
+}
+
+/** 长时目标（goal 条：composer.dock 条目；靶心 = 目标语义，dsh ui-goal GoalBar 同位） */
+export function TargetGlyph(props: Props) {
+  return <TargetIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 放弃目标（goal 条行级动作；垃圾桶 = 清除语义） */
+export function TrashGlyph(props: Props) {
+  return <TrashIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 暂停自动续跑（goal 条行级动作） */
+export function PauseGlyph(props: Props) {
+  return <PauseIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 恢复自动续跑（人类点火——goal 条行级动作） */
+export function PlayGlyph(props: Props) {
+  return <PlayIcon size={props.size ?? 14} color={props.color} weight="bold" />;
 }

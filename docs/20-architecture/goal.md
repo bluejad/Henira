@@ -130,28 +130,17 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 ## 8. UI 呈现
 
-- goal_round 的 user/message 行照常渲染（来源徽章"自动续跑"）；
-- 状态横幅（复用 compaction 熔断横幅件）：active 时"目标推进中 · 第 N/M 轮"、blocked 时原因 + 「继续」钮（= 人类 resume，预算重置确认）、complete 时摘要收展；
-- 无独立面板（v1）。
+**v1.2（2026-12-14 活体对照修订——dsh ui-goal 包源码取证后重做，v1.1 的「compaction 横幅同形」设计作废：那是没看 UI 层就拍的形状，dsh 实际产品长这样）**：
 
-**数据通道（v1.1 落实——compactionBreaker 活态同款，session-registry.ts:1091-1098 先例）**：
-
-- `SessionState.goal?: GoalBanner`（键级整体替换，state.updated 推送）：`{ goalId, revision, phase, text, roundsStarted, maxRounds, blockedReason?, activation }`——activation 必须在场（横幅要区分「推进中 armed」与「待点火 disarmed」，后者即重启后的样子）；
-- plugin-goal 每次落账 `goal/change` 或 armed 翻转时广播总线 `goal/changed`（载荷 = banner 摘要或 null）→ 宿主（server / sdk 两处同构）写入 `projection.state.goal` 并 publish——banner 不落账本（活态纪律同 compacting / queuePaused；durable 相位以账本为准）；
-- **重启初值**：插件 start 时开档重放（durable 相位重建、armed 恒 disarmed），宿主挂载完成后向服务问一次初值并入 state（`restoreContext` 同款时机）——刷新 / 重连 / 换窗口横幅不丢；
-- **横幅行为表**（住 composer，CompactionBanner 同位置同件形，role=status）：
-
-| phase × activation | 文案 | 动作钮 |
-| --- | --- | --- |
-| active + armed | 目标推进中 · 第 N/M 轮 | 暂停（= UI pause 端点） |
-| active + disarmed | 目标待点火（重启后自动续跑不复活） | 继续（= UI resume 端点，人类点火） |
-| paused | 目标已暂停 · 第 N/M 轮 | 继续（resume）· 放弃（clear，带确认） |
-| blocked{round-limit} | 预算耗尽 · N/M 轮 · 上调预算后可续（v1 无上调入口） | 放弃（clear） |
-| blocked{model-reported} | 已阻塞 · 原因摘要 | 继续（resume）· 放弃（clear） |
-| complete | 已完成 + 摘要收展 | 关闭（本地 dismiss，不清状态） |
-
-- 预算上调（edit maxRounds）v1 无 UI 入口——模型 edit 仅人类回合可调，人类在输入框说「预算提到 512」即可达成；横幅不给 edit 按钮（挂账 §11）；
-- goal_round 的 user 行照常投影 UserRow（source 徽章「自动续跑」）；标题派生把 `goal-round` 计入合成来源（不当会话标题候选，`SYNTHETIC_USER_SOURCES` 加一项）。
+- **会话目标条** = `composer.dock` 第三官方条目（order 5，排队面板之下、最贴输入卡）——dsh `conversation.input.dock`（ui-goal `GoalBar.tsx:134-173`，order 10）行为层同形：goal 靶心图标 + 相位标签（进行中 / **待点火**（active+disarmed 单独文案——重启不复活的 UI 面）/ 已暂停 / 已阻塞）+ **目标全文**（截断，title 带阻塞原因）+ 三图标钮：**✎ 编辑**（条内 inline 改目标文本，Enter 保存 / Esc 取消）/ **🗑 放弃**（confirm 守卫）/ **⏯ 暂停恢复单钮**（armed→暂停、其余→恢复；activation 未到时 disabled）[dsh] `GoalBar.tsx:43-173`；
+- **complete 不渲染条**（完成即消失；无目标 / 插件缺席同样不渲染）[dsh] `GoalBar.tsx:87`——v1.1 的「complete 横幅摘要收展」作废；
+- **轮数不上条**（N/M 轮只随 goal-round 提示与模型回执出现）[dsh] `GoalBar.tsx:30-41`——v1.1 的「第 N/M 轮」文案作废；
+- **防连点**：pendingRef 关掉同渲染窗口 + 按钮态下一渲染才禁（快速连点不重复提交同一 CAS）[dsh] `GoalBar.tsx:60-72`；**goalId 变化重置本地编辑态**（防旧草稿 Enter 写到新目标上）[dsh] `GoalBar.tsx:53-58`；
+- **编辑动作 = REST `POST /api/sessions/:id/goal/edit {text}`**（v1.2 新增；服务内部取 current ref，`GoalActor:"user"`——模型侧 edit 走 `update_goal action=edit` 不受影响）；对齐 dsh「goal 可编辑」（截图实证：用户对条上的目标直接改）；
+- **创建不进条**：模型工具 `create_goal`（人类回合）/ UI 命令挂账（dsh 用 `/goal` 命令 `GoalCommandInputView`——本仓 v1 不做命令件）[dsh] `ui-goal/src/client/index.ts:9`；
+- 数据通道照旧：plugin-goal 广播总线 `goal/changed`（banner 含 activation）→ 宿主桥进 `SessionState.goal`（state.updated 推送）；重启初值宿主问询一次；banner 不落账本（durable 相位以账本为准）；
+- goal_round 的 user 行照常投影 UserRow（source 徽章「自动续跑」）；标题派生把 `goal-round` 计入合成来源；
+- goal-round 的 user/message 落 `user/message`（折叠后条目 id = 队列条目 id），排队卡照常渲染（用户看得见自动轮在排队）但不可删不可提升。
 
 ## 9. 与 dsh 的差异登记
 
@@ -162,7 +151,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 | 3 | blocked 判定照 dsh 机制层（工具闸轮数下限 + 提示词纪律），引擎不做输出语义解析 | dsh 判定细节已见全文（v1.1）；「连续」靠纪律句，预算兜底熔断 |
 | 4 | 参数缺省照抄 dsh（256 / 3）但标注活体定标 | 结构进口、数值本地化（D-066 分界） |
 | 5 | complete/blocked 上报允许 goal-round 回合内（dsh 同），create/pause/resume/clear 仅人类回合 | dsh authority 同构（authority.ts:110-116） |
-| 6 | clear 走 UI 端点不设模型工具；edit（预算上调）仅模型人类回合 | 撤目标是人类意志（dsh 同款 clear 仅远程面）；UI edit 入口挂账 |
+| 6 | clear 走 UI 端点不设模型工具；UI edit 仅目标文本（maxRounds 上调仍走模型人类回合） | 撤目标是人类意志（dsh 同款 clear 仅远程面）；dsh GoalBar onEdit 同款只改 objective（slots.ts:53） |
 | 7 | goal-round 过期条目投递时丢弃（goal 插件监听 queue/changed 自查 remove），不做 dsh 式账本级 corrupt 标记 | 本仓投影无 failure 通道；队列校验拦截在前，账本层只存对账键 |
 | 8 | pause 不中止在跑的 goal-round 回合（armed 已失、跑完即停） | dsh 有 host-pause abort（driver index.ts:308-311）；本仓 interrupt = 冻结队列语义不同，中止需新缝，v1 挂账 |
 | 9 | 无 wrapup 收尾注入、无 command-goal 命令件、无 queue-failed/prompt-rejected 引擎 block | 终局后无下一轮；命令与队列失败面属 dsh followup inbox 特有，本仓队列语义不同 |
@@ -188,7 +177,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - 参数终值（256 / 3 / 24 步催更同批活体定标回写）。
 - pause 中止在跑的 goal-round 回合（§9 #8——需要「停当前回合不冻结队列」的新 loop 缝）；
 - 队列投递失败的引擎 block（queue-failed / prompt-rejected——本仓队列语义下的对应失败面待活体识别）；
-- 终局 wrapup 收尾注入（§7）；UI 预算上调入口（edit 横幅钮）；/goal 命令件。
+- 终局 wrapup 收尾注入（§7）；UI 预算上调入口（条上 edit 目前仅文本，maxRounds 走输入框）；/goal 命令件（dsh GoalCommandInputView 同物）；条上动作失败的内联错误展示（dsh GoalActionResult 带错误详情，本仓 v1 动作返回 boolean）。
 
 ---
 
@@ -203,7 +192,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 | 3 | loop：queue v3（goal-round 条目入队/守卫/冲刷带 source）+ `loop/idle` 边沿广播 + 冻结语义按 kind 分派 |
 | 4 | plugin-goal 包：fold + GoalService（CAS + armed）+ 三工具 + 人类/goal-round 回合鉴权 + goal/policy 块 + 驱动器（idle 点火 / 预算 block / 过期条目自查 / 重启清队）+ prompt 渲染 |
 | 5 | 接线：preset + server（工厂 case、goal/changed 桥、三端点、子 harness 拦截名单）+ sdk 同构 |
-| 6 | web-ui：GoalBanner（composer）+ UserRow「自动续跑」徽章 + locale（zh/en）+ client 三方法 |
+| 6 | web-ui：GoalDock（composer.dock 条目，dsh GoalBar 同形）+ UserRow「自动续跑」徽章 + locale（zh）+ client 四方法 |
 | 7 | 文档收口：README（判据↔测试映射）、tools/{get_goal,create_goal,update_goal}.md、interfaces.md goal 段回写实装注记、五文档计数（packages/plugins/principles/50-open/INDEX/roadmap） |
 
 测试判据 = §10 全绿 + 全仓四闸（typecheck / test / check:docs / check:ui-locale / check:deps）。

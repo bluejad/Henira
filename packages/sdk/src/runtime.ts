@@ -325,7 +325,8 @@ function builtinDefinition(
  *  false（横幅不渲染）；GoalError false（预算闸 / 相位非法 / stale——state.goal 推送带详情） */
 async function goalAction(
   session: { ctx: { get(slot: "goal"): GoalService } },
-  action: "pause" | "resume" | "clear",
+  action: "edit" | "pause" | "resume" | "clear",
+  text?: string,
 ): Promise<boolean> {
   let goal: GoalService;
   try {
@@ -339,6 +340,7 @@ async function goalAction(
   try {
     if (action === "pause") await goal.pause(ref, "user");
     else if (action === "resume") await goal.resume(ref, "user");
+    else if (action === "edit") await goal.edit(ref, { text: text ?? current.text }, "user");
     else await goal.clear(ref, "user");
     return true;
   } catch {
@@ -1212,6 +1214,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         return { state: "rejected", reason: "compaction-unavailable" } satisfies CompactionResponse;
       }
       return service.request(instructions !== undefined ? { instructions } : undefined);
+    },
+
+    async goalEdit(sessionId, text) {
+      return goalAction(requireSession(sessions, sessionId), "edit", text);
     },
 
     async goalPause(sessionId) {

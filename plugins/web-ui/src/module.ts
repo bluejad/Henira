@@ -12,6 +12,7 @@ import { ApprovalCard } from "./parts/approval-card.js";
 import { Composer } from "./parts/composer.js";
 import { approvalTakeover, ComposerDock, questionTakeover } from "./parts/composer-dock.js";
 import { Conversation } from "./parts/conversation.js";
+import { GoalDock } from "./parts/goal-dock.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
 import { ModelSeat } from "./parts/model-seat.js";
 import { OfficialPreviewView, PREVIEW_WILDCARD_SLOT } from "./parts/preview.js";
@@ -64,10 +65,13 @@ export const defaultComposerSeats: Record<string, WebPart> = {
   "composer.dock": QueueDock,
 };
 
-/** composer.dock 追加官方条目（todo 批 2026-12-13，todo.md §9）：TodoDock 任务进度条，
- *  order −10 排 QueueDock 排队面板上方（排队卡仍贴输入卡）。插件通道与安全模式同灌。 */
+/** composer.dock 追加官方条目（todo 批 2026-12-13，todo.md §9；goal 批 2026-12-14）：
+ *  TodoDock 任务进度条 order −10 排 QueueDock 排队面板上方（排队卡仍贴输入卡）；
+ *  GoalDock 会话目标条 order 5 排队面板之下、最贴输入卡（dsh ui-goal GoalBar 同位——
+ *  conversation.input.dock order 10 行为层）。插件通道与安全模式同灌。 */
 export const defaultComposerDockExtras: readonly { name: string; part: WebPart; order: number }[] = [
   { name: "composer.dock", part: TodoDock, order: -10 },
+  { name: "composer.dock", part: GoalDock, order: 5 },
 ];
 
 /** chain 槽官方条目（R182）：composer.takeover = 接管选举；审批与提问（R184）两个官方条目 */

@@ -220,44 +220,76 @@
   background: color-mix(in srgb, currentcolor 12%, transparent);
 }
 
-/* 长时目标横幅（goal 批，goal.md §8）：composer 之上常驻（压缩横幅同形）；
-   armed = info 色（推进中），其余相位 warn 色（需要人看一眼） */
-.henira-goal-banner {
+/* 会话目标条（goal 批 2026-12-14，goal.md §8）：composer.dock 第三条目（order 5，
+   排队面板之下、最贴输入卡）——dsh ui-goal GoalBar 行为层同形：goal 图标 + 相位标签 +
+   目标全文（截断）+ ✎ 编辑 / 🗑 放弃 / ⏯ 暂停恢复三图标钮；complete 不渲染条。 */
+.henira-goal-dock {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--henira-space-2);
+  gap: 8px;
+  min-height: 32px;
   margin-bottom: var(--henira-space-2);
-  padding: 6px 10px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--henira-border);
   border-radius: var(--henira-radius);
-  background: var(--henira-warn-bg);
-  color: var(--henira-warn-text);
+  background: var(--henira-card-surface);
   font-size: var(--henira-fs-sm);
 }
-.henira-goal-banner[data-phase="active"] {
-  background: var(--henira-info-bg);
-  color: var(--henira-info-text);
+.henira-goal-dock[data-phase="blocked"] {
+  border-color: var(--henira-warn-text);
 }
-.henira-goal-banner-text {
+.henira-goal-glyph {
+  display: inline-flex;
+  flex: none;
+  color: var(--henira-text-subtle);
+}
+.henira-goal-phase {
+  flex: none;
+  font-weight: 500;
+  color: var(--henira-text);
+}
+.henira-goal-objective {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
+  color: var(--henira-text-subtle);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.henira-goal-banner-actions {
-  display: inline-flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-.henira-app .henira-goal-banner button {
-  appearance: none;
-  border: 1px solid currentcolor;
+.henira-goal-edit {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--henira-border);
   border-radius: var(--henira-radius);
   background: transparent;
-  color: inherit;
+  color: var(--henira-text);
   font-size: var(--henira-fs-sm);
-  padding: 2px 8px;
+}
+.henira-goal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.henira-goal-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--henira-text-subtle);
   cursor: pointer;
 }
-.henira-app .henira-goal-banner button:hover:not(:disabled) {
-  background: color-mix(in srgb, currentcolor 12%, transparent);
+.henira-goal-iconbtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--henira-text) 10%, transparent);
+  color: var(--henira-text);
+}
+.henira-goal-iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
