@@ -45,6 +45,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const editRef = useRef<HTMLTextAreaElement>(null);
   // 编辑态不挂 dismiss：Esc 只取消编辑（dsh 同款），不连面板一起收
   useDismiss(open && !editing, wrapRef, () => setOpen(false));
   const goalId = goal?.goalId;
@@ -54,6 +55,13 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
     setEditing(false);
     setOpen(false);
   }, [goalId]);
+  // 编辑区随草稿长高（dsh InlineEditor「随多行目标生长」同向）——单行 input 装不下长目标
+  useEffect(() => {
+    const el = editRef.current;
+    if (el === null) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft, editing]);
   if (goal === undefined || ctx.sessionId === null) return null;
   if (goal.phase === "complete") return null;
 
@@ -110,50 +118,79 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
       </button>
       {open ? (
         // role=group 而非 dialog：胶囊的展开体（disclosure）——不接管焦点、不做模态（todo 同款）
-        <div className="henira-goal-panel" id={panelId} role="group" aria-label={ctx.t("goal.panel")}>
+        <div
+          className="henira-goal-panel"
+          id={panelId}
+          role="group"
+          aria-label={ctx.t("goal.panel")}
+          data-editing={editing ? "true" : undefined}
+        >
+          {/* 标题行（用户拍板：todo / goal 面板都加标题；v1.7 用户实拍：加大加粗 + 图标在左） */}
+          <div className="henira-goal-panel-title">
+            <span className="henira-goal-panel-title-icon" aria-hidden={true}>
+              <TargetGlyph size={16} />
+            </span>
+            <span>{ctx.t("goal.panel")}</span>
+          </div>
           {editing ? (
-            <div className="henira-goal-edit-row">
-              <input
-                className="henira-goal-edit"
-                value={draft}
-                autoFocus={true}
-                aria-label={ctx.t("goal.action.edit")}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") saveEdit();
-                  if (e.key === "Escape") setEditing(false);
-                }}
-              />
-              <button
-                type="button"
-                className="henira-iconbtn"
-                disabled={pending || draft.trim() === ""}
-                aria-label={ctx.t("goal.action.save")}
-                title={ctx.t("goal.action.save")}
-                onClick={saveEdit}
-              >
-                <CheckGlyph size={14} />
-              </button>
-              <button
-                type="button"
-                className="henira-iconbtn"
-                disabled={pending}
-                aria-label={ctx.t("goal.action.cancel")}
-                title={ctx.t("goal.action.cancel")}
-                onClick={() => setEditing(false)}
-              >
-                <XGlyph size={14} />
-              </button>
-            </div>
+            // 编辑 = 面板内多行编辑区（dsh InlineEditor 同向：随目标文本长高，动作留末行）；
+            // Enter 保存 / Shift+Enter 换行 / Esc 只取消编辑不收面板
+            <textarea
+              className="henira-goal-edit"
+              ref={editRef}
+              value={draft}
+              rows={3}
+              autoFocus={true}
+              aria-label={ctx.t("goal.action.edit")}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  saveEdit();
+                }
+                if (e.key === "Escape") setEditing(false);
+              }}
+            />
           ) : (
-            <>
-              <div className="henira-goal-fulltext">{goal.text}</div>
+            <ul className="henira-goal-panel-list">
+              <li className="henira-goal-panel-item">
+                <span className="henira-goal-panel-text">{goal.text}</span>
+              </li>
               {blockedReason !== undefined ? (
-                <div className="henira-goal-blocked" role="alert">
-                  {ctx.t("goal.phase.blocked")}：{blockedReason}
-                </div>
+                <li className="henira-goal-panel-item is-blocked" role="alert">
+                  <span className="henira-goal-panel-text">
+                    {ctx.t("goal.phase.blocked")}：{blockedReason}
+                  </span>
+                </li>
               ) : null}
-              <div className="henira-goal-actions">
+            </ul>
+          )}
+          <div className="henira-goal-panel-foot">
+            {editing ? (
+              <>
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  disabled={pending || draft.trim() === ""}
+                  aria-label={ctx.t("goal.action.save")}
+                  title={ctx.t("goal.action.save")}
+                  onClick={saveEdit}
+                >
+                  <CheckGlyph size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  disabled={pending}
+                  aria-label={ctx.t("goal.action.cancel")}
+                  title={ctx.t("goal.action.cancel")}
+                  onClick={() => setEditing(false)}
+                >
+                  <XGlyph size={14} />
+                </button>
+              </>
+            ) : (
+              <>
                 <button
                   type="button"
                   className="henira-iconbtn"
@@ -195,9 +232,9 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
                 >
                   {resume ? <PlayGlyph size={14} /> : <PauseGlyph size={14} />}
                 </button>
-              </div>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
       ) : null}
     </div>

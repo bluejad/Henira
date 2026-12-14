@@ -20,7 +20,7 @@ import type { Row, ToolRow } from "@henira/protocol";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { WebPart, WebPartContext } from "../types.js";
 import { useDismiss } from "./dropdown.js";
-import { CaretDownGlyph } from "./icons.js";
+import { CaretDownGlyph, ListChecksGlyph } from "./icons.js";
 import { parseTodoMeta, type TodoList } from "./todo-meta.js";
 import { TodoStatusGlyph, todoStatusLabel } from "./todo-status.js";
 import { asMeta } from "./tool-cards/shell.js";
@@ -136,6 +136,13 @@ export const TodoDock: WebPart = (ctx: WebPartContext) => {
           role="group"
           aria-label={ctx.t("composer.todo.panel")}
         >
+          {/* 标题行（用户拍板 2026-12-14：todo / goal 面板都加标题；v1.7：加大加粗 + 图标在左） */}
+          <div className="henira-todo-panel-title">
+            <span className="henira-todo-panel-title-icon" aria-hidden={true}>
+              <ListChecksGlyph size={16} />
+            </span>
+            <span>{ctx.t("composer.todo.panel")}</span>
+          </div>
           <ul className="henira-todo-panel-list">
             {todos.map((item, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: 清单无 id 纯呈现（重写序即渲染序，流内卡同款）

@@ -156,8 +156,28 @@ export function applyGoalChange(state: GoalFoldState, data: GoalChangeEventData)
   state.lastRef = changeRef(data);
 }
 
+/** goal-round 进场分类（评审批 I-5②）：live 与重放共用同一判定，账实一致。
+ *  - `admit`：当前 active 目标、goalId 匹配、轮号接续（= 折算值 + 1）且未超预算 → 折算；
+ *  - `stale`：**过期轮**——目标已撤 / 换代 / 非 active（pause·block·complete 后在飞轮
+ *    才进场）/ 超预算。良性：不折算、不停驻（否则「pause 后在飞轮落地」= 账本永久损坏，
+ *    而语义上只是这一轮不该计数）；
+ *  - `corrupt`：同目标 active 但轮号不接续（丢轮 / 重复轮）——真账本损坏，停驻。 */
+export function classifyGoalRound(
+  state: GoalFoldState,
+  message: { source?: string; goalId?: string; round?: number },
+): "admit" | "stale" | "corrupt" {
+  if (message.source !== "goal-round") return "stale";
+  const current = state.goal;
+  if (current === undefined || message.goalId !== current.goalId) return "stale";
+  if (current.phase !== "active") return "stale";
+  const round = message.round as number;
+  if (round > current.maxRounds) return "stale";
+  return round === state.roundsStarted + 1 ? "admit" : "corrupt";
+}
+
 /** 应用一条 goal-round 轮折算（dsh fold.ts:315-334 同构）：round 必须 = 折算值 + 1、
- *  goalId/revision 必须匹配当前 active 目标、不超预算——错序 = 账本损坏，抛错停驻 */
+ *  goalId 必须匹配当前 active 目标、不超预算——错序 = 账本损坏，抛错停驻。
+ *  调用方先经 classifyGoalRound 分类：stale 不调本函数（不折算也不停驻）。 */
 export function applyGoalRound(
   state: GoalFoldState,
   message: { source?: string; goalId?: string; round?: number },

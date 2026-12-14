@@ -72,7 +72,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 **投递细节（本仓落实，dsh followup inbox 的对应物）**：
 
 - **队列条目扩型**：`QueuedKind` 加 `"goal-round"`（queue.json v3——kind 增 notice / goal-round、prompt 条目可带 source；读侧 version≤3 兼容）——条目带 `source / goalId / round`（折算与投递校验的对账键）。prompt 条目 source 现已全链透传（入队持久化 → 冲刷改写开场来源；评审批 I-2 补齐——`send()` 普通分支曾丢 source，落账开场恒回 `send`）；goal-round 条目**不可删、不可提升**（notice 同款守卫；remove 的唯一例外口 `by:"plugin-goal"` 供 goal 插件过期自查 / 重启清队——评审批 I-1），排队卡照常渲染（用户看得见自动轮在排队）但不给行级操作（排队卡 goal-round 行无三钮、徽章「自动续跑」）；
-- **投递时校验**：条目从入队到进场之间目标可能已变（pause / block / clear / edit / 预算耗尽）。goal 插件监听自身 `goal/changed` 与总线 `queue/changed`，对在队 goal-round 条目逐条复核（相位 active、goalId/revision 未进、round = 折算值 + 1），失效即 `loop.remove(by:"plugin-goal")`——过期自动轮不进场。**双触发互斥（评审批 I-5 已落码）**：`loop/idle` 与 `goal/changed` 双触发在 `promptSnapshot` 的 await 窗口交错曾可双投同一轮——驱动器重入闸（`driving` 标志）串行化；投轮前查账本「当前目标最后一条 goal-round 的回合已收尾（有 turn/end）」（在飞守卫），未收尾不投。剩余窗口（条目已摘、回合已在跑时被 pause）v1 不中止当前轮：armed 已失、跑完即停，语义损失一轮、挂账 §11；
+- **投递时校验**：条目从入队到进场之间目标可能已变（pause / block / clear / edit / 预算耗尽）。goal 插件监听自身 `goal/changed` 与总线 `queue/changed`，对在队 goal-round 条目逐条复核（相位 active、goalId/revision 未进、round = 折算值 + 1），失效即 `loop.remove(by:"plugin-goal")`——过期自动轮不进场。**双触发互斥（评审批 I-5 已落码）**：`loop/idle` 与 `goal/changed` 双触发在 `promptSnapshot` 的 await 窗口交错曾可双投同一轮——驱动器重入闸（`driving` 标志）串行化；投轮前查账本「当前目标最后一条 goal-round 的回合已收尾（有 turn/end）」（在飞守卫），未收尾不投。剩余窗口（条目已摘、回合已在跑时被 pause）v1 不中止当前轮：armed 已失、跑完即停，语义损失一轮、挂账 §11；**进场分类（评审批 I-5②，2026-12-14 补齐）**：在飞轮落地时 `classifyGoalRound` 三判——`admit`（active + goalId 匹配 + 轮号接续 + 未超预算 → 折算）/ `stale`（目标已撤·换代·非 active·超预算 → **良性跳过，不折算也不停驻**）/ `corrupt`（同目标 active 但轮号不接续 = 丢轮/重复轮 → 真损坏，停驻）。live 与重放共用同一分类，账实一致。补齐前「pause 后在飞轮落地」直接置 `foldBroken`（永久停驻，把「语义损失一轮」升级成账本损坏——服务端端点全链测试在全量负载下两次偶发失败即此路径）；
 - **重启清队**：重启挂载后 armed 恒 disarmed，goal 插件开档重放时清掉队列中全部 goal-round 条目——「重启不复活」的队列半边（queue.json 持久化了自动轮意图，不清会在下一次人类 resume/发消息时被冲出来）；
 - **空闲边沿事件**：loop 在「冲刷链死透 + 队列空 + 未冻结」的边沿广播 `loop/idle`（总线路径事件，不落账本——投影态纪律同 `queue/changed`）——driver 的唯一投轮触发点；人类 resume 的自查（UI 点「继续」时可能全闲）是唯一例外入口。同一时刻最多一个 goal-round 在飞：投轮前查账本「当前目标最后一条 goal-round 的回合已收尾（有 turn/end）」，未收尾不投。
 
@@ -134,8 +134,12 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 **v1.5（2026-12-14 用户拍板——条形改胶囊 + 面板，v1.3 的「36px 独立卡」形状作废）**：
 
+- **v1.7（2026-12-14 实拍指认三处返工——v1.6 落地后用户实拍）**：①**面板标题不明显**——标题改 14px / 600 / 主文字 strong + 左侧图标（goal 用 TargetGlyph、todo 用 ListChecksGlyph）+ 底部分隔线；②**胶囊太宽、窄窗不跟中间栏缩**——胶囊/面板宽度改跟**中间栏（输入框列、对话列）**：composer-dock 用 ResizeObserver 写 `--henira-composer-inline-size`（内容盒宽），面板 `min-width/max-width: min(340/520px, var(...))`，胶囊 `max-width: 100%` + 文本 flex-shrink 省略；③胶囊文本上限 38ch→28ch；面板补 `box-sizing: border-box`（否则窄窗宽出 18px）。**未跟视口 70vw**（v1.6 前用 70vw，窗口被侧栏挤压时撑出中间栏被裁——实拍指认）；
+
+- **v1.6（2026-12-14 实拍指认三处返工——v1.5 首版胶囊落地后用户实拍指认）**：①**两胶囊同行紧贴无间隙**——todo / goal 两件都是 `inline-flex`，同行零间距；间距放**前一个件（todo）的右边距** 8px（放后一个件的 margin-left 会在换行时缩进，实测证伪后改）；②**面板边距自造**——v1.5 首版自造了 fulltext / 动作行边距（内容贴边、动作行多余 margin），与 todo 面板不同族；v1.6 面板结构与取值**逐值照抄 `.henira-todo-panel*`**（面板 padding 8px / 条目行盒 padding 1px 8px + min-height 30px / foot padding 8px 8px 1px + border-top），不临场发明；③**编辑框窄成一条**——单行 input 装不下长目标；v1.6 改**多行 textarea**（面板吃满 `min(520px, 70vw)` 宽、随草稿长高、Enter 保存 / Shift+Enter 换行 / Esc 只取消编辑），dsh InlineEditor「随多行目标生长、动作留末行」同向。**另加面板标题行**（用户拍板：todo / goal 面板都加）——行盒沿用面板条目盒、字色降一档，不另造间距。教训归类：**没取证**（改形状前未逐值核对 todo 面板盒模型，凭印象写边距）。
+
 - **收拢形态 = 胶囊（pill）**，与 TodoDock 同构（用户拍板：「目标条胶囊平时只读，点开后弹面板」）：内容自适应宽度、9999px 圆角、浮起影，靶心图标 + 相位标签 + 目标文本（截断）+ 展开箭头；**胶囊只读**（无行级操作）——编辑 / 放弃 / 暂停恢复全收进面板；
-- **面板向上弹**（TodoDock panel 同款 disclosure：`role="group"` 不接管焦点、外点 / Esc 收起；输入区在页面底部，向上弹不遮输入）：目标全文（可换行）+ 阻塞原因行（blocked 时，warn 语义）+ 动作行（✎ 编辑 / 🗑 放弃 / ⏯ 暂停恢复）；**编辑态在面板内**（inline 输入 + 保存/取消，Enter 保存 / Esc 取消编辑——非编辑态 Esc 才收面板）；
+- **面板向上弹**（TodoDock panel 同款 disclosure：`role="group"` 不接管焦点、外点 / Esc 收起；输入区在页面底部，向上弹不遮输入）：标题行「目标详情」+ 目标全文行（可换行）+ 阻塞原因行（blocked 时，warn 语义，`role="alert"`）+ foot 动作行（✎ 编辑 / 🗑 放弃 / ⏯ 暂停恢复）；**编辑态在面板内**（多行 textarea + 保存/取消，Enter 保存 / Shift+Enter 换行 / Esc 取消编辑——非编辑态 Esc 才收面板）；
 - **相位语义色**（守自家分工，todo 同款纪律）：进行中 = 主文字 strong；待点火 / 已暂停 = 次级灰；**已阻塞 = warn 琥珀**（goal blocked 本就是告警，与 todo「已中断」角标同例）；
 - **goalId 变化重置面板态**（编辑草稿与展开态一并作废——新目标身份，防旧草稿 Enter 写到新目标上，v1.2 纪律沿用）；
 - **本形状是对 dsh GoalBar 的有意偏离**（§9 差异 13）：dsh 是常驻条形、行级动作条上直达；本仓收成胶囊 + 面板与 composer.dock 既有两件（QueueDock / TodoDock）同族——输入区上方三件形态统一，胶囊只读降低视觉常驻压力；行为层（相位矩阵 / CAS / confirm / pendingRef / complete 不渲染）不变。

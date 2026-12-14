@@ -141,6 +141,7 @@ Current todo state (authoritative; rewrite via todo_write when the mainline chan
 
 - **数据通道零新 API**（P9 不破）：纯行投影——rows 里 `findLast` 最新 `todo_write` 工具行的 `meta`（与流内卡同源同形状）；后端一行不动；
 - **形态**（2026-12-13 视觉定稿，四轮返工后）：胶囊（30px 高 / 9999px 圆角 = 两端纯半圆 / 厚 14px 字 / 浮起影；深色主题改用「面提亮 + 发丝边」——暗底投影不可见）+ 点击**向上弹面板**（`position:absolute; bottom:100%; left:0` 贴胶囊左缘，不遮输入区；面板面用 `--henira-card-surface` 主题面色，不用纯白）；外点/Esc 收起（复用 `useDismiss`）；
+- **面板标题行 + 胶囊间距**（2026-12-14 用户拍板，goal 胶囊同批）：面板顶部加标题行「任务清单」（`.henira-todo-panel-title`：行盒沿用面板条目盒 padding 1px 8px / min-height 30px，字色降一档作层级，**不另造间距**）；dock 件加**右边距** 8px 作与后一个胶囊（goal）的间距——放前一个件而非后一个：后者换行时会缩进，前者只在同行留缝（两胶囊都是 `inline-flex`，同行无间隙是实拍指认的缺陷）；**v1.7（同日实拍）**：标题改 14px/600 主文字 + 左侧 ListChecksGlyph + 底部分隔线（原 12px/500 次级字太小不明显）；面板与胶囊宽度改跟中间栏（`--henira-composer-inline-size`，composer-dock ResizeObserver 写入）——窄窗不再按 70vw 撑出输入列；面板补 `box-sizing: border-box`；胶囊 `max-width: 100%` 可收缩；
 - **图标**（2026-12-13 统一）：状态 = Phosphor **圆盘族**（icons.tsx「状态实心圆盘族」2026-12-04 家族）——完成实心盘+勾 / 进行中半圆盘 / 待办虚线盘 / 取消禁止盘；流内卡与胶囊**共用** `parts/todo-status.tsx` 一份映射（曾一边文本符号一边圆盘，观感撕裂）。文本符号（×/→/□/−）不进 UI；
 - **显示纪律**：
   - 有清单且存在非终态条目（pending / in_progress）→ 常驻胶囊「<当前 in_progress 条目> · X/N」，点开列全清单（cancelled 删除线）；

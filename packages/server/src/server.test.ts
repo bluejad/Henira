@@ -4134,9 +4134,12 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
   });
 
   it("有 goal：edit 改文本 + CAS 内取 current；pause 后 resume 拒（armed 判据链全走真服务）", async () => {
+    // 第二回合挂起（hang）：链不空闲 → 驱动器不投轮——REST 序列与自动续跑零竞态。
+    // （首版等 busy=false 再操作，全量负载下两次偶发非 200：pause 后在飞轮落地曾置
+    //   foldBroken（已按评审批 I-5② 分类修复），且后台轮与 REST 相位切换天然交错。）
     const { base, cleanup } = await makeServer([
       [mockToolCall("c1", "create_goal", '{"objective":"迁移"}'), mockFinish("tool-calls")],
-      [mockText("好的"), mockFinish("stop")],
+      "hang",
     ]);
     try {
       const id = await createSession(base);
@@ -4149,7 +4152,7 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
         const s = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
           state: { busy: boolean; goal?: { goalId: string; revision: number; text: string } | null };
         };
-        return s.state.busy === false && s.state.goal != null ? s : undefined;
+        return s.state.goal != null ? s : undefined;
       });
       expect(snap.state.goal).toMatchObject({ phase: "active", text: "迁移" });
       // edit：只改文本，revision +1
@@ -4158,24 +4161,23 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text: "迁移（改）" }),
       });
-      expect(edit.status).toBe(200);
+      expect(edit.status, await edit.clone().text()).toBe(200);
       const afterEdit = (await (
         await fetch(`${base}/api/sessions/${id}/snapshot`)
       ).json()) as { state: { goal?: { revision: number; text: string } } };
       expect(afterEdit.state.goal).toMatchObject({ revision: 2, text: "迁移（改）" });
       // pause → 再 pause 拒（GOAL_INVALID_TRANSITION，409 带 code）
       const pause = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
-      expect(pause.status).toBe(200);
+      // 断言带响应体：偶发非 200 时直接看见服务端错误形状，不靠猜
+      expect(pause.status, await pause.clone().text()).toBe(200);
       const pauseAgain = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
       expect(pauseAgain.status).toBe(409);
       expect(await pauseAgain.json()).toMatchObject({ code: "GOAL_INVALID_TRANSITION" });
       // resume 恢复；clear 撤目标 → 之后再操作 409 no current goal
-      expect(
-        (await fetch(`${base}/api/sessions/${id}/goal/resume`, { method: "POST" })).status,
-      ).toBe(200);
-      expect(
-        (await fetch(`${base}/api/sessions/${id}/goal/clear`, { method: "POST" })).status,
-      ).toBe(200);
+      const resume = await fetch(`${base}/api/sessions/${id}/goal/resume`, { method: "POST" });
+      expect(resume.status, await resume.clone().text()).toBe(200);
+      const clear = await fetch(`${base}/api/sessions/${id}/goal/clear`, { method: "POST" });
+      expect(clear.status, await clear.clone().text()).toBe(200);
       const afterClear = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
       expect(afterClear.status).toBe(409);
     } finally {

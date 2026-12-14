@@ -221,6 +221,27 @@ export const ComposerDock: WebPart = (ctx: WebPartContext) => {
   // 到卡时键盘全盲，只能点进去）。接管结束 → 输入框。只在焦点仍在座位内/body（用户没去点
   // 设置等别处）时才动焦点，不抢用户焦点。
   const dockRef = useRef<HTMLDivElement>(null);
+  // 中间栏宽（输入列 = 对话列）→ CSS 变量：胶囊与面板宽度跟它走（窄窗收缩；v1.7 用户实拍
+  // 指认：胶囊/面板按 70vw 定宽，窄窗下撑出中间栏被裁）。ResizeObserver 报内容盒宽。
+  useEffect(() => {
+    const el = dockRef.current;
+    if (el === null) return;
+    const apply = (w: number): void => {
+      if (w > 0) el.style.setProperty("--henira-composer-inline-size", `${Math.round(w)}px`);
+    };
+    apply(el.clientWidth);
+    const cs = getComputedStyle(el);
+    apply(
+      el.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0),
+    );
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      apply(entries[0]?.contentRect.width ?? 0);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const wasTakeover = useRef(false);
   // 回焦走登记输入框（runtime.focus）而不是 querySelector("textarea")：composer.dock 也是
   // dockRef 子树，插件条目里的 textarea 会抢走回焦（审查 P3——R183 把 dock 挪进这里后放大）

@@ -7219,7 +7219,8 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     expect(container.textContent).toContain(t("goal.phase.active"));
     expect(container.textContent).toContain("把 X 迁移完并全量过测");
     // 只读：胶囊上没有任何动作钮（面板才有）
-    expect(container.querySelector(".henira-goal-actions")).toBeNull();
+    expect(container.querySelector(".henira-goal-panel-foot")).toBeNull();
+    expect(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')).toBeNull();
   });
 
   it("点开面板：aria-expanded=true + 目标全文 + 三动作钮；再点收起", () => {
@@ -7230,6 +7231,10 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     expect(panel).not.toBeNull();
     expect(pill(container).getAttribute("aria-expanded")).toBe("true");
     expect(panel.textContent).toContain("把 X 迁移完并全量过测");
+    // 标题行（用户拍板：todo / goal 面板都加）
+    expect(panel.querySelector(".henira-goal-panel-title")?.textContent).toBe(t("goal.panel"));
+    // 动作在 foot 行（todo 面板同款结构）
+    expect(panel.querySelector(".henira-goal-panel-foot")).not.toBeNull();
     for (const key of ["goal.action.edit", "goal.action.clear", "goal.action.pause"]) {
       expect(panel.querySelector(`[aria-label="${t(key)}"]`)).not.toBeNull();
     }
@@ -7294,23 +7299,27 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     ).toBe(false);
   });
 
-  it("编辑：✎ 进面板内 inline 输入，Enter 保存调 goalEdit；Esc 只取消编辑不收面板", async () => {
+  it("编辑：✎ 进面板内多行编辑区（textarea），Enter 保存调 goalEdit；Shift+Enter 换行不保存；Esc 只取消编辑不收面板", async () => {
     const edit = vi.fn(async () => true);
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
     const panel = openPanel(container);
     fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
-    const input = container.querySelector(".henira-goal-edit") as HTMLInputElement;
+    const input = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
     expect(input).not.toBeNull();
+    expect(input.tagName).toBe("TEXTAREA"); // 多行编辑区（单行窄框是用户实拍指认的痛点）
     expect(input.value).toBe("把 X 迁移完并全量过测"); // 草稿 = 当前目标全文（dsh 同款）
     fireEvent.change(input, { target: { value: "改后的目标" } });
+    // Shift+Enter = 换行，不触发保存
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(edit).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(edit).toHaveBeenCalledWith("s-1", "改后的目标"));
     // 保存成功 → 回展示态（面板仍在）
     await waitFor(() => expect(container.querySelector(".henira-goal-edit")).toBeNull());
     expect(container.querySelector(".henira-goal-panel")).not.toBeNull();
-    // 再进编辑 → Esc 取消编辑：输入框退场、面板不关（dismiss 在编辑态不生效）
+    // 再进编辑 → Esc 取消编辑：编辑区退场、面板不关（dismiss 在编辑态不生效）
     fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
-    const input2 = container.querySelector(".henira-goal-edit") as HTMLInputElement;
+    const input2 = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
     fireEvent.keyDown(input2, { key: "Escape" });
     expect(container.querySelector(".henira-goal-edit")).toBeNull();
     expect(container.querySelector(".henira-goal-panel")).not.toBeNull();

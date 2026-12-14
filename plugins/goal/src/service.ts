@@ -27,7 +27,7 @@ import {
   type SessionService,
   type ToolsService,
 } from "@henira/protocol";
-import { applyGoalChange, applyGoalRound, emptyGoalFoldState, type GoalFoldState } from "./fold.js";
+import { applyGoalChange, applyGoalRound, classifyGoalRound, emptyGoalFoldState, type GoalFoldState } from "./fold.js";
 import { installDriver } from "./driver.js";
 import { installTools } from "./tools.js";
 import { GOAL_POLICY, GOAL_POLICY_KEY } from "./prompt.js";
@@ -150,10 +150,14 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         } else if (event.type === "user/message") {
           const data = event.data as { source?: string; goalId?: string; round?: number };
           if (data.source !== "goal-round" || foldBroken !== null) continue;
-          try {
+          // 分类（评审批 I-5②）：过期轮不折算不停驻，真错序才停驻（live 与重放同判）
+          const verdict = classifyGoalRound(fold, data);
+          if (verdict === "admit") {
             applyGoalRound(fold, data);
-          } catch (err) {
-            foldBroken = `goal round replay failed at seq ${event.seq}: ${messageOf(err)}`;
+          } else if (verdict === "stale") {
+            warn(`stale goal round skipped on replay at seq ${event.seq}`);
+          } else {
+            foldBroken = `goal round replay out of order at seq ${event.seq}`;
             warn(foldBroken);
           }
         }
@@ -476,11 +480,16 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         if (event === undefined || event.type !== "user/message" || foldBroken !== null) return;
         const data = event.data as { source?: string; goalId?: string; round?: number };
         if (data.source !== "goal-round") return;
-        try {
+        // 分类（评审批 I-5②）：pause/clear 后在飞轮落地 = 过期轮，良性跳过——v1.4 前此处
+        // 抛错即置 foldBroken（永久停驻：pause 与自动轮竞态把「语义损失一轮」升级成账本损坏）
+        const verdict = classifyGoalRound(fold, data);
+        if (verdict === "admit") {
           applyGoalRound(fold, data);
           broadcast();
-        } catch (err) {
-          foldBroken = `goal round admission failed at seq ${event.seq}: ${messageOf(err)}`;
+        } else if (verdict === "stale") {
+          warn(`stale goal round skipped at seq ${event.seq} (goal no longer active)`);
+        } else {
+          foldBroken = `goal round admission out of order at seq ${event.seq}`;
           warn(foldBroken);
           setActivation("disarmed");
           broadcast();

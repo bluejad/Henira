@@ -11,7 +11,11 @@
 .henira-todo-dock {
   position: relative;
   display: inline-flex; /* 宽度自适应——面板定位贴胶囊，不贴全宽 dock 容器 */
-  margin: 0 0 var(--henira-space-2);
+  /* 右边距 = 与后一个胶囊（goal）的间距：2026-12-14 用户实拍指认两胶囊同行紧贴无间隙。
+     放前一个件而非后一个——后者换行时会缩进，前者只在同行留缝。 */
+  margin: 0 var(--henira-space-2) var(--henira-space-2) 0;
+  /* v1.7 用户实拍：窄窗下胶囊不跟着中间栏缩，撑出去被裁——锁在中间栏宽内（文本省略） */
+  max-width: 100%;
 }
 /* ── 胶囊触发钮 ──
    注意：`.henira-app button` 基线（0,2,1）会接管 border-radius / padding / background /
@@ -117,9 +121,10 @@
   bottom: calc(100% + 6px);
   left: 0; /* 贴胶囊左缘（曾用 right:0——相对全宽 dock 容器，面板飘到视口右缘） */
   z-index: 65;
+  box-sizing: border-box; /* v1.7：min/max-width 含 padding+border——否则窄窗宽出 18px */
   width: max-content; /* 随条目长度生长，不早收 */
-  min-width: 340px;
-  max-width: min(520px, 70vw);
+  min-width: min(340px, var(--henira-composer-inline-size, 340px));
+  max-width: min(520px, var(--henira-composer-inline-size, 70vw));
   padding: var(--henira-space-2);
   background: var(--henira-card-surface); /* 主题面色（浅色暖灰 #f2f1ed / 深色 #1f1f1f）——
      与工具结果卡同族；纯白（--henira-panel）与暖底不同温，看着像没上色的贴片 */
@@ -128,6 +133,27 @@
   border-radius: var(--henira-radius-card);
   box-shadow: var(--henira-shadow-pop);
   animation: henira-todo-panel-in 0.12s ease;
+}
+/* 标题行（用户拍板 2026-12-14：todo / goal 面板都加标题；v1.7 实拍：字太小/不明显/无图标）——
+   行盒沿用面板条目盒（padding 1px 8px / min-height 30px），v1.7 改为 14px 600 主文字 +
+   左侧图标 + 底部分隔线（层级靠字重字色与分隔线，不靠大间距） */
+.henira-todo-panel-title {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  min-height: 32px;
+  margin: 0 0 var(--henira-space-2);
+  padding: 1px var(--henira-space-2) var(--henira-space-2);
+  border-bottom: 1px solid var(--henira-border);
+  font-size: var(--henira-fs-base);
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--henira-text-strong);
+}
+.henira-todo-panel-title-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--henira-text-subtle);
 }
 .henira-todo-panel-list {
   list-style: none;
