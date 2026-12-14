@@ -223,6 +223,7 @@ export const zh = {
   "composer.queue.resume": "继续发送",
   "composer.queue.badgeSteer": "插话",
   "composer.queue.badgeCompact": "压缩",
+  "composer.queue.badgeGoalRound": "自动续跑",
   "composer.queue.sendNow": "立即发送（停止当前并先发这条）",
   "composer.queue.edit": "编辑（文本退回输入框）",
   "composer.queue.delete": "删除",

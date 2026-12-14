@@ -266,7 +266,9 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               permissionMode: next.permissionMode,
             },
             next.id,
-            next.kind === "notice" || next.kind === "goal-round" ? next.source : undefined,
+            // 来源透传（评审批 I-2）：notice/goal-round 恒带；prompt 条目带 source 时
+            // 一并透传为开场 user/message 来源（v3 契约，interfaces loop 段）
+            next.source,
             next.kind === "goal-round" ? next.goalId : undefined,
             next.kind === "goal-round" ? next.round : undefined,
           );
@@ -393,6 +395,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             // 链活一律入队（queue.json 持久化；模型/思考覆盖随条目持久化）——回合间
             // 空窗（current 已清、链仍挂 drainNext）也被此判定覆盖，不再穿透起第二链
             const entry = await queue.enqueue(prompt, opts?.steer === true, {
+              source: opts?.source,
               modelId: opts?.modelId,
               reasoningEffort: opts?.reasoningEffort,
               permissionMode: opts?.permissionMode,
@@ -515,10 +518,15 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           return queue.pending.map((e) => ({ ...e })); // 快照副本——调用方改动不回灌
         },
 
-        async remove(entryId) {
+        async remove(entryId, opts) {
           // notice 不可删（M5 批 1）：子代理结算不是可丢弃的用户意图（对账键在，
           // 删了挂载对账还会补投——守卫在此挡住 UI 行级删除）
-          if (queue.pending.some((e) => e.id === entryId && e.kind === "notice")) return false;
+          // goal-round 不可删（goal 批 + 评审批 I-1）：自动续跑轮不是可丢弃的用户意图
+          //（goal.md §4）；唯一例外口 by:"plugin-goal" = goal 插件自查/重启清队
+          const entry = queue.pending.find((e) => e.id === entryId);
+          if (entry === undefined) return false;
+          if (entry.kind === "notice") return false;
+          if (entry.kind === "goal-round" && opts?.by !== "plugin-goal") return false;
           const ok = await queue.remove(entryId);
           if (ok) broadcastQueue();
           return ok;

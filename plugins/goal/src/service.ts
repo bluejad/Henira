@@ -1,6 +1,10 @@
 // GoalService 实现（interfaces goal 段）：CAS 变更全家 + armed 运行态 + goal/changed 广播。
-// 持久态 = 账本 `goal/change` 全量快照重放（fold.ts；开档重放重建——唯一写者是自己，无并发
-// 脏读）；armed 是进程内闭包字段，不落账本（重启恒 disarmed——「重启不复活」机制本体）。
+// 持久态 = 账本 `goal/change` 全量快照重放（fold.ts；开档重放重建）；armed 是进程内闭包
+// 字段，不落账本（重启恒 disarmed——「重启不复活」机制本体）。
+// 变更纪律（评审批 C-1）：CAS 校验（同步读 fold）与落账+应用（await 点）之间必须串行——
+// JS 在 await 点交错，「唯一写者」不成立（UI 端点 × 模型工具、双标签页都是并发通道）。
+// 所有变更操作把「读-构造-提交」整体排进闭包内一条 promise 链（serialize），链内无
+// await 间隙可被第二个变更插队；CAS 失败收 GOAL_STALE_REVISION，不再可能双写同 revision。
 // 每次持久变更与 armed 翻转都广播总线 `goal/changed`（宿主桥进 SessionState.goal——
 // compactionBreaker 同款活态通道）；载荷不变不重发（省 state.updated 帧）。
 
@@ -8,6 +12,7 @@ import type { ServiceDefinition } from "@henira/kernel";
 import {
   asHeniraContext,
   GoalError,
+  GOAL_BLOCKED_THRESHOLD_DEFAULT,
   GOAL_MAX_ROUNDS_DEFAULT,
   type GoalActor,
   type GoalBanner,
@@ -98,7 +103,7 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
 
       // ── 参数（显式传参 > settings > 缺省；非法值按缺省走，todo 同款纪律）──
       let maxRoundsDefault = GOAL_MAX_ROUNDS_DEFAULT;
-      let blockedThreshold = 3;
+      let blockedThreshold = GOAL_BLOCKED_THRESHOLD_DEFAULT;
       try {
         const settings = (await config.get<GoalSettings>("plugin-goal")) ?? {};
         if (
@@ -212,7 +217,16 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
       const turnStamp = (): { turn?: string; step?: number } =>
         currentTurn === "" ? {} : { turn: currentTurn, step: currentStep };
 
-      /** 落账 + 内存应用 + armed 更新 + 广播（先 append 后 apply：落账失败内存不脏） */
+      /** 变更串行链（评审批 C-1）：前序失败不阻断后续（各自收各自的错） */
+      let chain: Promise<unknown> = Promise.resolve();
+      const serialize = <T>(fn: () => Promise<T>): Promise<T> => {
+        const run = chain.then(fn, fn);
+        chain = run.catch(() => {});
+        return run;
+      };
+
+      /** 落账 + 内存应用 + armed 更新 + 广播（先 append 后 apply：落账失败内存不脏；
+       *  apply 失败 = 真损坏（串行链已排除并发交错）→ 置 foldBroken 停驻，与重放路径同判） */
       const commit = async (
         data: GoalChangeEventData,
         nextActivation: GoalView["activation"],
@@ -223,7 +237,15 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         } catch (err) {
           throw new GoalError(`failed to record goal change: ${messageOf(err)}`, "GOAL_APPEND_FAILED");
         }
-        applyGoalChange(fold, data);
+        try {
+          applyGoalChange(fold, data);
+        } catch (err) {
+          foldBroken = `goal apply failed after append at seq ${session.events().length}: ${messageOf(err)}`;
+          warn(foldBroken);
+          setActivation("disarmed");
+          broadcast();
+          throw new GoalError(foldBroken, "GOAL_REPLAY_CORRUPT");
+        }
         setActivation(nextActivation);
         broadcast();
         return viewOf(fold, activation) as GoalView;
@@ -249,178 +271,201 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
           return viewOf(fold, activation);
         },
 
-        async create(input, by) {
-          assertReplayable();
-          const text = resolveText(input.text);
-          const maxRounds = resolveMaxRounds(input.maxRounds);
-          const current = fold.goal;
-          if (current !== undefined && current.phase !== "complete") {
-            throw new GoalError(
-              `goal "${current.goalId}" already exists with phase "${current.phase}" — clear or complete it first`,
-              "GOAL_ALREADY_EXISTS",
-            );
-          }
-          const now = Date.now();
-          const goalId = `g-${now}-${Math.random().toString(16).slice(2, 8)}`;
-          return commit(
-            {
-              ...turnStamp(),
-              op: "create",
-              goal: { goalId, revision: 1, phase: "active", text, maxRounds },
-              roundsStarted: 0,
-              createdAt: now,
-              updatedAt: now,
-              by,
-            },
-            "armed",
-          );
-        },
-
-        async edit(ref, patch, by) {
-          const current = expectCurrent(ref);
-          if (patch.text === undefined && patch.maxRounds === undefined) {
-            throw new GoalError("goal edit requires text and/or maxRounds", "GOAL_INVALID_INPUT");
-          }
-          return commit(
-            {
-              ...turnStamp(),
-              op: "edit",
-              goal: {
-                goalId: current.goalId,
-                revision: current.revision + 1,
-                phase: current.phase,
-                text: patch.text !== undefined ? resolveText(patch.text) : current.text,
-                maxRounds:
-                  patch.maxRounds !== undefined ? resolveMaxRounds(patch.maxRounds) : current.maxRounds,
-                ...(current.blockedReason !== undefined
-                  ? { blockedReason: current.blockedReason }
-                  : {}),
+        create(input, by) {
+          // 读-构造-提交整体进串行链（评审批 C-1）：exists 检查与 commit 间无插队窗口
+          return serialize(async () => {
+            assertReplayable();
+            const text = resolveText(input.text);
+            const maxRounds = resolveMaxRounds(input.maxRounds);
+            const current = fold.goal;
+            if (current !== undefined && current.phase !== "complete") {
+              throw new GoalError(
+                `goal "${current.goalId}" already exists with phase "${current.phase}" — clear or complete it first`,
+                "GOAL_ALREADY_EXISTS",
+              );
+            }
+            const now = Date.now();
+            const goalId = `g-${now}-${Math.random().toString(16).slice(2, 8)}`;
+            return commit(
+              {
+                ...turnStamp(),
+                op: "create",
+                goal: { goalId, revision: 1, phase: "active", text, maxRounds },
+                roundsStarted: 0,
+                createdAt: now,
+                updatedAt: now,
+                by,
               },
-              roundsStarted: fold.roundsStarted,
-              createdAt: fold.createdAt as number,
-              updatedAt: nextMutationTime(),
-              by,
-            },
-            activation, // edit 不改 activation（dsh commitCurrent 同构）
-          );
-        },
-
-        async pause(ref, by) {
-          const current = expectCurrent(ref);
-          if (current.phase !== "active") {
-            throw new GoalError(
-              `cannot pause goal "${current.goalId}" from phase "${current.phase}"`,
-              "GOAL_INVALID_TRANSITION",
+              "armed",
             );
-          }
-          return commit(
-            {
-              ...turnStamp(),
-              op: "pause",
-              goal: withPhase(current, "paused"),
-              roundsStarted: fold.roundsStarted,
-              createdAt: fold.createdAt as number,
-              updatedAt: nextMutationTime(),
-              by,
-            },
-            "disarmed",
-          );
+          });
         },
 
-        async resume(ref, by) {
-          const current = expectCurrent(ref);
-          if (!["active", "paused", "blocked"].includes(current.phase)) {
-            throw new GoalError(
-              `cannot resume goal "${current.goalId}" from phase "${current.phase}"`,
-              "GOAL_INVALID_TRANSITION",
+        edit(ref, patch, by) {
+          return serialize(async () => {
+            const current = expectCurrent(ref);
+            if (patch.text === undefined && patch.maxRounds === undefined) {
+              throw new GoalError("goal edit requires text and/or maxRounds", "GOAL_INVALID_INPUT");
+            }
+            return commit(
+              {
+                ...turnStamp(),
+                op: "edit",
+                goal: {
+                  goalId: current.goalId,
+                  revision: current.revision + 1,
+                  phase: current.phase,
+                  text: patch.text !== undefined ? resolveText(patch.text) : current.text,
+                  maxRounds:
+                    patch.maxRounds !== undefined ? resolveMaxRounds(patch.maxRounds) : current.maxRounds,
+                  ...(current.blockedReason !== undefined
+                    ? { blockedReason: current.blockedReason }
+                    : {}),
+                },
+                roundsStarted: fold.roundsStarted,
+                createdAt: fold.createdAt as number,
+                updatedAt: nextMutationTime(),
+                by,
+              },
+              activation, // edit 不改 activation（dsh commitCurrent 同构）
             );
-          }
-          if (fold.roundsStarted >= current.maxRounds) {
-            throw new GoalError(
-              `goal "${current.goalId}" exhausted ${current.maxRounds} rounds; raise maxRounds via edit before resuming`,
-              "GOAL_INVALID_TRANSITION",
+          });
+        },
+
+        pause(ref, by) {
+          return serialize(async () => {
+            const current = expectCurrent(ref);
+            if (current.phase !== "active") {
+              throw new GoalError(
+                `cannot pause goal "${current.goalId}" from phase "${current.phase}"`,
+                "GOAL_INVALID_TRANSITION",
+              );
+            }
+            return commit(
+              {
+                ...turnStamp(),
+                op: "pause",
+                goal: withPhase(current, "paused"),
+                roundsStarted: fold.roundsStarted,
+                createdAt: fold.createdAt as number,
+                updatedAt: nextMutationTime(),
+                by,
+              },
+              "disarmed",
             );
-          }
-          return commit(
-            {
-              ...turnStamp(),
-              op: "resume",
-              goal: withPhase(current, "active"),
-              roundsStarted: fold.roundsStarted,
-              createdAt: fold.createdAt as number,
-              updatedAt: nextMutationTime(),
-              by,
-            },
-            "armed",
-          );
+          });
         },
 
-        async complete(ref, summary, by) {
-          const current = expectCurrent(ref);
-          if (current.phase === "complete") {
-            throw new GoalError(`goal "${current.goalId}" is already complete`, "GOAL_INVALID_TRANSITION");
-          }
-          const trimmed = summary.trim();
-          if (trimmed === "") {
-            throw new GoalError("complete requires a non-empty summary", "GOAL_INVALID_INPUT");
-          }
-          return commit(
-            {
-              ...turnStamp(),
-              op: "complete",
-              goal: withPhase(current, "complete"),
-              roundsStarted: fold.roundsStarted,
-              createdAt: fold.createdAt as number,
-              updatedAt: nextMutationTime(),
-              summary: trimmed,
-              by,
-            },
-            "disarmed",
-          );
-        },
-
-        async block(ref, reason, by) {
-          const current = expectCurrent(ref);
-          if (current.phase !== "active") {
-            throw new GoalError(
-              `cannot block goal "${current.goalId}" from phase "${current.phase}"`,
-              "GOAL_INVALID_TRANSITION",
+        resume(ref, by) {
+          return serialize(async () => {
+            const current = expectCurrent(ref);
+            if (!["active", "paused", "blocked"].includes(current.phase)) {
+              throw new GoalError(
+                `cannot resume goal "${current.goalId}" from phase "${current.phase}"`,
+                "GOAL_INVALID_TRANSITION",
+              );
+            }
+            // armed 态 resume = 白烧一个 revision（dsh 同场景抛 already active and armed
+            // ——dsh goal/src/index.ts:375-376；interfaces「active(未武装)」同意图）
+            if (current.phase === "active" && activation === "armed") {
+              throw new GoalError(
+                `goal "${current.goalId}" is already active and armed`,
+                "GOAL_INVALID_TRANSITION",
+              );
+            }
+            if (fold.roundsStarted >= current.maxRounds) {
+              throw new GoalError(
+                `goal "${current.goalId}" exhausted ${current.maxRounds} rounds; raise maxRounds via edit before resuming`,
+                "GOAL_INVALID_TRANSITION",
+              );
+            }
+            return commit(
+              {
+                ...turnStamp(),
+                op: "resume",
+                goal: withPhase(current, "active"),
+                roundsStarted: fold.roundsStarted,
+                createdAt: fold.createdAt as number,
+                updatedAt: nextMutationTime(),
+                by,
+              },
+              "armed",
             );
-          }
-          const code = reason.code.trim();
-          const message = reason.message.trim();
-          if (code === "" || message === "") {
-            throw new GoalError("block requires a code and a non-empty message", "GOAL_INVALID_INPUT");
-          }
-          return commit(
-            {
-              ...turnStamp(),
-              op: "block",
-              goal: withPhase(current, "blocked", { code, message }),
-              roundsStarted: fold.roundsStarted,
-              createdAt: fold.createdAt as number,
-              updatedAt: nextMutationTime(),
-              by,
-            },
-            "disarmed",
-          );
+          });
         },
 
-        async clear(ref, by) {
-          const current = expectCurrent(ref);
-          await commit(
-            {
-              ...turnStamp(),
-              op: "clear",
-              cleared: { goalId: current.goalId, revision: current.revision + 1 },
-              clearedAt: nextMutationTime(),
-              roundsStarted: 0,
-              createdAt: fold.createdAt as number,
-              updatedAt: nextMutationTime(),
-              by,
-            },
-            "disarmed",
-          );
+        complete(ref, summary, by) {
+          return serialize(async () => {
+            const current = expectCurrent(ref);
+            if (current.phase === "complete") {
+              throw new GoalError(`goal "${current.goalId}" is already complete`, "GOAL_INVALID_TRANSITION");
+            }
+            const trimmed = summary.trim();
+            if (trimmed === "") {
+              throw new GoalError("complete requires a non-empty summary", "GOAL_INVALID_INPUT");
+            }
+            return commit(
+              {
+                ...turnStamp(),
+                op: "complete",
+                goal: withPhase(current, "complete"),
+                roundsStarted: fold.roundsStarted,
+                createdAt: fold.createdAt as number,
+                updatedAt: nextMutationTime(),
+                summary: trimmed,
+                by,
+              },
+              "disarmed",
+            );
+          });
+        },
+
+        block(ref, reason, by) {
+          return serialize(async () => {
+            const current = expectCurrent(ref);
+            if (current.phase !== "active") {
+              throw new GoalError(
+                `cannot block goal "${current.goalId}" from phase "${current.phase}"`,
+                "GOAL_INVALID_TRANSITION",
+              );
+            }
+            const code = reason.code.trim();
+            const message = reason.message.trim();
+            if (code === "" || message === "") {
+              throw new GoalError("block requires a code and a non-empty message", "GOAL_INVALID_INPUT");
+            }
+            return commit(
+              {
+                ...turnStamp(),
+                op: "block",
+                goal: withPhase(current, "blocked", { code, message }),
+                roundsStarted: fold.roundsStarted,
+                createdAt: fold.createdAt as number,
+                updatedAt: nextMutationTime(),
+                by,
+              },
+              "disarmed",
+            );
+          });
+        },
+
+        clear(ref, by) {
+          return serialize(async () => {
+            const current = expectCurrent(ref);
+            await commit(
+              {
+                ...turnStamp(),
+                op: "clear",
+                cleared: { goalId: current.goalId, revision: current.revision + 1 },
+                clearedAt: nextMutationTime(),
+                roundsStarted: 0,
+                createdAt: fold.createdAt as number,
+                updatedAt: nextMutationTime(),
+                by,
+              },
+              "disarmed",
+            );
+          });
         },
       };
 
@@ -507,7 +552,7 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
       for (const entry of loop.pending()) {
         if (entry.kind === "goal-round") {
           try {
-            await loop.remove(entry.id);
+            await loop.remove(entry.id, { by: "plugin-goal" });
             warn(`discarded stale goal-round queue entry (goal "${entry.goalId ?? ""}") after restart`);
           } catch (err) {
             warn(`failed to discard stale goal-round entry: ${messageOf(err)}`);

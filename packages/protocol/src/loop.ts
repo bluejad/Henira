@@ -180,7 +180,7 @@ export interface LoopService {
   /** 压缩队列项的执行口：压缩插件启动时注册；未注册时队头 compact 项被丢弃并广播
    *  （持久队列跨插件启停的边角——不把队列悬死） */
   registerCompactWorker?(worker: CompactQueueWorker): void;
-  /** 队列条目"立即发送" = 插话升格；compact / notice 项不适用（返回 false） */
+  /** 队列条目"立即发送" = 插话升格；compact / notice / goal-round 项不适用（返回 false） */
   steer(entryId: string): Promise<boolean>;
   /**
    * 立即发送（抢占式升格）：中止当前回合并等待其收尾，然后以该条原文（模型/思考覆盖随行）
@@ -190,8 +190,10 @@ export interface LoopService {
    * 子代理结果只按插话身份进场，抢占会把用户排队的真消息甩在身后
    */
   promote(entryId: string): Promise<boolean>;
-  /** 删除排队条目；条目不存在返回 false。notice 项不可删（子代理结算不是可丢弃的用户意图） */
-  remove(entryId: string): Promise<boolean>;
+  /** 删除排队条目；条目不存在返回 false。notice 项不可删（子代理结算不是可丢弃的用户
+   *  意图）；goal-round 项不可删（自动续跑轮不是可丢弃的用户意图，goal.md §4）——
+   *  唯一例外口 by:"plugin-goal" 供 goal 插件的过期自查 / 重启清队（自我清理非用户删除） */
+  remove(entryId: string, opts?: { by?: "plugin-goal" }): Promise<boolean>;
   /** 队列是否处于「中断冻结」态（中断后不自动冲刷，等显式恢复；UI 暂停横幅判据） */
   paused(): boolean;
   /** 本会话当前余量读数（每步重算；尚无读数时 undefined）。停用压缩插件照常成立 */

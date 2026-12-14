@@ -134,7 +134,8 @@ export interface HeniraFacade {
   compact(sessionId: string, instructions?: string): Promise<CompactionResponse>;
   /** 长时目标 UI 操作（goal 批，interfaces goal 段）：edit（改目标文本，dsh GoalBar
    *  同款）/ pause / resume / clear——撤目标是人类意志（模型无 clear 工具）；服务内部
-   *  取 current ref。goal 缺席 / GoalError → false（state.goal 推送带详情） */
+   *  取 current ref。goal 缺席 / GoalError → false（布尔面无错误详情通道——内联错误展示
+   *  挂账 goal.md §11；phase 变化经 state.goal 推送可观察） */
   goalEdit(sessionId: string, text: string): Promise<boolean>;
   goalPause(sessionId: string): Promise<boolean>;
   goalResume(sessionId: string): Promise<boolean>;

@@ -1,4 +1,5 @@
-// 队列持久化（D-045 / D-092）：分型条目（prompt | compact）、v1 兼容读、插话只对消息生效。
+// 队列持久化（D-045 / D-092）：分型条目（prompt | compact | notice | goal-round）、
+// v1 兼容读、插话只对消息生效、prompt 条目 source 持久化（v3，评审批 I-2）。
 
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,7 +41,7 @@ describe("PromptQueue（D-092 队列意图分型）", () => {
     const raw = JSON.parse(await fs.readFile(path.join(root, "queue.json"), "utf8")) as {
       version: number;
     };
-    expect(raw.version).toBe(2);
+    expect(raw.version).toBe(3);
   });
 
   it("v1 文件兼容读：缺 kind 的旧条目不丢，按 prompt 处理", async () => {
@@ -88,6 +89,19 @@ describe("PromptQueue（D-092 队列意图分型）", () => {
     expect(queue.pending.map((entry) => entry.kind)).toEqual(["compact"]);
   });
 
+  it("prompt 条目 source 持久化（评审批 I-2）：入队落盘 + 重载保留，冲刷透传的原料", async () => {
+    const queue = new PromptQueue(root);
+    await queue.load();
+    await queue.enqueue("带来源", false, { source: "custom-src" });
+    await queue.enqueue("无来源", false);
+    const reloaded = new PromptQueue(root);
+    await reloaded.load();
+    expect(reloaded.pending).toHaveLength(2);
+    expect(reloaded.pending[0]).toMatchObject({ kind: "prompt", source: "custom-src" });
+    expect(reloaded.pending[1]).toMatchObject({ kind: "prompt" });
+    expect(reloaded.pending[1]?.source).toBeUndefined();
+  });
+
   it("落盘串行化（D-092 决定 6）：并发入队 / 摘条同时落盘，互不报错且文件 = 最新态", async () => {
     const queue = new PromptQueue(root);
     await queue.load();
@@ -102,7 +116,7 @@ describe("PromptQueue（D-092 队列意图分型）", () => {
       version: number;
       entries: { id: string }[];
     };
-    expect(raw.version).toBe(2);
+    expect(raw.version).toBe(3);
     expect(raw.entries.map((entry) => entry.id)).toEqual(queue.pending.map((entry) => entry.id));
     const reloaded = new PromptQueue(root);
     await reloaded.load();

@@ -7285,4 +7285,31 @@ describe("GoalDock（会话目标条）", () => {
     expect(confirm).toHaveBeenCalled();
     confirm.mockRestore();
   });
+
+  it("goalId 变化重置编辑态（评审批 M-10：旧草稿 Enter 不得写到新目标上）", () => {
+    const { container, rerender } = render(<GoalDock {...goalCtx(goalState())} />);
+    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    expect(container.querySelector(".henira-goal-edit")).not.toBeNull();
+    // 换目标身份（clear/complete/重建）——编辑态必须退场，回到展示条
+    rerender(<GoalDock {...goalCtx(goalState({ goalId: "g-2", text: "新目标" }))} />);
+    expect(container.querySelector(".henira-goal-edit")).toBeNull();
+    expect(container.textContent).toContain("新目标");
+  });
+
+  it("pendingRef 双击去重（评审批 M-10）：慢动作解析期间连点只提交一次", async () => {
+    let release!: (v: boolean) => void;
+    const pause = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const { container } = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
+    const btn = container.querySelector('[aria-label="' + t("goal.action.pause") + '"]')!;
+    fireEvent.click(btn);
+    fireEvent.click(btn); // 同渲染窗口第二击——ref 关掉
+    fireEvent.click(btn);
+    release(true);
+    await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
+  });
 });

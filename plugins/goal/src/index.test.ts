@@ -33,6 +33,8 @@ async function mount(opts?: {
   settings?: Record<string, unknown>;
   seed?: Array<{ type: string; data: unknown; ignorable?: boolean }>;
   queue?: QueuedPrompt[];
+  /** append 人为延迟（毫秒）——并发竞态测试用：拉出 CAS 校验与落账之间的交错窗口 */
+  appendDelayMs?: number;
 }): Promise<Fixture> {
   const appended: SessionEvent[] = (opts?.seed ?? []).map((item, index) => ({
     type: item.type,
@@ -49,6 +51,9 @@ async function mount(opts?: {
 
   const fakeSession = {
     append: async (input: SessionEventInput) => {
+      if ((opts?.appendDelayMs ?? 0) > 0) {
+        await new Promise((resolve) => setTimeout(resolve, opts?.appendDelayMs));
+      }
       const event = {
         type: input.type,
         data: input.data,
@@ -72,7 +77,9 @@ async function mount(opts?: {
         steer: false,
         ...(sendOpts as Record<string, never> | undefined),
       };
-      queue.push(entry);
+      // 忙/冻结才真入队（真实 loop 闲时 send 直接开新回合、不占队列——pending 空
+      // 才是闲态判据，驱动器投轮幂等依赖它）
+      if (busy.value || paused.value) queue.push(entry);
       return entry;
     },
     pending: () => queue.map((e) => ({ ...e })),
@@ -157,15 +164,16 @@ async function beginHumanTurn(fixture: Fixture, turn = "t-h1"): Promise<void> {
   fixture.busy.value = true;
 }
 
-/** 回合收尾（busy 释放——loop 链死后才发 loop/idle 的真实顺序；turn/end 落账照 loop） */
-function endTurn(
+/** 回合收尾（busy 释放——loop 链死后才发 loop/idle 的真实顺序；turn/end 落账照 loop。
+ *  await 落账：真实 loop 里 turn/end 结算完成后才可能链死广播，在飞守卫据此查账本） */
+async function endTurn(
   fixture: Fixture,
   turn: string,
   reason: "completed" | "max-tokens" | "aborted" = "completed",
-): void {
+): Promise<void> {
   const cause = reason === "aborted" ? { cause: "user" } : {};
   const session = fixture.ctx.get("session");
-  void session.append({ type: "turn/end", data: { turn, reason, ...cause } });
+  await session.append({ type: "turn/end", data: { turn, reason, ...cause } });
   fixture.ctx.events.emit("turn/end", { turn, reason, ...cause });
   fixture.busy.value = false;
 }
@@ -242,7 +250,7 @@ describe("plugin-goal 生命周期（goal.md §10 判据 1）", () => {
     expect(view?.activation).toBe("armed");
     // 回合收尾（链死）→ 全闲边沿投轮；create 时回合在跑（busy）不得提前投轮
     expect(fixture.sends.length).toBe(0);
-    endTurn(fixture, "t-h1");
+    await endTurn(fixture, "t-h1");
     fixture.ctx.events.emit("loop/idle", {});
     await vi.waitFor(() => expect(fixture.sends.length).toBe(1));
     const send = fixture.sends[0];
@@ -332,7 +340,7 @@ describe("plugin-goal 预算熔断（goal.md §10 判据 2）", () => {
     const goalId = (JSON.parse(created.content) as { goal: { id: string } }).goal.id;
     await beginGoalRound(fixture, goalId, 1);
     expect(fixture.service.get()?.roundsStarted).toBe(1);
-    endTurn(fixture, "t-g1");
+    await endTurn(fixture, "t-g1");
     fixture.ctx.events.emit("loop/idle", {});
     await vi.waitFor(() => {
       const blocked = fixture.appended.filter((e) => e.type === "goal/change");
@@ -485,10 +493,95 @@ describe("plugin-goal 投轮档位快照（promptOptions 注入）", () => {
     const fixture = await mount({ goalOpts: { promptOptions: async () => snapshot } });
     await beginHumanTurn(fixture);
     await call(fixture, "create_goal", { objective: "迁移" });
-    endTurn(fixture, "t-h1");
+    await endTurn(fixture, "t-h1");
     fixture.ctx.events.emit("loop/idle", {});
     await vi.waitFor(() => expect(fixture.sends.length).toBe(1));
     expect(fixture.sends[0]?.opts["modelId"]).toBe("opencode-go/glm-5.3");
     expect(fixture.sends[0]?.opts["permissionMode"]).toBe("full");
+  });
+});
+
+describe("plugin-goal 并发纪律（评审批 C-1 / I-5 / M-4）", () => {
+  it("C-1：并发双 pause 一成一败（GOAL_STALE_REVISION），账本单条 pause、fold 不损坏", async () => {
+    // append 延迟拉出 CAS 校验与落账之间的交错窗口——无串行链时两路都通过 CAS，
+    // 第二个 revision N+1 事件置 foldBroken（永久停驻）；串行链下第二路重读 CAS 被拒
+    const fixture = await mount({ appendDelayMs: 15 });
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    const ref = { goalId: view?.goalId ?? "", revision: view?.revision ?? 0 };
+    await endTurn(fixture, "t-h1");
+    const [a, b] = await Promise.allSettled([
+      fixture.service.pause(ref, "user"),
+      fixture.service.pause(ref, "user"),
+    ]);
+    const fulfilled = a.status === "fulfilled" ? a : b;
+    const rejected = a.status === "rejected" ? a : b;
+    expect(fulfilled.status).toBe("fulfilled");
+    expect(rejected.status).toBe("rejected");
+    expect((rejected as PromiseRejectedResult).reason).toMatchObject({ code: "GOAL_STALE_REVISION" });
+    // 账本恰一条 op=pause（无重复 revision）；fold 未损坏（get 正常、变更可用）
+    const pauses = fixture.appended.filter(
+      (e) => e.type === "goal/change" && (e.data as { op?: string }).op === "pause",
+    );
+    expect(pauses.length).toBe(1);
+    const after = fixture.service.get();
+    expect(after?.phase).toBe("paused");
+    expect(after?.revision).toBe(ref.revision + 1);
+    // 损坏链路未触发：后续变更照常工作（resume 走通 = foldBroken 未置位）
+    await expect(
+      fixture.service.resume({ goalId: ref.goalId, revision: ref.revision + 1 }, "user"),
+    ).resolves.toBeDefined();
+  });
+
+  it("重入闸：promptSnapshot 延迟窗口内连发两个触发只投一轮", async () => {
+    const fixture = await mount({
+      goalOpts: {
+        promptOptions: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+          return undefined;
+        },
+      },
+    });
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    await endTurn(fixture, "t-h1");
+    fixture.ctx.events.emit("loop/idle", {});
+    fixture.ctx.events.emit("loop/idle", {}); // 窗口内第二触发——重入闸拦住
+    await vi.waitFor(() => expect(fixture.sends.length).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(fixture.sends.length).toBe(1);
+  });
+
+  it("在飞守卫：goal-round 回合账本未收尾（无 turn/end）时 goal/changed 不重投", async () => {
+    const fixture = await mount();
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    await endTurn(fixture, "t-h1");
+    fixture.ctx.events.emit("loop/idle", {});
+    await vi.waitFor(() => expect(fixture.sends.length).toBe(1));
+    // 轮进场但收尾信号丢失（无 turn/end、busy 已落）——goal/changed 重触发不得重投
+    await beginGoalRound(fixture, view?.goalId ?? "", 1);
+    fixture.busy.value = false;
+    fixture.ctx.events.emit("goal/changed", {});
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(fixture.sends.length).toBe(1);
+    // 收尾落账后再触发 → 正常投下一轮
+    await endTurn(fixture, "t-g1");
+    fixture.ctx.events.emit("goal/changed", {});
+    await vi.waitFor(() => expect(fixture.sends.length).toBe(2));
+  });
+
+  it("M-4：active+armed 直接 resume 拒绝（GOAL_INVALID_TRANSITION，不白烧 revision）", async () => {
+    const fixture = await mount();
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    const before = fixture.appended.filter((e) => e.type === "goal/change").length;
+    await expect(
+      fixture.service.resume({ goalId: view?.goalId ?? "", revision: view?.revision ?? 0 }, "user"),
+    ).rejects.toMatchObject({ code: "GOAL_INVALID_TRANSITION" });
+    expect(fixture.appended.filter((e) => e.type === "goal/change").length).toBe(before);
   });
 });

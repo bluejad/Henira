@@ -4101,3 +4101,85 @@ describe("手动压缩端点（compaction.md §4.10 / D-092）", () => {
     }
   });
 });
+
+describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型与动作全链", () => {
+  it("goal 缺席 → 409 no current goal；会话不存在 → 404；edit 缺文本 → 400", async () => {
+    const { base, cleanup } = await makeServer([]);
+    try {
+      const id = await createSession(base);
+      for (const action of ["pause", "resume", "clear", "edit"]) {
+        const res = await fetch(`${base}/api/sessions/${id}/goal/${action}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(action === "edit" ? { text: "x" } : {}),
+        });
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ error: "no current goal" });
+      }
+      const missing = await fetch(`${base}/api/sessions/s-nope/goal/pause`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(missing.status).toBe(404);
+      const badEdit = await fetch(`${base}/api/sessions/${id}/goal/edit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "" }),
+      });
+      expect(badEdit.status).toBe(400);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("有 goal：edit 改文本 + CAS 内取 current；pause 后 resume 拒（armed 判据链全走真服务）", async () => {
+    const { base, cleanup } = await makeServer([
+      [mockToolCall("c1", "create_goal", '{"objective":"迁移"}'), mockFinish("tool-calls")],
+      [mockText("好的"), mockFinish("stop")],
+    ]);
+    try {
+      const id = await createSession(base);
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "立目标", permissionMode: "full" }),
+      });
+      const snap = await waitFor(async () => {
+        const s = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { busy: boolean; goal?: { goalId: string; revision: number; text: string } | null };
+        };
+        return s.state.busy === false && s.state.goal != null ? s : undefined;
+      });
+      expect(snap.state.goal).toMatchObject({ phase: "active", text: "迁移" });
+      // edit：只改文本，revision +1
+      const edit = await fetch(`${base}/api/sessions/${id}/goal/edit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "迁移（改）" }),
+      });
+      expect(edit.status).toBe(200);
+      const afterEdit = (await (
+        await fetch(`${base}/api/sessions/${id}/snapshot`)
+      ).json()) as { state: { goal?: { revision: number; text: string } } };
+      expect(afterEdit.state.goal).toMatchObject({ revision: 2, text: "迁移（改）" });
+      // pause → 再 pause 拒（GOAL_INVALID_TRANSITION，409 带 code）
+      const pause = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
+      expect(pause.status).toBe(200);
+      const pauseAgain = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
+      expect(pauseAgain.status).toBe(409);
+      expect(await pauseAgain.json()).toMatchObject({ code: "GOAL_INVALID_TRANSITION" });
+      // resume 恢复；clear 撤目标 → 之后再操作 409 no current goal
+      expect(
+        (await fetch(`${base}/api/sessions/${id}/goal/resume`, { method: "POST" })).status,
+      ).toBe(200);
+      expect(
+        (await fetch(`${base}/api/sessions/${id}/goal/clear`, { method: "POST" })).status,
+      ).toBe(200);
+      const afterClear = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
+      expect(afterClear.status).toBe(409);
+    } finally {
+      await cleanup();
+    }
+  });
+});

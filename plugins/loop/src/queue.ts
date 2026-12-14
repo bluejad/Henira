@@ -2,6 +2,8 @@
 // atomicWriteFile 语义——十行小函数就地复制，M4 若再现第三处使用则抽支撑包，P9-5 不两处手抄清单只禁清单）。
 // 队列状态不进事件账本（P9-1：队列不是对话事实）；重启恢复 = start 时装载。
 // v2：条目分型 kind = prompt | compact（手动压缩与消息同一条 FIFO）；v1 文件按 prompt 读（D-092）。
+// v3：kind 增 notice（M5 批 1）与 goal-round（goal 批）；prompt 条目可带 source
+//（评审批 I-2——冲刷时透传为开场 user/message 来源，interfaces loop 段）；读侧 version≤3 兼容。
 
 import { promises as fs } from "node:fs";
 import {
@@ -16,8 +18,8 @@ export interface QueueEntry extends QueuedPrompt {
 }
 
 const QUEUE_FILE = "queue.json";
-/** 写入版本（读兼容 1：旧条目没有 kind，按 prompt 处理） */
-const QUEUE_VERSION = 2;
+/** 写入版本（读兼容 ≤3：旧条目没有 kind 按 prompt 处理、没有 source 按缺省来源处理） */
+const QUEUE_VERSION = 3;
 
 async function atomicWrite(filePath: string, data: string): Promise<void> {
   const tmp = `${filePath}.tmp-${process.pid}-${Math.random().toString(16).slice(2, 10)}`;
@@ -69,12 +71,17 @@ export class PromptQueue {
     return this.#entries;
   }
 
-  async enqueue(text: string, steer: boolean, opts?: PromptOptions): Promise<QueueEntry> {
+  async enqueue(
+    text: string,
+    steer: boolean,
+    opts?: PromptOptions & { source?: string },
+  ): Promise<QueueEntry> {
     return this.#push({
       id: newId(),
       kind: "prompt",
       text,
       steer,
+      ...(opts?.source !== undefined ? { source: opts.source } : {}),
       ...(opts?.modelId !== undefined ? { modelId: opts.modelId } : {}),
       ...(opts?.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
       ...(opts?.permissionMode !== undefined ? { permissionMode: opts.permissionMode } : {}),
@@ -248,6 +255,7 @@ function normalizeEntry(value: unknown): QueueEntry | undefined {
     ...(typeof entry.permissionMode === "string"
       ? { permissionMode: entry.permissionMode as QueueEntry["permissionMode"] }
       : {}),
+    ...(kind === "prompt" && typeof entry.source === "string" ? { source: entry.source } : {}),
     ...(kind === "compact" && typeof entry.instructions === "string"
       ? { instructions: entry.instructions }
       : {}),

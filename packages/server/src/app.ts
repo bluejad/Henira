@@ -29,6 +29,8 @@ import {
   deriveSessionTitle,
   fitsApprovalFeedback,
   GoalError,
+  type GoalBanner,
+  type GoalChangeEventData,
   type GoalService,
   looksBinary,
   PERMISSION_MODES,
@@ -251,12 +253,19 @@ export function createApp(deps: AppDeps): Hono {
     });
     // R202/D-085：磁盘快照与已装配会话同源派生标题（不再只靠前端 rows 兜底）
     const title = deriveSessionTitle(projection.rows);
+    // 磁盘会话的 goal 活态（评审批补漏）：未装配也要显示 durable 相位（armed 恒 disarmed）
+    const goalBanner = goalBannerFromLedger(events);
     // 余量恢复（compaction.md §4.11）：未装配也要显示——从账本锚点重算（partial：明细不可得）
     const context = await diskContext(events);
+    const state: SessionUiState = {
+      ...snap.state,
+      ...(goalBanner !== undefined ? { goal: goalBanner } : {}),
+      ...(context !== undefined ? { context } : {}),
+    };
     return c.json({
       ...snap,
       ...(title !== undefined ? { title } : {}),
-      ...(context !== undefined ? { state: { ...snap.state, context } } : {}),
+      state,
     });
   });
 
@@ -1642,6 +1651,40 @@ async function requireEntry(c: Context, deps: AppDeps) {
   const id = c.req.param("id");
   if (id === undefined) return undefined;
   return deps.registry.get(id) ?? (await deps.registry.attach(id));
+}
+
+/** 磁盘历史会话的 goal 活态重建（评审批补漏）：未装配会话的快照同样要带 durable 相位——
+ *  从账本宽容重读（最后一条非 clear 快照 + 其后 goal-round 进场计数）；armed 不猜：
+ *  重启不复活，activation 恒 disarmed——与挂载问询同口径（session-registry 同款）。
+ *  机制侧严格校验归 plugin-goal fold（挂载后以其为准），此处只为显示。 */
+function goalBannerFromLedger(events: readonly SessionEvent[]): GoalBanner | undefined {
+  let current: NonNullable<GoalChangeEventData["goal"]> | undefined;
+  let rounds = 0;
+  for (const event of events) {
+    if (event.type === "goal/change") {
+      const data = event.data as GoalChangeEventData;
+      if (data.op === "clear") {
+        current = undefined;
+        rounds = 0;
+      } else if (data.goal !== undefined) {
+        current = data.goal;
+        rounds = data.roundsStarted;
+      }
+    } else if (event.type === "user/message" && current !== undefined) {
+      if ((event.data as { source?: string }).source === "goal-round") rounds += 1;
+    }
+  }
+  if (current === undefined) return undefined;
+  return {
+    goalId: current.goalId,
+    revision: current.revision,
+    phase: current.phase,
+    text: current.text,
+    roundsStarted: rounds,
+    maxRounds: current.maxRounds,
+    ...(current.blockedReason !== undefined ? { blockedReason: current.blockedReason } : {}),
+    activation: "disarmed",
+  };
 }
 
 /** 绝对路径判据（win32 盘符形或 posix 根形） */

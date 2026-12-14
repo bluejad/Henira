@@ -4,7 +4,7 @@
 
 ## 职责
 
-- 提供 `goal` 服务槽（`GoalService`：get / create / edit / pause / resume / complete / block / clear，全 CAS）——server 三端点（`POST /api/sessions/:id/goal/{pause,resume,clear}`）是唯一跨包消费者；
+- 提供 `goal` 服务槽（`GoalService`：get / create / edit / pause / resume / complete / block / clear，全 CAS）——server 四端点（`POST /api/sessions/:id/goal/{edit,pause,resume,clear}`）是唯一跨包消费者；
 - 注册三工具：`get_goal` / `create_goal` / `update_goal{action}`（dsh 同形；edit / pause / resume 仅人类回合，complete / blocked 允许 goal-round 回合，模型 resume paused 拒）；
 - 续跑驱动器：`loop/idle` 边沿（链死 + 队空 + 未冻结）投下一轮（`loop.send` + `source:"goal-round"`，档位快照随行）；预算耗尽自动 `blocked{round-limit}`；过期队列条目自查清理（相位 / CAS revision / 轮序）；
 - 持久态 = 账本 `goal/change` 单事件全量快照重放（`ignorable: true`；迁移合法性 fold 严格校验，dsh fold 同构）；armed（易失点火位）是进程内字段不落账——「重启不复活」的机制本体；重启挂载清掉队列残留的 goal-round 条目；
@@ -47,7 +47,11 @@
 | 过期条目（revision 过期 / 相位非 active / 轮序错位 → remove） | `index.test.ts` 过期条目用例 |
 | 活态广播（goal/changed banner 含 activation） | `index.test.ts` 生命周期用例 |
 | 档位快照随轮（promptOptions 注入） | `index.test.ts` 投轮档位用例 |
-| `goal/change` 校验器（op ↔ 字段一致性） | session 包 validators（zod schema + check）；账本往返由 store 通用测试覆盖 |
+| `goal/change` 校验器（op ↔ 字段交叉一致性） | `plugins/session/src/goal-validators.test.ts` 直测（goal/change 交叉 + user/message goal-round 键配套；评审批 I-6①） |
+| 并发纪律（双变更一成一败 / fold 不损坏） | `index.test.ts` 并发纪律 describe（C-1 / 重入闸 / 在飞守卫 / armed 态 resume 拒） |
+| server 端点分型（404 / 400 / 409 / 四动作全链） | `packages/server/src/server.test.ts` goal UI 端点 describe（评审批 I-6③） |
+| GoalDock 行为（goalId 重置编辑态 / pendingRef 去重） | `plugins/web-ui/src/parts.test.tsx` GoalDock describe（评审批 M-10） |
+| loop 侧守卫与 source 透传（remove 例外口 / v3 契约） | `plugins/loop/src/loop-goal.test.ts` + `queue.test.ts` source 持久化用例（评审批 I-1/I-2） |
 
 ## 配置
 

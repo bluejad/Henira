@@ -29,7 +29,7 @@ export function installDriver(deps: GoalRuntimeDeps, events: HeniraContext["even
         entry.round !== view.roundsStarted + 1;
       if (!stale) continue;
       try {
-        const removed = await deps.loop.remove(entry.id);
+        const removed = await deps.loop.remove(entry.id, { by: "plugin-goal" });
         if (removed) deps.warn(`discarded stale goal-round entry (round ${entry.round ?? "?"})`);
       } catch (err) {
         deps.warn(`failed to discard stale goal-round entry: ${messageOf(err)}`);
@@ -37,7 +37,20 @@ export function installDriver(deps: GoalRuntimeDeps, events: HeniraContext["even
     }
   };
 
+  // 重入闸（评审批 I-5）：loop/idle 与 goal/changed 双触发在 promptSnapshot 的 await
+  // 窗口交错会双投同一轮（两条 drive 同时过 isBusy/pending 检查）——在飞标志串行化。
+  let driving = false;
   const drive = async (): Promise<void> => {
+    if (driving) return;
+    driving = true;
+    try {
+      await driveOnce();
+    } finally {
+      driving = false;
+    }
+  };
+
+  const driveOnce = async (): Promise<void> => {
     const view = deps.view();
     if (!deps.isArmed() || view === undefined || view.phase !== "active") return;
     // 全闲判定（D-092 一条 FIFO）：链在跑（含回合间空窗）/ 冻结 / 队列有待冲条目——都不投
@@ -56,6 +69,29 @@ export function installDriver(deps: GoalRuntimeDeps, events: HeniraContext["even
       } catch (err) {
         deps.warn(`round-limit block failed: ${messageOf(err)}`);
       }
+      return;
+    }
+    // 在飞守卫（goal.md §4，评审批 I-5）：投轮前确认当前目标最后一条 goal-round 回合已
+    // 收尾（其账本之后有 turn/end）——loop/idle 与 goal/changed 双触发在 promptSnapshot
+    // 的 await 窗口交错时会双投同一轮，错序条目进场 = fold 停驻（「语义损失一轮」的
+    // 登记前提是错序不进场）。无 goal-round 历史（新目标）→ 无在飞轮，放行。
+    const events = deps.session.events();
+    let lastRoundSeq = -1;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const event = events[i];
+      if (
+        event.type === "user/message" &&
+        (event.data as { source?: string; goalId?: string }).source === "goal-round" &&
+        (event.data as { goalId?: string }).goalId === view.goalId
+      ) {
+        lastRoundSeq = event.seq;
+        break;
+      }
+    }
+    if (
+      lastRoundSeq >= 0 &&
+      !events.some((event) => event.seq > lastRoundSeq && event.type === "turn/end")
+    ) {
       return;
     }
     const round = view.roundsStarted + 1;

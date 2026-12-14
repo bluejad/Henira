@@ -84,7 +84,11 @@ export function QueuePanel({
       <ul className="henira-queue-rows" aria-label={ctx.t("composer.queue.title")}>
         {visible.map((entry) => (
           <li className="henira-queue-row" key={entry.id}>
-            {entry.kind === "compact" ? (
+            {entry.kind === "goal-round" ? (
+              <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeGoalRound")}>
+                {ctx.t("composer.queue.badgeGoalRound")}
+              </span>
+            ) : entry.kind === "compact" ? (
               <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeCompact")}>
                 {ctx.t("composer.queue.badgeCompact")}
               </span>
@@ -96,50 +100,54 @@ export function QueuePanel({
             <span className="henira-queue-text" title={entry.instructions ?? entry.text}>
               {entry.text}
             </span>
-            <span className="henira-queue-actions">
-              <button
-                type="button"
-                className="henira-iconbtn"
-                aria-label={ctx.t("composer.queue.sendNow")}
-                title={ctx.t("composer.queue.sendNow")}
-                disabled={!canPromote}
-                onClick={() => {
-                  void ctx.client.promoteQueueEntry?.(ctx.sessionId as string, entry.id);
-                }}
-              >
-                <SendNowGlyph size={14} />
-              </button>
-              {/* D-092：压缩项不可编辑（没有可回填的正文；说明随条目原样执行）*/}
-              {entry.kind === "compact" ? null : (
+            {/* goal-round 无行级操作（goal.md §4/§8 + 评审批 I-1）：自动续跑轮不可删不可
+                提升不可编辑回填（编辑 = 删条目 + 引擎提示词进草稿，三重违约） */}
+            {entry.kind === "goal-round" ? null : (
+              <span className="henira-queue-actions">
                 <button
                   type="button"
                   className="henira-iconbtn"
-                  aria-label={ctx.t("composer.queue.edit")}
-                  title={ctx.t("composer.queue.edit")}
-                  // 无回填目标（审批接管中 bar 隐藏）时禁用——否则条目被删、文本进看不见的草稿
-                  disabled={onEdit === undefined}
+                  aria-label={ctx.t("composer.queue.sendNow")}
+                  title={ctx.t("composer.queue.sendNow")}
+                  disabled={!canPromote}
                   onClick={() => {
-                    if (onEdit === undefined) return;
-                    remove(entry.id);
-                    onEdit(entry.text);
+                    void ctx.client.promoteQueueEntry?.(ctx.sessionId as string, entry.id);
                   }}
                 >
-                  <PencilGlyph size={14} />
+                  <SendNowGlyph size={14} />
                 </button>
-              )}
-              <button
-                type="button"
-                className="henira-iconbtn"
-                aria-label={ctx.t("composer.queue.delete")}
-                title={ctx.t("composer.queue.delete")}
-                disabled={!canRemove}
-                onClick={() => {
-                  remove(entry.id);
-                }}
-              >
-                <XGlyph size={14} />
-              </button>
-            </span>
+                {/* D-092：压缩项不可编辑（没有可回填的正文；说明随条目原样执行）*/}
+                {entry.kind === "compact" ? null : (
+                  <button
+                    type="button"
+                    className="henira-iconbtn"
+                    aria-label={ctx.t("composer.queue.edit")}
+                    title={ctx.t("composer.queue.edit")}
+                    // 无回填目标（审批接管中 bar 隐藏）时禁用——否则条目被删、文本进看不见的草稿
+                    disabled={onEdit === undefined}
+                    onClick={() => {
+                      if (onEdit === undefined) return;
+                      remove(entry.id);
+                      onEdit(entry.text);
+                    }}
+                  >
+                    <PencilGlyph size={14} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  aria-label={ctx.t("composer.queue.delete")}
+                  title={ctx.t("composer.queue.delete")}
+                  disabled={!canRemove}
+                  onClick={() => {
+                    remove(entry.id);
+                  }}
+                >
+                  <XGlyph size={14} />
+                </button>
+              </span>
+            )}
           </li>
         ))}
       </ul>
