@@ -627,4 +627,8 @@ export interface PluginUiHost {
    *  部件回落自管路径。title = 人读的 tab 标题（2026-12-04 用户拍板：传描述不传代号），
    *  缺省回落 name；已开 tab 的旧 title 用它刷新。 */
   openSubagentTab?(runId: string, name: string, title?: string): void;
+  /** 打开/激活右栏「子智能体面板」tab（2026-12-14 子智能体入口胶囊）：宿主读当前 uiState
+   *  合并 tabs（部件旧快照不参与），已开只激活、右栏收起则展开。可选——旧宿主缺 = 胶囊
+   *  回落用自身 ctx.uiState + updateUiState 自算。 */
+  openSubagentsPanel?(): void;
 }

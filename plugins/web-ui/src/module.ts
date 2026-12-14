@@ -19,6 +19,7 @@ import { OfficialPreviewView, PREVIEW_WILDCARD_SLOT } from "./parts/preview.js";
 import { QueueDock } from "./parts/queue-dock.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { SessionList } from "./parts/session-list.js";
+import { SubagentDock } from "./parts/subagent-dock.js";
 import { TodoDock } from "./parts/todo-dock.js";
 import {
   AskUserCard,
@@ -72,6 +73,8 @@ export const defaultComposerSeats: Record<string, WebPart> = {
 export const defaultComposerDockExtras: readonly { name: string; part: WebPart; order: number }[] = [
   { name: "composer.dock", part: TodoDock, order: -10 },
   { name: "composer.dock", part: GoalDock, order: 5 },
+  // 子智能体入口胶囊（2026-12-14 用户拍板）：goal 之后；只读入口，点击开右栏子智能体面板
+  { name: "composer.dock", part: SubagentDock, order: 10 },
 ];
 
 /** chain 槽官方条目（R182）：composer.takeover = 接管选举；审批与提问（R184）两个官方条目 */

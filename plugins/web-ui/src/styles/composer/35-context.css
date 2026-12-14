@@ -229,7 +229,7 @@
 .henira-goal-dock {
   position: relative;
   display: inline-flex; /* 宽度自适应——面板定位贴胶囊左缘，不贴全宽 dock 容器 */
-  margin: 0 0 var(--henira-space-2);
+  margin: 0 var(--henira-space-2) var(--henira-space-2) 0; /* 右边距 = 与后一个胶囊（子智能体入口）的间距 */
   /* v1.7 用户实拍：窄窗下胶囊不跟着中间栏缩，撑出去被裁——锁在中间栏宽内（文本省略） */
   max-width: 100%;
 }

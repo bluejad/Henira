@@ -282,6 +282,70 @@ describe("createWebApp", () => {
     }
   });
 
+  it("子智能体入口胶囊（2026-12-14）：有子智能体才出现；点击开右栏「子智能体面板」tab", async () => {
+    const subRow = {
+      kind: "subagent",
+      rowId: "sg:1",
+      rowSeq: 1,
+      turn: "t1",
+      step: 0,
+      callId: "c1",
+      name: "agent-1",
+      agent: "general-purpose",
+      description: "探索",
+      childSessionId: "run-1",
+      status: "running",
+    };
+    const client = fakeClient({
+      listSessions: async () => [{ id: "s-1", cwd: "C:/demo", updatedAt: 1, busy: false }],
+      snapshot: async () => ({
+        sessionId: "s-1",
+        seq: 1,
+        rows: [subRow] as never,
+        state: { busy: false },
+        hasOlder: false,
+        totalRows: 1,
+      }),
+      listSubagents: async () => ({ running: 1, queued: 0, limit: 8, queueLimit: 99, agents: [] }),
+    });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const app = createWebApp({ client });
+    app.mount(el);
+    try {
+      await vi.waitFor(
+        () => {
+          if (el.querySelector(".henira-subagent-pill") === null) {
+            throw new Error("subagent pill missing");
+          }
+        },
+        { timeout: 4000 },
+      );
+      expect(el.querySelector(".henira-subagent-pill")?.textContent).toContain("子智能体 1 运行中");
+      fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
+      await vi.waitFor(
+        () => {
+          const tabs = [...el.querySelectorAll(".henira-right-tab")].map(
+            (tab) => tab.textContent ?? "",
+          );
+          if (!tabs.some((text) => text.includes("子智能体面板"))) {
+            throw new Error(`no panel tab: ${tabs.join("|")}`);
+          }
+        },
+        { timeout: 4000 },
+      );
+      // 再点只激活、不重复开 tab（宿主读当前 uiState 合并）
+      fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
+      const panelTabs = [...el.querySelectorAll(".henira-right-tab")].filter((tab) =>
+        (tab.textContent ?? "").includes("子智能体面板"),
+      );
+      expect(panelTabs).toHaveLength(1);
+    } finally {
+      await app.dispose();
+      el.remove();
+    }
+  });
+
   it("layout=composer：只渲染输入框（挑件语义，D-043 第 7 条）", async () => {
     const el = document.createElement("div");
     document.body.append(el);

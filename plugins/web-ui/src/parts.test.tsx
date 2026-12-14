@@ -44,6 +44,7 @@ import { PreviewBody } from "./parts/preview.js";
 import { QuestionCard } from "./parts/question-card.js";
 import { QueueDock } from "./parts/queue-dock.js";
 import { QueuePanel } from "./parts/queue-panel.js";
+import { SubagentDock } from "./parts/subagent-dock.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { GoalDock } from "./parts/goal-dock.js";
 import { SessionList } from "./parts/session-list.js";
@@ -968,6 +969,14 @@ describe("Composer", () => {
       },
     });
     const { container } = render(<QueuePanel ctx={queueCtx} />);
+    // 2026-12-14 用户拍板：排队改胶囊——默认收起，胶囊只显示计数
+    const pill = container.querySelector(".henira-queue-pill") as HTMLButtonElement;
+    expect(pill).not.toBeNull();
+    expect(pill.getAttribute("aria-expanded")).toBe("false");
+    expect(pill.textContent).toContain("排队 2 条");
+    expect(container.querySelector(".henira-queue-panel")).toBeNull();
+    fireEvent.click(pill);
+    expect(container.querySelector(".henira-queue-panel")).not.toBeNull();
     expect(screen.getByRole("list", { name: t("composer.queue.title") })).toBeDefined();
     expect(screen.getByText("第一条排队")).toBeDefined();
     expect(screen.getByText(t("composer.queue.badgeSteer"))).toBeDefined();
@@ -977,7 +986,7 @@ describe("Composer", () => {
     // 空队列 → null
     const emptyCtx = fixtureCtx();
     const empty = render(<QueuePanel ctx={emptyCtx} />);
-    expect(empty.container.querySelector(".henira-queue")).toBeNull();
+    expect(empty.container.querySelector(".henira-queue-dock")).toBeNull();
   });
 
   it("M5 二修（四家对齐）：notice 不进排队面板——纯 notice 队列整面板不渲染", () => {
@@ -1000,6 +1009,7 @@ describe("Composer", () => {
       },
     });
     const shown = render(<QueuePanel ctx={mixed} />);
+    fireEvent.click(shown.container.querySelector(".henira-queue-pill")!);
     expect(screen.getByText("真人排队")).toBeDefined();
     expect(shown.container.querySelectorAll(".henira-queue-row")).toHaveLength(1);
 
@@ -1015,7 +1025,7 @@ describe("Composer", () => {
       },
     });
     const none = render(<QueuePanel ctx={onlyNotices} />);
-    expect(none.container.querySelector(".henira-queue")).toBeNull();
+    expect(none.container.querySelector(".henira-queue-dock")).toBeNull();
   });
 
   it("子代理卡片：停止失败当场露错（不吞 404）——interruptSubagent 拒绝 → 卡上错误行", async () => {
@@ -1446,6 +1456,7 @@ describe("Composer", () => {
       },
     });
     const { container } = render(<QueuePanel ctx={ctx} onEdit={vi.fn()} />);
+    fireEvent.click(container.querySelector(".henira-queue-pill")!);
     expect(screen.getByText("/compact")).toBeDefined();
     expect(screen.getByText(t("composer.queue.badgeCompact"))).toBeDefined();
     // 压缩项没有可回填正文：编辑钮不渲染
@@ -1470,6 +1481,7 @@ describe("Composer", () => {
       },
     });
     const first = render(<QueuePanel ctx={busyCtx} onEdit={onEdit} />);
+    fireEvent.click(first.container.querySelector(".henira-queue-pill")!);
     fireEvent.click(screen.getByRole("button", { name: t("composer.queue.sendNow") }));
     await waitFor(() => expect(promoteSpy).toHaveBeenCalledWith("s-1", "q9"));
     fireEvent.click(screen.getByRole("button", { name: t("composer.queue.edit") }));
@@ -1487,7 +1499,7 @@ describe("Composer", () => {
       },
     });
     const idle = render(<QueuePanel ctx={idleCtx} />);
-    expect(idle.container.querySelector(".henira-queue")).toBeNull();
+    expect(idle.container.querySelector(".henira-queue-dock")).toBeNull();
     idle.unmount();
     // 旧嵌入方缺 promoteQueueEntry → 立即发送钮禁用（不崩）
     const { promoteQueueEntry: _omitPromote, ...clientWithoutPromote } = ctx.client;
@@ -1500,6 +1512,7 @@ describe("Composer", () => {
       },
     });
     const legacy = render(<QueuePanel ctx={legacyCtx} />);
+    fireEvent.click(legacy.container.querySelector(".henira-queue-pill")!);
     expect(
       (screen.getByRole("button", { name: t("composer.queue.sendNow") }) as HTMLButtonElement)
         .disabled,
@@ -1513,7 +1526,8 @@ describe("Composer", () => {
         subscribe: () => () => {},
       },
     });
-    render(<QueuePanel ctx={pausedCtx} />);
+    const pausedView = render(<QueuePanel ctx={pausedCtx} />);
+    fireEvent.click(pausedView.container.querySelector(".henira-queue-pill")!);
     expect(
       (screen.getByRole("button", { name: t("composer.queue.sendNow") }) as HTMLButtonElement)
         .disabled,
@@ -1532,6 +1546,7 @@ describe("Composer", () => {
       },
     });
     const view = render(<QueuePanel ctx={pausedCtx} />);
+    fireEvent.click(view.container.querySelector(".henira-queue-pill")!);
     expect(screen.getByText(t("composer.queue.pausedTitle"))).toBeDefined();
     const resumeBtn = screen.getByRole("button", { name: t("composer.queue.resume") });
     fireEvent.click(resumeBtn);
@@ -1547,7 +1562,8 @@ describe("Composer", () => {
       },
     });
     view.unmount();
-    render(<QueuePanel ctx={legacyCtx} />);
+    const legacyView = render(<QueuePanel ctx={legacyCtx} />);
+    fireEvent.click(legacyView.container.querySelector(".henira-queue-pill")!);
     expect(
       (screen.getByRole("button", { name: t("composer.queue.resume") }) as HTMLButtonElement)
         .disabled,
@@ -1727,7 +1743,7 @@ describe("输入座位四席 + Composer API（R183）", () => {
     const { container } = render(<ComposerDock {...ctx} slots={slots} />);
 
     const barSlot = container.querySelector(".henira-composer-bar-slot") as HTMLElement;
-    const queueEl = container.querySelector(".henira-queue") as HTMLElement;
+    const queueEl = container.querySelector(".henira-queue-dock") as HTMLElement;
     expect(barSlot.style.display).toBe("none"); // 接管中
     expect(queueEl).not.toBeNull();
     expect(barSlot.contains(queueEl)).toBe(false); // 排队面板不在被隐藏的 bar 子树里
@@ -1768,6 +1784,7 @@ describe("输入座位四席 + Composer API（R183）", () => {
     const { container } = render(<ComposerDock {...ctx} slots={slots} />);
 
     // 接管中：排队编辑钮禁用（bar 隐藏，编辑会写进看不见的草稿）
+    fireEvent.click(container.querySelector(".henira-queue-pill")!);
     expect(
       (screen.getByRole("button", { name: t("composer.queue.edit") }) as HTMLButtonElement)
         .disabled,
@@ -2337,6 +2354,7 @@ describe("提问卡（R184）", () => {
       queue: [{ id: "q-1", kind: "prompt" as const, text: "排队的话", steer: false }],
     });
     render(<ComposerDock {...ctx} />);
+    fireEvent.click(document.querySelector(".henira-queue-pill")!);
     expect(
       (screen.getByRole("button", { name: t("composer.queue.edit") }) as HTMLButtonElement)
         .disabled,
@@ -3647,6 +3665,7 @@ describe("行级挂载点（D-057）", () => {
       "approval.view.write",
       "composer",
       "composer.bar",
+      "composer.dock",
       "composer.dock",
       "composer.dock",
       "composer.dock",
@@ -5811,6 +5830,7 @@ describe("统一下拉基础件（基础件批 2026-11-20）", () => {
       },
     });
     render(<QueuePanel ctx={queueCtx} />);
+    fireEvent.click(document.querySelector(".henira-queue-pill")!);
     expect(document.querySelector(".henira-queue-row .henira-queue-actions")).not.toBeNull();
     expect(document.querySelector(".henira-queue-actions .henira-iconbtn")).not.toBeNull();
   });
@@ -7366,5 +7386,117 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     fireEvent.click(btn);
     release(true);
     await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
+  });
+});
+
+// ── 排队胶囊 / 子智能体入口胶囊（2026-12-14 用户拍板）──
+
+describe("QueuePanel 胶囊化（2026-12-14 用户拍板：点击胶囊显示排队内容）", () => {
+  const queue = [
+    { id: "q1", kind: "prompt" as const, text: "第一条排队", steer: false },
+    { id: "q2", kind: "prompt" as const, text: "第二条", steer: true },
+  ];
+  function ctxWith(state: { busy: boolean } & Record<string, unknown>) {
+    return fixtureCtx({
+      store: {
+        getSession: () => ({ rows: [] as Row[], state }),
+        subscribe: () => () => {},
+      },
+    });
+  }
+
+  it("默认收起只读：胶囊显示「排队 N 条」+ 展开箭头；点开面板见条目；再点收起", () => {
+    const { container } = render(<QueuePanel ctx={ctxWith({ busy: true, queue })} />);
+    const pill = container.querySelector(".henira-queue-pill") as HTMLButtonElement;
+    expect(pill).not.toBeNull();
+    expect(pill.getAttribute("aria-expanded")).toBe("false");
+    expect(pill.textContent).toContain("排队 2 条");
+    // 收起态：无行级操作（只读）
+    expect(container.querySelector(".henira-queue-panel")).toBeNull();
+    expect(screen.queryByRole("button", { name: t("composer.queue.delete") })).toBeNull();
+    fireEvent.click(pill);
+    expect(pill.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector(".henira-queue-panel")).not.toBeNull();
+    expect(container.querySelectorAll(".henira-queue-row")).toHaveLength(2);
+    expect(container.querySelector(".henira-queue-panel-title")?.textContent).toBe(
+      t("composer.queue.title"),
+    );
+    fireEvent.click(pill);
+    expect(container.querySelector(".henira-queue-panel")).toBeNull();
+  });
+
+  it("冻结态：胶囊挂「已中断」角标；面板内仍有暂停横幅 + 继续发送钮", async () => {
+    const ctx = ctxWith({ busy: false, queuePaused: true, queue });
+    const resumeSpy = vi.spyOn(ctx.client, "resumeQueue");
+    const { container } = render(<QueuePanel ctx={ctx} />);
+    const pill = container.querySelector(".henira-queue-pill") as HTMLButtonElement;
+    expect(pill.textContent).toContain(t("composer.queue.pausedBadge"));
+    fireEvent.click(pill);
+    expect(screen.getByText(t("composer.queue.pausedTitle"))).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: t("composer.queue.resume") }));
+    await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith("s-1"));
+  });
+
+  it("空队列 / 闲时无活动 → 不渲染胶囊", () => {
+    const empty = render(<QueuePanel ctx={fixtureCtx()} />);
+    expect(empty.container.querySelector(".henira-queue-dock")).toBeNull();
+    const idle = render(<QueuePanel ctx={ctxWith({ busy: false, queue })} />);
+    expect(idle.container.querySelector(".henira-queue-dock")).toBeNull();
+  });
+});
+
+describe("SubagentDock 子智能体入口胶囊（2026-12-14 用户拍板）", () => {
+  const subRow = (n: number, status: string) => ({
+    kind: "subagent" as const,
+    rowId: `sg:${n}`,
+    rowSeq: n,
+    turn: "t1",
+    step: 0,
+    callId: `c${n}`,
+    name: `agent-${n}`,
+    agent: "general-purpose",
+    description: `子任务 ${n}`,
+    childSessionId: `run-${n}`,
+    status,
+  });
+  function ctxWith(rows: Row[], host?: Partial<WebPartContext["host"]>) {
+    const base = fixtureCtx({
+      store: {
+        getSession: () => ({ rows, state: { busy: false } }),
+        subscribe: () => () => {},
+      },
+    });
+    return { ...base, host: { ...base.host, ...host } };
+  }
+
+  it("没有子智能体不渲染", () => {
+    const { container } = render(<SubagentDock {...ctxWith([])} />);
+    expect(container.textContent).toBe("");
+  });
+
+  it("有运行中：显示「子智能体 N 运行中」；点击调宿主 openSubagentsPanel（不本地弹窗）", () => {
+    const open = vi.fn();
+    const rows = [subRow(1, "running"), subRow(2, "completed")] as unknown as Row[];
+    const { container } = render(<SubagentDock {...ctxWith(rows, { openSubagentsPanel: open })} />);
+    const pill = container.querySelector(".henira-subagent-pill") as HTMLButtonElement;
+    expect(pill).not.toBeNull();
+    expect(pill.textContent).toContain("子智能体 1 运行中");
+    fireEvent.click(pill);
+    expect(open).toHaveBeenCalledTimes(1);
+    // 入口胶囊不是面板：本地不弹任何面板
+    expect(container.querySelector(".henira-goal-panel, .henira-todo-panel, .henira-goal-dock")).toBeNull();
+  });
+
+  it("全部结束：显示「子智能体 N」；所有状态合计", () => {
+    const rows = [subRow(1, "completed"), subRow(2, "cancelled"), subRow(3, "error")] as unknown as Row[];
+    const { container } = render(<SubagentDock {...ctxWith(rows)} />);
+    expect(container.textContent).toContain("子智能体 3");
+    expect(container.textContent).not.toContain("运行中");
+  });
+
+  it("排队的也算 active（queued → 运行中计数）", () => {
+    const rows = [subRow(1, "queued"), subRow(2, "completed")] as unknown as Row[];
+    const { container } = render(<SubagentDock {...ctxWith(rows)} />);
+    expect(container.textContent).toContain("子智能体 1 运行中");
   });
 });

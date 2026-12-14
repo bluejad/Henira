@@ -1,21 +1,127 @@
 /* R187 拆分：原 08-composer.css 420-523（排队卡） */
-/* ── 排队卡（E1：忙时投递可见化——dsh QueueDock/ZCode ConversationQueuePanel 行为层同位）── */
-/* 面板位于审批卡之下、输入卡之上，同宽同轴；空队列不渲染（组件侧 null）。
-   R180：去标题/计数头，收成贴在输入卡上沿的静音列表（正文 14px 主文字，动作 hover 浮现）。 */
-/* 排队卡贴输入卡上沿（R182，ZCode 行为层）：只有上圆角、负底边距 + 同额底 padding
-   塞到不透明输入卡后面；半透明底 + 毛玻璃让列表像从卡后面长出来，不是第二张卡。 */
-.henira-queue {
+/* ── 排队胶囊 + 面板（E1 2026-11-20；2026-12-14 用户拍板改胶囊——「点击胶囊之后显示排队
+      的这个内容」）──
+   收拢 = 胶囊（与 TodoDock / GoalDock 同族：30px 高 / 9999px 圆角 / 白底浮起影；图标 +
+   「排队 N 条」+ 冻结角标「已中断」+ 展开箭头），只读；点击向上弹面板（disclosure：
+   role=group，外点/Esc 收起）——面板内是原排队卡内容（条目行 + 行级操作 + 暂停横幅）。
+   空队列不渲染（组件侧 null）。⚠ 按钮规则必须带 .henira-app 前缀（全局基线
+   .henira-app button 特异性 (0,1,1) 会压掉无前缀的 (0,1,0) 规则）。 */
+.henira-queue-dock {
   position: relative;
-  z-index: 0;
+  display: inline-flex; /* 宽度自适应——面板定位贴胶囊左缘，不贴全宽 dock 容器 */
+  margin: 0 var(--henira-space-2) var(--henira-space-2) 0; /* 右边距 = 与后一个胶囊的间距 */
+  max-width: 100%; /* 窄窗可在中间栏内收缩（同 todo/goal v1.7） */
+}
+.henira-app .henira-queue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text);
+  background: var(--henira-card-bg);
+  border: none;
+  border-radius: 9999px;
+  box-shadow: var(--henira-shadow-pop);
+  cursor: pointer;
+  text-align: left;
+}
+.henira-app .henira-queue-pill:hover {
+  background: var(--henira-surface-hover);
+}
+.henira-app .henira-queue-pill[aria-expanded="true"] {
+  background: var(--henira-surface);
+}
+.henira-app .henira-queue-pill:focus-visible {
+  outline: 1px solid var(--henira-info-text);
+}
+.henira-app[data-theme="dark"] .henira-queue-pill {
+  background: color-mix(in srgb, var(--henira-text) 9%, var(--henira-bg));
   border: 1px solid var(--henira-border);
-  border-radius: var(--henira-radius-xl) var(--henira-radius-xl) 0 0;
-  background: color-mix(in srgb, var(--henira-card-bg) 78%, transparent);
-  backdrop-filter: blur(10px);
-  padding: var(--henira-space-1) var(--henira-space-1) var(--henira-space-4);
-  margin: 0 0 calc(-1 * var(--henira-space-3));
+  box-shadow: var(--henira-shadow-composer);
+}
+.henira-app[data-theme="dark"] .henira-queue-pill:hover,
+.henira-app[data-theme="dark"] .henira-queue-pill[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--henira-text) 13%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+}
+.henira-queue-pill-glyph {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--henira-text-subtlest);
+}
+.henira-queue-pill-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--henira-text-strong);
+}
+.henira-queue-pill-paused {
+  flex-shrink: 0;
+  background: var(--henira-warn-bg);
+  color: var(--henira-warn-text);
+  border-radius: 9999px;
+  padding: 0 9px;
+  font-size: var(--henira-fs-sm);
+  line-height: 18px;
+}
+.henira-queue-pill-caret {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--henira-text-subtlest);
+  transition: transform 0.12s ease;
+}
+.henira-app .henira-queue-pill[aria-expanded="true"] .henira-queue-pill-caret {
+  transform: rotate(180deg);
+}
+/* ── 面板：向上弹（盒模型照 .henira-todo-panel / .henira-goal-panel 逐值对齐）── */
+.henira-queue-panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 65;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(340px, var(--henira-composer-inline-size, 340px));
+  max-width: min(520px, var(--henira-composer-inline-size, 70vw));
+  padding: var(--henira-space-2);
+  background: var(--henira-card-surface);
+  color: var(--henira-text);
+  border: 1px solid var(--henira-border-strong);
+  border-radius: var(--henira-radius-card);
+  box-shadow: var(--henira-shadow-pop);
+  animation: henira-queue-panel-in 0.12s ease;
+}
+.henira-app[data-theme="dark"] .henira-queue-panel {
+  background: color-mix(in srgb, var(--henira-text) 7%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+  box-shadow: var(--henira-shadow-pop);
+}
+/* 标题行（与 todo / goal 面板标题同值：14px / 600 主文字 + 左侧图标 + 底部分隔线） */
+.henira-queue-panel-title {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: var(--henira-space-2);
+  min-height: 32px;
+  margin: 0 0 var(--henira-space-2);
+  padding: 1px var(--henira-space-2) var(--henira-space-2);
+  border-bottom: 1px solid var(--henira-border);
+  font-size: var(--henira-fs-base);
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--henira-text-strong);
+}
+.henira-queue-panel-title-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--henira-text-subtle);
 }
 /* 中断冻结态：整条安静提示（中性底，不刷黄） */
 .henira-queue-paused {
@@ -26,6 +132,7 @@
   border-radius: var(--henira-radius);
   background: var(--henira-surface);
   padding: var(--henira-space-2) var(--henira-space-3);
+  margin-bottom: var(--henira-space-2);
 }
 .henira-queue-paused-text {
   flex: 1;
@@ -59,6 +166,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
 }
 .henira-queue-row {
   display: flex;
@@ -101,4 +210,22 @@
 .henira-queue-row:hover .henira-queue-actions,
 .henira-queue-row:focus-within .henira-queue-actions {
   opacity: 1;
+}
+@keyframes henira-queue-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .henira-queue-panel {
+    animation: none;
+  }
+  .henira-queue-pill-caret {
+    transition: none;
+  }
 }

@@ -36,6 +36,8 @@ import { PlugIcon } from "@phosphor-icons/react/dist/csr/Plug";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { ProhibitIcon } from "@phosphor-icons/react/dist/csr/Prohibit";
 import { QuestionIcon } from "@phosphor-icons/react/dist/csr/Question";
+import { QueueIcon } from "@phosphor-icons/react/dist/csr/Queue";
+import { RobotIcon } from "@phosphor-icons/react/dist/csr/Robot";
 import { ShieldCheckIcon } from "@phosphor-icons/react/dist/csr/ShieldCheck";
 import { ShieldWarningIcon } from "@phosphor-icons/react/dist/csr/ShieldWarning";
 import { SidebarSimpleIcon } from "@phosphor-icons/react/dist/csr/SidebarSimple";
@@ -118,6 +120,16 @@ export function ListChecksGlyph(props: Props) {
 
 export function CaretGlyph(props: Props) {
   return <CaretRightIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 排队胶囊图标（2026-12-14 排队改胶囊）：队列语义——三条排队线 */
+export function QueueGlyph(props: Props) {
+  return <QueueIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 子智能体胶囊图标（2026-12-14 子智能体入口胶囊）：机器人＝子智能体身份 */
+export function RobotGlyph(props: Props) {
+  return <RobotIcon size={props.size ?? 14} color={props.color} weight="bold" />;
 }
 
 /** 左向箭头（多题提问卡「上一题」——右向 CaretGlyph 不得复用） */

@@ -1,0 +1,57 @@
+/* 子智能体入口胶囊（composer.dock 第四官方条目，2026-12-14 用户拍板）：
+   与 TodoDock / GoalDock / 排队胶囊同族——30px 高 / 9999px 圆角 / 白底浮起影；
+   **只读、无面板**：点击 = 打开右栏「子智能体面板」tab（宿主门面 openSubagentsPanel）。
+   ⚠ 按钮规则必须带 .henira-app 前缀（全局基线 .henira-app button 特异性 (0,1,1)）。 */
+.henira-subagent-dock {
+  position: relative;
+  display: inline-flex;
+  margin: 0 0 var(--henira-space-2);
+  max-width: 100%;
+}
+.henira-app .henira-subagent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text);
+  background: var(--henira-card-bg);
+  border: none;
+  border-radius: 9999px;
+  box-shadow: var(--henira-shadow-pop);
+  cursor: pointer;
+  text-align: left;
+}
+.henira-app .henira-subagent-pill:hover {
+  background: var(--henira-surface-hover);
+}
+.henira-app .henira-subagent-pill:focus-visible {
+  outline: 1px solid var(--henira-info-text);
+}
+.henira-app[data-theme="dark"] .henira-subagent-pill {
+  background: color-mix(in srgb, var(--henira-text) 9%, var(--henira-bg));
+  border: 1px solid var(--henira-border);
+  box-shadow: var(--henira-shadow-composer);
+}
+.henira-app[data-theme="dark"] .henira-subagent-pill:hover {
+  background: color-mix(in srgb, var(--henira-text) 13%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+}
+.henira-subagent-pill-glyph {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--henira-text-subtlest);
+}
+.henira-subagent-pill-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--henira-text-strong);
+}
