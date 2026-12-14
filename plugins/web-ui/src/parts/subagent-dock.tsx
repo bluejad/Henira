@@ -2,7 +2,11 @@
 // 第一版点击开右栏子智能体面板 tab；用户指认要「自己的上拉面板」——与 todo/goal/排队
 // 同款：胶囊只读（机器人图标 + 「子智能体 N」/「子智能体 N 运行中」+ 展开箭头），点击
 // 向上弹面板（disclosure：role=group、外点/Esc 收起），列当前会话的子智能体（状态圆盘 +
-// 描述 + 状态词）。右栏子智能体面板不动（它自己的入口/内容保持原样）。
+// 描述 + 状态词）。**行可点**（2026-12-14 二修）：点击经 host.openSubagentTab 在右栏打开/
+// 激活该子智能体的子会话 tab（与时间线卡眼睛钮同一路径），并收起上拉面板；行是原生
+// button，所以 hover 出手型。上拉面板类名 .henira-subagent-popup*——**不得**复用右栏列表
+// 的 .henira-subagent-panel（撞过一次：absolute 把右栏整块挪出视口 → 空白）。
+// 右栏子智能体面板不动（它自己的入口/内容保持原样）。
 // 数据 = 行投影里的 subagent 行（SubagentRow 按 callId upsert，一个子智能体一行）——
 // 零新 API；没有子智能体不渲染。外形同 todo/goal 胶囊（30px / 9999px 圆角 / 浮起影 /
 // 窄窗跟中间栏收缩 + 省略号）。
@@ -10,7 +14,7 @@
 import type { Row } from "@henira/protocol";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { WebPart, WebPartContext } from "../types.js";
-import { StatusGlyph } from "./conversation/subagent-shared.js";
+import { openSubagentTab, StatusGlyph } from "./conversation/subagent-shared.js";
 import { useDismiss } from "./dropdown.js";
 import { CaretDownGlyph, RobotGlyph } from "./icons.js";
 
@@ -66,34 +70,64 @@ export const SubagentDock: WebPart = (ctx: WebPartContext) => {
       {open ? (
         // role=group：胶囊的展开体（disclosure）——不接管焦点、不做模态（todo/goal 同款）
         <div
-          className="henira-subagent-panel"
+          className="henira-subagent-popup"
           id={panelId}
           role="group"
           aria-label={ctx.t("subagent.panel")}
         >
-          <div className="henira-subagent-panel-title">
-            <span className="henira-subagent-panel-title-icon" aria-hidden={true}>
+          <div className="henira-subagent-popup-title">
+            <span className="henira-subagent-popup-title-icon" aria-hidden={true}>
               <RobotGlyph size={16} />
             </span>
             <span>{ctx.t("subagent.panel")}</span>
           </div>
-          <ul className="henira-subagent-panel-list">
-            {subs.map((row) => (
-              <li
-                key={row.rowId}
-                className="henira-subagent-panel-item"
-                data-status={row.status}
-                title={`${row.name} · ${row.agent}`}
-              >
-                <StatusGlyph status={row.status} ctx={ctx} />
-                <span className="henira-subagent-panel-item-text">
-                  {row.description || row.name}
-                </span>
-                <span className="henira-subagent-panel-item-state">
-                  {ctx.t(`subagent.status.${row.status}`)}
-                </span>
-              </li>
-            ))}
+          <ul className="henira-subagent-popup-list">
+            {subs.map((row) => {
+              // 行可点条件与时间线卡眼睛钮同值：宿主能读子会话快照 + 有 childSessionId
+              const openable =
+                ctx.sessionId !== null &&
+                ctx.client.readSubagentSnapshot !== undefined &&
+                row.childSessionId !== "";
+              const text = row.description || row.name;
+              const body = (
+                <>
+                  <StatusGlyph status={row.status} ctx={ctx} />
+                  <span className="henira-subagent-popup-item-text">{text}</span>
+                  <span className="henira-subagent-popup-item-state">
+                    {ctx.t(`subagent.status.${row.status}`)}
+                  </span>
+                </>
+              );
+              return (
+                <li
+                  key={row.rowId}
+                  className="henira-subagent-popup-row"
+                  data-status={row.status}
+                >
+                  {openable ? (
+                    <button
+                      type="button"
+                      className="henira-subagent-popup-item"
+                      title={`${ctx.t("subagent.open")} · ${row.name} · ${row.agent}`}
+                      aria-label={`${ctx.t("subagent.open")}：${text}`}
+                      onClick={() => {
+                        openSubagentTab(ctx, row.childSessionId, row.name, row.description);
+                        setOpen(false);
+                      }}
+                    >
+                      {body}
+                    </button>
+                  ) : (
+                    <div
+                      className="henira-subagent-popup-item henira-subagent-popup-item--static"
+                      title={`${row.name} · ${row.agent}`}
+                    >
+                      {body}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

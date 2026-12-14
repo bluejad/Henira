@@ -7481,20 +7481,43 @@ describe("SubagentDock 子智能体入口胶囊（2026-12-14 用户拍板）", (
     expect(pill).not.toBeNull();
     expect(pill.textContent).toContain("子智能体 1 运行中");
     expect(pill.getAttribute("aria-expanded")).toBe("false");
-    expect(container.querySelector(".henira-subagent-panel")).toBeNull();
+    expect(container.querySelector(".henira-subagent-popup")).toBeNull();
     fireEvent.click(pill);
     expect(pill.getAttribute("aria-expanded")).toBe("true");
-    const panel = container.querySelector(".henira-subagent-panel") as HTMLElement;
+    const panel = container.querySelector(".henira-subagent-popup") as HTMLElement;
     expect(panel).not.toBeNull();
-    expect(panel.querySelector(".henira-subagent-panel-title")?.textContent).toContain(
+    expect(panel.querySelector(".henira-subagent-popup-title")?.textContent).toContain(
       t("subagent.panel"),
     );
-    expect(panel.querySelectorAll(".henira-subagent-panel-item")).toHaveLength(2);
+    expect(panel.querySelectorAll(".henira-subagent-popup-item")).toHaveLength(2);
     expect(panel.textContent).toContain("子任务 1");
     expect(panel.textContent).toContain(t("subagent.status.running"));
     expect(panel.textContent).toContain(t("subagent.status.completed"));
     fireEvent.click(pill);
-    expect(container.querySelector(".henira-subagent-panel")).toBeNull();
+    expect(container.querySelector(".henira-subagent-popup")).toBeNull();
+  });
+
+  it("行可点（2026-12-14 二修）：原生 button（hover 手型）→ 点击走 host.openSubagentTab 打开右栏子会话并收起；无 childSessionId 不可点", () => {
+    const openTab = vi.fn();
+    const rows = [
+      subRow(1, "completed"),
+      { ...subRow(2, "completed"), childSessionId: "" },
+    ] as unknown as Row[];
+    const base = ctxWith(rows, { openSubagentTab: openTab });
+    (base.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentDock {...base} />);
+    fireEvent.click(container.querySelector(".henira-subagent-pill") as HTMLElement);
+    // 类名隔离：上拉面板根类不是右栏列表的 .henira-subagent-panel（撞名曾把右栏挤成空白）
+    const popup = container.querySelector(".henira-subagent-popup") as HTMLElement;
+    expect(popup.className).toBe("henira-subagent-popup");
+    const items = [...container.querySelectorAll(".henira-subagent-popup-item")];
+    expect(items).toHaveLength(2);
+    expect(items[0]?.tagName).toBe("BUTTON"); // 可点 → 原生按钮 → CSS cursor:pointer
+    expect(items[1]?.tagName).toBe("DIV");
+    expect(items[1]?.className).toContain("henira-subagent-popup-item--static");
+    fireEvent.click(items[0] as HTMLElement);
+    expect(openTab).toHaveBeenCalledWith("run-1", "agent-1", "子任务 1");
+    expect(container.querySelector(".henira-subagent-popup")).toBeNull();
   });
 
   it("全部结束：显示「子智能体 N」；所有状态合计", () => {

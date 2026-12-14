@@ -282,7 +282,7 @@ describe("createWebApp", () => {
     }
   });
 
-  it("子智能体胶囊（2026-12-14）：有子智能体才出现；点击出**自己的上拉面板**列子智能体（右栏不动）", async () => {
+  it("子智能体胶囊（2026-12-14，二修）：点胶囊出自己的上拉面板；点行 → 右栏打开该子智能体子会话并收起", async () => {
     const subRow = {
       kind: "subagent",
       rowId: "sg:1",
@@ -307,6 +307,14 @@ describe("createWebApp", () => {
         totalRows: 1,
       }),
       listSubagents: async () => ({ running: 1, queued: 0, limit: 8, queueLimit: 99, agents: [] }),
+      readSubagentSnapshot: async () => ({
+        sessionId: "run-1",
+        seq: 0,
+        rows: [],
+        state: { busy: false },
+        hasOlder: false,
+        totalRows: 0,
+      }),
     });
     const el = document.createElement("div");
     document.body.append(el);
@@ -323,27 +331,125 @@ describe("createWebApp", () => {
       );
       expect(el.querySelector(".henira-subagent-pill")?.textContent).toContain("子智能体 1 运行中");
       // 收起态：无面板
-      expect(el.querySelector(".henira-subagent-panel")).toBeNull();
+      expect(el.querySelector(".henira-subagent-popup")).toBeNull();
       fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
       await vi.waitFor(
         () => {
-          if (el.querySelector(".henira-subagent-panel") === null) {
+          if (el.querySelector(".henira-subagent-popup") === null) {
             throw new Error("subagent panel not shown");
           }
         },
         { timeout: 4000 },
       );
-      const panel = el.querySelector(".henira-subagent-panel") as HTMLElement;
-      expect(panel.querySelector(".henira-subagent-panel-title")?.textContent).toContain(
+      const panel = el.querySelector(".henira-subagent-popup") as HTMLElement;
+      expect(panel.querySelector(".henira-subagent-popup-title")?.textContent).toContain(
         "子智能体面板",
       );
       expect(panel.textContent).toContain("探索"); // 行：描述
       expect(panel.textContent).toContain("运行中"); // 行：状态词
-      // 右栏不动：没开任何右栏 tab
+      // 点胶囊本身不动右栏：没开任何右栏 tab
       expect(el.querySelectorAll(".henira-right-tab")).toHaveLength(0);
-      // 再点收起
+      // 点行 → 右栏打开该子智能体的子会话 tab（与时间线卡眼睛钮同一路径），上拉面板收起
+      const rowButton = panel.querySelector("button.henira-subagent-popup-item") as HTMLElement;
+      expect(rowButton).not.toBeNull();
+      fireEvent.click(rowButton);
+      await vi.waitFor(
+        () => {
+          const tabs = [...el.querySelectorAll(".henira-right-tab")];
+          if (tabs.length !== 1) throw new Error(`right tabs: ${tabs.length}`);
+          if (!tabs[0]?.textContent?.includes("探索")) {
+            throw new Error(`tab label: ${tabs[0]?.textContent}`);
+          }
+          if (el.querySelector(".henira-subagent-popup") !== null) {
+            throw new Error("popup still open after opening right side");
+          }
+        },
+        { timeout: 4000 },
+      );
+      expect(el.querySelector(".henira-subagent-session")).not.toBeNull(); // 右栏子会话视图原样
+      // 再点开再点收起
       fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
-      expect(el.querySelector(".henira-subagent-panel")).toBeNull();
+      expect(el.querySelector(".henira-subagent-popup")).not.toBeNull();
+      fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
+      expect(el.querySelector(".henira-subagent-popup")).toBeNull();
+    } finally {
+      await app.dispose();
+      el.remove();
+    }
+  });
+
+  it("右栏子智能体面板照常渲染（2026-12-14 类名撞车回归）：右栏列表与胶囊上拉面板同时在场、根类互不相同", async () => {
+    const client = fakeClient({
+      listSessions: async () => [{ id: "s-1", cwd: "C:/demo", updatedAt: 1, busy: false }],
+      snapshot: async () => ({
+        sessionId: "s-1",
+        seq: 1,
+        rows: [
+          {
+            kind: "subagent",
+            rowId: "sg:1",
+            rowSeq: 1,
+            turn: "t1",
+            step: 0,
+            callId: "c1",
+            name: "agent-1",
+            agent: "general-purpose",
+            description: "探索",
+            childSessionId: "run-1",
+            status: "completed",
+          },
+        ] as never,
+        state: { busy: false },
+        hasOlder: false,
+        totalRows: 1,
+      }),
+      getSessionUiState: async () => ({
+        rightPanel: {
+          open: true,
+          active: "subagents-panel",
+          tabs: [{ id: "subagents-panel", kind: "subagents" }],
+        },
+      }),
+      listSubagents: async () => ({
+        running: 0,
+        queued: 0,
+        limit: 8,
+        queueLimit: 99,
+        agents: [
+          {
+            name: "agent-1",
+            agent: "general-purpose",
+            description: "探索",
+            status: "completed",
+            childSessionId: "run-1",
+          },
+        ],
+      }),
+    });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const app = createWebApp({ client });
+    app.mount(el);
+    try {
+      await vi.waitFor(
+        () => {
+          const right = el.querySelector(".henira-right-subagent .henira-subagent-panel");
+          if (right === null) throw new Error("right subagent panel missing");
+          if (!right.textContent?.includes("探索")) throw new Error("right subagent list empty");
+        },
+        { timeout: 4000 },
+      );
+      fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
+      expect(el.querySelector(".henira-subagent-popup")).not.toBeNull();
+      // 上拉面板用自己的根类；右栏列表（.henira-subagent-panel）仍在且唯一
+      expect(el.querySelectorAll(".henira-subagent-popup")).toHaveLength(1);
+      expect(el.querySelectorAll(".henira-subagent-panel")).toHaveLength(1);
+      expect(
+        el.querySelector(".henira-subagent-popup .henira-subagent-popup-title")?.textContent,
+      ).toContain("子智能体面板");
+      expect(
+        el.querySelector(".henira-right-subagent .henira-subagent-panel")?.textContent,
+      ).toContain("探索");
     } finally {
       await app.dispose();
       el.remove();

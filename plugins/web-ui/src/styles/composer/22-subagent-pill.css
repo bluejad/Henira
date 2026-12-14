@@ -72,8 +72,11 @@
 .henira-app .henira-subagent-pill[aria-expanded="true"] .henira-subagent-pill-caret {
   transform: rotate(180deg);
 }
-/* ── 面板：向上弹（盒模型照 .henira-todo-panel / .henira-goal-panel 逐值对齐）── */
-.henira-subagent-panel {
+/* ── 面板：向上弹（盒模型照 .henira-todo-panel / .henira-goal-panel 逐值对齐）──
+   ⚠ 类名必须是 .henira-subagent-popup*，不得叫 .henira-subagent-panel——那是右栏
+   SubagentsPanelView 的根类（styles/conversation/55-subagent.css）。2026-12-14 撞过一次：
+   这里的 position:absolute / bottom:calc(100%+6px) 把右栏子智能体列表整块挪出视口 → 空白。 */
+.henira-subagent-popup {
   position: absolute;
   bottom: calc(100% + 6px);
   left: 0;
@@ -88,15 +91,15 @@
   border: 1px solid var(--henira-border-strong);
   border-radius: var(--henira-radius-card);
   box-shadow: var(--henira-shadow-pop);
-  animation: henira-subagent-panel-in 0.12s ease;
+  animation: henira-subagent-popup-in 0.12s ease;
 }
-.henira-app[data-theme="dark"] .henira-subagent-panel {
+.henira-app[data-theme="dark"] .henira-subagent-popup {
   background: color-mix(in srgb, var(--henira-text) 7%, var(--henira-bg));
   border-color: var(--henira-border-strong);
   box-shadow: var(--henira-shadow-pop);
 }
 /* 标题行（与 todo / goal / 排队面板标题同值：14px / 600 主文字 + 左侧图标 + 底部分隔线） */
-.henira-subagent-panel-title {
+.henira-subagent-popup-title {
   display: flex;
   align-items: center;
   gap: var(--henira-space-2);
@@ -109,12 +112,12 @@
   line-height: 22px;
   color: var(--henira-text-strong);
 }
-.henira-subagent-panel-title-icon {
+.henira-subagent-popup-title-icon {
   display: inline-flex;
   flex-shrink: 0;
   color: var(--henira-text-subtle);
 }
-.henira-subagent-panel-list {
+.henira-subagent-popup-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -124,38 +127,58 @@
   max-height: 260px;
   overflow-y: auto;
 }
-.henira-subagent-panel-item {
+/* 行 = 按钮（可点：在右栏打开子会话）| div（不可点：无 childSessionId / 子会话不可读）。
+   必须带 .henira-app 前缀压过全局 `.henira-app button` 基线（特异性 (0,1,1)），否则
+   素框灰底盖回来。 */
+.henira-app .henira-subagent-popup-item {
   display: flex;
   align-items: center;
   gap: var(--henira-space-2);
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   min-height: 30px;
   padding: 1px var(--henira-space-2);
+  border: none;
   border-radius: var(--henira-radius);
+  background: transparent;
+  font: inherit;
   font-size: var(--henira-fs-base);
   line-height: 20px;
   color: var(--henira-text);
+  text-align: left;
+  cursor: pointer;
 }
-.henira-subagent-panel-item:hover {
+.henira-app .henira-subagent-popup-item:hover {
   background: var(--henira-surface-hover);
+  border-color: transparent;
 }
-.henira-subagent-panel-item-text {
+.henira-app .henira-subagent-popup-item:focus-visible {
+  outline: 1px solid var(--henira-info-text);
+  outline-offset: -1px;
+}
+.henira-app .henira-subagent-popup-item--static:hover,
+.henira-app .henira-subagent-popup-item--static {
+  background: transparent;
+  cursor: default;
+}
+.henira-subagent-popup-item-text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.henira-subagent-panel-item-state {
+.henira-subagent-popup-item-state {
   flex-shrink: 0;
   font-size: var(--henira-fs-sm);
   color: var(--henira-text-subtle);
 }
-.henira-subagent-panel-item[data-status="error"] .henira-subagent-panel-item-state,
-.henira-subagent-panel-item[data-status="interrupted"] .henira-subagent-panel-item-state {
+.henira-subagent-popup-row[data-status="error"] .henira-subagent-popup-item-state,
+.henira-subagent-popup-row[data-status="interrupted"] .henira-subagent-popup-item-state {
   color: var(--henira-warn-text);
 }
-@keyframes henira-subagent-panel-in {
+@keyframes henira-subagent-popup-in {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -166,7 +189,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .henira-subagent-panel {
+  .henira-subagent-popup {
     animation: none;
   }
   .henira-subagent-pill-caret {
