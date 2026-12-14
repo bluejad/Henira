@@ -597,23 +597,6 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       }
       updateUiState({ rightPanel: { open: true, active: id, tabs } });
     },
-    openSubagentsPanel() {
-      // 子智能体入口胶囊（2026-12-14）：打开/激活右栏「子智能体面板」固定 tab（id =
-      // subagents-panel，与 RightPanel 的 ⌄ 清单入口同一 id）。与 openSubagentTab 同纪律：
-      // 读宿主**当前** uiState 闭包合并 tabs（部件旧快照不参与——否则互相顶掉）；
-      // 已开只激活，右栏收起则 open:true 展开。
-      const rp = uiState?.rightPanel;
-      const tabs: Array<{ id: string; kind: string } & Record<string, unknown>> = Array.isArray(
-        rp?.tabs,
-      )
-        ? [...rp.tabs]
-        : [];
-      const id = "subagents-panel";
-      const nextTabs = tabs.some((tab) => tab.id === id)
-        ? tabs
-        : [...tabs, { id, kind: "subagents" }];
-      updateUiState({ rightPanel: { open: true, active: id, tabs: nextTabs } });
-    },
     renderMarkdown(text: string, opts?: { streaming?: boolean }) {
       // markdown 落地（M4 批 A；E2 增量管线）：settled 臂在 markdown.ts（GFM；raw HTML
       // 不渲染），流式臂在 streaming-markdown.ts（冻结已完成块、每帧只重渲尾段）。

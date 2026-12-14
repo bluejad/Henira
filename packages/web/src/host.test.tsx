@@ -282,7 +282,7 @@ describe("createWebApp", () => {
     }
   });
 
-  it("子智能体入口胶囊（2026-12-14）：有子智能体才出现；点击开右栏「子智能体面板」tab", async () => {
+  it("子智能体胶囊（2026-12-14）：有子智能体才出现；点击出**自己的上拉面板**列子智能体（右栏不动）", async () => {
     const subRow = {
       kind: "subagent",
       rowId: "sg:1",
@@ -322,24 +322,28 @@ describe("createWebApp", () => {
         { timeout: 4000 },
       );
       expect(el.querySelector(".henira-subagent-pill")?.textContent).toContain("子智能体 1 运行中");
+      // 收起态：无面板
+      expect(el.querySelector(".henira-subagent-panel")).toBeNull();
       fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
       await vi.waitFor(
         () => {
-          const tabs = [...el.querySelectorAll(".henira-right-tab")].map(
-            (tab) => tab.textContent ?? "",
-          );
-          if (!tabs.some((text) => text.includes("子智能体面板"))) {
-            throw new Error(`no panel tab: ${tabs.join("|")}`);
+          if (el.querySelector(".henira-subagent-panel") === null) {
+            throw new Error("subagent panel not shown");
           }
         },
         { timeout: 4000 },
       );
-      // 再点只激活、不重复开 tab（宿主读当前 uiState 合并）
-      fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
-      const panelTabs = [...el.querySelectorAll(".henira-right-tab")].filter((tab) =>
-        (tab.textContent ?? "").includes("子智能体面板"),
+      const panel = el.querySelector(".henira-subagent-panel") as HTMLElement;
+      expect(panel.querySelector(".henira-subagent-panel-title")?.textContent).toContain(
+        "子智能体面板",
       );
-      expect(panelTabs).toHaveLength(1);
+      expect(panel.textContent).toContain("探索"); // 行：描述
+      expect(panel.textContent).toContain("运行中"); // 行：状态词
+      // 右栏不动：没开任何右栏 tab
+      expect(el.querySelectorAll(".henira-right-tab")).toHaveLength(0);
+      // 再点收起
+      fireEvent.click(el.querySelector(".henira-subagent-pill") as HTMLElement);
+      expect(el.querySelector(".henira-subagent-panel")).toBeNull();
     } finally {
       await app.dispose();
       el.remove();

@@ -1,6 +1,7 @@
-/* 子智能体入口胶囊（composer.dock 第四官方条目，2026-12-14 用户拍板）：
+/* 子智能体胶囊 + 上拉面板（composer.dock 第四官方条目，2026-12-14 用户拍板）：
    与 TodoDock / GoalDock / 排队胶囊同族——30px 高 / 9999px 圆角 / 白底浮起影；
-   **只读、无面板**：点击 = 打开右栏「子智能体面板」tab（宿主门面 openSubagentsPanel）。
+   胶囊只读（图标 + 计数 + 展开箭头），点击向上弹面板（disclosure：role=group、外点/Esc
+   收起）列当前会话的子智能体（状态圆盘 + 描述 + 状态词）。右栏子智能体面板不动。
    ⚠ 按钮规则必须带 .henira-app 前缀（全局基线 .henira-app button 特异性 (0,1,1)）。 */
 .henira-subagent-dock {
   position: relative;
@@ -29,6 +30,9 @@
 .henira-app .henira-subagent-pill:hover {
   background: var(--henira-surface-hover);
 }
+.henira-app .henira-subagent-pill[aria-expanded="true"] {
+  background: var(--henira-surface);
+}
 .henira-app .henira-subagent-pill:focus-visible {
   outline: 1px solid var(--henira-info-text);
 }
@@ -38,6 +42,10 @@
   box-shadow: var(--henira-shadow-composer);
 }
 .henira-app[data-theme="dark"] .henira-subagent-pill:hover {
+  background: color-mix(in srgb, var(--henira-text) 13%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+}
+.henira-app[data-theme="dark"] .henira-subagent-pill[aria-expanded="true"] {
   background: color-mix(in srgb, var(--henira-text) 13%, var(--henira-bg));
   border-color: var(--henira-border-strong);
 }
@@ -54,4 +62,114 @@
   white-space: nowrap;
   font-weight: 500;
   color: var(--henira-text-strong);
+}
+.henira-subagent-pill-caret {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--henira-text-subtlest);
+  transition: transform 0.12s ease;
+}
+.henira-app .henira-subagent-pill[aria-expanded="true"] .henira-subagent-pill-caret {
+  transform: rotate(180deg);
+}
+/* ── 面板：向上弹（盒模型照 .henira-todo-panel / .henira-goal-panel 逐值对齐）── */
+.henira-subagent-panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 65;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(340px, var(--henira-composer-inline-size, 340px));
+  max-width: min(520px, var(--henira-composer-inline-size, 70vw));
+  padding: var(--henira-space-2);
+  background: var(--henira-card-surface);
+  color: var(--henira-text);
+  border: 1px solid var(--henira-border-strong);
+  border-radius: var(--henira-radius-card);
+  box-shadow: var(--henira-shadow-pop);
+  animation: henira-subagent-panel-in 0.12s ease;
+}
+.henira-app[data-theme="dark"] .henira-subagent-panel {
+  background: color-mix(in srgb, var(--henira-text) 7%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+  box-shadow: var(--henira-shadow-pop);
+}
+/* 标题行（与 todo / goal / 排队面板标题同值：14px / 600 主文字 + 左侧图标 + 底部分隔线） */
+.henira-subagent-panel-title {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  min-height: 32px;
+  margin: 0 0 var(--henira-space-2);
+  padding: 1px var(--henira-space-2) var(--henira-space-2);
+  border-bottom: 1px solid var(--henira-border);
+  font-size: var(--henira-fs-base);
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--henira-text-strong);
+}
+.henira-subagent-panel-title-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--henira-text-subtle);
+}
+.henira-subagent-panel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.henira-subagent-panel-item {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  min-width: 0;
+  min-height: 30px;
+  padding: 1px var(--henira-space-2);
+  border-radius: var(--henira-radius);
+  font-size: var(--henira-fs-base);
+  line-height: 20px;
+  color: var(--henira-text);
+}
+.henira-subagent-panel-item:hover {
+  background: var(--henira-surface-hover);
+}
+.henira-subagent-panel-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.henira-subagent-panel-item-state {
+  flex-shrink: 0;
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text-subtle);
+}
+.henira-subagent-panel-item[data-status="error"] .henira-subagent-panel-item-state,
+.henira-subagent-panel-item[data-status="interrupted"] .henira-subagent-panel-item-state {
+  color: var(--henira-warn-text);
+}
+@keyframes henira-subagent-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .henira-subagent-panel {
+    animation: none;
+  }
+  .henira-subagent-pill-caret {
+    transition: none;
+  }
 }

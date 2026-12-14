@@ -7474,17 +7474,27 @@ describe("SubagentDock 子智能体入口胶囊（2026-12-14 用户拍板）", (
     expect(container.textContent).toBe("");
   });
 
-  it("有运行中：显示「子智能体 N 运行中」；点击调宿主 openSubagentsPanel（不本地弹窗）", () => {
-    const open = vi.fn();
+  it("有运行中：显示「子智能体 N 运行中」；点击出**自己的上拉面板**（标题 + 行 = 状态盘/描述/状态词），再点收起", () => {
     const rows = [subRow(1, "running"), subRow(2, "completed")] as unknown as Row[];
-    const { container } = render(<SubagentDock {...ctxWith(rows, { openSubagentsPanel: open })} />);
+    const { container } = render(<SubagentDock {...ctxWith(rows)} />);
     const pill = container.querySelector(".henira-subagent-pill") as HTMLButtonElement;
     expect(pill).not.toBeNull();
     expect(pill.textContent).toContain("子智能体 1 运行中");
+    expect(pill.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(".henira-subagent-panel")).toBeNull();
     fireEvent.click(pill);
-    expect(open).toHaveBeenCalledTimes(1);
-    // 入口胶囊不是面板：本地不弹任何面板
-    expect(container.querySelector(".henira-goal-panel, .henira-todo-panel, .henira-goal-dock")).toBeNull();
+    expect(pill.getAttribute("aria-expanded")).toBe("true");
+    const panel = container.querySelector(".henira-subagent-panel") as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(panel.querySelector(".henira-subagent-panel-title")?.textContent).toContain(
+      t("subagent.panel"),
+    );
+    expect(panel.querySelectorAll(".henira-subagent-panel-item")).toHaveLength(2);
+    expect(panel.textContent).toContain("子任务 1");
+    expect(panel.textContent).toContain(t("subagent.status.running"));
+    expect(panel.textContent).toContain(t("subagent.status.completed"));
+    fireEvent.click(pill);
+    expect(container.querySelector(".henira-subagent-panel")).toBeNull();
   });
 
   it("全部结束：显示「子智能体 N」；所有状态合计", () => {
