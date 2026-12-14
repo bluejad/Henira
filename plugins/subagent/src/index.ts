@@ -418,8 +418,9 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
       let noteWriteTail: Promise<void> = Promise.resolve();
       /** 落账排队中的注记；force = 压缩后重发（旧注记可能被替换区间遮蔽）。返回真正落下的条目 */
       const flushModelNotes = (): Promise<Array<{ source: string; content: string }>> => {
+        // landed 提到外层：失败时把已落下的部分照常返回（见下面的 catch）
+        const landed: Array<{ source: string; content: string }> = [];
         const run = noteWriteTail.then(async () => {
-          const landed: Array<{ source: string; content: string }> = [];
           for (const [source, note] of [...pendingNotes]) {
             pendingNotes.delete(source);
             if (!note.force && noteContent.get(source) === note.content) continue;
@@ -443,7 +444,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             warn(`model note write failed: ${err instanceof Error ? err.message : String(err)}`);
           },
         );
-        return run;
+        // **注记落账失败绝不外抛**：pre-step 里 `await` 它——抛了会把整个回合作废；
+        // `compaction/applied`（serial）里 `void` 它——抛了就是未捕获拒绝。失败只告警，
+        // 已落下的条目照常返回（软机制不阻断主流程，同 todo/inject 记账口径）。
+        return run.catch(() => landed);
       };
       const appendModelNote = (source: string, content: string, force = false): Promise<void> => {
         pendingNotes.set(source, { content, force });
