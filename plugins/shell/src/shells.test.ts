@@ -28,16 +28,16 @@ describe("resolveBash（Windows：Git Bash 解析）", () => {
     expect(resolveBash(probe)).toBe("C:\\Program Files\\Git\\bin\\bash.exe");
   });
 
-  it("非标准安装：PATH 里 git.exe 反推安装根（E:\\SoftwareInstall\\Git 形态）", () => {
+  it("非标准安装：PATH 里 git.exe 反推安装根（E:\\Tools\\Git 形态）", () => {
     const probe = probeWith(
       [
-        "E:\\SoftwareInstall\\Git\\cmd\\git.exe",
-        "E:\\SoftwareInstall\\Git\\bin\\bash.exe",
-        "E:\\SoftwareInstall\\Git\\git-bash.exe",
+        "E:\\Tools\\Git\\cmd\\git.exe",
+        "E:\\Tools\\Git\\bin\\bash.exe",
+        "E:\\Tools\\Git\\git-bash.exe",
       ],
-      { PATH: "C:\\Windows\\System32;E:\\SoftwareInstall\\Git\\cmd" },
+      { PATH: "C:\\Windows\\System32;E:\\Tools\\Git\\cmd" },
     );
-    expect(resolveBash(probe)).toBe("E:\\SoftwareInstall\\Git\\bin\\bash.exe");
+    expect(resolveBash(probe)).toBe("E:\\Tools\\Git\\bin\\bash.exe");
   });
 
   it("WSL 启动器必须被拒：PATH 上只有 System32\\bash.exe → 报错而不是拿去执行", () => {
