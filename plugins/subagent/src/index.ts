@@ -495,9 +495,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
       // 替换区间已改写历史，缓存本来就要重算，这一次写入是免费的；平时（派发 / 结算）
       // 不再推运行态——模型靠 `list_agents` 查、靠结算通知里的 stillRunning 知道剩余。
       // 旧实现每次派发/结算都推一条：既在历史里累积，又是这次缓存与工具配对 bug 的来源。
-      cx.events.on("compaction/active", (payload: unknown) => {
-        const active = (payload as { active?: unknown }).active;
-        if (active !== false) return;
+      // 钩子用 `compaction/applied`（serial，替换记录真的落账后才发）而不是
+      // `compaction/active{active:false}`——后者在「历史不足被跳过」时也会发（2026-12-14
+      // 活体实锚：27K 会话压缩被跳过，快照照写了一条），跳过/失败时无需补快照。
+      cx.events.onSerial("compaction/applied", () => {
         if (book.size === 0) return; // 从没用过子智能体：不写空快照
         void appendModelNote(SUBAGENT_STATE_SOURCE, stateSnapshotText(), true);
       });

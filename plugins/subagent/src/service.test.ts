@@ -569,25 +569,26 @@ describe("subagent 服务件（M5 批 1）", () => {
     expect(snapshots()).toHaveLength(0); // 派发不推
     await service.interrupt("agent-1", "model");
     expect(snapshots()).toHaveLength(0); // 结算也不推
-    // 压缩后写一条：此时替换区间已改写历史，缓存本来就要重算，写入是免费的
-    cx.events.emit("compaction/active", { active: false });
+    // 压缩真正的替换落账后写一条（compaction/applied 是 serial 事件）：此时历史已改写，
+    // 缓存本来就要重算，写入是免费的
+    await cx.events.serial("compaction/applied", { trigger: "manual", before: 10, after: 2 });
     await waitUntil(() => snapshots().length === 1);
     expect(snapshots()[0]).toContain("agent-1");
     expect(snapshots()[0]).toContain("cancelled");
     // 每次压缩都重发（force）：内容相同也不跳过——旧快照可能已被替换区间遮蔽
-    cx.events.emit("compaction/active", { active: false });
+    await cx.events.serial("compaction/applied", { trigger: "auto", before: 10, after: 2 });
     await waitUntil(() => snapshots().length === 2);
     // 缓存铁律：本件全程不写 system/message（那条路会让指令前缀从中间变化）
     expect(events.some((event) => event.type === "system/message")).toBe(false);
     await harness.dispose();
   });
 
-  it("subagents/state：从没用过子智能体时压缩不写空快照", async () => {
+  it("subagents/state：从没用过子智能体时压缩不写空快照；跳过/进行中也不写", async () => {
     const { harness, events } = mountHost();
     await harness.start();
     const cx = asHeniraContext(harness.context);
     // 守卫在 appendModelNote 之前同步返回：无需等待异步链，立即断言即可
-    cx.events.emit("compaction/active", { active: false });
+    await cx.events.serial("compaction/applied", { trigger: "manual", before: 10, after: 2 });
     // 若守卫被删，写入会走 Promise 链——给两个宏任务窗口，负向断言才咬得住回归
     await new Promise((resolve) => setTimeout(resolve, 0));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -596,8 +597,10 @@ describe("subagent 服务件（M5 批 1）", () => {
         (event) => event.type === "user/message" && event.data.source === "subagent-state",
       ),
     ).toHaveLength(0);
-    // 压缩还在进行中（active:true）也不写
-    cx.events.emit("compaction/active", { active: true });
+    // 压缩被跳过（只发 active / skipped，不发 applied）也不写
+    cx.events.emit("compaction/active", { active: false });
+    cx.events.emit("compaction/skipped", { id: "c-1", reason: "history-insufficient" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(
       events.filter(
         (event) => event.type === "user/message" && event.data.source === "subagent-state",

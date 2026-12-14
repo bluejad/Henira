@@ -526,7 +526,7 @@ interface SubagentSessionHeader extends SessionHeader {
 
 长会话里父会话压缩后，派生历史被摘要替换，模型会对在跑的子智能体失忆。处理（2026-12-13 收敛，对齐 [dsh]「完成时推、平时可查」）：**只在每次父压缩完成后写一条** `user/message source="subagent-state"`（append-only；投影白名单外 → 不产行、只进模型历史），内容 = 运行中优先 + 最近已结算 ≤20 条，每条 `name / agent / description（≤120 字符）/ childSessionId / status`，首行声明"取代此前的子智能体快照"。
 
-**平时（派发 / 结算）不再推运行态**——模型靠 `list_agents` 查（[dsh] `tool-subagent-control/src/list-agents.ts:44-56` 同形，我们多给 `activity`），靠结算通知里的 `stillRunning` 知道还剩谁。**为什么只在压缩后写**：替换区间已改写历史，缓存本来就要重算，这一次写入免费；而每次派发/结算都写会让历史累积快照，且是下面两个坑的来源。
+**平时（派发 / 结算）不再推运行态**——模型靠 `list_agents` 查（[dsh] `tool-subagent-control/src/list-agents.ts:44-56` 同形，我们多给 `activity`），靠结算通知里的 `stillRunning` 知道还剩谁。**写入钩子是 `compaction/applied`（serial）**，不是 `compaction/active{active:false}`——后者在「历史不足被跳过」时也发（2026-12-14 活体实锚：27K 会话压缩被跳过，快照照写了一条），跳过/失败时不需要补快照。**为什么只在压缩后写**：替换区间已改写历史，缓存本来就要重算，这一次写入免费；而每次派发/结算都写会让历史累积快照，且是下面两个坑的来源。
 
 **当天踩过的两个坑（留档）**：①原实现用 `system/message` 同名 key 覆盖，每次派发/结算都让指令前缀在中间变化，实测单次 `349,248 → 0`、40 份账本累计 117 万 token 重算；②改成 append-only `user/message` 后，派发/结算发生在 `subagent` 工具执行期间，当场追加会夹在 `tool/call` 与 `tool/result` 之间，派生历史破坏工具配对、provider 400「Tool result is missing for tool call」——故注记先排队，等下一个 `loop/pre-step`（步边界）再落账（`session.md` §4「落账时机」）。
 
