@@ -284,11 +284,13 @@
   color: var(--henira-text-strong);
 }
 .henira-goal-dock[data-phase="paused"] .henira-goal-phase,
-.henira-goal-dock[data-phase="blocked"] .henira-goal-phase {
+.henira-goal-dock[data-phase="blocked"] .henira-goal-phase,
+.henira-goal-dock[data-phase="broken"] .henira-goal-phase {
   color: var(--henira-text-subtle);
 }
-.henira-goal-dock[data-phase="blocked"] .henira-goal-phase {
-  color: var(--henira-warn-text); /* 阻塞 = 告警（warn 语义分工；goal blocked 本就是告警） */
+.henira-goal-dock[data-phase="blocked"] .henira-goal-phase,
+.henira-goal-dock[data-phase="broken"] .henira-goal-phase {
+  color: var(--henira-warn-text); /* 阻塞 / 损坏 = 告警（warn 语义分工） */
 }
 .henira-goal-pill-text {
   flex: 0 1 auto; /* v1.7：允许在窄窗内收缩（省略号由下方规则给） */
@@ -299,7 +301,8 @@
   white-space: nowrap;
   color: var(--henira-text-muted);
 }
-.henira-goal-dock[data-phase="blocked"] .henira-goal-pill-text {
+.henira-goal-dock[data-phase="blocked"] .henira-goal-pill-text,
+.henira-goal-dock[data-phase="broken"] .henira-goal-pill-text {
   color: var(--henira-warn-text);
 }
 .henira-goal-pill-caret {
@@ -428,6 +431,29 @@
   border-top: 1px solid var(--henira-border);
   font-size: var(--henira-fs-sm);
   color: var(--henira-text-subtlest);
+}
+/* M-9 损坏占位的文字动作钮（比纯图标更能说明「清除并重建」；.henira-app 前缀压全局 button 基线） */
+.henira-app button.henira-goal-recover {
+  height: 24px;
+  padding: 0 var(--henira-space-2);
+  border: none;
+  border-radius: var(--henira-radius);
+  background: none;
+  font: inherit;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-warn-text);
+  cursor: pointer;
+}
+.henira-app button.henira-goal-recover:hover:not(:disabled) {
+  background: var(--henira-surface-hover);
+}
+.henira-app button.henira-goal-recover:focus-visible {
+  outline: 1px solid var(--henira-info-text);
+  outline-offset: 0;
+}
+.henira-app button.henira-goal-recover:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 @keyframes henira-goal-panel-in {
   from {

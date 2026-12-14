@@ -86,6 +86,9 @@
       "path": "plugins/todo"
     },
     {
+      "path": "plugins/goal"
+    },
+    {
       "path": "plugins/web-ui"
     }
   ]

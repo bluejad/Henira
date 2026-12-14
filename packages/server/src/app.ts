@@ -405,7 +405,20 @@ export function createApp(deps: AppDeps): Hono {
       text = parsed.data.text;
     }
     const current = goal.get();
-    if (current === undefined) return c.json({ error: "no current goal" }, 409);
+    if (current === undefined) {
+      // M-9 损坏态：get() 与无目标同为 undefined，用 broken() 区分；损坏态 clear = 清除并重建
+      const broken = goal.broken();
+      if (action === "clear" && broken !== null) {
+        try {
+          await goal.reset("user");
+          return c.json({ ok: true });
+        } catch (err) {
+          if (err instanceof GoalError) return c.json({ error: err.message, code: err.code }, 409);
+          throw err;
+        }
+      }
+      return c.json({ error: "no current goal" }, 409);
+    }
     try {
       const ref = { goalId: current.goalId, revision: current.revision };
       if (action === "pause") await goal.pause(ref, "user");
@@ -1661,7 +1674,11 @@ function goalBannerFromLedger(events: readonly SessionEvent[]): GoalBanner | und
   let current: NonNullable<GoalChangeEventData["goal"]> | undefined;
   let rounds = 0;
   for (const event of events) {
-    if (event.type === "goal/change") {
+    if (event.type === "goal/reset") {
+      // M-9 重建点：清掉此前 goal 域（旧账保留；挂载后以 plugin-goal 严格 fold 为准）
+      current = undefined;
+      rounds = 0;
+    } else if (event.type === "goal/change") {
       const data = event.data as GoalChangeEventData;
       if (data.op === "clear") {
         current = undefined;

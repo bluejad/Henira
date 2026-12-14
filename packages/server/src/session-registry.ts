@@ -1139,7 +1139,10 @@ export class SessionRegistry {
     try {
       const goalService = entry.ctx.get("goal");
       const view = goalService.get();
-      projection.state.goal = view === undefined ? undefined : bannerOf(view);
+      const broken = goalService.broken();
+      // M-9：损坏占位（get() undefined 且 broken() 非空）与「无目标」区分
+      projection.state.goal =
+        view !== undefined ? bannerOf(view) : broken !== null ? { broken } : undefined;
       this.#opts.fanout.publish(id, [
         { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
       ]);

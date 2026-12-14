@@ -839,6 +839,11 @@ interface ShellService {
 interface GoalService {
   /** 当前目标视图（含进程内 activation）；无目标 undefined */
   get(): GoalView | undefined;
+  /** 损坏标记（M-9）：goal 域 fold 停驻原因；健康 = null。损坏时 get() 仍 undefined（据此与无目标区分） */
+  broken(): string | null;
+  /** 损坏恢复缝（M-9，仅 broken() 非空允许，否则 GOAL_INVALID_TRANSITION）：追加 goal/reset →
+   *  清空 fold 并解除停驻（可再 create；旧账本不删不修） */
+  reset(by: GoalActor): void;
   /** 立目标 → active + armed（落账 op=create）；已有非 complete 目标 → GoalError */
   create(input: { text: string; maxRounds?: number }, by: GoalActor): GoalView;
   /** CAS 变更全家（revision 不匹配 → GoalError STALE_REVISION；非法迁移 → GoalError INVALID_TRANSITION） */
@@ -872,6 +877,9 @@ interface GoalChangeEventData {
 }
 // user/message 扩可选对账键：goalId / round（source:"goal-round" 时必带）——轮次折算即计数（dsh fold 同构）
 
+// goal/reset（M-9，append-only 重建点）：{ at: number; by?: GoalActor }——重放到它时丢弃此前 goal 域
+// 累积并解除 fold 停驻（ignorable: true；session 包注册校验器）。损坏态 REST clear 走 reset。
+
 // ── 队列条目（loop v3，queue.json version=3）：QueuedKind 加 "goal-round" ──
 // 条目带 source("goal-round") / goalId / round；steer 恒 false；不可删不可提升（notice 同款守卫，
 // service.remove 唯一例外口 by:"plugin-goal"——goal 插件过期条目自查 / 重启清队专用，评审批 I-1）；
@@ -881,22 +889,24 @@ interface GoalChangeEventData {
 // ── loop 缝：loop/idle 边沿广播（总线事件，不落账本）──
 // 冲刷链死透 + 队列空 + 未冻结的边沿 emit { } —— goal 驱动器唯一投轮触发点；不轮询。
 
-// ── UI 活态：SessionState.goal?: GoalBanner（键级整体替换，state.updated 推送）──
-// plugin-goal 广播总线 goal/changed（banner 摘要或 null）→ 宿主写 projection.state 并 publish
-// （compactionBreaker 同款桥）；重启挂载后宿主问服务一次初值。banner 含 activation。
+// ── UI 活态：SessionState.goal?: GoalBanner | GoalBrokenState（键级整体替换，state.updated 推送）──
+// plugin-goal 广播总线 goal/changed（banner 摘要 / 损坏占位 {broken: reason} / null）→ 宿主写
+// projection.state 并 publish（compactionBreaker 同款桥）；重启挂载后宿主问服务一次初值（get()
+// undefined 且 broken() 非空 → 写 {broken}）。banner 含 activation。GoalBrokenState 与 GoalBanner
+// 靠 broken 键区分（M-9 损坏可见化）。
 ```
 
 - **鉴权（工具面，账本自判——ToolContext 无回合信息；v1.4 口径修正）**：人类回合 = 当前回合内出现过 `source:"send"` **或 `"steer"`** 的 user/message（dsh `hasDirectHumanInput` 同构——插话即人类意志）；goal-round 回合 = 出现过匹配当前目标 `{goalId, round}` 的 goal-round user/message（对账键不落 revision——revision 对账在投递前的队列条目 `goalRevision` 完成，CAS 防陈旧由工具参数承担）。create/edit/pause/resume 仅人类回合；complete/blocked 两者皆可；模型 resume paused 拒；blocked 在 goal-round 内受轮数下闸（`roundsStarted ≥ blockedThreshold`，人类回合不闸）；
 - **工具面三件**：`get_goal` / `create_goal` / `update_goal{goal_id, revision, action, objective?, max_goal_rounds?, blocked_reason?}`（dsh 同形；工具 md 随包 tools/）；常驻系统块 `goal/policy`（缺席补写一次，D-100 一次性缓存失效）；
 - **驱动器**：`loop/idle` 边沿投轮（条件 = armed + active + 队列无 goal-round 在队 + 上一轮已收尾）；预算耗尽 → `block{round-limit}`；人类 resume（UI）自查投轮；armed × turn/end.reason 映射见 goal.md §3（completed 保持、其余 disarm）；
-- **UI（web-ui，v1.5 胶囊 + 面板）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡）——**胶囊**（TodoDock 同构：靶心图标 + 相位标签 + 目标文本截断 + 展开箭头；**只读**，9999px 圆角自适应宽）点开**向上弹面板**（disclosure：`role="group"`、外点/Esc 收起）——目标全文 + 阻塞原因行（blocked，warn）+ 动作行（✎ 编辑 / 🗑 放弃 confirm / ⏯ 暂停恢复单钮）；**编辑态在面板内**（inline 输入，Enter 保存 / Esc 取消编辑）；相位标签语义色（进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn）；**complete 不渲染**、轮数不上胶囊、pendingRef 防连点、goalId 变化重置面板态（编辑草稿+展开态作废）；形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构（`GoalBar.tsx:43-173`）；goal-round 的 user 行投影 UserRow（「自动续跑」徽章）+ 标题派生合成来源；
+- **UI（web-ui，v1.5 胶囊 + 面板）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡）——**胶囊**（TodoDock 同构：靶心图标 + 相位标签 + 目标文本截断 + 展开箭头；**只读**，9999px 圆角自适应宽）点开**向上弹面板**（disclosure：`role="group"`、外点/Esc 收起）——目标全文 + 阻塞原因行（blocked，warn）+ 动作行（✎ 编辑 / 🗑 放弃 confirm / ⏯ 暂停恢复单钮）；**编辑态在面板内**（inline 输入，Enter 保存 / Esc 取消编辑）；相位标签语义色（进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn）；**complete 不渲染**、轮数不上胶囊、pendingRef 防连点、goalId 变化重置面板态（编辑草稿+展开态作废）；形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构（`GoalBar.tsx:43-173`）；goal-round 的 user 行投影 UserRow（「自动续跑」徽章）+ 标题派生合成来源；**损坏占位（M-9）**：`SessionState.goal = { broken: reason }` 时仍渲染胶囊（`data-phase="broken"`，warn 色；相位「已损坏」+ 文本「目标记录损坏，点开恢复」），面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm → `goalClear`），不渲染 edit / pause / resume；
 - **REST（server；sdk client 四方法同构）**：
   | 端点 | 说明 |
   | --- | --- |
   | `POST /api/sessions/:id/goal/edit {text}` | 改目标文本（dsh GoalBar onEdit 同款，仅文本；v1.2 加） |
   | `POST /api/sessions/:id/goal/pause` | 暂停自动续跑（服务内部取 current ref；200 {ok} / 409 {error}） |
   | `POST /api/sessions/:id/goal/resume` | 人类点火（预算耗尽 409 round-limit） |
-  | `POST /api/sessions/:id/goal/clear` | 撤目标（终局，账本留档） |
+  | `POST /api/sessions/:id/goal/clear` | 撤目标（终局，账本留档）；损坏态（`goal.get()` undefined 且 `broken()` 非空，M-9）等价「清除并重建」→ 服务 `reset("user")` |
 - **settings**：`plugins."plugin-goal".options.{maxRounds=256, blockedThreshold=3}`（活体定标后回写 goal.md §5）。
 
 ## web（官方插件；对外形状 = WebService，D-096）
@@ -1824,7 +1834,7 @@ interface SessionRef {
 - **定稿形状全部在 protocol 段**（2026-11-16）：LoopService / LoopEvent / TurnEndReason / QueuedPrompt；
 - 中断纪律五条 + 16ms 合并 = 官方 loop 的实现纪律（P6，测试锁定；16ms = 一帧间隔，UI 工程通行做法）；
 - 三缝载荷（[loop.md](./loop.md) §4 定稿）：`loop/pre-step` → PreStepValue / `loop/request` → RequestValue / `loop/turn-stopping` → TurnStoppingValue；
-- **queue v3 + `loop/idle` 缝（2026-12-14，goal 批；评审批 I-1/I-2/I-3 回写）**：QueuedKind 加 `"goal-round"`（goal 段；queue.json version=3，读侧 version≤3 兼容）；冲刷链死透 + 队列空 + 未冻结的边沿广播 `loop/idle`（总线路径事件，不落账本——`queue/changed` 同类投影态）；send() 入队路径保留条目 source（goal-round 恒带；prompt 条目 v3 起同样可带并冲刷透传）+ 冻结语义按 kind 分派（goal-round 只入队不解冻）；goal-round 条目不可删不可提升——remove 守卫（缺省用户通道拒）+ 唯一例外口 `remove(id, { by: "plugin-goal" })` 供 goal 插件自查/重启清队。细节见本文件 goal 段与 [loop.md](./loop.md)。
+- **queue v3 + `loop/idle` 缝（2026-12-14，goal 批；评审批 I-1/I-2/I-3 回写）**：QueuedKind 加 `"goal-round"`（goal 段；queue.json version=3，读侧 version≤3 兼容）；冲刷链死透 + 队列空 + 未冻结的边沿广播 `loop/idle`（总线路径事件，不落账本——`queue/changed` 同类投影态）；send() 入队路径保留条目 source（goal-round 恒带；prompt 条目 v3 起同样可带并冲刷透传）+ 冻结语义按 kind 分派（goal-round 只入队不解冻）；goal-round 条目不可删不可提升——remove 守卫（缺省用户通道拒）+ 唯一例外口 `remove(id, { by: "plugin-goal" })` 供 goal 插件自查/重启清队；**goal 槽缺席守卫（M-8）**：冲刷队头 goal-round 前查 `cx.get("goal")` 可得——goal 件停用 / 子 harness / 自定义清单（槽缺席）时该条摘除丢弃并继续（不发 user/message、不开回合，仿 compact worker 缺席守卫）。细节见本文件 goal 段与 [loop.md](./loop.md)。
 
 ---
 

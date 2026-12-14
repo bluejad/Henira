@@ -442,6 +442,92 @@ describe("plugin-goal 重启不复活（goal.md §10 判据 5）", () => {
   });
 });
 
+// M-9（2026-12-14 评审批挂账）：fold 损坏不再与「无目标」不可分——broken() 给原因、
+// goal/changed 广播占位、goal/reset 重建解除停驻（append-only）。
+describe("fold 损坏可见化与重建（评审批 M-9）", () => {
+  const BROKEN_SEED = [
+    GOAL_SEED,
+    {
+      type: "goal/change",
+      ignorable: true,
+      data: {
+        op: "pause",
+        goal: { goalId: "g-1", revision: 3, phase: "paused", text: "迁移", maxRounds: 3 },
+        roundsStarted: 0,
+        createdAt: 1,
+        updatedAt: 2,
+        by: "user",
+      },
+    },
+  ];
+
+  it("重放损坏 → broken() 有原因、get() 仍 undefined；reset 落 goal/reset → 解除停驻可再 create；重启重放同一账本仍健康", async () => {
+    const fixture = await mount({ seed: BROKEN_SEED });
+    expect(fixture.service.get()).toBeUndefined();
+    expect(fixture.service.broken()).toContain("goal replay failed at seq 2");
+    const banners: unknown[] = [];
+    fixture.ctx.events.on("goal/changed", (payload: unknown) => {
+      banners.push((payload as { goal?: unknown }).goal);
+    });
+    await fixture.service.reset("user");
+    expect(fixture.service.broken()).toBeNull();
+    expect(fixture.service.get()).toBeUndefined();
+    expect(banners.at(-1)).toBeNull();
+    const resetEvent = fixture.appended.find((event) => event.type === "goal/reset");
+    expect(resetEvent?.ignorable).toBe(true);
+    expect(resetEvent?.data).toMatchObject({ by: "user" });
+    // 重建后可再立目标（人类回合）
+    await beginHumanTurn(fixture);
+    const created = await call(fixture, "create_goal", { objective: "重建后的目标" });
+    expect(created.isError).toBeFalsy();
+    expect(fixture.service.get()?.text).toBe("重建后的目标");
+    // 重启重放（同一账本含损坏 + goal/reset + 新 create）：不再损坏
+    const restarted = await mount({
+      seed: fixture.appended.map((event) => ({
+        type: event.type,
+        data: event.data,
+        ignorable: event.ignorable,
+      })),
+    });
+    expect(restarted.service.broken()).toBeNull();
+    expect(restarted.service.get()?.text).toBe("重建后的目标");
+  });
+
+  it("live 错序轮 → goal/changed 广播 { broken } 占位（不是 null = 无目标）", async () => {
+    const fixture = await mount();
+    const banners: unknown[] = [];
+    fixture.ctx.events.on("goal/changed", (payload: unknown) => {
+      banners.push((payload as { goal?: unknown }).goal);
+    });
+    await beginHumanTurn(fixture);
+    const created = await call(fixture, "create_goal", { objective: "迁移" });
+    expect(created.isError).toBeFalsy();
+    const goalId = fixture.service.get()?.goalId as string;
+    await fixture.ctx.get("session").append({
+      type: "user/message",
+      data: {
+        turn: "t-h1",
+        step: 0,
+        content: "<goal_round> round 2",
+        source: "goal-round",
+        goalId,
+        round: 2, // roundsStarted=0 → 不是下一轮 → corrupt
+      },
+    });
+    expect(fixture.service.get()).toBeUndefined();
+    expect(fixture.service.broken()).toContain("out of order");
+    expect(banners.at(-1)).toEqual({ broken: expect.stringContaining("out of order") });
+  });
+
+  it("reset 仅损坏态允许：健康目标 → GOAL_INVALID_TRANSITION", async () => {
+    const fixture = await mount({ seed: [GOAL_SEED] });
+    expect(fixture.service.broken()).toBeNull();
+    await expect(fixture.service.reset("user")).rejects.toMatchObject({
+      code: "GOAL_INVALID_TRANSITION",
+    });
+  });
+});
+
 describe("plugin-goal 过期条目自查（goal.md §10 判据 7）", () => {
   it("queue/changed → revision 过期 / 相位非 active / 轮序错位的条目被 remove", async () => {
     const fixture = await mount();

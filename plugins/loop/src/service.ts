@@ -108,6 +108,17 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         }
         return worker(entry);
       };
+      /** goal 槽在册？（M-8 冲刷守卫）：`get` 对未注册 / 未启动的槽都抛（这里 flush 时插件
+       *  装配已全 start）。goal 件停用 / 子 harness / 自定义清单 = 缺席 → 队列残留的
+       *  goal-round 条目在冲刷时丢弃，绝不能当普通消息进场（仿 compact worker 缺席守卫）。 */
+      const goalSlotPresent = (): boolean => {
+        try {
+          cx.get("goal");
+          return true;
+        } catch {
+          return false;
+        }
+      };
       /** 余量重算并广播（压缩后刷新入口）：取账本最近一条 request/header 的模型重算读数。
        *  手动压缩不走 step 路径——step.ts 的 setReading 只在 pre-step 换过表面时触发，压缩项
        *  跑完若不在补一次，UI 会一直显示压缩前的用量直到下一回合（2026-12-14 活体实锚：
@@ -255,6 +266,12 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               return;
             }
             await refreshContextReading(); // 压缩改写了表面：余量入口立即跟上，不等下一回合
+            continue;
+          }
+          if (next.kind === "goal-round" && !goalSlotPresent()) {
+            // M-8：goal 插件停用后的残留自动轮——条目刚从队列摘除（drainNext 已落盘），
+            // 不发 user/message、不开回合；继续冲刷后续条目
+            console.warn("[loop] goal-round queue item dropped: goal plugin not installed");
             continue;
           }
           yield* executeTurn(

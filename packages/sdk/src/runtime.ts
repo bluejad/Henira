@@ -335,7 +335,18 @@ async function goalAction(
     return false;
   }
   const current = goal.get();
-  if (current === undefined) return false;
+  if (current === undefined) {
+    // M-9 损坏态：只有 clear 可走重置重建（broken() 与无目标区分）
+    if (action === "clear" && goal.broken() !== null) {
+      try {
+        await goal.reset("user");
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
   const ref = { goalId: current.goalId, revision: current.revision };
   try {
     if (action === "pause") await goal.pause(ref, "user");
@@ -882,8 +893,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       ]);
     });
     try {
-      const view = session.ctx.get("goal").get();
-      projection.state.goal = view === undefined ? undefined : bannerOf(view);
+      const goalService = session.ctx.get("goal");
+      const view = goalService.get();
+      const broken = goalService.broken();
+      // M-9：损坏占位（get() undefined 且 broken() 非空）与「无目标」区分
+      projection.state.goal =
+        view !== undefined ? bannerOf(view) : broken !== null ? { broken } : undefined;
       publish(id, [
         {
           op: "state.updated",

@@ -2,7 +2,7 @@
 
 > 依据原则 **P1（事件溯源）**、**P6（loop 状态机）**、**P8（一切皆插件）**、**P9（红线）**。
 > 定位：`plugin-goal` 是**官方外圈插件**（进出厂清单；可停用；停用后带 `goal/*` 事件的账本照常打开——事件由 session 包注册为基础事件，`ignorable: true`，I-11 同款；停用即无自动续跑，目标停留在当前态）。
-> 状态：**已批准 · 工作稿 v1.4**（2026-12-13 起草，同日项目所有者授权助手代批——自审通过零修改；参数 256 / 3 / 24 标注活体定标）。**v1.1（2026-12-14，落码前取证修订）**：dsh goal 包四件源码逐行核读——§1 对照表补全、§5 blocked 判定改 dsh 同款、§6 六增量事件改 `goal/change` 单事件全量快照、§7 五工具改三工具。**v1.4（2026-12-14，独立评审修订）**：goal-reviewer 全量评审（C-1 竞态 + I×6 + M×10）后回写——§3/§7 steer 计入人类回合（代码行为正确、文档矩阵失真）、§4 在飞守卫 + 驱动重入闸已落码、§7 对账键口径改 goalId/round、§9 补差异 12、§10 补评审新增测试判据、§11 补挂账两条。名单与形状边界由 **D-099** 定死；本文把生命周期与机制落细，实施缺口回写本页。
+> 状态：**已批准 · 工作稿 v1.4**（2026-12-13 起草，同日项目所有者授权助手代批——自审通过零修改；参数 256 / 3 / 24 标注活体定标）。**v1.1（2026-12-14，落码前取证修订）**：dsh goal 包四件源码逐行核读——§1 对照表补全、§5 blocked 判定改 dsh 同款、§6 六增量事件改 `goal/change` 单事件全量快照、§7 五工具改三工具。**v1.4（2026-12-14，独立评审修订）**：goal-reviewer 全量评审（C-1 竞态 + I×6 + M×10）后回写——§3/§7 steer 计入人类回合（代码行为正确、文档矩阵失真）、§4 在飞守卫 + 驱动重入闸已落码、§7 对账键口径改 goalId/round、§9 补差异 12、§10 补评审新增测试判据、§11 补挂账两条。名单与形状边界由 **D-099** 定死；本文把生命周期与机制落细，实施缺口回写本页。**v1.9（2026-12-14，评审批挂账批 M-8/M-9/M-10）**：M-8 loop 冲刷时 goal 槽缺席丢弃残留 goal-round；M-9 损坏态经 `SessionState.goal` 占位可见 + `goal/reset` 清除重建恢复缝；M-10 GoalDock 行为锁核对（既有用例）。
 >
 > 事实来源：**dsh goal 包源码（唯一结构参照，file:line 见 §1）** + Claude Code headless goal 行为层 + 本仓 D-099 讨论结论。**OpenCode / ZCode 无此物**（如实记录，D-066）。
 
@@ -74,6 +74,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - **队列条目扩型**：`QueuedKind` 加 `"goal-round"`（queue.json v3——kind 增 notice / goal-round、prompt 条目可带 source；读侧 version≤3 兼容）——条目带 `source / goalId / round`（折算与投递校验的对账键）。prompt 条目 source 现已全链透传（入队持久化 → 冲刷改写开场来源；评审批 I-2 补齐——`send()` 普通分支曾丢 source，落账开场恒回 `send`）；goal-round 条目**不可删、不可提升**（notice 同款守卫；remove 的唯一例外口 `by:"plugin-goal"` 供 goal 插件过期自查 / 重启清队——评审批 I-1），排队卡照常渲染（用户看得见自动轮在排队）但不给行级操作（排队卡 goal-round 行无三钮、徽章「自动续跑」）；
 - **投递时校验**：条目从入队到进场之间目标可能已变（pause / block / clear / edit / 预算耗尽）。goal 插件监听自身 `goal/changed` 与总线 `queue/changed`，对在队 goal-round 条目逐条复核（相位 active、goalId/revision 未进、round = 折算值 + 1），失效即 `loop.remove(by:"plugin-goal")`——过期自动轮不进场。**双触发互斥（评审批 I-5 已落码）**：`loop/idle` 与 `goal/changed` 双触发在 `promptSnapshot` 的 await 窗口交错曾可双投同一轮——驱动器重入闸（`driving` 标志）串行化；投轮前查账本「当前目标最后一条 goal-round 的回合已收尾（有 turn/end）」（在飞守卫），未收尾不投。剩余窗口（条目已摘、回合已在跑时被 pause）v1 不中止当前轮：armed 已失、跑完即停，语义损失一轮、挂账 §11；**进场分类（评审批 I-5②，2026-12-14 补齐）**：在飞轮落地时 `classifyGoalRound` 三判——`admit`（active + goalId 匹配 + 轮号接续 + 未超预算 → 折算）/ `stale`（目标已撤·换代·非 active·超预算 → **良性跳过，不折算也不停驻**）/ `corrupt`（同目标 active 但轮号不接续 = 丢轮/重复轮 → 真损坏，停驻）。live 与重放共用同一分类，账实一致。补齐前「pause 后在飞轮落地」直接置 `foldBroken`（永久停驻，把「语义损失一轮」升级成账本损坏——服务端端点全链测试在全量负载下两次偶发失败即此路径）；
 - **重启清队**：重启挂载后 armed 恒 disarmed，goal 插件开档重放时清掉队列中全部 goal-round 条目——「重启不复活」的队列半边（queue.json 持久化了自动轮意图，不清会在下一次人类 resume/发消息时被冲出来）；
+- **goal 槽缺席的冲刷守卫（M-8，2026-12-14 评审批回写）**：loop 的冲刷链在消费队头 goal-round 前查 goal 槽是否在册（`cx.get("goal")` 可解）——goal 件停用 / 子 harness / 自定义清单（槽缺席）时该条直接摘除丢弃并继续下一条（不发 `user/message`、不开回合，仿 compact worker 缺席守卫）；槽在册则照常进场。**不能靠重启清队兜底**：清队只在 goal 插件装载时跑一次，停用后残留条目会在下一次刷新/发消息时被冲出；
 - **空闲边沿事件**：loop 在「冲刷链死透 + 队列空 + 未冻结」的边沿广播 `loop/idle`（总线路径事件，不落账本——投影态纪律同 `queue/changed`）——driver 的唯一投轮触发点；人类 resume 的自查（UI 点「继续」时可能全闲）是唯一例外入口。同一时刻最多一个 goal-round 在飞：投轮前查账本「当前目标最后一条 goal-round 的回合已收尾（有 turn/end）」，未收尾不投。
 
 ## 5. 预算与熔断
@@ -109,6 +110,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 - **为何不用六增量事件**：dsh 的单快照 fold 每次变更自带完整状态与计数，严格校验成套进口（revision 必须 +1、edit/pause/resume/complete/block 不得改 objective 与 maxGoalRounds、roundsStarted/createdAt 不变、updatedAt 单调、pause 仅 active→paused、resume 限 active/paused/blocked 且预算未耗尽、create 要求 revision 1 + 零轮 + 无同 id 复用）[dsh] `goal/src/fold.ts:187-308`；六增量方案要逐 op 手写迁移规则且重放依赖顺序推理，fold 面大、无对应收益。与 `todo/write` 全量重写同哲学（最新快照即状态）；
 - **轮次不设独立事件**：每个续跑轮 = 一条 `user/message{source:"goal-round", goalId, round}`，折算即计数（dsh 同构 `fold.ts:315-334`：round 必须 = 折算值 + 1、goalId/revision 必须匹配当前目标，错序 = 账本损坏），且天然进会话账本叙事（用户看得到每一轮的输入）；
+- **损坏与重建（M-9，2026-12-14）**：fold 重放失败或 apply/错序轮停驻后，`get()` 仍返回 undefined（fail-closed），但 `GoalService.broken()` 给出人读原因；`goal/changed` 改广播损坏占位 `{ broken: reason }`（`SessionState.goal` 的类型 = `GoalBanner | GoalBrokenState`），GoalDock 据此渲染损坏占位。人类确认后走 `GoalService.reset("user")`（REST 复用 `POST /goal/clear`）：追加 `goal/reset` 事件（append-only、`ignorable: true`）→ 重放到它时丢弃此前 goal 域累积、解除停驻，随后可再 create 新目标；旧账本不删不修，新事件类型由 session 包注册校验器；
 - **持久态 = 事件重放**（迁移合法性校验随上款 fold 进口）；**armed 不落账**（进程内字段，重启即失——这是"重启不复活"的机制本体）；
 - 无独立文件（D-099 同裁决策）。
 
@@ -144,6 +146,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - **面板向上弹**（TodoDock panel 同款 disclosure：`role="group"` 不接管焦点、外点 / Esc 收起；输入区在页面底部，向上弹不遮输入）：标题行「目标详情」+ 目标全文行（可换行）+ 阻塞原因行（blocked 时，warn 语义，`role="alert"`）+ foot 动作行（✎ 编辑 / 🗑 放弃 / ⏯ 暂停恢复）；**编辑态在面板内**（多行 textarea + 保存/取消，Enter 保存 / Shift+Enter 换行 / Esc 取消编辑——非编辑态 Esc 才收面板）；
 - **相位语义色**（守自家分工，todo 同款纪律）：进行中 = 主文字 strong；待点火 / 已暂停 = 次级灰；**已阻塞 = warn 琥珀**（goal blocked 本就是告警，与 todo「已中断」角标同例）；
 - **goalId 变化重置面板态**（编辑草稿与展开态一并作废——新目标身份，防旧草稿 Enter 写到新目标上，v1.2 纪律沿用）；
+- **损坏占位（v1.9 / M-9）**：`SessionState.goal = { broken: reason }` 时 GoalDock 仍渲染胶囊（`data-phase="broken"`，warn 语义色）——相位「已损坏」+ 文本「目标记录损坏，点开恢复」；面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm 守卫，调 `goalClear` → 服务端损坏态下走 `reset`）；不渲染 edit / pause / resume；
 - **本形状是对 dsh GoalBar 的有意偏离**（§9 差异 13）：dsh 是常驻条形、行级动作条上直达；本仓收成胶囊 + 面板与 composer.dock 既有两件（QueueDock / TodoDock）同族——输入区上方三件形态统一，胶囊只读降低视觉常驻压力；行为层（相位矩阵 / CAS / confirm / pendingRef / complete 不渲染）不变。
 
 **v1.3（2026-12-14 实拍返工——v1.2 只取了 dsh 的行为层与结构，没取形状层；用户实拍「素框灰方块」后补取证 `GoalBar.module.css` 全文重做）**：
@@ -195,7 +198,9 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - [ ] 队列守卫（评审批 I-1）：goal-round 不可删不可提升（service.remove 拒 / promote 拒）；例外口 `by:"plugin-goal"` 放行插件自查；
 - [ ] 队列 v3（评审批 I-2/I-3）：prompt 条目 source 入队持久化 + 冲刷透传开场来源；queue.json version = 3；queue-round 对账键校验器（goal/change op↔字段交叉 + user/message 键配套）直测；
 - [ ] 端点分型（评审批 I-6③）：goal 缺席 409、会话不存在 404、edit 缺文本 400、GoalError 409 带 code；edit 改文本 revision+1；pause→pause 拒；四动作全链（server.test.ts）；
-- [ ] GoalDock 行为锁（评审批 M-10）：goalId 变化重置编辑态；pendingRef 双击去重。
+- [x] GoalDock 行为锁（评审批 M-10）：goalId 变化重置编辑态；pendingRef 双击去重。
+- [x] goal 槽缺席冲刷守卫（评审批 M-8）：loop 冲刷 goal-round 时 goal 槽缺席 → 丢弃（不开回合、不落 user/message）；槽在册 → 照常进场折算。
+- [x] fold 损坏可见化与重建（评审批 M-9）：`broken()` 原因、`goal/changed` 占位 → `SessionState.goal`、GoalDock 占位 + 重建钮、`goal/reset` 重放解除停驻、损坏态 `clear` 端点 → `reset`。
 
 ## 11. 非目标 / 挂账
 
@@ -206,10 +211,9 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - pause 中止在跑的 goal-round 回合（§9 #8——需要「停当前回合不冻结队列」的新 loop 缝）；
 - 队列投递失败的引擎 block（queue-failed / prompt-rejected——本仓队列语义下的对应失败面待活体识别）；
 - 终局 wrapup 收尾注入（§7）；UI 预算上调入口（条上 edit 目前仅文本，maxRounds 走输入框）；/goal 命令件（dsh GoalCommandInputView 同物）；条上动作失败的内联错误展示（dsh GoalActionResult 带错误详情，本仓 v1 动作返回 boolean）。
-- goal 停用后 queue.json 残留 goal-round 条目的冲刷丢弃（评审批 M-8——重启清队只在插件装载时生效；仿 compact worker 缺席守卫在冲刷时查 goal 槽缺席即丢）；
-- foldBroken 可见化（评审批 M-9）：损坏态 get() undefined 与「无目标」不可分（端点 409、横幅静默消失）；候选 = SessionState 暴露损坏标记 + 横幅占位 + 「clear 重建」恢复缝。
-
 ---
+
+> M-8 / M-9 / M-10（评审批挂账）已收口于 v1.9：见 §4 冲刷守卫、§6 损坏与重建、§8 损坏占位、§10 判据。
 
 ## 12. 落地分批（一批全量）
 

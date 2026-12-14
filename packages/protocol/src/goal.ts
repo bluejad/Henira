@@ -80,6 +80,14 @@ export interface GoalChangeEventData {
   by?: GoalActor;
 }
 
+/** `goal/reset` 事件 data（M-9 重建点，2026-12-14）：人类确认账本 goal 域损坏后追加；
+ *  重放到它时丢弃此前 goal 域全部累积并解除停驻（append-only，旧账不删不修）。
+ *  at = 重建时刻（审计），by = 发起方。 */
+export interface GoalResetEventData {
+  at: number;
+  by?: GoalActor;
+}
+
 /** UI 活态摘要（SessionState.goal；键级整体替换，state.updated 推送——compactionBreaker 同款桥）。
  *  投影态非账本事实（P9-1）；durable 相位以账本为准。activation 必须在场——
  *  横幅据此区分「推进中 armed」与「待点火 disarmed」（重启后的样子） */
@@ -93,6 +101,16 @@ export interface GoalBanner {
   blockedReason?: GoalBlockReason;
   activation: GoalActivation;
 }
+
+/** 损坏占位（M-9，2026-12-14 评审批挂账回写）：goal 域 fold 重放/应用失败停驻后，
+ *  SessionState.goal 改发此形状（替代 GoalBanner）；broken = 人读停驻原因。与 GoalBanner
+ *  靠 broken 键区分。UI 显示损坏占位 + 「清除并重建」（reset）。 */
+export interface GoalBrokenState {
+  broken: string;
+}
+
+/** SessionState.goal 的值：正常 banner | 损坏占位（缺省 = 无目标 / 插件缺席） */
+export type GoalState = GoalBanner | GoalBrokenState;
 
 /** goal 服务槽拒绝（结构化 code 供端点 409 / 工具 isError 转换） */
 export class GoalError extends Error {
@@ -118,6 +136,12 @@ export class GoalError extends Error {
 export interface GoalService {
   /** 当前目标视图（含进程内 activation）；无目标 / 重放损坏 undefined */
   get(): GoalView | undefined;
+  /** 损坏标记（M-9）：fold 停驻原因；健康 = null。损坏时 get() 仍 undefined——据此区分
+   *  「无目标」与「损坏待重建」（SessionState.goal 占位 / 端点 / UI 的判据）。 */
+  broken(): string | null;
+  /** 损坏恢复缝（M-9）：仅 broken() 非空允许（否则 GOAL_INVALID_TRANSITION）；追加
+   *  `goal/reset`（append-only）→ 清空 fold 并解除停驻，可再 create（旧账不删）。 */
+  reset(by: GoalActor): Promise<void>;
   /** 立目标 → active + armed（落账 op=create）；已有非 complete 目标 → GOAL_ALREADY_EXISTS */
   create(input: { text: string; maxRounds?: number }, by: GoalActor): Promise<GoalView>;
   /** CAS 改文本/预算（不改相位与 activation）；预算上调的唯一通道 */

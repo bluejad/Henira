@@ -4,7 +4,7 @@
 
 ## 职责
 
-- 提供 `goal` 服务槽（`GoalService`：get / create / edit / pause / resume / complete / block / clear，全 CAS）——server 四端点（`POST /api/sessions/:id/goal/{edit,pause,resume,clear}`）是唯一跨包消费者；
+- 提供 `goal` 服务槽（`GoalService`：get / broken / reset / create / edit / pause / resume / complete / block / clear，全 CAS）——server 四端点（`POST /api/sessions/:id/goal/{edit,pause,resume,clear}`）是唯一跨包消费者；`broken()` 暴露 fold 停驻原因、`reset(by)` 追加 `goal/reset` 清空 fold 解除停驻（M-9，仅损坏态允许；REST clear 在损坏态走它）；
 - 注册三工具：`get_goal` / `create_goal` / `update_goal{action}`（dsh 同形；edit / pause / resume 仅人类回合，complete / blocked 允许 goal-round 回合，模型 resume paused 拒）；
 - 续跑驱动器：`loop/idle` 边沿（链死 + 队空 + 未冻结）投下一轮（`loop.send` + `source:"goal-round"`，档位快照随行）；预算耗尽自动 `blocked{round-limit}`；过期队列条目自查清理（相位 / CAS revision / 轮序）；
 - 持久态 = 账本 `goal/change` 单事件全量快照重放（`ignorable: true`；迁移合法性 fold 严格校验，dsh fold 同构）；armed（易失点火位）是进程内字段不落账——「重启不复活」的机制本体；重启挂载清掉队列残留的 goal-round 条目；
@@ -16,7 +16,7 @@
 
 ## 契约
 
-- 事件词表：`goal/change`（`ignorable: true`，session 包注册基础事件——停用本件后旧账本照常打开，I-11）；`user/message` 扩可选 `goalId` / `round`（source="goal-round" 时必带——轮次折算的唯一凭据）。形状见 [interfaces.md](../../docs/20-architecture/interfaces.md) goal 段。
+- 事件词表：`goal/change`（`ignorable: true`，session 包注册基础事件——停用本件后旧账本照常打开，I-11）；`goal/reset`（M-9 重建点：`{ at, by? }`，`ignorable: true`，重放到它时丢弃此前 goal 域累积并解除停驻）；`user/message` 扩可选 `goalId` / `round`（source="goal-round" 时必带——轮次折算的唯一凭据）。形状见 [interfaces.md](../../docs/20-architecture/interfaces.md) goal 段。
 - 服务槽：`goal`（protocol SlotMap 在册）。inject：`session`（落账 + 轮折算实时性）/ `tools`（注册工具）/ `config`（参数）/ `loop`（投递与忙闲判定）——无 loop 提供者 → 装配层预检不装载（D-049）。
 - 三工具标 `isConcurrencySafe`：只追加自有事件、会话 append 串行化（todo 同款理由，D-039 默认放行层——ask 模式下不弹审批卡）。
 - 子 harness 不装本件（宿主拦截名单，与 subagent 族同款——自动续跑只属顶层会话）。
@@ -52,6 +52,8 @@
 | server 端点分型（404 / 400 / 409 / 四动作全链） | `packages/server/src/server.test.ts` goal UI 端点 describe（评审批 I-6③） |
 | GoalDock 行为（goalId 重置编辑态 / pendingRef 去重） | `plugins/web-ui/src/parts.test.tsx` GoalDock describe（评审批 M-10） |
 | loop 侧守卫与 source 透传（remove 例外口 / v3 契约） | `plugins/loop/src/loop-goal.test.ts` + `queue.test.ts` source 持久化用例（评审批 I-1/I-2） |
+| goal 槽缺席冲刷守卫（M-8） | `plugins/loop/src/loop-goal.test.ts` M-8 用例（goal 槽缺席 → goal-round 丢弃不开回合；桩 goal 槽在册 → 照常进场） |
+| fold 损坏可见化与重建（M-9） | `index.test.ts` 损坏占位/重建 describe；`plugins/session/src/goal-validators.test.ts` goal/reset 校验器；`packages/server/src/server.test.ts` 损坏态 snapshot + goal/clear 重建；`plugins/web-ui/src/parts.test.tsx` GoalDock 损坏占位 |
 
 ## 配置
 

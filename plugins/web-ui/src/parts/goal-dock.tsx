@@ -10,7 +10,7 @@
 // state.updated；armed=「进行中」、disarmed=「待点火」）。
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { GoalBanner as GoalBannerState } from "@henira/protocol";
+import type { GoalBanner as GoalBannerState, GoalState } from "@henira/protocol";
 import type { WebPart, WebPartContext } from "../types.js";
 import { useDismiss } from "./dropdown.js";
 import {
@@ -35,7 +35,7 @@ function phaseLabel(goal: GoalBannerState, t: WebPartContext["t"]): string {
 export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const goal = useSyncExternalStore(
     ctx.store.subscribe,
-    (): GoalBannerState | undefined => ctx.store.getSession(ctx.sessionId).state.goal,
+    (): GoalState | undefined => ctx.store.getSession(ctx.sessionId).state.goal,
     () => undefined,
   );
   const panelId = useId();
@@ -48,7 +48,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const editRef = useRef<HTMLTextAreaElement>(null);
   // 编辑态不挂 dismiss：Esc 只取消编辑（dsh 同款），不连面板一起收
   useDismiss(open && !editing, wrapRef, () => setOpen(false));
-  const goalId = goal?.goalId;
+  const goalId = goal === undefined || "broken" in goal ? undefined : goal.goalId;
   // 新目标身份（clear / complete / 换目标）重置面板态：编辑草稿 + 展开态一并作废
   // （dsh GoalBar:53-58 编辑态纪律的超集——面板是本仓自造面，一并重置才不漏旧状态）
   useEffect(() => {
@@ -63,8 +63,6 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
     el.style.height = `${el.scrollHeight}px`;
   }, [draft, editing]);
   if (goal === undefined || ctx.sessionId === null) return null;
-  if (goal.phase === "complete") return null;
-
   const sessionId = ctx.sessionId as string;
   const run = (fn: () => Promise<boolean>): void => {
     // React 态在下一渲染才禁钮；ref 关掉同渲染窗口——快速连点不会重复提交同一 CAS
@@ -76,6 +74,76 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
       setPending(false);
     });
   };
+  if ("broken" in goal) {
+    // M-9：损坏占位（不再是「无目标」的静默消失）——胶囊 warn 相位 + 面板只留「清除并重建」；
+    // 清理由既有 goalClear 端点承接，服务端在损坏态走 reset（goal/reset 重建点）。
+    const label = ctx.t("goal.phase.broken");
+    const pillText = ctx.t("goal.broken.pill");
+    const canRebuild = ctx.client.goalClear !== undefined;
+    const pillLabel = `${ctx.t(open ? "goal.pill.collapse" : "goal.pill.expand")}：${label} ${pillText}`;
+    return (
+      <div className="henira-goal-dock" data-goal-bar data-phase="broken" ref={wrapRef}>
+        <button
+          type="button"
+          className="henira-goal-pill"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={pillLabel}
+          title={pillText}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className="henira-goal-glyph" aria-hidden={true}>
+            <TargetGlyph size={14} />
+          </span>
+          <span className="henira-goal-phase">{label}</span>
+          <span className="henira-goal-pill-text">{pillText}</span>
+          <span className="henira-goal-pill-caret" aria-hidden={true}>
+            <CaretDownGlyph size={11} />
+          </span>
+        </button>
+        {open ? (
+          <div
+            className="henira-goal-panel"
+            id={panelId}
+            role="group"
+            aria-label={ctx.t("goal.panel")}
+          >
+            <div className="henira-goal-panel-title">
+              <span className="henira-goal-panel-title-icon" aria-hidden={true}>
+                <TargetGlyph size={16} />
+              </span>
+              <span>{ctx.t("goal.panel")}</span>
+            </div>
+            <ul className="henira-goal-panel-list">
+              <li className="henira-goal-panel-item is-blocked" role="alert">
+                <span className="henira-goal-panel-text">
+                  {ctx.t("goal.broken.reason")}：{goal.broken}
+                </span>
+              </li>
+            </ul>
+            <div className="henira-goal-panel-foot">
+              <button
+                type="button"
+                className="henira-goal-recover"
+                disabled={pending || !canRebuild}
+                aria-label={ctx.t("goal.action.rebuild")}
+                title={`${ctx.t("goal.action.rebuild")}（${ctx.t("goal.rebuild.confirm")}）`}
+                onClick={() => {
+                  if (window.confirm(ctx.t("goal.rebuild.confirm"))) {
+                    run(async () => ctx.client.goalClear!(sessionId));
+                  }
+                }}
+              >
+                {ctx.t("goal.action.rebuild")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+  if (goal.phase === "complete") return null;
+
   const canEdit = ctx.client.goalEdit !== undefined;
   const canClear = ctx.client.goalClear !== undefined;
   const resume = goal.phase !== "active" || goal.activation === "disarmed";

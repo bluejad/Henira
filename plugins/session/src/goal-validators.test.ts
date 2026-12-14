@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import "./validators.js";
 
 const goalChange = validatorFor("goal/change");
+const goalReset = validatorFor("goal/reset");
 const userMessage = validatorFor("user/message");
 
 const base = {
@@ -139,5 +140,15 @@ describe("user/message goal-round 对账键校验（评审批 I-6①）", () => 
 
   it("合法 goal-round（键齐全）通过", () => {
     expect(userMessage?.safeParse({ ...row, goalId: "g-1", round: 1 }).success).toBe(true);
+  });
+});
+
+describe("goal/reset 校验器（M-9 重建点）", () => {
+  it("合法 { at, by? } 通过；缺 at / at 负数 / by 非法枚举拒", () => {
+    expect(goalReset?.safeParse({ at: 1 }).success).toBe(true);
+    expect(goalReset?.safeParse({ at: 1, by: "user" }).success).toBe(true);
+    expect(goalReset?.safeParse({}).success).toBe(false);
+    expect(goalReset?.safeParse({ at: -1 }).success).toBe(false);
+    expect(goalReset?.safeParse({ at: 1, by: "nobody" }).success).toBe(false);
   });
 });

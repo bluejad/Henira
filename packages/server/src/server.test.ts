@@ -18,6 +18,7 @@ import {
 import { projectKey, SESSION_LOG_FILE } from "@henira/plugin-session";
 import type {
   ConfigService,
+  GoalService,
   LlmService,
   ServerFrame,
   ToolContext,
@@ -4180,6 +4181,89 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
       expect(clear.status, await clear.clone().text()).toBe(200);
       const afterClear = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
       expect(afterClear.status).toBe(409);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("M-9 损坏占位 + clear 重建：重放损坏 → snapshot state.goal={broken}；POST goal/clear 走 reset；再 create 成功", async () => {
+    const { base, cleanup, server } = await makeServer(["hang", "hang"]);
+    try {
+      const id = await createSession(base);
+      // 先挂一个长回合（hang）：loop 忙 → goal/changed 的驱动器不自动投轮（防后台轮抢账本）
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "长回合", permissionMode: "full" }),
+      });
+      await waitFor(async () => {
+        const s = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { busy: boolean };
+        };
+        return s.state.busy ? s : undefined;
+      });
+      const entry = server.registry.get(id);
+      if (entry === undefined) throw new Error("session not mounted");
+      const goal = entry.ctx.get("goal") as GoalService;
+      const created = await goal.create({ text: "迁移" }, "user");
+      // 直接往账本追加一条 schema 合法但 fold 校验非法的 goal/change（revision 跳号）
+      await entry.ctx.get("session").append({
+        type: "goal/change",
+        ignorable: true,
+        data: {
+          op: "pause",
+          goal: {
+            goalId: created.goalId,
+            revision: created.revision + 2,
+            phase: "paused",
+            text: created.text,
+            maxRounds: created.maxRounds,
+          },
+          roundsStarted: created.roundsStarted,
+          createdAt: 1,
+          updatedAt: 2,
+          by: "user",
+        },
+      });
+      // 重挂载（账本重放）→ foldBroken 停驻 → 快照应暴露损坏占位
+      await server.registry.disposeAll();
+      await server.registry.attach(id);
+      const snap = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+        state: { goal?: { broken?: string } };
+      };
+      expect(snap.state.goal?.broken).toContain("goal replay failed");
+      // 损坏态：pause 仍拒；clear 走 reset 重建
+      const pause = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
+      expect(pause.status).toBe(409);
+      const clear = await fetch(`${base}/api/sessions/${id}/goal/clear`, { method: "POST" });
+      expect(clear.status, await clear.clone().text()).toBe(200);
+      const after = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+        state: { goal?: unknown };
+      };
+      expect(after.state.goal).toBeUndefined();
+      // 重建后可再立新目标（重新挂载后的 entry；同样先挂长回合防驱动器自动投轮）
+      const fresh = server.registry.get(id);
+      if (fresh === undefined) throw new Error("session not remounted");
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "第二个长回合", permissionMode: "full" }),
+      });
+      await waitFor(async () => {
+        const s = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { busy: boolean };
+        };
+        return s.state.busy ? s : undefined;
+      });
+      const recreated = await (fresh.ctx.get("goal") as GoalService).create(
+        { text: "重建后的目标" },
+        "user",
+      );
+      expect(recreated.text).toBe("重建后的目标");
+      const afterCreate = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+        state: { goal?: { text?: string } };
+      };
+      expect(afterCreate.state.goal).toMatchObject({ text: "重建后的目标" });
     } finally {
       await cleanup();
     }

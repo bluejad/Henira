@@ -38,3 +38,4 @@ ctx.get("loop").interrupt(); // 掐当前回合
 | loop-turn.test.ts      | 忙时投递 / 插话 step 边界进场不打断工具 / 队列重启恢复 / maxStepsPerTurn 可选上限默认不设（roadmap M2 判据③，D-045） |
 | batcher.test.ts        | 首包立即 + 窗口攒批 + 结构事件透传 + flushNow 兜底                                                                   |
 | loop-opts.test.ts      | 按次模型/思考档覆盖、队列条目携带覆盖、D-080 权限模式落账                                                            |
+| loop-goal.test.ts      | goal-round 队列语义：不可删/不可提升（`by:"plugin-goal"` 例外口）、source 透传；M-8 goal 槽缺席冲刷丢弃 / 槽在册照常进场 |

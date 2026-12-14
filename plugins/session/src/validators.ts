@@ -470,6 +470,12 @@ const schemas: Record<string, z.ZodType> = {
         ctx.issues.push({ code: "custom", message: "updatedAt cannot precede createdAt", input: ctx.value });
       }
     }),
+  // 长时目标重建点（M-9 / goal.md v1.9）：人类确认账本 goal 域损坏后追加的 goal/reset——
+  // 重放到它时丢弃此前 goal 域累积并解除停驻（append-only，旧账不删不修）；写入方带 ignorable:true。
+  "goal/reset": z.object({
+    at: z.number().nonnegative(),
+    by: z.enum(["user", "model", "engine"]).optional(),
+  }),
 };
 
 /** 官方基础变体进注册表：核心包直接写 map（保留域，D-051 备注） */

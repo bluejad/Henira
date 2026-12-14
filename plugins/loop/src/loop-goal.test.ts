@@ -47,21 +47,38 @@ function configStub(): ServiceDefinition {
   } as never;
 }
 
-async function startedLoop(script: Parameters<typeof mockLlm>[0]) {
+let sessionSerial = 0;
+
+async function startedLoop(
+  script: Parameters<typeof mockLlm>[0],
+  opts?: { withGoalSlot?: boolean },
+) {
   const mock = mockLlm(script);
-  const harness = createHarness()
-    .use(sessionPlugin({ directory: path.join(root, "sess-goal"), cwd: root }))
+  // 每个用例一个独立会话目录：某用例失败没走到 dispose 时锁不连累后续用例（全量负载下 I-2
+  // 偶发 waitUntil 超时曾把后面用例全抛 SessionLockedError 的连锁假红）
+  sessionSerial += 1;
+  const builder = createHarness()
+    .use(
+      sessionPlugin({
+        directory: path.join(root, `sess-goal-${sessionSerial}`),
+        cwd: root,
+      }),
+    )
     .use(toolsPlugin({}))
     .use(llmStub(mock.service))
     .use(approvalStub())
-    .use(configStub())
-    .use(loopPlugin());
-  await harness.start();
-  const ctx = asHeniraContext(harness.context);
-  return { harness, loop: ctx.get("loop"), session: ctx.get("session") };
+    .use(configStub());
+  if (opts?.withGoalSlot === true) {
+    // 只做 slot 存在性对照（M-8）：loop 只查 `cx.get("goal")` 可得，不用真 goal 插件
+    builder.use({ name: "goal", start: () => ({}) } as never);
+  }
+  builder.use(loopPlugin());
+  await builder.start();
+  const ctx = asHeniraContext(builder.context);
+  return { harness: builder, loop: ctx.get("loop"), session: ctx.get("session"), mock };
 }
 
-async function waitUntil(predicate: () => boolean, timeoutMs = 3000): Promise<void> {
+async function waitUntil(predicate: () => boolean, timeoutMs = 8000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!predicate()) {
     if (Date.now() > deadline) throw new Error("waitUntil timeout");
@@ -94,12 +111,15 @@ describe("goal-round 队列语义（评审批 I-1 / I-2）", () => {
   });
 
   it("I-2：prompt 条目带 source 入队 → 冲刷时透传为开场 user/message 来源", async () => {
-    const { harness, loop, session } = await startedLoop([
+    const { harness, loop, session, mock } = await startedLoop([
       "hang",
       [mockText("drained"), mockFinish("stop")],
     ]);
     void loop.send("长回合");
     await waitUntil(() => loop.isBusy());
+    // 等首回合真的发出了模型请求（mock 脚本首条 "hang" 已被消费）再中断——否则在请求前
+    // 中断会让脚本游标停在 0，续冲的下一回合拿到 "hang" 永久挂起（全量负载下的偶发超时）
+    await waitUntil(() => mock.requests.length > 0);
     await loop.send("带来源的插话", { source: "custom-src" });
     expect(loop.pending()).toHaveLength(1);
     await loop.interrupt(); // 停当前回合 → 队列进冻结（留守），resume 恢复冲刷
@@ -115,5 +135,76 @@ describe("goal-round 队列语义（评审批 I-1 / I-2）", () => {
       );
     expect((row?.data as { source?: string } | undefined)?.source).toBe("custom-src");
     await harness.dispose();
+  });
+});
+
+// M-8（2026-12-14 评审批挂账）：goal 停用 / 子 harness / 自定义清单（goal 槽缺席）时，
+// queue.json 残留的 goal-round 在冲刷时必须被丢弃——不能当普通 prompt 落 user/message 开回合。
+describe("M-8 goal 槽缺席冲刷守卫（评审批）", () => {
+  async function queueGoalRoundThenResume(
+    loop: Awaited<ReturnType<typeof startedLoop>>["loop"],
+    mock: Awaited<ReturnType<typeof startedLoop>>["mock"],
+  ) {
+    void loop.send("首回合");
+    await waitUntil(() => loop.isBusy());
+    // 等首回合真的发出模型请求（首条 "hang" 已消费）再中断——否则续冲回合会拿到 "hang"
+    await waitUntil(() => mock.requests.length > 0);
+    const entry = await loop.send("<goal_round> round 1", {
+      source: "goal-round",
+      goalId: "g-m8",
+      round: 1,
+      goalRevision: 1,
+    });
+    expect(entry.kind).toBe("goal-round");
+    expect(loop.pending()).toHaveLength(1);
+    await loop.interrupt();
+    await waitUntil(() => loop.paused());
+    expect(await loop.resume()).toBe(true);
+    await waitUntil(() => !loop.isBusy() && loop.pending().length === 0);
+  }
+
+  it("goal 槽缺席 → 队列残留 goal-round 被丢弃：不落 user/message、不开回合", async () => {
+    const { harness, loop, session, mock } = await startedLoop([
+      "hang",
+      [mockText("不该跑"), mockFinish("stop")], // 若误当普通 prompt 进场会跑到这一档
+    ]);
+    try {
+      await queueGoalRoundThenResume(loop, mock);
+      const goalRoundMsgs = session
+        .events()
+        .filter(
+          (event) =>
+            event.type === "user/message" &&
+            (event.data as { source?: string }).source === "goal-round",
+        );
+      expect(goalRoundMsgs).toHaveLength(0); // 残留自动轮没进场（没落 user/message）
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("正向对照：goal 槽在册 → 同一路径照常进场（source/goalId/round 落账）", async () => {
+    const { harness, loop, session, mock } = await startedLoop(
+      ["hang", [mockText("goal round"), mockFinish("stop")]],
+      { withGoalSlot: true },
+    );
+    try {
+      await queueGoalRoundThenResume(loop, mock);
+      const roundEvent = session
+        .events()
+        .find(
+          (event) =>
+            event.type === "user/message" &&
+            (event.data as { source?: string }).source === "goal-round",
+        );
+      expect(roundEvent).toBeDefined();
+      expect(roundEvent?.data).toMatchObject({
+        source: "goal-round",
+        goalId: "g-m8",
+        round: 1,
+      });
+    } finally {
+      await harness.dispose();
+    }
   });
 });

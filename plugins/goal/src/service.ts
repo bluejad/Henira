@@ -20,6 +20,7 @@ import {
   type GoalRef,
   type GoalService,
   type GoalSettings,
+  type GoalState,
   type GoalView,
   type LoopService,
   type PromptOptions,
@@ -56,7 +57,7 @@ export function bannerOf(view: GoalView): GoalBanner {
   };
 }
 
-function sameBanner(a: GoalBanner | null, b: GoalBanner | null): boolean {
+function sameBanner(a: GoalState | null, b: GoalState | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -77,8 +78,9 @@ export interface GoalRuntimeDeps {
 }
 
 export interface GoalPluginOptions {
-  /** 父会话记忆快照（宿主注入，subagent 同款；ui-state 与输入框提交同源） */
-  promptOptions?: () => Promise<PromptOptions>;
+  /** 父会话记忆快照（宿主注入，subagent 同款；ui-state 与输入框提交同源）；
+   *  可返回 undefined = 本次无快照（驱动器投轮按 loop 缺省档走） */
+  promptOptions?: () => Promise<PromptOptions | undefined>;
   /** 显式参数优先于 settings（装配 = 明确意图，todo 同款纪律） */
   maxRounds?: number;
   blockedThreshold?: number;
@@ -131,14 +133,21 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
       }
 
       // ── 状态（重放重建）+ armed（进程内，恒 disarmed 起步）──
-      const fold: GoalFoldState = emptyGoalFoldState();
+      let fold: GoalFoldState = emptyGoalFoldState();
       let activation: GoalView["activation"] = "disarmed";
       let foldBroken: string | null = null;
       let currentTurn = "";
       let currentStep = 0;
-      let lastBanner: GoalBanner | null = null;
+      let lastBanner: GoalState | null = null;
 
       for (const event of session.events()) {
+        if (event.type === "goal/reset") {
+          // M-9 重建点：人类确认损坏后追加的 goal/reset——丢弃此前 goal 域累积、解除停驻，
+          // 之后的事件从空 fold 重新开始（append-only，旧账不删不修）
+          fold = emptyGoalFoldState();
+          foldBroken = null;
+          continue;
+        }
         if (event.type === "goal/change") {
           if (foldBroken !== null) continue; // 错账停驻：后续 goal 事件不再应用（告警在首错处）
           try {
@@ -166,7 +175,9 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
       /** 广播（载荷不变不重发）；宿主桥进 SessionState.goal */
       const broadcast = (): void => {
         const view = viewOf(fold, activation);
-        const banner = view === undefined || foldBroken !== null ? null : bannerOf(view);
+        // M-9：损坏态广播占位 { broken }（旧版发 null → 与「无目标」不可分、横幅静默消失）
+        const banner: GoalState | null =
+          foldBroken !== null ? { broken: foldBroken } : view === undefined ? null : bannerOf(view);
         if (sameBanner(banner, lastBanner)) return;
         lastBanner = banner;
         cx.events.emit("goal/changed", { goal: banner });
@@ -273,6 +284,36 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         get() {
           if (foldBroken !== null) return undefined;
           return viewOf(fold, activation);
+        },
+
+        broken() {
+          return foldBroken;
+        },
+
+        reset(by) {
+          return serialize(async () => {
+            if (foldBroken === null) {
+              throw new GoalError(
+                "goal state is not broken; clear the current goal instead",
+                "GOAL_INVALID_TRANSITION",
+              );
+            }
+            const reason = foldBroken;
+            try {
+              await session.append({
+                type: "goal/reset",
+                data: { at: Date.now(), by },
+                ignorable: true,
+              });
+            } catch (err) {
+              throw new GoalError(`failed to record goal reset: ${messageOf(err)}`, "GOAL_APPEND_FAILED");
+            }
+            fold = emptyGoalFoldState();
+            foldBroken = null;
+            activation = "disarmed";
+            warn(`goal state rebuilt by ${by} after: ${reason}`);
+            broadcast(); // broken 占位 → null（同一 lastBanner 比较，必发）
+          });
         },
 
         create(input, by) {

@@ -5,6 +5,7 @@ import type {
   ApprovalRow,
   AssistantRow,
   GoalBanner,
+  GoalState,
   QuestionRow,
   QueuedPrompt,
   Row,
@@ -7202,7 +7203,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     ...over,
   });
   function goalCtx(
-    goal: GoalBanner | undefined,
+    goal: GoalState | undefined,
     client?: Partial<HeniraClientLike>,
   ): WebPartContext {
     const snapshot = { rows: [], state: goal === undefined ? {} : { goal } };
@@ -7386,6 +7387,36 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     fireEvent.click(btn);
     release(true);
     await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
+  });
+
+  it("M-9 损坏占位：胶囊 warn 相位 + 文本；面板显示原因行 + 唯一「清除并重建」钮（confirm → goalClear）；无编辑/暂停", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const clear = vi.fn(async () => true);
+    const { container } = render(
+      <GoalDock
+        {...goalCtx(
+          { broken: "goal replay failed at seq 2: revision jumped" },
+          { goalClear: clear },
+        )}
+      />,
+    );
+    expect(container.querySelector(".henira-goal-dock[data-phase='broken']")).not.toBeNull();
+    expect(container.textContent).toContain(t("goal.phase.broken"));
+    expect(container.textContent).toContain(t("goal.broken.pill"));
+    const panel = openPanel(container);
+    const alert = panel.querySelector("[role='alert']");
+    expect(alert?.textContent).toContain("goal replay failed at seq 2: revision jumped");
+    for (const key of ["goal.action.edit", "goal.action.pause", "goal.action.resume"]) {
+      expect(panel.querySelector(`[aria-label="${t(key)}"]`)).toBeNull();
+    }
+    const rebuild = panel.querySelector(
+      `[aria-label="${t("goal.action.rebuild")}"]`,
+    ) as HTMLButtonElement;
+    expect(rebuild).not.toBeNull();
+    fireEvent.click(rebuild);
+    expect(confirm).toHaveBeenCalledWith(t("goal.rebuild.confirm"));
+    await waitFor(() => expect(clear).toHaveBeenCalledWith("s-1"));
+    confirm.mockRestore();
   });
 });
 
