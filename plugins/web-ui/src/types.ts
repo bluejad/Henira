@@ -7,6 +7,8 @@ import type {
   ApprovalRow,
   Decision,
   DirBrowse,
+  GoalActionResult,
+  GoalEditPatch,
   PermissionMode,
   PermissionProjectsView,
   PermissionProjectView,
@@ -74,12 +76,13 @@ export interface HeniraClientLike {
     sessionId: string,
     instructions?: string,
   ): Promise<{ state: "accepted" | "queued" | "skipped" | "rejected"; reason?: string }>;
-  /** 长时目标 UI 操作（可选，goal 批）：edit（改目标文本，dsh GoalBar 同款）/ pause /
-   *  resume / clear——撤目标是人类意志（模型无 clear 工具）；宿主缺方法 = 条上动作钮禁用 */
-  goalEdit?(sessionId: string, text: string): Promise<boolean>;
-  goalPause?(sessionId: string): Promise<boolean>;
-  goalResume?(sessionId: string): Promise<boolean>;
-  goalClear?(sessionId: string): Promise<boolean>;
+  /** 长时目标 UI 操作（可选，goal 批；v2.0 回执 GoalActionResult）：edit（改文本 / maxRounds
+   *  patch）/ pause / resume / clear——撤目标是人类意志（模型无 clear 工具）；失败带 code +
+   *  error，GoalDock 面板内联展示；宿主缺方法 = 条上动作钮禁用 */
+  goalEdit?(sessionId: string, patch: GoalEditPatch): Promise<GoalActionResult>;
+  goalPause?(sessionId: string): Promise<GoalActionResult>;
+  goalResume?(sessionId: string): Promise<GoalActionResult>;
+  goalClear?(sessionId: string): Promise<GoalActionResult>;
   /** 轮尾分叉（可选，E4）：按账本 seq 前缀复制出新会话，返回子会话 id；宿主缺方法 = 轮尾 fork 钮不渲染 */
   fork?(sessionId: string, atSeq?: number): Promise<string>;
   /** scope:'session'/'project' = 允许范围（E6/R198：decided{scope,rule} 落账 → 同命令免 ask）；

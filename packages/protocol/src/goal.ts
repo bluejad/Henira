@@ -112,6 +112,20 @@ export interface GoalBrokenState {
 /** SessionState.goal 的值：正常 banner | 损坏占位（缺省 = 无目标 / 插件缺席） */
 export type GoalState = GoalBanner | GoalBrokenState;
 
+/** UI 目标编辑入参（v2.0，2026-12-15）：文本 / 轮次预算至少给一个；maxRounds 是人类
+ *  UI 上调预算的通道（GoalService.edit 同一 patch 形状，工具面走 update_goal action=edit）。 */
+export interface GoalEditPatch {
+  text?: string;
+  maxRounds?: number;
+}
+
+/** UI 目标动作回执（v2.0，goal.md §8）：失败带机读 code + 人读 error——GoalDock 面板内联
+ *  展示（旧版 boolean 无错误详情）。code = GoalError.code 或 HTTP 形状码（GOAL_NOT_FOUND /
+ *  GOAL_UNAVAILABLE / HTTP_<status> / NETWORK）。 */
+export type GoalActionResult =
+  | { ok: true }
+  | { ok: false; code: string; error: string };
+
 /** goal 服务槽拒绝（结构化 code 供端点 409 / 工具 isError 转换） */
 export class GoalError extends Error {
   constructor(
@@ -145,11 +159,7 @@ export interface GoalService {
   /** 立目标 → active + armed（落账 op=create）；已有非 complete 目标 → GOAL_ALREADY_EXISTS */
   create(input: { text: string; maxRounds?: number }, by: GoalActor): Promise<GoalView>;
   /** CAS 改文本/预算（不改相位与 activation）；预算上调的唯一通道 */
-  edit(
-    ref: GoalRef,
-    patch: { text?: string; maxRounds?: number },
-    by: GoalActor,
-  ): Promise<GoalView>;
+  edit(ref: GoalRef, patch: GoalEditPatch, by: GoalActor): Promise<GoalView>;
   /** active→paused + disarm */
   pause(ref: GoalRef, by: GoalActor): Promise<GoalView>;
   /** active(未武装)/paused/blocked→active + armed；预算耗尽 → GOAL_INVALID_TRANSITION */

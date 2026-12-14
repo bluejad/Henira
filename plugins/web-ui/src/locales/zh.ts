@@ -360,6 +360,7 @@ export const zh = {
   "goal.phase.paused": "已暂停",
   "goal.phase.blocked": "已阻塞",
   "goal.phase.broken": "已损坏",
+  "goal.edit.maxRounds": "轮次预算",
   "goal.broken.pill": "目标记录损坏，点开恢复",
   "goal.broken.reason": "目标账本重放失败",
   "goal.action.rebuild": "清除并重建",

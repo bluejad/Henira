@@ -389,20 +389,32 @@ export function createApp(deps: AppDeps): Hono {
     action: "pause" | "resume" | "clear" | "edit",
   ): Promise<Response> {
     const entry = await requireEntry(c, deps);
-    if (entry === undefined) return c.json({ error: "session not found" }, 404);
+    if (entry === undefined) {
+      return c.json({ error: "session not found", code: "SESSION_NOT_FOUND" }, 404);
+    }
     let goal: GoalService;
     try {
       goal = entry.ctx.get("goal");
     } catch {
-      return c.json({ error: "goal unavailable" }, 404);
+      return c.json({ error: "goal unavailable", code: "GOAL_UNAVAILABLE" }, 404);
     }
-    let text: string | undefined;
+    let patch: { text?: string; maxRounds?: number } | undefined;
     if (action === "edit") {
+      // v2.0：text / maxRounds 至少给一个（预算上调入口）；两者都非法/缺席 = 400
       const parsed = z
-        .object({ text: z.string().min(1) })
+        .object({
+          text: z.string().min(1).optional(),
+          maxRounds: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
+        })
+        .refine((value) => value.text !== undefined || value.maxRounds !== undefined)
         .safeParse(await c.req.json().catch(() => null));
-      if (!parsed.success) return c.json({ error: "text required" }, 400);
-      text = parsed.data.text;
+      if (!parsed.success) {
+        return c.json({ error: "text or maxRounds required", code: "GOAL_INVALID_INPUT" }, 400);
+      }
+      patch = {
+        ...(parsed.data.text !== undefined ? { text: parsed.data.text } : {}),
+        ...(parsed.data.maxRounds !== undefined ? { maxRounds: parsed.data.maxRounds } : {}),
+      };
     }
     const current = goal.get();
     if (current === undefined) {
@@ -417,13 +429,13 @@ export function createApp(deps: AppDeps): Hono {
           throw err;
         }
       }
-      return c.json({ error: "no current goal" }, 409);
+      return c.json({ error: "no current goal", code: "GOAL_NOT_FOUND" }, 409);
     }
     try {
       const ref = { goalId: current.goalId, revision: current.revision };
       if (action === "pause") await goal.pause(ref, "user");
       else if (action === "resume") await goal.resume(ref, "user");
-      else if (action === "edit") await goal.edit(ref, { text: text as string }, "user");
+      else if (action === "edit") await goal.edit(ref, patch ?? {}, "user");
       else await goal.clear(ref, "user");
       return c.json({ ok: true });
     } catch (err) {

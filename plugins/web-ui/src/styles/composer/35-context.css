@@ -421,6 +421,40 @@
   outline: none;
   border-color: var(--henira-info-text);
 }
+/* v2.0 轮次预算输入（编辑态与目标文本同区）：.henira-app 前缀压全局 input 基线 */
+.henira-goal-budget-row {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  margin-top: var(--henira-space-2);
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text-muted);
+}
+.henira-app .henira-goal-dock input.henira-goal-edit-budget {
+  box-sizing: border-box;
+  width: 96px;
+  height: 30px;
+  padding: 1px var(--henira-space-2);
+  border: 1px solid var(--henira-border);
+  border-radius: var(--henira-radius);
+  background: transparent;
+  color: var(--henira-text);
+  font: inherit;
+  font-size: var(--henira-fs-base);
+  line-height: 20px;
+}
+.henira-app .henira-goal-dock input.henira-goal-edit-budget[aria-invalid="true"] {
+  border-color: var(--henira-danger-text);
+}
+/* v2.0 动作失败内联错误行（role=alert，文本可换行） */
+.henira-goal-panel-error {
+  margin: 0 0 var(--henira-space-2);
+  padding: 1px var(--henira-space-2);
+  font-size: var(--henira-fs-sm);
+  line-height: 20px;
+  color: var(--henira-danger-text);
+  overflow-wrap: anywhere;
+}
 /* foot = 动作行（todo foot 同款盒：margin-top 8 / padding 8 8 1 / border-top） */
 .henira-goal-panel-foot {
   display: flex;

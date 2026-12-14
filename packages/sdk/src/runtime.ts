@@ -67,9 +67,12 @@ import {
   type CompactionResponse,
   type CompactionService,
   type Delta,
+  GoalError,
   decodeUtf8Prefix,
   deriveSessionTitle,
   type GlobalUiState,
+  type GoalActionResult,
+  type GoalEditPatch,
   type GoalService,
   type InteractionAnswer,
   type InteractionRequest,
@@ -322,17 +325,27 @@ function builtinDefinition(
 }
 
 /** 长时目标 UI 操作（goal 批）：服务内部取 current ref（UI 单线程人手点）；goal 缺席
- *  false（横幅不渲染）；GoalError false（预算闸 / 相位非法 / stale——state.goal 推送带详情） */
+ *  v2.0 回执 GoalActionResult：成功 {ok:true}；失败带 code + error（GoalDock 内联展示）。
+ *  goal 缺席 / 无目标 / 损坏态 clear（reset）分别有独立 code。 */
+function goalFailure(err: unknown): GoalActionResult {
+  if (err instanceof GoalError) return { ok: false, code: err.code, error: err.message };
+  return {
+    ok: false,
+    code: "GOAL_ACTION_FAILED",
+    error: err instanceof Error ? err.message : String(err),
+  };
+}
+
 async function goalAction(
   session: { ctx: { get(slot: "goal"): GoalService } },
   action: "edit" | "pause" | "resume" | "clear",
-  text?: string,
-): Promise<boolean> {
+  patch?: GoalEditPatch,
+): Promise<GoalActionResult> {
   let goal: GoalService;
   try {
     goal = session.ctx.get("goal");
   } catch {
-    return false;
+    return { ok: false, code: "GOAL_UNAVAILABLE", error: "goal unavailable" };
   }
   const current = goal.get();
   if (current === undefined) {
@@ -340,22 +353,22 @@ async function goalAction(
     if (action === "clear" && goal.broken() !== null) {
       try {
         await goal.reset("user");
-        return true;
-      } catch {
-        return false;
+        return { ok: true };
+      } catch (err) {
+        return goalFailure(err);
       }
     }
-    return false;
+    return { ok: false, code: "GOAL_NOT_FOUND", error: "no current goal" };
   }
   const ref = { goalId: current.goalId, revision: current.revision };
   try {
     if (action === "pause") await goal.pause(ref, "user");
     else if (action === "resume") await goal.resume(ref, "user");
-    else if (action === "edit") await goal.edit(ref, { text: text ?? current.text }, "user");
+    else if (action === "edit") await goal.edit(ref, patch ?? {}, "user");
     else await goal.clear(ref, "user");
-    return true;
-  } catch {
-    return false;
+    return { ok: true };
+  } catch (err) {
+    return goalFailure(err);
   }
 }
 
@@ -1231,8 +1244,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return service.request(instructions !== undefined ? { instructions } : undefined);
     },
 
-    async goalEdit(sessionId, text) {
-      return goalAction(requireSession(sessions, sessionId), "edit", text);
+    async goalEdit(sessionId, patch) {
+      return goalAction(requireSession(sessions, sessionId), "edit", patch);
     },
 
     async goalPause(sessionId) {

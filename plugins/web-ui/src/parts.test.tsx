@@ -4,6 +4,7 @@
 import type {
   ApprovalRow,
   AssistantRow,
+  GoalActionResult,
   GoalBanner,
   GoalState,
   QuestionRow,
@@ -7210,10 +7211,10 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     return fixtureCtx({
       store: { getSession: () => snapshot, subscribe: () => () => {} },
       client: {
-        goalEdit: async () => true,
-        goalPause: async () => true,
-        goalResume: async () => true,
-        goalClear: async () => true,
+        goalEdit: async () => ({ ok: true }),
+        goalPause: async () => ({ ok: true }),
+        goalResume: async () => ({ ok: true }),
+        goalClear: async () => ({ ok: true }),
         ...client,
       },
     } as unknown as Partial<WebPartContext>);
@@ -7283,14 +7284,14 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
   });
 
   it("待点火（active+disarmed）：面板恢复钮；暂停钮调 goalPause、恢复钮调 goalResume", async () => {
-    const pause = vi.fn(async () => true);
+    const pause = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const armed = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
     fireEvent.click(
       openPanel(armed.container).querySelector('[aria-label="' + t("goal.action.pause") + '"]')!,
     );
     await waitFor(() => expect(pause).toHaveBeenCalled());
     cleanup();
-    const resume = vi.fn(async () => true);
+    const resume = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const disarmed = render(
       <GoalDock {...goalCtx(goalState({ activation: "disarmed" }), { goalResume: resume })} />,
     );
@@ -7321,7 +7322,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
   });
 
   it("编辑：✎ 进面板内多行编辑区（textarea），Enter 保存调 goalEdit；Shift+Enter 换行不保存；Esc 只取消编辑不收面板", async () => {
-    const edit = vi.fn(async () => true);
+    const edit = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
     const panel = openPanel(container);
     fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
@@ -7334,7 +7335,9 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     expect(edit).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(edit).toHaveBeenCalledWith("s-1", "改后的目标"));
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith("s-1", { text: "改后的目标", maxRounds: 256 }),
+    );
     // 保存成功 → 回展示态（面板仍在）
     await waitFor(() => expect(container.querySelector(".henira-goal-edit")).toBeNull());
     expect(container.querySelector(".henira-goal-panel")).not.toBeNull();
@@ -7360,7 +7363,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
 
   it("放弃带 confirm 守卫调 goalClear（面板内）", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const clear = vi.fn(async () => true);
+    const clear = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalClear: clear })} />);
     fireEvent.click(
       openPanel(container).querySelector('[aria-label="' + t("goal.action.clear") + '"]')!,
@@ -7371,10 +7374,10 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
   });
 
   it("pendingRef 双击去重：慢动作解析期间连点只提交一次", async () => {
-    let release!: (v: boolean) => void;
+    let release!: (v: GoalActionResult) => void;
     const pause = vi.fn(
       () =>
-        new Promise<boolean>((resolve) => {
+        new Promise<GoalActionResult>((resolve) => {
           release = resolve;
         }),
     );
@@ -7385,13 +7388,13 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     fireEvent.click(btn);
     fireEvent.click(btn); // 同渲染窗口第二击——ref 关掉
     fireEvent.click(btn);
-    release(true);
+    release({ ok: true });
     await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
   });
 
   it("M-9 损坏占位：胶囊 warn 相位 + 文本；面板显示原因行 + 唯一「清除并重建」钮（confirm → goalClear）；无编辑/暂停", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const clear = vi.fn(async () => true);
+    const clear = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(
       <GoalDock
         {...goalCtx(
@@ -7416,6 +7419,109 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     fireEvent.click(rebuild);
     expect(confirm).toHaveBeenCalledWith(t("goal.rebuild.confirm"));
     await waitFor(() => expect(clear).toHaveBeenCalledWith("s-1"));
+    confirm.mockRestore();
+  });
+
+  it("v2.0 预算上调入口：编辑态轮次预算数字输入（初值 maxRounds）；改数保存 → goalEdit(sessionId, {text, maxRounds})；非法/空禁保存", async () => {
+    const edit = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
+    const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
+    const panel = openPanel(container);
+    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    const input = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
+    const budget = container.querySelector(".henira-goal-edit-budget") as HTMLInputElement;
+    expect(budget).not.toBeNull();
+    expect(budget.type).toBe("number");
+    expect(budget.value).toBe("256");
+    expect(budget.getAttribute("aria-label")).toBe(t("goal.edit.maxRounds"));
+    fireEvent.change(input, { target: { value: "改后的目标" } });
+    fireEvent.change(budget, { target: { value: "300" } });
+    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.save") + '"]')!);
+    await waitFor(() =>
+      expect(edit).toHaveBeenCalledWith("s-1", { text: "改后的目标", maxRounds: 300 }),
+    );
+    await waitFor(() => expect(container.querySelector(".henira-goal-edit")).toBeNull());
+    // 再进编辑：非法预算（0 / 小数）禁保存 + aria-invalid；合法值恢复可保存
+    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    const budget2 = container.querySelector(".henira-goal-edit-budget") as HTMLInputElement;
+    const save2 = container.querySelector(
+      '[aria-label="' + t("goal.action.save") + '"]',
+    ) as HTMLButtonElement;
+    expect(budget2.value).toBe("256"); // 重新进入编辑 = 当前目标预算
+    fireEvent.change(budget2, { target: { value: "0" } });
+    expect(save2.disabled).toBe(true);
+    expect(budget2.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(budget2, { target: { value: "1.5" } });
+    expect(save2.disabled).toBe(true);
+    fireEvent.change(budget2, { target: { value: "257" } });
+    expect(save2.disabled).toBe(false);
+    expect(budget2.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("v2.0 动作失败内联错误：非 ok 回执把 error(code) 显示在面板 role=alert；成功后清空", async () => {
+    const results: GoalActionResult[] = [
+      { ok: false, code: "GOAL_INVALID_TRANSITION", error: "goal cannot be paused" },
+      { ok: true },
+    ];
+    const pause = vi.fn(async (): Promise<GoalActionResult> => results.shift() ?? { ok: true });
+    const { container } = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
+    openPanel(container);
+    const pauseBtn = () =>
+      container.querySelector('[aria-label="' + t("goal.action.pause") + '"]') as HTMLButtonElement;
+    fireEvent.click(pauseBtn());
+    await waitFor(() => {
+      const alert = container.querySelector(".henira-goal-panel-error");
+      expect(alert?.getAttribute("role")).toBe("alert");
+      expect(alert?.textContent).toContain("goal cannot be paused");
+      expect(alert?.textContent).toContain("GOAL_INVALID_TRANSITION");
+    });
+    fireEvent.click(pauseBtn());
+    await waitFor(() => expect(pause).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(container.querySelector(".henira-goal-panel-error")).toBeNull());
+  });
+
+  it("v2.0 保存失败：编辑态保留草稿与预算、错误内联显示；Esc 取消编辑清错", async () => {
+    const edit = vi.fn(async (): Promise<GoalActionResult> => ({
+      ok: false,
+      code: "GOAL_STALE_REVISION",
+      error: "stale goal ref",
+    }));
+    const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
+    openPanel(container);
+    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    const input = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "失败草稿" } });
+    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.save") + '"]')!);
+    await waitFor(() => {
+      const alert = container.querySelector(".henira-goal-panel-error");
+      expect(alert?.textContent).toContain("stale goal ref");
+      expect(alert?.textContent).toContain("GOAL_STALE_REVISION");
+    });
+    expect(container.querySelector(".henira-goal-edit")).not.toBeNull(); // 失败留在编辑态
+    expect((container.querySelector(".henira-goal-edit") as HTMLTextAreaElement).value).toBe("失败草稿");
+    fireEvent.keyDown(container.querySelector(".henira-goal-edit") as HTMLElement, { key: "Escape" });
+    expect(container.querySelector(".henira-goal-edit")).toBeNull();
+    expect(container.querySelector(".henira-goal-panel-error")).toBeNull();
+  });
+
+  it("v2.0 损坏态重建失败：损坏占位面板内联显示错误（仍可再试）", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const clear = vi.fn(async (): Promise<GoalActionResult> => ({
+      ok: false,
+      code: "GOAL_APPEND_FAILED",
+      error: "disk full",
+    }));
+    const { container } = render(
+      <GoalDock {...goalCtx({ broken: "stop" }, { goalClear: clear })} />,
+    );
+    openPanel(container);
+    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]')!);
+    await waitFor(() => {
+      const alert = container.querySelector(".henira-goal-panel-error");
+      expect(alert?.getAttribute("role")).toBe("alert");
+      expect(alert?.textContent).toContain("disk full");
+      expect(alert?.textContent).toContain("GOAL_APPEND_FAILED");
+    });
+    expect(container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]')).not.toBeNull();
     confirm.mockRestore();
   });
 });

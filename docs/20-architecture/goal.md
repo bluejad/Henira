@@ -2,7 +2,7 @@
 
 > 依据原则 **P1（事件溯源）**、**P6（loop 状态机）**、**P8（一切皆插件）**、**P9（红线）**。
 > 定位：`plugin-goal` 是**官方外圈插件**（进出厂清单；可停用；停用后带 `goal/*` 事件的账本照常打开——事件由 session 包注册为基础事件，`ignorable: true`，I-11 同款；停用即无自动续跑，目标停留在当前态）。
-> 状态：**已批准 · 工作稿 v1.4**（2026-12-13 起草，同日项目所有者授权助手代批——自审通过零修改；参数 256 / 3 / 24 标注活体定标）。**v1.1（2026-12-14，落码前取证修订）**：dsh goal 包四件源码逐行核读——§1 对照表补全、§5 blocked 判定改 dsh 同款、§6 六增量事件改 `goal/change` 单事件全量快照、§7 五工具改三工具。**v1.4（2026-12-14，独立评审修订）**：goal-reviewer 全量评审（C-1 竞态 + I×6 + M×10）后回写——§3/§7 steer 计入人类回合（代码行为正确、文档矩阵失真）、§4 在飞守卫 + 驱动重入闸已落码、§7 对账键口径改 goalId/round、§9 补差异 12、§10 补评审新增测试判据、§11 补挂账两条。名单与形状边界由 **D-099** 定死；本文把生命周期与机制落细，实施缺口回写本页。**v1.9（2026-12-14，评审批挂账批 M-8/M-9/M-10）**：M-8 loop 冲刷时 goal 槽缺席丢弃残留 goal-round；M-9 损坏态经 `SessionState.goal` 占位可见 + `goal/reset` 清除重建恢复缝；M-10 GoalDock 行为锁核对（既有用例）。
+> 状态：**已批准 · 工作稿 v1.4**（2026-12-13 起草，同日项目所有者授权助手代批——自审通过零修改；参数 256 / 3 / 24 标注活体定标）。**v1.1（2026-12-14，落码前取证修订）**：dsh goal 包四件源码逐行核读——§1 对照表补全、§5 blocked 判定改 dsh 同款、§6 六增量事件改 `goal/change` 单事件全量快照、§7 五工具改三工具。**v1.4（2026-12-14，独立评审修订）**：goal-reviewer 全量评审（C-1 竞态 + I×6 + M×10）后回写——§3/§7 steer 计入人类回合（代码行为正确、文档矩阵失真）、§4 在飞守卫 + 驱动重入闸已落码、§7 对账键口径改 goalId/round、§9 补差异 12、§10 补评审新增测试判据、§11 补挂账两条。名单与形状边界由 **D-099** 定死；本文把生命周期与机制落细，实施缺口回写本页。**v1.9（2026-12-14，评审批挂账批 M-8/M-9/M-10）**：M-8 loop 冲刷时 goal 槽缺席丢弃残留 goal-round；M-9 损坏态经 `SessionState.goal` 占位可见 + `goal/reset` 清除重建恢复缝；M-10 GoalDock 行为锁核对（既有用例）。**v2.0（2026-12-15，用户拍板 goal UI 缺口批）**：GoalDock 编辑态加「轮次预算」输入（maxRounds 上调入口）；UI 目标动作回执改 `GoalActionResult`（失败带 `code` + `error`，面板内联展示）。
 >
 > 事实来源：**dsh goal 包源码（唯一结构参照，file:line 见 §1）** + Claude Code headless goal 行为层 + 本仓 D-099 讨论结论。**OpenCode / ZCode 无此物**（如实记录，D-066）。
 
@@ -147,6 +147,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - **相位语义色**（守自家分工，todo 同款纪律）：进行中 = 主文字 strong；待点火 / 已暂停 = 次级灰；**已阻塞 = warn 琥珀**（goal blocked 本就是告警，与 todo「已中断」角标同例）；
 - **goalId 变化重置面板态**（编辑草稿与展开态一并作废——新目标身份，防旧草稿 Enter 写到新目标上，v1.2 纪律沿用）；
 - **损坏占位（v1.9 / M-9）**：`SessionState.goal = { broken: reason }` 时 GoalDock 仍渲染胶囊（`data-phase="broken"`，warn 语义色）——相位「已损坏」+ 文本「目标记录损坏，点开恢复」；面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm 守卫，调 `goalClear` → 服务端损坏态下走 `reset`）；不渲染 edit / pause / resume；
+- **v2.0（2026-12-15 用户拍板 goal UI 缺口批）**：①编辑态加「轮次预算」数字输入（初值当前 `maxRounds`，正整数）——保存把草稿合成为 `goalEdit(sessionId, {text, maxRounds})`，服务 `edit` 的 `maxRounds` 通道即预算上调入口；②UI 目标动作（edit / pause / resume / clear，损坏态 clear 重建同）回执改 `GoalActionResult = {ok:true} | {ok:false, code, error}`——失败在目标面板内联 `role="alert"` 行显示 `error（code）`；编辑保存失败留在编辑态、成功才退出；动作开始清旧错，成功后保持清空；
 - **本形状是对 dsh GoalBar 的有意偏离**（§9 差异 13）：dsh 是常驻条形、行级动作条上直达；本仓收成胶囊 + 面板与 composer.dock 既有两件（QueueDock / TodoDock）同族——输入区上方三件形态统一，胶囊只读降低视觉常驻压力；行为层（相位矩阵 / CAS / confirm / pendingRef / complete 不渲染）不变。
 
 **v1.3（2026-12-14 实拍返工——v1.2 只取了 dsh 的行为层与结构，没取形状层；用户实拍「素框灰方块」后补取证 `GoalBar.module.css` 全文重做）**：
@@ -159,7 +160,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - **complete 不渲染条**（完成即消失；无目标 / 插件缺席同样不渲染）[dsh] `GoalBar.tsx:87`——v1.1 的「complete 横幅摘要收展」作废；
 - **轮数不上条**（N/M 轮只随 goal-round 提示与模型回执出现）[dsh] `GoalBar.tsx:30-41`——v1.1 的「第 N/M 轮」文案作废；
 - **防连点**：pendingRef 关掉同渲染窗口 + 按钮态下一渲染才禁（快速连点不重复提交同一 CAS）[dsh] `GoalBar.tsx:60-72`；**goalId 变化重置本地编辑态**（防旧草稿 Enter 写到新目标上）[dsh] `GoalBar.tsx:53-58`；
-- **编辑动作 = REST `POST /api/sessions/:id/goal/edit {text}`**（v1.2 新增；服务内部取 current ref，`GoalActor:"user"`——模型侧 edit 走 `update_goal action=edit` 不受影响）；对齐 dsh「goal 可编辑」（截图实证：用户对条上的目标直接改）；
+- **编辑动作 = REST `POST /api/sessions/:id/goal/edit {text?, maxRounds?}`**（v1.2 新增文本；v2.0 扩 maxRounds——至少给一个，文本非空 / maxRounds 正整数；服务内部取 current ref，`GoalActor:"user"`——模型侧 edit 走 `update_goal action=edit` 不受影响）；对齐 dsh「goal 可编辑」（截图实证：用户对条上的目标直接改）；
 - **创建不进条**：模型工具 `create_goal`（人类回合）/ UI 命令挂账（dsh 用 `/goal` 命令 `GoalCommandInputView`——本仓 v1 不做命令件）[dsh] `ui-goal/src/client/index.ts:9`；
 - 数据通道照旧：plugin-goal 广播总线 `goal/changed`（banner 含 activation）→ 宿主桥进 `SessionState.goal`（state.updated 推送）；重启初值宿主问询一次；banner 不落账本（durable 相位以账本为准）；
 - goal_round 的 user 行照常投影 UserRow（source 徽章「自动续跑」）；标题派生把 `goal-round` 计入合成来源；
@@ -174,7 +175,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 | 3 | blocked 判定照 dsh 机制层（工具闸轮数下限 + 提示词纪律），引擎不做输出语义解析 | dsh 判定细节已见全文（v1.1）；「连续」靠纪律句，预算兜底熔断 |
 | 4 | 参数缺省照抄 dsh（256 / 3）但标注活体定标 | 结构进口、数值本地化（D-066 分界） |
 | 5 | complete/blocked 上报允许 goal-round 回合内（dsh 同），create/pause/resume/clear 仅人类回合 | dsh authority 同构（authority.ts:110-116） |
-| 6 | clear 走 UI 端点不设模型工具；UI edit 仅目标文本（maxRounds 上调仍走模型人类回合） | 撤目标是人类意志（dsh 同款 clear 仅远程面）；dsh GoalBar onEdit 同款只改 objective（slots.ts:53） |
+| 6 | clear 走 UI 端点不设模型工具；UI edit 改文本或 maxRounds（v2.0 起，编辑态一次提交 `{text, maxRounds}`；仍走人类 UI 端点，非模型工具） | 撤目标是人类意志（dsh 同款 clear 仅远程面）；dsh GoalBar onEdit 只改 objective（slots.ts:53）；maxRounds 人类上调入口是 v2.0 缺口补齐 |
 | 7 | goal-round 过期条目投递时丢弃（goal 插件监听 queue/changed 自查 remove），不做 dsh 式账本级 corrupt 标记 | 本仓投影无 failure 通道；队列校验拦截在前，账本层只存对账键 |
 | 8 | pause 不中止在跑的 goal-round 回合（armed 已失、跑完即停） | dsh 有 host-pause abort（driver index.ts:308-311）；本仓 interrupt = 冻结队列语义不同，中止需新缝，v1 挂账 |
 | 9 | 无 wrapup 收尾注入、无 command-goal 命令件、无 queue-failed/prompt-rejected 引擎 block | 终局后无下一轮；命令与队列失败面属 dsh followup inbox 特有，本仓队列语义不同 |
@@ -201,6 +202,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - [x] GoalDock 行为锁（评审批 M-10）：goalId 变化重置编辑态；pendingRef 双击去重。
 - [x] goal 槽缺席冲刷守卫（评审批 M-8）：loop 冲刷 goal-round 时 goal 槽缺席 → 丢弃（不开回合、不落 user/message）；槽在册 → 照常进场折算。
 - [x] fold 损坏可见化与重建（评审批 M-9）：`broken()` 原因、`goal/changed` 占位 → `SessionState.goal`、GoalDock 占位 + 重建钮、`goal/reset` 重放解除停驻、损坏态 `clear` 端点 → `reset`。
+- [x] goal UI 缺口（v2.0，2026-12-15）：GoalDock 编辑态 maxRounds 输入 → `goalEdit(patch)`；REST `/goal/edit` 接受 `{text?, maxRounds?}`（至少一个、非法 400）；SDK 双形态四动作回执 `GoalActionResult`，失败 `code + error` 在面板内联显示。
 
 ## 11. 非目标 / 挂账
 
@@ -210,7 +212,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - 参数终值（256 / 3 / 24 步催更同批活体定标回写）。
 - pause 中止在跑的 goal-round 回合（§9 #8——需要「停当前回合不冻结队列」的新 loop 缝）；
 - 队列投递失败的引擎 block（queue-failed / prompt-rejected——本仓队列语义下的对应失败面待活体识别）；
-- 终局 wrapup 收尾注入（§7）；UI 预算上调入口（条上 edit 目前仅文本，maxRounds 走输入框）；/goal 命令件（dsh GoalCommandInputView 同物）；条上动作失败的内联错误展示（dsh GoalActionResult 带错误详情，本仓 v1 动作返回 boolean）。
+- 终局 wrapup 收尾注入（§7）；/goal 命令件（dsh GoalCommandInputView 同物）。
 ---
 
 > M-8 / M-9 / M-10（评审批挂账）已收口于 v1.9：见 §4 冲刷守卫、§6 损坏与重建、§8 损坏占位、§10 判据。

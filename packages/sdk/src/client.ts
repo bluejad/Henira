@@ -7,6 +7,8 @@ import type {
   CompactionResponse,
   DirBrowse,
   GlobalUiState,
+  GoalActionResult,
+  GoalEditPatch,
   PermissionProjectsView,
   PermissionProjectView,
   PermissionRule,
@@ -51,10 +53,26 @@ export class HttpError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    /** 错误体 `code`（若有）——structured 回执透传（goal UI 动作等） */
+    public readonly code?: string,
+    /** 错误体的人读详情（`error`/`detail`/`message`，不含 method/path 前缀） */
+    public readonly detail?: string,
   ) {
     super(message);
     this.name = "HttpError";
   }
+}
+
+/** goal UI 动作的失败回执映射（v2.0）：HTTP 错误保留 code/detail，网络错 → NETWORK */
+function goalFailure(err: unknown): GoalActionResult {
+  if (err instanceof HttpError) {
+    return {
+      ok: false,
+      code: err.code ?? `HTTP_${err.status}`,
+      error: err.detail ?? err.message,
+    };
+  }
+  return { ok: false, code: "NETWORK", error: err instanceof Error ? err.message : String(err) };
 }
 
 export function createClient(opts: ClientOptions): HeniraFacade {
@@ -94,11 +112,25 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       const body = (await res.json().catch(() => undefined)) as
         | { code?: string; message?: string; error?: string; detail?: string }
         | undefined;
-      const detail = [body?.code, body?.error, body?.detail ?? body?.message]
+      const detailText = [body?.code, body?.error, body?.detail ?? body?.message]
         .filter((part) => typeof part === "string" && part !== "")
         .join(" ");
-      const suffix = detail === "" ? "" : ` ${detail}`;
-      throw new HttpError(`${init?.method ?? "GET"} ${path} → ${res.status}${suffix}`, res.status);
+      const suffix = detailText === "" ? "" : ` ${detailText}`;
+      const code = typeof body?.code === "string" && body.code !== "" ? body.code : undefined;
+      const message =
+        typeof body?.error === "string" && body.error !== ""
+          ? body.error
+          : typeof body?.detail === "string" && body.detail !== ""
+            ? body.detail
+            : typeof body?.message === "string" && body.message !== ""
+              ? body.message
+              : undefined;
+      throw new HttpError(
+        `${init?.method ?? "GET"} ${path} → ${res.status}${suffix}`,
+        res.status,
+        code,
+        message,
+      );
     }
     return (await res.json()) as T;
   }
@@ -181,36 +213,52 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       );
     },
 
-    async goalEdit(sessionId, text) {
-      const res = await requestJson<{ ok: boolean }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/goal/edit`,
-        { method: "POST", body: JSON.stringify({ text }) },
-      ).catch(() => ({ ok: false }) as { ok: boolean });
-      return res.ok;
+    async goalEdit(sessionId, patch: GoalEditPatch) {
+      try {
+        await requestJson<{ ok: boolean }>(
+          `/api/sessions/${encodeURIComponent(sessionId)}/goal/edit`,
+          { method: "POST", body: JSON.stringify(patch) },
+        );
+        return { ok: true };
+      } catch (err) {
+        return goalFailure(err);
+      }
     },
 
     async goalPause(sessionId) {
-      const res = await requestJson<{ ok: boolean }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/goal/pause`,
-        { method: "POST" },
-      ).catch(() => ({ ok: false }) as { ok: boolean });
-      return res.ok;
+      try {
+        await requestJson<{ ok: boolean }>(
+          `/api/sessions/${encodeURIComponent(sessionId)}/goal/pause`,
+          { method: "POST" },
+        );
+        return { ok: true };
+      } catch (err) {
+        return goalFailure(err);
+      }
     },
 
     async goalResume(sessionId) {
-      const res = await requestJson<{ ok: boolean }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/goal/resume`,
-        { method: "POST" },
-      ).catch(() => ({ ok: false }) as { ok: boolean });
-      return res.ok;
+      try {
+        await requestJson<{ ok: boolean }>(
+          `/api/sessions/${encodeURIComponent(sessionId)}/goal/resume`,
+          { method: "POST" },
+        );
+        return { ok: true };
+      } catch (err) {
+        return goalFailure(err);
+      }
     },
 
     async goalClear(sessionId) {
-      const res = await requestJson<{ ok: boolean }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/goal/clear`,
-        { method: "POST" },
-      ).catch(() => ({ ok: false }) as { ok: boolean });
-      return res.ok;
+      try {
+        await requestJson<{ ok: boolean }>(
+          `/api/sessions/${encodeURIComponent(sessionId)}/goal/clear`,
+          { method: "POST" },
+        );
+        return { ok: true };
+      } catch (err) {
+        return goalFailure(err);
+      }
     },
 
     async fork(sessionId, atSeq) {

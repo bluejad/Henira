@@ -54,6 +54,7 @@
 | loop 侧守卫与 source 透传（remove 例外口 / v3 契约） | `plugins/loop/src/loop-goal.test.ts` + `queue.test.ts` source 持久化用例（评审批 I-1/I-2） |
 | goal 槽缺席冲刷守卫（M-8） | `plugins/loop/src/loop-goal.test.ts` M-8 用例（goal 槽缺席 → goal-round 丢弃不开回合；桩 goal 槽在册 → 照常进场） |
 | fold 损坏可见化与重建（M-9） | `index.test.ts` 损坏占位/重建 describe；`plugins/session/src/goal-validators.test.ts` goal/reset 校验器；`packages/server/src/server.test.ts` 损坏态 snapshot + goal/clear 重建；`plugins/web-ui/src/parts.test.tsx` GoalDock 损坏占位 |
+| goal UI 缺口（v2.0：预算上调入口 + 动作失败内联错误） | `packages/server/src/server.test.ts` `/goal/edit {text?, maxRounds?}` 全链；`plugins/web-ui/src/parts.test.tsx` GoalDock 轮次预算输入 + `GoalActionResult` 失败内联；`packages/sdk/src/goal-action.test.ts` 双形态回执 |
 
 ## 配置
 

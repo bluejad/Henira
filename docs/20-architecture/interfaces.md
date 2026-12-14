@@ -847,7 +847,7 @@ interface GoalService {
   /** 立目标 → active + armed（落账 op=create）；已有非 complete 目标 → GoalError */
   create(input: { text: string; maxRounds?: number }, by: GoalActor): GoalView;
   /** CAS 变更全家（revision 不匹配 → GoalError STALE_REVISION；非法迁移 → GoalError INVALID_TRANSITION） */
-  edit(ref: GoalRef, patch: { text?: string; maxRounds?: number }, by: GoalActor): GoalView;   // 不改相位/activation
+  edit(ref: GoalRef, patch: GoalEditPatch, by: GoalActor): GoalView;   // 不改相位/activation；v2.0 UI 同端点可上调 maxRounds
   pause(ref: GoalRef, by: GoalActor): GoalView;   // active→paused + disarm
   resume(ref: GoalRef, by: GoalActor): GoalView;  // active(未武装)/paused/blocked→active + armed；预算耗尽拒；armed 态拒（dsh 同构，评审批 M-4）
   complete(ref: GoalRef, summary: string, by: GoalActor): GoalView;  // 非 complete→complete + disarm
@@ -865,6 +865,12 @@ interface GoalView extends GoalRef {
   roundsStarted: number;          // 账本折算（goal-round user/message 计数）
   activation: "armed" | "disarmed";  // 进程内易失——不落账，重启恒 disarmed
 }
+
+/** UI 动作入参/回执（v2.0 缺口批，2026-12-15）：edit 至少给 text/maxRounds 一个；回执失败
+ *  带机读 code（GoalError.code 或 GOAL_NOT_FOUND/GOAL_UNAVAILABLE/HTTP_<status>/NETWORK）+
+ *  人读 error——GoalDock 面板内联展示（旧版 boolean 无错误详情）。 */
+interface GoalEditPatch { text?: string; maxRounds?: number }
+type GoalActionResult = { ok: true } | { ok: false; code: string; error: string };
 
 // ── 账本事件（protocol 注册 `goal/change`；session 包注册校验器，ignorable: true，I-11）──
 interface GoalChangeEventData {
@@ -899,11 +905,11 @@ interface GoalChangeEventData {
 - **鉴权（工具面，账本自判——ToolContext 无回合信息；v1.4 口径修正）**：人类回合 = 当前回合内出现过 `source:"send"` **或 `"steer"`** 的 user/message（dsh `hasDirectHumanInput` 同构——插话即人类意志）；goal-round 回合 = 出现过匹配当前目标 `{goalId, round}` 的 goal-round user/message（对账键不落 revision——revision 对账在投递前的队列条目 `goalRevision` 完成，CAS 防陈旧由工具参数承担）。create/edit/pause/resume 仅人类回合；complete/blocked 两者皆可；模型 resume paused 拒；blocked 在 goal-round 内受轮数下闸（`roundsStarted ≥ blockedThreshold`，人类回合不闸）；
 - **工具面三件**：`get_goal` / `create_goal` / `update_goal{goal_id, revision, action, objective?, max_goal_rounds?, blocked_reason?}`（dsh 同形；工具 md 随包 tools/）；常驻系统块 `goal/policy`（缺席补写一次，D-100 一次性缓存失效）；
 - **驱动器**：`loop/idle` 边沿投轮（条件 = armed + active + 队列无 goal-round 在队 + 上一轮已收尾）；预算耗尽 → `block{round-limit}`；人类 resume（UI）自查投轮；armed × turn/end.reason 映射见 goal.md §3（completed 保持、其余 disarm）；
-- **UI（web-ui，v1.5 胶囊 + 面板）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡）——**胶囊**（TodoDock 同构：靶心图标 + 相位标签 + 目标文本截断 + 展开箭头；**只读**，9999px 圆角自适应宽）点开**向上弹面板**（disclosure：`role="group"`、外点/Esc 收起）——目标全文 + 阻塞原因行（blocked，warn）+ 动作行（✎ 编辑 / 🗑 放弃 confirm / ⏯ 暂停恢复单钮）；**编辑态在面板内**（inline 输入，Enter 保存 / Esc 取消编辑）；相位标签语义色（进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn）；**complete 不渲染**、轮数不上胶囊、pendingRef 防连点、goalId 变化重置面板态（编辑草稿+展开态作废）；形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构（`GoalBar.tsx:43-173`）；goal-round 的 user 行投影 UserRow（「自动续跑」徽章）+ 标题派生合成来源；**损坏占位（M-9）**：`SessionState.goal = { broken: reason }` 时仍渲染胶囊（`data-phase="broken"`，warn 色；相位「已损坏」+ 文本「目标记录损坏，点开恢复」），面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm → `goalClear`），不渲染 edit / pause / resume；
-- **REST（server；sdk client 四方法同构）**：
+- **UI（web-ui，v1.5 胶囊 + 面板）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡）——**胶囊**（TodoDock 同构：靶心图标 + 相位标签 + 目标文本截断 + 展开箭头；**只读**，9999px 圆角自适应宽）点开**向上弹面板**（disclosure：`role="group"`、外点/Esc 收起）——目标全文 + 阻塞原因行（blocked，warn）+ 动作行（✎ 编辑 / 🗑 放弃 confirm / ⏯ 暂停恢复单钮）；**编辑态在面板内**（inline 输入，Enter 保存 / Esc 取消编辑）；相位标签语义色（进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn）；**complete 不渲染**、轮数不上胶囊、pendingRef 防连点、goalId 变化重置面板态（编辑草稿+展开态作废）；形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构（`GoalBar.tsx:43-173`）；goal-round 的 user 行投影 UserRow（「自动续跑」徽章）+ 标题派生合成来源；**损坏占位（M-9）**：`SessionState.goal = { broken: reason }` 时仍渲染胶囊（`data-phase="broken"`，warn 色；相位「已损坏」+ 文本「目标记录损坏，点开恢复」），面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm → `goalClear`），不渲染 edit / pause / resume；**v2.0**：编辑态多行 textarea + 同区「轮次预算」数字输入（正整数，初值 `maxRounds`）→ 保存调 `goalEdit(sessionId, {text, maxRounds})`（预算上调入口）；目标动作回执 `GoalActionResult`，失败把 `error（code）` 显示在面板内 `role="alert"` 行（开始动作先清旧错；编辑保存失败留编辑态 / 成功才退出；成功清空错误）；
+- **REST（server；sdk client 四方法同构，返回 `GoalActionResult`）**：
   | 端点 | 说明 |
   | --- | --- |
-  | `POST /api/sessions/:id/goal/edit {text}` | 改目标文本（dsh GoalBar onEdit 同款，仅文本；v1.2 加） |
+  | `POST /api/sessions/:id/goal/edit {text?, maxRounds?}` | 改目标文本 / 轮次预算（至少给一个；text 非空、maxRounds 正整数，非法 400 `{error, code}`）；v1.2 仅文本、v2.0 扩 maxRounds（预算上调入口） |
   | `POST /api/sessions/:id/goal/pause` | 暂停自动续跑（服务内部取 current ref；200 {ok} / 409 {error}） |
   | `POST /api/sessions/:id/goal/resume` | 人类点火（预算耗尽 409 round-limit） |
   | `POST /api/sessions/:id/goal/clear` | 撤目标（终局，账本留档）；损坏态（`goal.get()` undefined 且 `broken()` 非空，M-9）等价「清除并重建」→ 服务 `reset("user")` |

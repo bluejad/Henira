@@ -4186,6 +4186,69 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
     }
   });
 
+  it("v2.0 预算上调入口：POST /goal/edit 接受 maxRounds（单独或与 text）；空 body / 0 / 小数 / 空文本 400 带 code", async () => {
+    const { base, cleanup, server } = await makeServer(["hang"]);
+    try {
+      const id = await createSession(base);
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "长回合", permissionMode: "full" }),
+      });
+      await waitFor(async () => {
+        const s = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { busy: boolean };
+        };
+        return s.state.busy ? s : undefined;
+      });
+      const entry = server.registry.get(id);
+      if (entry === undefined) throw new Error("session not mounted");
+      const created = await (entry.ctx.get("goal") as GoalService).create(
+        { text: "迁移", maxRounds: 2 },
+        "user",
+      );
+      expect(created.maxRounds).toBe(2);
+      type Snap = { state: { goal?: { text?: string; maxRounds?: number; revision?: number } } };
+      const snapshot = async () =>
+        (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as Snap;
+      // 只给 maxRounds（不带 text）：预算上调，文本照旧 → revision +1
+      const editRounds = await fetch(`${base}/api/sessions/${id}/goal/edit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ maxRounds: 5 }),
+      });
+      expect(editRounds.status, await editRounds.clone().text()).toBe(200);
+      expect((await snapshot()).state.goal).toMatchObject({
+        text: "迁移",
+        maxRounds: 5,
+        revision: 2,
+      });
+      // 只给 text：预算照旧
+      const editText = await fetch(`${base}/api/sessions/${id}/goal/edit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "迁移（改）" }),
+      });
+      expect(editText.status, await editText.clone().text()).toBe(200);
+      expect((await snapshot()).state.goal).toMatchObject({
+        text: "迁移（改）",
+        maxRounds: 5,
+        revision: 3,
+      });
+      for (const body of [{}, { maxRounds: 0 }, { maxRounds: 1.5 }, { text: "" }]) {
+        const res = await fetch(`${base}/api/sessions/${id}/goal/edit`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        expect(res.status, JSON.stringify(body)).toBe(400);
+        expect(await res.json()).toMatchObject({ code: "GOAL_INVALID_INPUT" });
+      }
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("M-9 损坏占位 + clear 重建：重放损坏 → snapshot state.goal={broken}；POST goal/clear 走 reset；再 create 成功", async () => {
     const { base, cleanup, server } = await makeServer(["hang", "hang"]);
     try {

@@ -10,7 +10,11 @@
 // state.updated；armed=「进行中」、disarmed=「待点火」）。
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { GoalBanner as GoalBannerState, GoalState } from "@henira/protocol";
+import type {
+  GoalActionResult,
+  GoalBanner as GoalBannerState,
+  GoalState,
+} from "@henira/protocol";
 import type { WebPart, WebPartContext } from "../types.js";
 import { useDismiss } from "./dropdown.js";
 import {
@@ -42,6 +46,8 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [budgetDraft, setBudgetDraft] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -54,6 +60,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   useEffect(() => {
     setEditing(false);
     setOpen(false);
+    setActionError(null);
   }, [goalId]);
   // 编辑区随草稿长高（dsh InlineEditor「随多行目标生长」同向）——单行 input 装不下长目标
   useEffect(() => {
@@ -64,16 +71,34 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   }, [draft, editing]);
   if (goal === undefined || ctx.sessionId === null) return null;
   const sessionId = ctx.sessionId as string;
-  const run = (fn: () => Promise<boolean>): void => {
+  const run = (fn: () => Promise<GoalActionResult>): void => {
     // React 态在下一渲染才禁钮；ref 关掉同渲染窗口——快速连点不会重复提交同一 CAS
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
-    void fn().finally(() => {
-      pendingRef.current = false;
-      setPending(false);
-    });
+    setActionError(null); // 新动作先清旧错
+    void fn()
+      .then((result) => {
+        if (!result.ok) setActionError(`${result.error}（${result.code}）`); // 失败详情内联
+      })
+      .catch((err: unknown) => {
+        setActionError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        pendingRef.current = false;
+        setPending(false);
+      });
   };
+  const toggleOpen = (): void => {
+    setActionError(null);
+    setOpen((v) => !v);
+  };
+  const errorLine =
+    actionError === null ? null : (
+      <p className="henira-goal-panel-error" role="alert">
+        {actionError}
+      </p>
+    );
   if ("broken" in goal) {
     // M-9：损坏占位（不再是「无目标」的静默消失）——胶囊 warn 相位 + 面板只留「清除并重建」；
     // 清理由既有 goalClear 端点承接，服务端在损坏态走 reset（goal/reset 重建点）。
@@ -90,7 +115,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
           aria-controls={panelId}
           aria-label={pillLabel}
           title={pillText}
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggleOpen}
         >
           <span className="henira-goal-glyph" aria-hidden={true}>
             <TargetGlyph size={14} />
@@ -121,6 +146,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
                 </span>
               </li>
             </ul>
+            {errorLine}
             <div className="henira-goal-panel-foot">
               <button
                 type="button"
@@ -153,15 +179,22 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const pillText = blockedReason !== undefined ? `${goal.text} · ${blockedReason}` : goal.text;
   // aria-label 带可见上下文（todo 同款）：只写「展开/收起」会让屏读用户丢失全部信息
   const pillLabel = `${ctx.t(open ? "goal.pill.collapse" : "goal.pill.expand")}：${label} ${goal.text}`;
+  const budget = Number(budgetDraft);
+  const budgetValid =
+    budgetDraft.trim() !== "" && Number.isSafeInteger(budget) && budget >= 1;
 
   const saveEdit = (): void => {
     const text = draft.trim();
-    if (text === "" || ctx.client.goalEdit === undefined) return;
+    if (text === "" || !budgetValid || ctx.client.goalEdit === undefined) return;
     run(async () => {
-      const ok = await ctx.client.goalEdit!(sessionId, text);
-      if (ok) setEditing(false);
-      return ok;
+      const result = await ctx.client.goalEdit!(sessionId, { text, maxRounds: budget });
+      if (result.ok) setEditing(false); // 失败留在编辑态，错误由 run 内联显示
+      return result;
     });
+  };
+  const cancelEdit = (): void => {
+    setEditing(false);
+    setActionError(null);
   };
 
   return (
@@ -173,7 +206,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
         aria-controls={panelId}
         aria-label={pillLabel}
         title={blockedReason !== undefined ? `${ctx.t("goal.phase.blocked")}：${blockedReason}` : goal.text}
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
       >
         <span className="henira-goal-glyph" aria-hidden={true}>
           <TargetGlyph size={14} />
@@ -201,24 +234,46 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
             <span>{ctx.t("goal.panel")}</span>
           </div>
           {editing ? (
-            // 编辑 = 面板内多行编辑区（dsh InlineEditor 同向：随目标文本长高，动作留末行）；
-            // Enter 保存 / Shift+Enter 换行 / Esc 只取消编辑不收面板
-            <textarea
-              className="henira-goal-edit"
-              ref={editRef}
-              value={draft}
-              rows={3}
-              autoFocus={true}
-              aria-label={ctx.t("goal.action.edit")}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  saveEdit();
-                }
-                if (e.key === "Escape") setEditing(false);
-              }}
-            />
+            // 编辑 = 面板内多行编辑区 + 轮次预算（v2.0）；Enter 保存 / Shift+Enter 换行 /
+            // Esc 只取消编辑不收面板
+            <>
+              <textarea
+                className="henira-goal-edit"
+                ref={editRef}
+                value={draft}
+                rows={3}
+                autoFocus={true}
+                aria-label={ctx.t("goal.action.edit")}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    saveEdit();
+                  }
+                  if (e.key === "Escape") cancelEdit();
+                }}
+              />
+              <label className="henira-goal-budget-row">
+                <span>{ctx.t("goal.edit.maxRounds")}</span>
+                <input
+                  className="henira-goal-edit-budget"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={budgetDraft}
+                  aria-label={ctx.t("goal.edit.maxRounds")}
+                  aria-invalid={budgetValid ? undefined : true}
+                  onChange={(e) => setBudgetDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      saveEdit();
+                    }
+                    if (e.key === "Escape") cancelEdit();
+                  }}
+                />
+              </label>
+            </>
           ) : (
             <ul className="henira-goal-panel-list">
               <li className="henira-goal-panel-item">
@@ -233,13 +288,14 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
               ) : null}
             </ul>
           )}
+          {errorLine}
           <div className="henira-goal-panel-foot">
             {editing ? (
               <>
                 <button
                   type="button"
                   className="henira-iconbtn"
-                  disabled={pending || draft.trim() === ""}
+                  disabled={pending || draft.trim() === "" || !budgetValid}
                   aria-label={ctx.t("goal.action.save")}
                   title={ctx.t("goal.action.save")}
                   onClick={saveEdit}
@@ -252,7 +308,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
                   disabled={pending}
                   aria-label={ctx.t("goal.action.cancel")}
                   title={ctx.t("goal.action.cancel")}
-                  onClick={() => setEditing(false)}
+                  onClick={cancelEdit}
                 >
                   <XGlyph size={14} />
                 </button>
@@ -267,6 +323,8 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
                   title={ctx.t("goal.action.edit")}
                   onClick={() => {
                     setDraft(goal.text);
+                    setBudgetDraft(String(goal.maxRounds));
+                    setActionError(null);
                     setEditing(true);
                   }}
                 >
