@@ -132,6 +132,12 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 **v1.2（2026-12-14 活体对照修订——dsh ui-goal 包源码取证后重做，v1.1 的「compaction 横幅同形」设计作废：那是没看 UI 层就拍的形状，dsh 实际产品长这样）**：
 
+**v1.3（2026-12-14 实拍返工——v1.2 只取了 dsh 的行为层与结构，没取形状层；用户实拍「素框灰方块」后补取证 `GoalBar.module.css` 全文重做）**：
+
+- **形状层照 dsh 实测值**（[dsh] `ui-goal/src/client/GoalBar.module.css:19-132`）：条 = **36px 高独立卡**（`border: 0` + 浮起影 `--dsw-elevation-panel` + 菜单面底，本仓映射 `--henira-card-bg` + `--henira-shadow-composer`；v1.2 的「描边 + 暖灰面」是自造形状）、左内衬 12px / 右 5px、元素间距 10px、相位标签 **13px/24px medium 主文字**（与 Todo/Queue 卡标题同族，dsh 注释 `GoalBar.module.css:54-55`）、目标全文 **13px/20px 次要文字**单行截断、动作区间距 8px、图标钮 **28×28 纯圆**（透明底无边框，hover 才出底色且限 `@media (hover: hover)`）；图标统一 14px（v1.2 动作钮用 13px，与 dsh 不符）；
+- **编辑态条身可长高**（`height: auto` + `min-height: 36px` + `align-items: flex-end`，动作钮贴末行）[dsh] `GoalBar.module.css:89-96`；
+- **⚠ 按钮规则必须带 `.henira-app button.` 前缀**：全局基线 `.henira-app button`（`styles/06-controls.css:2`，特异性 0,2,1）会压掉无前缀的 (0,1,0) 规则 → 渲染成「素框灰方块」。v1.2 实拍事故根因即此（`border/background/padding/border-radius` 四属性全被基线接管）；同款坑本仓已两次写成注释（`06-controls.css:36-38`、`composer/25-todo.css:17-19`），**本条规则用 `.henira-app .henira-goal-dock button.henira-goal-iconbtn`（0,3,1）稳压基线**，不依赖样式表导入顺序。教训归类：**没取证**（本仓按钮基线与 dsh 形状层都未取证就落码）。
+
 - **会话目标条** = `composer.dock` 第三官方条目（order 5，排队面板之下、最贴输入卡）——dsh `conversation.input.dock`（ui-goal `GoalBar.tsx:134-173`，order 10）行为层同形：goal 靶心图标 + 相位标签（进行中 / **待点火**（active+disarmed 单独文案——重启不复活的 UI 面）/ 已暂停 / 已阻塞）+ **目标全文**（截断，title 带阻塞原因）+ 三图标钮：**✎ 编辑**（条内 inline 改目标文本，Enter 保存 / Esc 取消）/ **🗑 放弃**（confirm 守卫）/ **⏯ 暂停恢复单钮**（armed→暂停、其余→恢复；activation 未到时 disabled）[dsh] `GoalBar.tsx:43-173`；
 - **complete 不渲染条**（完成即消失；无目标 / 插件缺席同样不渲染）[dsh] `GoalBar.tsx:87`——v1.1 的「complete 横幅摘要收展」作废；
 - **轮数不上条**（N/M 轮只随 goal-round 提示与模型回执出现）[dsh] `GoalBar.tsx:30-41`——v1.1 的「第 N/M 轮」文案作废；
@@ -156,6 +162,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 | 8 | pause 不中止在跑的 goal-round 回合（armed 已失、跑完即停） | dsh 有 host-pause abort（driver index.ts:308-311）；本仓 interrupt = 冻结队列语义不同，中止需新缝，v1 挂账 |
 | 9 | 无 wrapup 收尾注入、无 command-goal 命令件、无 queue-failed/prompt-rejected 引擎 block | 终局后无下一轮；命令与队列失败面属 dsh followup inbox 特有，本仓队列语义不同 |
 | 10 | 驱动单件化：goal 服务 / 工具 / 驱动器归并 `plugin-goal` 单件（dsh 四件） | D-049 按族分包判据——goal 无跨包消费者（server 端点经 goal 服务槽），单件先例 = todo |
+| 11 | 阻塞原因内联进目标全文 + 相位标签取告警色 | dsh 只把阻塞原因放 `title` 提示、条身不着色（`GoalBar.tsx:130,136`）；本仓条上直接可读（截图复盘时用户不必 hover），语义色只用相位标签一处 |
 
 ## 10. 测试判据（映射 roadmap M5）
 

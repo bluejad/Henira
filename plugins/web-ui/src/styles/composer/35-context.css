@@ -220,76 +220,112 @@
   background: color-mix(in srgb, currentcolor 12%, transparent);
 }
 
-/* 会话目标条（goal 批 2026-12-14，goal.md §8）：composer.dock 第三条目（order 5，
-   排队面板之下、最贴输入卡）——dsh ui-goal GoalBar 行为层同形：goal 图标 + 相位标签 +
-   目标全文（截断）+ ✎ 编辑 / 🗑 放弃 / ⏯ 暂停恢复三图标钮；complete 不渲染条。 */
+/* 会话目标条（goal 批 2026-12-14，goal.md §8 v1.3）：composer.dock 第三条目（order 5，
+   排队面板之下、最贴输入卡）——dsh ui-goal GoalBar 形状层同形（GoalBar.module.css:19-132）：
+   36px 高独立卡（border 0 + 浮起影 + 卡面底，与输入卡同族）、左内衬 12px / 右 5px、
+   元素间距 10px、相位标签 13/24 medium 主文字、目标全文 13/20 次要文字单行截断、
+   动作区间距 8px、28×28 纯圆图标钮（透明底无边框，hover 才出底色）。
+   ⚠ 按钮规则必须带 `.henira-app button.` 前缀：全局基线 `.henira-app button`
+   （06-controls.css:2，0,2,1）会压掉无前缀的 (0,1,0) 规则 → 渲染成「素框灰方块」
+   （v1.2 实拍事故；同款坑注释见 06-controls.css:36-38 与 25-todo.css:17-19）。
+   此处用 `.henira-app .henira-goal-dock button.x`（0,3,1）稳压基线，不依赖导入顺序。 */
 .henira-goal-dock {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  margin-bottom: var(--henira-space-2);
-  padding: 4px 6px 4px 10px;
-  border: 1px solid var(--henira-border);
-  border-radius: var(--henira-radius);
-  background: var(--henira-card-surface);
-  font-size: var(--henira-fs-sm);
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  margin: 0 0 var(--henira-space-2);
+  padding: 4px 5px 4px 12px;
+  border: 0; /* 面不靠描边（dsh .bar border:0；本仓 token 注释同款「面不靠描边」） */
+  border-radius: var(--henira-radius-lg);
+  background: var(--henira-card-bg);
+  box-shadow: var(--henira-shadow-composer); /* 与输入卡同档浮起影（一条栈里的卡读作一族） */
 }
-.henira-goal-dock[data-phase="blocked"] {
-  border-color: var(--henira-warn-text);
+/* 编辑态：条身随草稿长高，动作钮贴末行（dsh .editBar:89-96） */
+.henira-goal-dock[data-editing="true"] {
+  height: auto;
+  min-height: 36px;
+  align-items: flex-end;
+}
+/* 深色主题：暗底上阴影等于不存在——浮起改由「面提亮一档 + 发丝边」给（25-todo.css:46-52 同款） */
+.henira-app[data-theme="dark"] .henira-goal-dock {
+  background: color-mix(in srgb, var(--henira-text) 9%, var(--henira-bg));
+  border: 1px solid var(--henira-border);
+  box-shadow: var(--henira-shadow-composer);
 }
 .henira-goal-glyph {
   display: inline-flex;
   flex: none;
-  color: var(--henira-text-subtle);
+  color: var(--henira-text-subtlest);
 }
+/* 相位标签：13/24 medium 主文字（dsh .label:56-62——与 Todo/Queue 卡标题同族） */
 .henira-goal-phase {
   flex: none;
+  font-size: var(--henira-fs-md);
+  line-height: 24px;
   font-weight: 500;
-  color: var(--henira-text);
+  color: var(--henira-text-strong);
+}
+/* 阻塞态：语义色只落在相位标签一处（条身不着色——差异登记 §9-11） */
+.henira-goal-dock[data-phase="blocked"] .henira-goal-phase {
+  color: var(--henira-warn-text);
 }
 .henira-goal-objective {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  font-size: var(--henira-fs-md);
+  line-height: 20px;
   color: var(--henira-text-subtle);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.henira-goal-edit {
+.henira-app .henira-goal-dock input.henira-goal-edit {
   flex: 1;
   min-width: 0;
-  padding: 2px 4px;
+  height: 28px;
+  padding: 0 var(--henira-space-2);
   border: 1px solid var(--henira-border);
   border-radius: var(--henira-radius);
   background: transparent;
   color: var(--henira-text);
-  font-size: var(--henira-fs-sm);
+  font: inherit;
+  font-size: var(--henira-fs-md);
 }
 .henira-goal-actions {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--henira-space-2); /* dsh .actions gap 8px */
   flex: none;
 }
-.henira-goal-iconbtn {
+/* 图标钮：28×28 纯圆、透明底无边框（dsh .iconBtn:107-120） */
+.henira-app .henira-goal-dock button.henira-goal-iconbtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: transparent;
-  color: var(--henira-text-subtle);
+  color: var(--henira-text-subtlest);
   cursor: pointer;
 }
-.henira-goal-iconbtn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--henira-text) 10%, transparent);
-  color: var(--henira-text);
+@media (hover: hover) {
+  .henira-app .henira-goal-dock button.henira-goal-iconbtn:hover:not(:disabled) {
+    background: var(--henira-surface-hover);
+    color: var(--henira-text);
+  }
 }
-.henira-goal-iconbtn:disabled {
+.henira-app .henira-goal-dock button.henira-goal-iconbtn:focus-visible {
+  outline: 1px solid var(--henira-info-text);
+  outline-offset: 0;
+}
+.henira-app .henira-goal-dock button.henira-goal-iconbtn:disabled {
   opacity: 0.4;
   cursor: default;
 }

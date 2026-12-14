@@ -142,7 +142,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
             setEditing(true);
           }}
         >
-          <PencilGlyph size={13} />
+          <PencilGlyph size={14} />
         </button>
         <button
           type="button"
@@ -156,7 +156,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
             }
           }}
         >
-          <TrashGlyph size={13} />
+          <TrashGlyph size={14} />
         </button>
         <button
           type="button"
@@ -170,7 +170,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
             );
           }}
         >
-          {resume ? <PlayGlyph size={13} /> : <PauseGlyph size={13} />}
+          {resume ? <PlayGlyph size={14} /> : <PauseGlyph size={14} />}
         </button>
       </div>
     </div>
