@@ -108,6 +108,34 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         }
         return worker(entry);
       };
+      /** 余量重算并广播（压缩后刷新入口）：取账本最近一条 request/header 的模型重算读数。
+       *  手动压缩不走 step 路径——step.ts 的 setReading 只在 pre-step 换过表面时触发，压缩项
+       *  跑完若不在补一次，UI 会一直显示压缩前的用量直到下一回合（2026-12-14 活体实锚：
+       *  compaction/end.after=42676，快照仍报 323606，下一回合才变）。 */
+      const refreshContextReading = async (): Promise<void> => {
+        const session = cx.get("session");
+        const events = session.events();
+        let model: string | undefined;
+        for (let index = events.length - 1; index >= 0; index -= 1) {
+          const event = events[index];
+          if (event?.type !== "request/header") continue;
+          const value = (event.data as { model?: unknown }).model;
+          if (typeof value === "string" && value !== "") {
+            model = value;
+            break;
+          }
+        }
+        if (model === undefined) return;
+        const modelConfig = await cx.get("config").model(model);
+        const measured = meter.peek({
+          events,
+          surface: session.deriveSurface(),
+          tools: cx.get("tools").project(),
+          modelConfig,
+          model,
+        });
+        meter.setReading(measured.reading);
+      };
       /** promote 抢占的 abort 标记（标记位见 promoteArmed——reason 会被收尾兜底 abort
        * 覆盖不可作判据；常量保留给 abort 调用本身，语义自文档） */
       const PROMOTE_ABORT_REASON = "queue-promote";
@@ -222,6 +250,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               broadcastQueue();
               return;
             }
+            await refreshContextReading(); // 压缩改写了表面：余量入口立即跟上，不等下一回合
             continue;
           }
           yield* executeTurn(
@@ -475,28 +504,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           // 一次请求的模型查窗口，与按消息归属模型的参照同规）；无 header（从未请求）
           // 或模型配置查不到时不建读数——余量入口保持空，不显示假数字
           if (meter.reading() !== undefined) return;
-          const session = cx.get("session");
-          const events = session.events();
-          let model: string | undefined;
-          for (let index = events.length - 1; index >= 0; index -= 1) {
-            const event = events[index];
-            if (event?.type !== "request/header") continue;
-            const value = (event.data as { model?: unknown }).model;
-            if (typeof value === "string" && value !== "") {
-              model = value;
-              break;
-            }
-          }
-          if (model === undefined) return;
-          const modelConfig = await cx.get("config").model(model);
-          const measured = meter.peek({
-            events,
-            surface: session.deriveSurface(),
-            tools: cx.get("tools").project(),
-            modelConfig,
-            model,
-          });
-          meter.setReading(measured.reading);
+          await refreshContextReading();
         },
 
         isBusy() {

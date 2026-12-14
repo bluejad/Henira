@@ -882,6 +882,25 @@ describe("队列意图分型（D-092：手动压缩与消息同一条 FIFO）", 
     await harness.dispose();
   });
 
+  it("手动压缩完成后立即广播新余量（压缩项不走 step 路径，须补一次 peek）", async () => {
+    const { harness, ctx, loop } = await startedLoop([
+      [mockText("hi"), mockUsage(USAGE), mockFinish("stop")],
+    ]);
+    const compactApi = compactQueue(loop);
+    const readings: number[] = [];
+    ctx.events.on("context/changed", (payload: unknown) => {
+      readings.push((payload as { context: { used: number } }).context.used);
+    });
+    await collect(loop.run("第一回合"));
+    const before = readings.length;
+    expect(before).toBeGreaterThan(0); // 回合内每步 measure 都广播
+    compactApi.registerCompactWorker(async () => "completed");
+    await compactApi.enqueueCompact();
+    // 修复前：压缩项跑完不重算 → UI 一直显示压缩前用量，直到下一回合才有新读数
+    await waitUntil(() => readings.length > before);
+    await harness.dispose();
+  });
+
   it("忙时压缩排到队尾；压缩中再发的消息排在压缩之后（严格 FIFO）", async () => {
     const { harness, loop } = await startedLoop(["hang"]);
     const compactApi = compactQueue(loop);
