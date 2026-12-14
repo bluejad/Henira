@@ -220,71 +220,144 @@
   background: color-mix(in srgb, currentcolor 12%, transparent);
 }
 
-/* 会话目标条（goal 批 2026-12-14，goal.md §8 v1.3）：composer.dock 第三条目（order 5，
-   排队面板之下、最贴输入卡）——dsh ui-goal GoalBar 形状层同形（GoalBar.module.css:19-132）：
-   36px 高独立卡（border 0 + 浮起影 + 卡面底，与输入卡同族）、左内衬 12px / 右 5px、
-   元素间距 10px、相位标签 13/24 medium 主文字、目标全文 13/20 次要文字单行截断、
-   动作区间距 8px、28×28 纯圆图标钮（透明底无边框，hover 才出底色）。
-   ⚠ 按钮规则必须带 `.henira-app button.` 前缀：全局基线 `.henira-app button`
-   （06-controls.css:2，0,2,1）会压掉无前缀的 (0,1,0) 规则 → 渲染成「素框灰方块」
-   （v1.2 实拍事故；同款坑注释见 06-controls.css:36-38 与 25-todo.css:17-19）。
-   此处用 `.henira-app .henira-goal-dock button.x`（0,3,1）稳压基线，不依赖导入顺序。 */
+/* 会话目标条（goal 批 2026-12-14，goal.md §8 v1.5）：composer.dock 第三条目（order 5，
+   排队面板之下、最贴输入卡）。v1.5 用户拍板：收拢形态 = **胶囊**（TodoDock 25-todo.css
+   同构，v1.3 的 36px 独立卡作废）——靶心 + 相位标签 + 目标文本截断 + 展开箭头，胶囊只读；
+   编辑/放弃/暂停恢复收进**向上弹面板**（disclosure：外点/Esc 收起，不遮输入区）。
+   相位语义色（todo 同款纪律）：进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn（告警）。
+   形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构。 */
 .henira-goal-dock {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 36px;
+  position: relative;
+  display: inline-flex; /* 宽度自适应——面板定位贴胶囊左缘，不贴全宽 dock 容器 */
   margin: 0 0 var(--henira-space-2);
-  padding: 4px 5px 4px 12px;
-  border: 0; /* 面不靠描边（dsh .bar border:0；本仓 token 注释同款「面不靠描边」） */
-  border-radius: var(--henira-radius-lg);
-  background: var(--henira-card-bg);
-  box-shadow: var(--henira-shadow-composer); /* 与输入卡同档浮起影（一条栈里的卡读作一族） */
 }
-/* 编辑态：条身随草稿长高，动作钮贴末行（dsh .editBar:89-96） */
-.henira-goal-dock[data-editing="true"] {
-  height: auto;
-  min-height: 36px;
-  align-items: flex-end;
+.henira-app .henira-goal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  max-width: 100%;
+  height: 30px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text);
+  background: var(--henira-card-bg);
+  border: none; /* 面不靠描边（自家视觉语言）；边界由底色 + 浮起影给出 */
+  border-radius: 9999px; /* 30px 高 + 9999px 圆角 = 两端纯半圆的椭圆 */
+  box-shadow: var(--henira-shadow-pop); /* 浮起（TodoDock 同款 chip 影） */
+  cursor: pointer;
+  text-align: left;
+}
+.henira-app .henira-goal-pill:hover {
+  background: var(--henira-surface-hover);
+}
+.henira-app .henira-goal-pill[aria-expanded="true"] {
+  background: var(--henira-surface);
+}
+.henira-app .henira-goal-pill:focus-visible {
+  outline: 1px solid var(--henira-info-text);
 }
 /* 深色主题：暗底上阴影等于不存在——浮起改由「面提亮一档 + 发丝边」给（25-todo.css:46-52 同款） */
-.henira-app[data-theme="dark"] .henira-goal-dock {
+.henira-app[data-theme="dark"] .henira-goal-pill {
   background: color-mix(in srgb, var(--henira-text) 9%, var(--henira-bg));
   border: 1px solid var(--henira-border);
   box-shadow: var(--henira-shadow-composer);
 }
+.henira-app[data-theme="dark"] .henira-goal-pill:hover,
+.henira-app[data-theme="dark"] .henira-goal-pill[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--henira-text) 13%, var(--henira-bg));
+  border-color: var(--henira-border-strong);
+}
 .henira-goal-glyph {
   display: inline-flex;
-  flex: none;
+  flex-shrink: 0;
   color: var(--henira-text-subtlest);
 }
-/* 相位标签：13/24 medium 主文字（dsh .label:56-62——与 Todo/Queue 卡标题同族） */
+/* 相位标签：13px medium；语义色按相位（v1.5——strong/次级/warn 三档，todo 家族纪律） */
 .henira-goal-phase {
-  flex: none;
+  flex-shrink: 0;
   font-size: var(--henira-fs-md);
-  line-height: 24px;
   font-weight: 500;
   color: var(--henira-text-strong);
 }
-/* 阻塞态：语义色只落在相位标签一处（条身不着色——差异登记 §9-11） */
+.henira-goal-dock[data-phase="paused"] .henira-goal-phase,
 .henira-goal-dock[data-phase="blocked"] .henira-goal-phase {
-  color: var(--henira-warn-text);
-}
-.henira-goal-objective {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--henira-fs-md);
-  line-height: 20px;
   color: var(--henira-text-subtle);
+}
+.henira-goal-dock[data-phase="blocked"] .henira-goal-phase {
+  color: var(--henira-warn-text); /* 阻塞 = 告警（warn 语义分工；goal blocked 本就是告警） */
+}
+.henira-goal-pill-text {
+  min-width: 0;
+  max-width: 38ch; /* 目标常长句——比 todo 的 46ch 收一档，胶囊不横霸输入区 */
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--henira-text-muted);
 }
-.henira-app .henira-goal-dock input.henira-goal-edit {
+.henira-goal-dock[data-phase="blocked"] .henira-goal-pill-text {
+  color: var(--henira-warn-text);
+}
+.henira-goal-pill-caret {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--henira-text-subtlest);
+  transition: transform 0.12s ease;
+}
+.henira-app .henira-goal-pill[aria-expanded="true"] .henira-goal-pill-caret {
+  transform: rotate(180deg);
+}
+/* ── 面板：向上弹（absolute bottom:100%，贴胶囊左缘；25-todo.css:115-131 同基调）── */
+.henira-goal-panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 65;
+  width: max-content; /* 随内容生长，不早收 */
+  min-width: 340px;
+  max-width: min(520px, 70vw);
+  padding: var(--henira-space-2);
+  background: var(--henira-card-surface); /* 主题面色（浅色暖灰 / 深色 #1f1f1f） */
+  color: var(--henira-text);
+  border: 1px solid var(--henira-border-strong);
+  border-radius: var(--henira-radius-card);
+  box-shadow: var(--henira-shadow-pop);
+  animation: henira-goal-panel-in 0.12s ease;
+}
+.henira-app[data-theme="dark"] .henira-goal-panel {
+  background: color-mix(in srgb, var(--henira-text) 7%, var(--henira-bg));
+  box-shadow: var(--henira-shadow-pop);
+}
+/* 目标全文：面板内可换行（胶囊截断的完整版） */
+.henira-goal-fulltext {
+  font-size: var(--henira-fs-base);
+  line-height: 20px;
+  color: var(--henira-text);
+  overflow-wrap: anywhere;
+}
+/* 阻塞原因行：告警语义（role=alert 由组件给） */
+.henira-goal-blocked {
+  margin-top: var(--henira-space-1);
+  font-size: var(--henira-fs-sm);
+  line-height: 18px;
+  color: var(--henira-warn-text);
+  overflow-wrap: anywhere;
+}
+/* 动作行 / 编辑行：面板底部一条 */
+.henira-goal-actions,
+.henira-goal-edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-1);
+  margin-top: var(--henira-space-2);
+  padding-top: var(--henira-space-2);
+  border-top: 1px solid var(--henira-border);
+}
+.henira-goal-edit-row .henira-goal-edit {
   flex: 1;
   min-width: 0;
+}
+.henira-app .henira-goal-dock input.henira-goal-edit {
   height: 28px;
   padding: 0 var(--henira-space-2);
   border: 1px solid var(--henira-border);
@@ -292,40 +365,23 @@
   background: transparent;
   color: var(--henira-text);
   font: inherit;
-  font-size: var(--henira-fs-md);
+  font-size: var(--henira-fs-base);
 }
-.henira-goal-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--henira-space-2); /* dsh .actions gap 8px */
-  flex: none;
-}
-/* 图标钮：28×28 纯圆、透明底无边框（dsh .iconBtn:107-120） */
-.henira-app .henira-goal-dock button.henira-goal-iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--henira-text-subtlest);
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .henira-app .henira-goal-dock button.henira-goal-iconbtn:hover:not(:disabled) {
-    background: var(--henira-surface-hover);
-    color: var(--henira-text);
+@keyframes henira-goal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
-.henira-app .henira-goal-dock button.henira-goal-iconbtn:focus-visible {
-  outline: 1px solid var(--henira-info-text);
-  outline-offset: 0;
-}
-.henira-app .henira-goal-dock button.henira-goal-iconbtn:disabled {
-  opacity: 0.4;
-  cursor: default;
+@media (prefers-reduced-motion: reduce) {
+  .henira-goal-panel {
+    animation: none;
+  }
+  .henira-goal-pill-caret {
+    transition: none;
+  }
 }

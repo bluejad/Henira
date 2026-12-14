@@ -7170,7 +7170,7 @@ describe("TodoDock（任务进度条）", () => {
 
 // ── GoalDock（会话目标条：composer.dock 第三官方条目，goal 批 / dsh ui-goal GoalBar
 //    行为层同形：相位标签 + 目标全文 + ✎/🗑/⏯ 三钮；complete 不渲染；轮数不上条）──
-describe("GoalDock（会话目标条）", () => {
+describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
   const goalState = (over: Partial<GoalBanner> = {}): GoalBanner => ({
     goalId: "g-1",
     revision: 1,
@@ -7197,8 +7197,13 @@ describe("GoalDock（会话目标条）", () => {
       },
     } as unknown as Partial<WebPartContext>);
   }
+  const pill = (c: HTMLElement) => c.querySelector(".henira-goal-pill") as HTMLButtonElement;
+  const openPanel = (c: HTMLElement) => {
+    fireEvent.click(pill(c));
+    return c.querySelector(".henira-goal-panel") as HTMLElement;
+  };
 
-  it("无目标 / complete 不渲染（dsh 同款：完成即无条，账本留档不变）", () => {
+  it("无目标 / complete 不渲染（完成即无胶囊，账本留档不变）", () => {
     expect(render(<GoalDock {...goalCtx(undefined)} />).container.textContent).toBe("");
     expect(
       render(<GoalDock {...goalCtx(goalState({ phase: "complete", activation: "disarmed" }))} />)
@@ -7206,30 +7211,34 @@ describe("GoalDock（会话目标条）", () => {
     ).toBe("");
   });
 
-  it("active+armed：「进行中」+ 目标全文 + 三钮；轮数不上条（dsh 同款）", () => {
+  it("胶囊只读：相位标签 + 截断文本 + 展开箭头，无行级动作钮（v1.5 拍板）", () => {
     const { container } = render(<GoalDock {...goalCtx(goalState())} />);
-    const text = container.textContent ?? "";
-    expect(text).toContain(t("goal.phase.active"));
-    expect(text).toContain("把 X 迁移完并全量过测");
-    expect(text).not.toContain("2/256");
-    expect(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="' + t("goal.action.clear") + '"]')).not.toBeNull();
-    expect(container.querySelector('[aria-label="' + t("goal.action.pause") + '"]')).not.toBeNull();
+    const p = pill(container);
+    expect(p).not.toBeNull();
+    expect(p.getAttribute("aria-expanded")).toBe("false");
+    expect(container.textContent).toContain(t("goal.phase.active"));
+    expect(container.textContent).toContain("把 X 迁移完并全量过测");
+    // 只读：胶囊上没有任何动作钮（面板才有）
+    expect(container.querySelector(".henira-goal-actions")).toBeNull();
   });
 
-  it("active+disarmed：「待点火」+ 恢复钮（重启不复活的 UI 面——人类点火）", () => {
+  it("点开面板：aria-expanded=true + 目标全文 + 三动作钮；再点收起", () => {
+    const { container } = render(<GoalDock {...goalCtx(goalState())} />);
+    expect(container.querySelector(".henira-goal-panel")).toBeNull();
+    fireEvent.click(pill(container));
+    const panel = container.querySelector(".henira-goal-panel") as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(pill(container).getAttribute("aria-expanded")).toBe("true");
+    expect(panel.textContent).toContain("把 X 迁移完并全量过测");
+    for (const key of ["goal.action.edit", "goal.action.clear", "goal.action.pause"]) {
+      expect(panel.querySelector(`[aria-label="${t(key)}"]`)).not.toBeNull();
+    }
+    fireEvent.click(pill(container));
+    expect(container.querySelector(".henira-goal-panel")).toBeNull();
+  });
+
+  it("blocked：胶囊与相位取告警语义，面板带原因行（role=alert）", () => {
     const { container } = render(
-      <GoalDock {...goalCtx(goalState({ activation: "disarmed" }))} />,
-    );
-    expect(container.textContent).toContain(t("goal.phase.active.disarmed"));
-    expect(container.querySelector('[aria-label="' + t("goal.action.resume") + '"]')).not.toBeNull();
-  });
-
-  it("paused：「已暂停」+ 恢复钮；blocked：原因随目标全文展示", () => {
-    const paused = render(<GoalDock {...goalCtx(goalState({ phase: "paused", activation: "disarmed" }))} />);
-    expect(paused.container.textContent).toContain(t("goal.phase.paused"));
-    expect(paused.container.querySelector('[aria-label="' + t("goal.action.resume") + '"]')).not.toBeNull();
-    const blocked = render(
       <GoalDock
         {...goalCtx(
           goalState({
@@ -7240,63 +7249,98 @@ describe("GoalDock（会话目标条）", () => {
         )}
       />,
     );
-    expect(blocked.container.textContent).toContain(t("goal.phase.blocked"));
-    expect(blocked.container.textContent).toContain("预算耗尽");
+    expect(container.querySelector(".henira-goal-dock[data-phase='blocked']")).not.toBeNull();
+    const panel = openPanel(container);
+    const alert = panel.querySelector("[role='alert']");
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain("预算耗尽");
   });
 
-  it("编辑：✎ 进 inline 输入，Enter 保存调 goalEdit(新文本)", async () => {
+  it("待点火（active+disarmed）：面板恢复钮；暂停钮调 goalPause、恢复钮调 goalResume", async () => {
+    const pause = vi.fn(async () => true);
+    const armed = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
+    fireEvent.click(
+      openPanel(armed.container).querySelector('[aria-label="' + t("goal.action.pause") + '"]')!,
+    );
+    await waitFor(() => expect(pause).toHaveBeenCalled());
+    cleanup();
+    const resume = vi.fn(async () => true);
+    const disarmed = render(
+      <GoalDock {...goalCtx(goalState({ activation: "disarmed" }), { goalResume: resume })} />,
+    );
+    expect(disarmed.container.textContent).toContain(t("goal.phase.active.disarmed"));
+    fireEvent.click(
+      openPanel(disarmed.container).querySelector('[aria-label="' + t("goal.action.resume") + '"]')!,
+    );
+    await waitFor(() => expect(resume).toHaveBeenCalled());
+  });
+
+  it("client 缺方法 = 对应钮禁用（能力查询纪律）", () => {
+    const { container } = render(
+      <GoalDock {...goalCtx(goalState(), { goalEdit: undefined, goalPause: undefined })} />,
+    );
+    const panel = openPanel(container);
+    expect(
+      (panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(
+      (panel.querySelector('[aria-label="' + t("goal.action.pause") + '"]') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(
+      (panel.querySelector('[aria-label="' + t("goal.action.clear") + '"]') as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("编辑：✎ 进面板内 inline 输入，Enter 保存调 goalEdit；Esc 只取消编辑不收面板", async () => {
     const edit = vi.fn(async () => true);
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
-    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    const panel = openPanel(container);
+    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
     const input = container.querySelector(".henira-goal-edit") as HTMLInputElement;
     expect(input).not.toBeNull();
     expect(input.value).toBe("把 X 迁移完并全量过测"); // 草稿 = 当前目标全文（dsh 同款）
     fireEvent.change(input, { target: { value: "改后的目标" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(edit).toHaveBeenCalledWith("s-1", "改后的目标"));
+    // 保存成功 → 回展示态（面板仍在）
+    await waitFor(() => expect(container.querySelector(".henira-goal-edit")).toBeNull());
+    expect(container.querySelector(".henira-goal-panel")).not.toBeNull();
+    // 再进编辑 → Esc 取消编辑：输入框退场、面板不关（dismiss 在编辑态不生效）
+    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    const input2 = container.querySelector(".henira-goal-edit") as HTMLInputElement;
+    fireEvent.keyDown(input2, { key: "Escape" });
+    expect(container.querySelector(".henira-goal-edit")).toBeNull();
+    expect(container.querySelector(".henira-goal-panel")).not.toBeNull();
   });
 
-  it("暂停钮调 goalPause；恢复钮调 goalResume；client 缺方法 = 对应钮禁用", async () => {
-    const pause = vi.fn(async () => true);
-    const resume = vi.fn(async () => true);
-    const armed = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
-    fireEvent.click(armed.container.querySelector('[aria-label="' + t("goal.action.pause") + '"]')!);
-    await waitFor(() => expect(pause).toHaveBeenCalled());
-    cleanup();
-    const disarmed = render(
-      <GoalDock {...goalCtx(goalState({ activation: "disarmed" }), { goalResume: resume })} />,
-    );
-    fireEvent.click(disarmed.container.querySelector('[aria-label="' + t("goal.action.resume") + '"]')!);
-    await waitFor(() => expect(resume).toHaveBeenCalled());
-    cleanup();
-    const noClient = render(<GoalDock {...goalCtx(goalState(), { goalPause: undefined })} />);
-    const pauseBtn = noClient.container.querySelector(
-      '[aria-label="' + t("goal.action.pause") + '"]',
-    ) as HTMLButtonElement;
-    expect(pauseBtn.disabled).toBe(true);
+  it("goalId 变化重置面板态（编辑草稿 + 展开态一并作废——防旧草稿写进新目标）", () => {
+    const { container, rerender } = render(<GoalDock {...goalCtx(goalState())} />);
+    const panel = openPanel(container);
+    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    expect(container.querySelector(".henira-goal-edit")).not.toBeNull();
+    rerender(<GoalDock {...goalCtx(goalState({ goalId: "g-2", text: "新目标" }))} />);
+    expect(container.querySelector(".henira-goal-edit")).toBeNull();
+    expect(container.querySelector(".henira-goal-panel")).toBeNull(); // 展开态一并作废
+    expect(pill(container).getAttribute("aria-expanded")).toBe("false");
+    expect(container.textContent).toContain("新目标");
   });
 
-  it("放弃带 confirm 守卫调 goalClear", async () => {
+  it("放弃带 confirm 守卫调 goalClear（面板内）", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const clear = vi.fn(async () => true);
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalClear: clear })} />);
-    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.clear") + '"]')!);
+    fireEvent.click(
+      openPanel(container).querySelector('[aria-label="' + t("goal.action.clear") + '"]')!,
+    );
     await waitFor(() => expect(clear).toHaveBeenCalled());
     expect(confirm).toHaveBeenCalled();
     confirm.mockRestore();
   });
 
-  it("goalId 变化重置编辑态（评审批 M-10：旧草稿 Enter 不得写到新目标上）", () => {
-    const { container, rerender } = render(<GoalDock {...goalCtx(goalState())} />);
-    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
-    expect(container.querySelector(".henira-goal-edit")).not.toBeNull();
-    // 换目标身份（clear/complete/重建）——编辑态必须退场，回到展示条
-    rerender(<GoalDock {...goalCtx(goalState({ goalId: "g-2", text: "新目标" }))} />);
-    expect(container.querySelector(".henira-goal-edit")).toBeNull();
-    expect(container.textContent).toContain("新目标");
-  });
-
-  it("pendingRef 双击去重（评审批 M-10）：慢动作解析期间连点只提交一次", async () => {
+  it("pendingRef 双击去重：慢动作解析期间连点只提交一次", async () => {
     let release!: (v: boolean) => void;
     const pause = vi.fn(
       () =>
@@ -7305,7 +7349,9 @@ describe("GoalDock（会话目标条）", () => {
         }),
     );
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
-    const btn = container.querySelector('[aria-label="' + t("goal.action.pause") + '"]')!;
+    const btn = openPanel(container).querySelector(
+      '[aria-label="' + t("goal.action.pause") + '"]',
+    )!;
     fireEvent.click(btn);
     fireEvent.click(btn); // 同渲染窗口第二击——ref 关掉
     fireEvent.click(btn);

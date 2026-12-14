@@ -1,15 +1,20 @@
-// 官方件：会话目标条（list 槽 composer.dock 第三条目，goal 批 2026-12-14——dsh ui-goal
-// GoalBar 行为层同形：输入框上方常驻条 + ✎ 编辑 / 🗑 放弃 / ⏯ 暂停恢复三图标钮）。
-// 数据 = SessionState.goal（活态投影——plugin-goal 广播 goal/changed，宿主桥进 state.updated；
-// activation 在投影里，armed =「进行中」、disarmed =「待点火」——重启不复活的 UI 面）。
-// dsh 同款纪律：complete 不渲染条（完成即消失，账本留档不变）；条上不显示轮数（模型回执
-// 才有）；创建不在这里（模型工具 create_goal，UI 命令挂账 goal.md §11）；pendingRef 防连点；
-// goalId 变化重置本地编辑态（防旧草稿 Enter 写到新目标上）。
+// 官方件：会话目标条（list 槽 composer.dock 第三条目，goal 批 2026-12-14；
+// v1.5 用户拍板——收拢形态改**胶囊**（TodoDock 同构），v1.3 的 36px 独立卡作废：
+// 胶囊平时只读（靶心 + 相位标签 + 目标文本截断 + 展开箭头），编辑/放弃/暂停恢复
+// 收进向上弹面板（disclosure：role=group 不接管焦点、外点/Esc 收起——输入区在页面
+// 底部，向上弹不遮输入区）。形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13，
+// composer.dock 三件形态统一），行为层不变：相位标签矩阵（active+disarmed=「待点火」
+// ——重启不复活的 UI 面）、complete 不渲染、pendingRef 防连点、goalId 变化重置面板态
+// （编辑草稿与展开态一并作废——防旧草稿 Enter 写到新目标上）、放弃 confirm 守卫。
+// 数据 = SessionState.goal（活态投影——plugin-goal 广播 goal/changed，宿主桥进
+// state.updated；armed=「进行中」、disarmed=「待点火」）。
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { GoalBanner as GoalBannerState } from "@henira/protocol";
 import type { WebPart, WebPartContext } from "../types.js";
+import { useDismiss } from "./dropdown.js";
 import {
+  CaretDownGlyph,
   CheckGlyph,
   PencilGlyph,
   PauseGlyph,
@@ -33,14 +38,21 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
     (): GoalBannerState | undefined => ctx.store.getSession(ctx.sessionId).state.goal,
     () => undefined,
   );
+  const panelId = useId();
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  // 编辑态不挂 dismiss：Esc 只取消编辑（dsh 同款），不连面板一起收
+  useDismiss(open && !editing, wrapRef, () => setOpen(false));
   const goalId = goal?.goalId;
-  // 新目标身份（clear / complete / 换目标）重置本地编辑态（dsh GoalBar:53-58 同款）
+  // 新目标身份（clear / complete / 换目标）重置面板态：编辑草稿 + 展开态一并作废
+  // （dsh GoalBar:53-58 编辑态纪律的超集——面板是本仓自造面，一并重置才不漏旧状态）
   useEffect(() => {
     setEditing(false);
+    setOpen(false);
   }, [goalId]);
   if (goal === undefined || ctx.sessionId === null) return null;
   if (goal.phase === "complete") return null;
@@ -60,6 +72,11 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const canClear = ctx.client.goalClear !== undefined;
   const resume = goal.phase !== "active" || goal.activation === "disarmed";
   const canToggle = resume ? ctx.client.goalResume !== undefined : ctx.client.goalPause !== undefined;
+  const blockedReason = goal.phase === "blocked" ? goal.blockedReason?.message : undefined;
+  const label = phaseLabel(goal, ctx.t);
+  const pillText = blockedReason !== undefined ? `${goal.text} · ${blockedReason}` : goal.text;
+  // aria-label 带可见上下文（todo 同款）：只写「展开/收起」会让屏读用户丢失全部信息
+  const pillLabel = `${ctx.t(open ? "goal.pill.collapse" : "goal.pill.expand")}：${label} ${goal.text}`;
 
   const saveEdit = (): void => {
     const text = draft.trim();
@@ -71,108 +88,118 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
     });
   };
 
-  if (editing) {
-    return (
-      <div className="henira-goal-dock" data-goal-bar data-editing={true}>
+  return (
+    <div className="henira-goal-dock" data-goal-bar data-phase={goal.phase} ref={wrapRef}>
+      <button
+        type="button"
+        className="henira-goal-pill"
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label={pillLabel}
+        title={blockedReason !== undefined ? `${ctx.t("goal.phase.blocked")}：${blockedReason}` : goal.text}
+        onClick={() => setOpen((v) => !v)}
+      >
         <span className="henira-goal-glyph" aria-hidden={true}>
           <TargetGlyph size={14} />
         </span>
-        <input
-          className="henira-goal-edit"
-          value={draft}
-          autoFocus={true}
-          aria-label={ctx.t("goal.action.edit")}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") saveEdit();
-            if (e.key === "Escape") setEditing(false);
-          }}
-        />
-        <div className="henira-goal-actions">
-          <button
-            type="button"
-            className="henira-goal-iconbtn"
-            disabled={pending || draft.trim() === ""}
-            aria-label={ctx.t("goal.action.save")}
-            title={ctx.t("goal.action.save")}
-            onClick={saveEdit}
-          >
-            <CheckGlyph size={14} />
-          </button>
-          <button
-            type="button"
-            className="henira-goal-iconbtn"
-            disabled={pending}
-            aria-label={ctx.t("goal.action.cancel")}
-            title={ctx.t("goal.action.cancel")}
-            onClick={() => setEditing(false)}
-          >
-            <XGlyph size={14} />
-          </button>
+        <span className="henira-goal-phase">{label}</span>
+        <span className="henira-goal-pill-text">{pillText}</span>
+        <span className="henira-goal-pill-caret" aria-hidden={true}>
+          <CaretDownGlyph size={11} />
+        </span>
+      </button>
+      {open ? (
+        // role=group 而非 dialog：胶囊的展开体（disclosure）——不接管焦点、不做模态（todo 同款）
+        <div className="henira-goal-panel" id={panelId} role="group" aria-label={ctx.t("goal.panel")}>
+          {editing ? (
+            <div className="henira-goal-edit-row">
+              <input
+                className="henira-goal-edit"
+                value={draft}
+                autoFocus={true}
+                aria-label={ctx.t("goal.action.edit")}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveEdit();
+                  if (e.key === "Escape") setEditing(false);
+                }}
+              />
+              <button
+                type="button"
+                className="henira-iconbtn"
+                disabled={pending || draft.trim() === ""}
+                aria-label={ctx.t("goal.action.save")}
+                title={ctx.t("goal.action.save")}
+                onClick={saveEdit}
+              >
+                <CheckGlyph size={14} />
+              </button>
+              <button
+                type="button"
+                className="henira-iconbtn"
+                disabled={pending}
+                aria-label={ctx.t("goal.action.cancel")}
+                title={ctx.t("goal.action.cancel")}
+                onClick={() => setEditing(false)}
+              >
+                <XGlyph size={14} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="henira-goal-fulltext">{goal.text}</div>
+              {blockedReason !== undefined ? (
+                <div className="henira-goal-blocked" role="alert">
+                  {ctx.t("goal.phase.blocked")}：{blockedReason}
+                </div>
+              ) : null}
+              <div className="henira-goal-actions">
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  disabled={pending || !canEdit}
+                  aria-label={ctx.t("goal.action.edit")}
+                  title={ctx.t("goal.action.edit")}
+                  onClick={() => {
+                    setDraft(goal.text);
+                    setEditing(true);
+                  }}
+                >
+                  <PencilGlyph size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  disabled={pending || !canClear}
+                  aria-label={ctx.t("goal.action.clear")}
+                  title={`${ctx.t("goal.action.clear")}（${ctx.t("goal.clear.confirm")}）`}
+                  onClick={() => {
+                    if (window.confirm(ctx.t("goal.clear.confirm"))) {
+                      run(async () => ctx.client.goalClear!(sessionId));
+                    }
+                  }}
+                >
+                  <TrashGlyph size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="henira-iconbtn"
+                  disabled={pending || !canToggle}
+                  aria-label={resume ? ctx.t("goal.action.resume") : ctx.t("goal.action.pause")}
+                  title={resume ? ctx.t("goal.action.resume") : ctx.t("goal.action.pause")}
+                  onClick={() => {
+                    run(async () =>
+                      resume ? ctx.client.goalResume!(sessionId) : ctx.client.goalPause!(sessionId),
+                    );
+                  }}
+                >
+                  {resume ? <PlayGlyph size={14} /> : <PauseGlyph size={14} />}
+                </button>
+              </div>
+            </>
+          )}
         </div>
-      </div>
-    );
-  }
-
-  const blockedReason = goal.phase === "blocked" ? goal.blockedReason?.message : undefined;
-  const toggleLabel = resume ? ctx.t("goal.action.resume") : ctx.t("goal.action.pause");
-  return (
-    <div className="henira-goal-dock" data-goal-bar data-phase={goal.phase}>
-      <span className="henira-goal-glyph" aria-hidden={true}>
-        <TargetGlyph size={14} />
-      </span>
-      <span className="henira-goal-phase">{phaseLabel(goal, ctx.t)}</span>
-      <span
-        className="henira-goal-objective"
-        title={blockedReason !== undefined ? `${ctx.t("goal.phase.blocked")}：${blockedReason}` : goal.text}
-      >
-        {blockedReason !== undefined
-          ? `${goal.text} · ${blockedReason}`
-          : goal.text}
-      </span>
-      <div className="henira-goal-actions">
-        <button
-          type="button"
-          className="henira-goal-iconbtn"
-          disabled={pending || !canEdit}
-          aria-label={ctx.t("goal.action.edit")}
-          title={ctx.t("goal.action.edit")}
-          onClick={() => {
-            setDraft(goal.text);
-            setEditing(true);
-          }}
-        >
-          <PencilGlyph size={14} />
-        </button>
-        <button
-          type="button"
-          className="henira-goal-iconbtn"
-          disabled={pending || !canClear}
-          aria-label={ctx.t("goal.action.clear")}
-          title={`${ctx.t("goal.action.clear")}（${ctx.t("goal.clear.confirm")}）`}
-          onClick={() => {
-            if (window.confirm(ctx.t("goal.clear.confirm"))) {
-              run(async () => ctx.client.goalClear!(sessionId));
-            }
-          }}
-        >
-          <TrashGlyph size={14} />
-        </button>
-        <button
-          type="button"
-          className="henira-goal-iconbtn"
-          disabled={pending || !canToggle}
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={() => {
-            run(async () =>
-              resume ? ctx.client.goalResume!(sessionId) : ctx.client.goalPause!(sessionId),
-            );
-          }}
-        >
-          {resume ? <PlayGlyph size={14} /> : <PauseGlyph size={14} />}
-        </button>
-      </div>
+      ) : null}
     </div>
   );
 };

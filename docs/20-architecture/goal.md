@@ -132,6 +132,14 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 **v1.2（2026-12-14 活体对照修订——dsh ui-goal 包源码取证后重做，v1.1 的「compaction 横幅同形」设计作废：那是没看 UI 层就拍的形状，dsh 实际产品长这样）**：
 
+**v1.5（2026-12-14 用户拍板——条形改胶囊 + 面板，v1.3 的「36px 独立卡」形状作废）**：
+
+- **收拢形态 = 胶囊（pill）**，与 TodoDock 同构（用户拍板：「目标条胶囊平时只读，点开后弹面板」）：内容自适应宽度、9999px 圆角、浮起影，靶心图标 + 相位标签 + 目标文本（截断）+ 展开箭头；**胶囊只读**（无行级操作）——编辑 / 放弃 / 暂停恢复全收进面板；
+- **面板向上弹**（TodoDock panel 同款 disclosure：`role="group"` 不接管焦点、外点 / Esc 收起；输入区在页面底部，向上弹不遮输入）：目标全文（可换行）+ 阻塞原因行（blocked 时，warn 语义）+ 动作行（✎ 编辑 / 🗑 放弃 / ⏯ 暂停恢复）；**编辑态在面板内**（inline 输入 + 保存/取消，Enter 保存 / Esc 取消编辑——非编辑态 Esc 才收面板）；
+- **相位语义色**（守自家分工，todo 同款纪律）：进行中 = 主文字 strong；待点火 / 已暂停 = 次级灰；**已阻塞 = warn 琥珀**（goal blocked 本就是告警，与 todo「已中断」角标同例）；
+- **goalId 变化重置面板态**（编辑草稿与展开态一并作废——新目标身份，防旧草稿 Enter 写到新目标上，v1.2 纪律沿用）；
+- **本形状是对 dsh GoalBar 的有意偏离**（§9 差异 13）：dsh 是常驻条形、行级动作条上直达；本仓收成胶囊 + 面板与 composer.dock 既有两件（QueueDock / TodoDock）同族——输入区上方三件形态统一，胶囊只读降低视觉常驻压力；行为层（相位矩阵 / CAS / confirm / pendingRef / complete 不渲染）不变。
+
 **v1.3（2026-12-14 实拍返工——v1.2 只取了 dsh 的行为层与结构，没取形状层；用户实拍「素框灰方块」后补取证 `GoalBar.module.css` 全文重做）**：
 
 - **形状层照 dsh 实测值**（[dsh] `ui-goal/src/client/GoalBar.module.css:19-132`）：条 = **36px 高独立卡**（`border: 0` + 浮起影 `--dsw-elevation-panel` + 菜单面底，本仓映射 `--henira-card-bg` + `--henira-shadow-composer`；v1.2 的「描边 + 暖灰面」是自造形状）、左内衬 12px / 右 5px、元素间距 10px、相位标签 **13px/24px medium 主文字**（与 Todo/Queue 卡标题同族，dsh 注释 `GoalBar.module.css:54-55`）、目标全文 **13px/20px 次要文字**单行截断、动作区间距 8px、图标钮 **28×28 纯圆**（透明底无边框，hover 才出底色且限 `@media (hover: hover)`）；图标统一 14px（v1.2 动作钮用 13px，与 dsh 不符）；
@@ -164,6 +172,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 | 10 | 驱动单件化：goal 服务 / 工具 / 驱动器归并 `plugin-goal` 单件（dsh 四件） | D-049 按族分包判据——goal 无跨包消费者（server 端点经 goal 服务槽），单件先例 = todo |
 | 11 | 阻塞原因内联进目标全文 + 相位标签取告警色 | dsh 只把阻塞原因放 `title` 提示、条身不着色（`GoalBar.tsx:130,136`）；本仓条上直接可读（截图复盘时用户不必 hover），语义色只用相位标签一处 |
 | 12 | resume 对 active+armed 目标拒绝（GOAL_INVALID_TRANSITION） | dsh 同场景抛 "already active and armed"（`goal/src/index.ts:375-376`）；v1.3 实现曾放行白烧一个 revision，评审批 M-4 对齐 |
+| 13 | 收拢形态 = 胶囊 + 向上弹面板（v1.5 用户拍板），动作收进面板 | dsh GoalBar 是常驻条形、行级动作条上直达（`GoalBar.module.css`）；本仓 composer.dock 三件（Queue/Todo/Goal）形态统一成「胶囊 + disclosure 面板」族——输入区上方视觉减负；行为层（相位矩阵 / CAS / confirm / pendingRef / complete 不渲染）与 dsh 不变 |
 
 ## 10. 测试判据（映射 roadmap M5）
 
