@@ -107,6 +107,7 @@ interface SlotMap {
   goal: GoalService; // ✓ 落码（goal 批 2026-12-14 / D-099；plugin-goal 提供）
 }
 // commands 槽随 plugin-commands 落码（M6）进入 SlotMap（D-025；接口形状已定稿于 protocol 段）
+// skills 槽随 plugin-skills 落码（M6）进入 SlotMap（契约见下方 skills 段与 skills.md §4；skills.md v1.0 待批）
 type HeniraContext = Omit<HarnessContext, "get"> & {
   get<K extends keyof SlotMap>(slot: K): SlotMap[K];
 };
@@ -917,6 +918,40 @@ interface GoalChangeEventData {
   | `POST /api/sessions/:id/goal/resume` | 人类点火（预算耗尽 409 round-limit） |
   | `POST /api/sessions/:id/goal/clear` | 撤目标（终局，账本留档）；损坏态（`goal.get()` undefined 且 `broken()` 非空，M-9）等价「清除并重建」→ 服务 `reset("user")` |
 - **settings**：`plugins."plugin-goal".options.{maxRounds=256, blockedThreshold=3}`（活体定标后回写 goal.md §5）。
+
+## skills（官方插件；对外形状 = SkillsService，skills.md v1.1 待批）
+
+> **工作稿**（skills.md v1.1，2026-12-15 起草 + 同日独立评审修订）——本段随设计文档获批定稿、随批落码回写。结构主参考 [dsh]（三件套：注册表服务 / 文件发现 / `skill` 工具），形态同构、载体与分层按本仓口径裁剪，差异登记见 skills.md §8。
+
+```ts
+// 槽位接口（M6 落码进 SlotMap：skills: SkillsService）
+type SkillSource =
+  | "project-agents" | "project-plugin" | "user-agents" | "user-plugin" | "bundled"; // D-032 五级，rank 低者胜：100/200/300/400/500
+
+interface SkillSummary {
+  name: string;                 // kebab-case，与所在目录名一致（plugins.md §4 定稿校验）
+  description: string;          // 必填非空，≤1024（超限拒装载 + 告警）
+  whenToUse?: string;           // dsh 扩展字段，透传目录
+  source: SkillSource;
+  path: string;                 // SKILL.md / 扁平 md 绝对路径（资源基目录）
+  metadata?: Readonly<Record<string, unknown>>; // 其余 frontmatter keys 透传不解释（agentskills.io 兼容）
+}
+interface SkillDefinition extends SkillSummary { content: string; } // 正文（frontmatter 剥除）
+
+interface SkillsService {
+  /** 赢家清单（同名高优先级整名顶替后），名字码点序；每会话装配期扫描一次后缓存；永不 reject（单根失败降级告警） */
+  list(): Promise<SkillSummary[]>;
+  /** 按需加载全文（会话级缓存命中不读盘）；未知名 / 根消失 / 装载失败 → undefined（调用方兜错误结果） */
+  get(name: string): Promise<SkillDefinition | undefined>;
+}
+```
+
+- **发现形态**：目录包 `<名>/SKILL.md`（标准，全部来源根）+ 扁平 `<名>.md`（便利，**仅插件包 skills/ 槽与官方随包**；`.agents` 根限目录包，plugins.md 定稿对齐）；同名目录包优先（比较大小写折叠，plugins.md §7.1 定稿）；来源根与 rank 表见 skills.md §2（v1 项目插件包级随项目级插件装配后置生效）。
+- **目录注入（消费者 = loop 接线，plugin-skills 经 `loop/pre-step` 首步判据落块）**：首回合恰一次 `system/message`，`key="skills/catalog"`（一次性常驻系统块，session.md §4 允许位；`loop/base` / `todo/policy` / `goal/policy` 同模式）；内容 = `<available_skills>`（名字 + 截断 500 描述 + whenToUse）+ 激活指引句；续聊 / 重启不重复；压缩覆盖目录块 → `compaction/applied` 后补写恰一次，旧会话 resume 缺席补写恰一次（D-100 例外允许位，todo / goal 同款）。
+- **激活（工具件同包）**：`skill` 工具 `{ name }` → `<skill_content>` 壳（资源基目录提示 + instructions；名字/描述/资源提示转义，**正文 verbatim 信任嵌入**——dsh 同款）；未知名 → 工具错误结果；**会话级去重与内容缓存**（重复激活内容未变 → 简短回执，plugins.md 技能披露语义定稿对齐）。目录发布以 skill 工具在册为判据（dsh 同款）。
+- **容错**：单根失败 warn 跳过不拖垮；v1 无 watch / 无 `skills/changed`（新装技能下个会话生效，D-016 对齐）；无远程 provider；`get()` 无 signal 参数（无取消需求）。子代理：工具进子工具面、fork 子会话**不新增**目录注入（父块随前缀在场属继承）。
+- **创建技能**：`skill-creator` 随包 `skills/`（第五级来源，D-026）——「AI 创建插件」的知识载体，创建入口三件见 skills.md §5。
+
 
 ## web（官方插件；对外形状 = WebService，D-096）
 

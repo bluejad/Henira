@@ -140,7 +140,7 @@ interface SessionHeader {
 
 - **机制不新增**：系统提示 = 流水账里的 `system/message` 消息——各插件自注自的块、账本本身就是组装结果；
 - **铁律：`system/message` 是 append-only 的一次性块**（2026-12-13 缓存实测加锁，**取代旧口径"同名最新者胜"**——旧口径本身是错的，它把旧块从历史中间抽走、新块塞到末尾，等于原地改写指令前缀）。llm 适配器把**全部** `system/message` 拼成一个 `instructions` 串（`plugins/llm/src/messages.ts:14-19`，注入点 `plugins/llm/src/service.ts:48,66`），它落在请求的**第 0 个 token 位置**——**任何一条系统块增删改，前缀从第一个 token 起就对不上，其后整个对话按全价重算**。三条边界：
-  - **允许**：会话首个 LLM 请求之前写定的一次性块（基底身份 / 工种表 / 派发指引 / 规划纪律），写完即永不再写同名 key；
+  - **允许**：会话首个 LLM 请求之前写定的一次性块（基底身份 / 工种表 / 派发指引 / 规划纪律 / 技能目录 `skills/catalog`——skills.md §3，随 M6 skills 批），写完即永不再写同名 key；
   - **禁止**：用同名 key 刷新运行期状态（派发/结算/进度这类会变的内容）；
   - **运行期状态的正道**：**追加式 `user/message` + `source` 标记**（投影白名单外 → 不产行、只进模型历史），或 `loop/pre-step` 尾部注入并包 `<system-reminder>`（[dsh] `packages/todo/tool-todo/src/reminder.ts:163-175`、[zcode] `runtime/helpers/provider-mid-conversation-system.ts:163-175`：提醒一律是尾部 user 消息）。追加式前缀只增不改，缓存不失效。**落账时机有硬约束**：该 user 消息**不得落在 `tool/call` 与 `tool/result` 之间**——派生会变成 assistant(tool_calls) → user → tool，破坏工具配对，provider 直接 400「Tool result is missing for tool call」（2026-12-13 活体实锚）。派发 / 结算这类发生在工具执行期间的状态更新，必须**排队到下一个 `loop/pre-step`**（步边界，必无在飞调用）再落账，并随该步请求一并可见。
   - **唯一例外**：压缩之后允许写一次——替换区间已改写历史，缓存本来就要重算（§4「压缩后重注入」）。
