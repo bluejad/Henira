@@ -1437,3 +1437,18 @@
 - **代价**：追加式注记在历史里累积（多次派发/结算叠多份快照），由压缩回收；旧账本里的 system/message 快照仍按老规则重放（不改写历史，只改新写入路径）。
 - **非目标**：不改 compaction 的 replace 语义；暂不加缓存命中率闸门（先观察真实使用）。
 - **备注**：落点 = session.md §2.2/§4、todo.md §5④/§11、subagent.md §5.7/§7.5/§9、interfaces.md #13、subagent-tools README、protocol（`TodoInjectReason` 去 first-use；新增 `SUBAGENT_*_SOURCE`）；验证 = todo 20/20、subagent service 28/28、session fork 11/11、全仓见交付报告。
+
+## D-101 工种技能白名单裁剪语义：知情位（独立 key 裁剪目录）+ 强制位（skill 工具执行校验）
+
+- **状态**：已定 · 2026-12-15 · skills.md v1.2 批 3 落码后独立盲审（P1×2 / P2×6 / P3×5）揭示 fork 组合缺口，所有者追认 v1.2 语义并拍板修复方案后成稿。
+- **背景**：subagent.md 工种 frontmatter 预留的 \skills: []\ 字段批 1 只做了「字段识别」（known 集合收编不诊断，值被丢弃）；裁剪语义挂账 skills.md §7。skills.md v1.2 批 3 定稿落码：缺省不裁剪（子会话不新增注入目录，父目录块随 fork 复制语义随走）；声明（含空数组）= 子会话技能面 = 清单，两道独立强制——知情位 = 裁剪版目录注入（仅清单内技能 + 子代理引导句），强制位 = \skill\ 工具执行校验 \header.subagent.skills\ 清单外拒绝（不依赖注入在场）。流动链：\AgentKind.skills\ → \AgentHostCreateInput.skills\（解析终值，\	ools.allow\ 同哲学）→ 宿主写 \header.subagent.skills\（续聊沿用）→ plugin-skills 双消费。
+- **盲审实锚（P1-1，活体级缺口）**：fork 子代理（subagent_fork）的账本前缀带着父的全量目录块（\skills/catalog\，fork 剥离表只有 subagent/guidance / subagent/agents / subagents/state 三 key）；裁剪块若复用主 key，\hasCatalogBlock()\ 被父块满足 → 裁剪块永不写入 → 模型看父全量目录、调清单外技能被工具拒绝——知情位与强制位打架。原文档「子块在后更具体、模型按子块执行」的取舍前提（子块存在）在该路径不成立。
+- **决定**：
+  1. 裁剪块用**独立 key** \skills/catalog.subagent\——与父全量块并存不互相压制，fork+白名单路径知情位真实生效；压缩吞裁剪块后按同 key 补写仍走裁剪清单。
+  2. **不**把 \skills/catalog\ 加进 fork 剥离表——无白名单 fork 的「父块随走即继承」口径（skills.md §8④）不破。
+  3. 过滤后空清单不注入（空目录无意义），强制位仍在——文档字面口径同此（「声明 = 注入裁剪版目录」补空清单例外句）。
+  4. fork 子代理（subagent_fork，header.subagent 在场）受白名单约束；侧问 / 纯 fork 复制（仅 parentSession）无工种概念不受影响——文档三处口径统一（skills.md §7/§9.11、interfaces.md #30）。
+- **理由**：dsh 无此物（其动态 scope 层承担同类职责——运行时按 agent 作用域过滤技能清单本体）；我们静态五级 + 账本前缀继承的结构下，过滤只能放注入侧追加 + 工具执行两处，属结合部自主设计（D-066 验收加倍）；盲审证明自主设计的组合场景必须配组合测试（原 +6 用例全 spawn 形态，fork+白名单零覆盖静默过门禁）。
+- **代价**：子代理会话可能两份目录块并存（父全量 + 子裁剪，一次注入面略增）；独立 key 增加 keyed 块词表一项。
+- **非目标**：不做 dsh 式运行时 scope 层过滤（清单本体恒全量）；不改 fork 剥离表；白名单不做通配符 / 排除语法（v1 精确 kebab-case 名平表）。
+- **备注**：落点 = skills.md §4/§7/§8④⑦/§9.8/11/§10、subagent.md §6.2/§7.2、interfaces.md #30、protocol（AgentKind / AgentHostCreateInput / SessionHeader.subagent 三类型）、plugins/subagent（agents.ts 解析 + dispatch 透传）、双宿主（session-registry / runtime header 形状与构造）、plugin-skills（catalog key 参数化 + index 三分支 + tool 校验）；测试 = plugin-skills 16（含 fork+白名单回归锁与压缩裁剪补写）、server subagent 10（景 E 宿主 header 写入端到端）；活体证据见 skills.md §10 批 3 评审修行（会话 A/C seq 锚）。

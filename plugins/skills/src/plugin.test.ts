@@ -15,6 +15,7 @@ import {
   type ToolDefinition,
 } from "@henira/protocol";
 import { describe, expect, it } from "vitest";
+import { SKILLS_CATALOG_KEY, SKILLS_CATALOG_SUBAGENT_KEY } from "./catalog.js";
 import { scanSkills } from "./discovery.js";
 import { skillsPlugin } from "./index.js";
 
@@ -117,11 +118,10 @@ async function mount(opts: {
   return { ctx: asHeniraContext(harness.context), appended, tool: captured.tool as ToolDefinition, root };
 }
 
-const catalogBlocks = (appended: SessionEvent[]): SessionEvent[] =>
+const catalogBlocks = (appended: SessionEvent[], key = SKILLS_CATALOG_KEY): SessionEvent[] =>
   appended.filter(
     (event) =>
-      event.type === "system/message" &&
-      (event.data as { key?: unknown }).key === "skills/catalog",
+      event.type === "system/message" && (event.data as { key?: unknown }).key === key,
   );
 
 describe("目录注入（skills.md §9 判据 4）", () => {
@@ -267,12 +267,16 @@ describe("工种 skills 白名单（skills.md §9 判据 11，§7 定稿）", ()
       subagentSkills: ["deploy"],
     });
     await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
-    const blocks = catalogBlocks(appended);
+    const blocks = catalogBlocks(appended, SKILLS_CATALOG_SUBAGENT_KEY);
     expect(blocks).toHaveLength(1);
     const content = (blocks[0]?.data as { content?: string }).content ?? "";
     expect(content).toContain("`deploy`");
     expect(content).not.toContain("`audit`");
     expect(content).toContain("only load the following skills");
+    // 裁剪块用独立 key（盲审 P1-1）：与主目录 key 并存不互相压制
+    expect(
+      catalogBlocks(appended, SKILLS_CATALOG_KEY),
+    ).toHaveLength(0);
   });
 
   it("白名单指向不存在的技能名 → 过滤后空清单不注入（空清单不注入同口径）", async () => {
@@ -311,6 +315,55 @@ describe("工种 skills 白名单（skills.md §9 判据 11，§7 定稿）", ()
       isError?: boolean;
     };
     expect(blocked.isError).toBe(true);
+  });
+
+  it("fork 子代理带白名单 → 裁剪块以独立 key 写入：前缀里的父全量块不压制（盲审 P1-1）", async () => {
+    const { ctx, appended } = await mount({
+      skills: [
+        { name: "deploy", description: "Deploy things." },
+        { name: "audit", description: "Audit things." },
+      ],
+      child: true,
+      fork: true,
+      subagentSkills: ["deploy"],
+    });
+    // fork 种子：父的全量目录块随前缀在场（fork.ts 只剥 subagent/guidance 等三 key，
+    // skills/catalog 随走）——裁剪分支若复用同名 key 会被它压住永不写入
+    appended.push({
+      type: "system/message",
+      seq: appended.length + 1,
+      time: 0,
+      data: { turn: "t0", step: 0, key: SKILLS_CATALOG_KEY, content: "parent full catalog" },
+    } as SessionEvent);
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
+    const trimmed = catalogBlocks(appended, SKILLS_CATALOG_SUBAGENT_KEY);
+    expect(trimmed).toHaveLength(1);
+    const content = (trimmed[0]?.data as { content?: string }).content ?? "";
+    expect(content).toContain("`deploy`");
+    expect(content).not.toContain("`audit`");
+    expect(content).toContain("only load the following skills");
+  });
+
+  it("压缩吞裁剪块 → compaction/applied 按同 key 补写恰一次，内容仍裁剪清单 + 子代理引导句（盲审 P2-2）", async () => {
+    const { ctx, appended } = await mount({
+      skills: [
+        { name: "deploy", description: "Deploy things." },
+        { name: "audit", description: "Audit things." },
+      ],
+      child: true,
+      subagentSkills: ["deploy"],
+    });
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
+    const first = catalogBlocks(appended, SKILLS_CATALOG_SUBAGENT_KEY);
+    expect(first).toHaveLength(1);
+    appended.splice(appended.indexOf(first[0] as SessionEvent), 1);
+    await ctx.events.serial("compaction/applied", {});
+    const blocks = catalogBlocks(appended, SKILLS_CATALOG_SUBAGENT_KEY);
+    expect(blocks).toHaveLength(1);
+    const content = (blocks[0]?.data as { content?: string }).content ?? "";
+    expect(content).toContain("`deploy`");
+    expect(content).not.toContain("`audit`");
+    expect(content).toContain("only load the following skills");
   });
 
   it("无白名单子会话：skill 工具不裁剪（v1 口径不变，判据 8）", async () => {

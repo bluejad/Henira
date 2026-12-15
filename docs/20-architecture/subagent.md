@@ -404,7 +404,7 @@ tools: [read, grep, glob] # 可选；缺省 * = 全部；[] = 无工具
 disallowedTools: [write, edit] # 可选；先 allow 后 deny，deny 胜
 model: inherit # 可选；inherit（缺省）或 provider/model
 maxTurns: 20 # 可选；缺省不设上限（D-045）
-skills: [] # 可选；工种级技能白名单（skills.md §7 定稿）——缺省不裁剪；声明（含 []）= 子会话注入裁剪版目录 + skill 工具清单外拒绝
+skills: [] # 可选；工种级技能白名单（skills.md §7 定稿，D-101）——缺省不裁剪；声明（含 []）= 子会话技能面 = 清单（裁剪版目录注入 + skill 工具清单外拒绝；过滤后空清单不注入，强制位仍在）
 mcpServers: [] # 可选；当前按未知字段忽略 + 诊断（子智能体 MCP 工具面方案落定后转正）
 ---
 正文 = 工种系统提示词。
@@ -415,7 +415,7 @@ mcpServers: [] # 可选；当前按未知字段忽略 + 诊断（子智能体 MC
 - `model: inherit` 用父会话当前模型；`provider/model` 只接受可用 chat 模型，解析失败直接报错（不静默回退父模型）。
 - ~~`approval`~~：v1.4 移除——子智能体永不问（§8 / §3.9）后「问不问」无从收窄；旧文件里出现该字段按未知字段忽略 + 诊断。
 - `maxTurns` 为正整数；达到后子智能体被要求以文本收尾，不再调工具。
-- `skills`：**已转正**（2026-12-15 定稿，skills.md §7）——数组或逗号/空格分隔字符串（tools 同款双形态）；缺省 = 不裁剪（子会话不新增注入目录、skill 工具不裁）；声明 = 子会话技能面 = 清单（裁剪版目录注入 + 工具执行校验，强制位不依赖注入在场）；非法类型（非数组非字符串）诊断忽略。批 1 曾只做「字段识别」（2026-12-05 审查核码更正：`agents.ts` 只认 `name / description / tools / disallowedTools / model / maxTurns`——此前写「解析保存、不激活」与码不符）。
+- `skills`：**已转正**（2026-12-15 定稿，skills.md §7）——数组或逗号/空格分隔字符串（tools 同款双形态）；缺省 = 不裁剪（子会话不新增注入目录、skill 工具不裁）；声明 = 子会话技能面 = 清单（裁剪版目录注入 + 工具执行校验，强制位不依赖注入在场）；非法类型（非数组非字符串）诊断忽略。数组内非字符串项剔除不诊断（tools 同款），剔至空 = 空白名单（全拒）。批 1 曾只做「字段识别」（2026-12-05 审查核码更正：`agents.ts` 只认 `name / description / tools / disallowedTools / model / maxTurns`——此前写「解析保存、不激活」与码不符）。
 - `mcpServers` 当前**按未知字段忽略 + 诊断**；子智能体 MCP 工具面方案落定后转正。
 - `memory` / `hooks` / `color` / `isolation` / `background` 不进 v1；留 frontmatter 扩展位，未知字段忽略并诊断（不拖垮整份定义）。
 

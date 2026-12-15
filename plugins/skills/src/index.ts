@@ -12,6 +12,7 @@ import { asHeniraContext, type SkillSummary, type SkillsService } from "@henira/
 import {
   catalogSinkFor,
   ensureCatalogBlock,
+  SKILLS_CATALOG_SUBAGENT_KEY,
   SUBAGENT_CATALOG_INTRO,
 } from "./catalog.js";
 import { resolveRoots } from "./discovery.js";
@@ -63,7 +64,9 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
       });
 
       // ── 工具件：主会话与子代理都在册（子代理按父指引用名调用，skills.md §8④）；
-      // 工种白名单在场 → 工具执行校验清单外拒绝（skills.md §7 强制位）──
+      // 工种白名单在场 → 工具执行校验清单外拒绝（skills.md §7 强制位）。
+      // header.subagent.skills 非数组（手改账本畸形数据）静默按无白名单处理——契约内不可达
+      // （宿主唯一写入点恒写数组），fail-open 取舍：宁可多给知情也不因脏数据瘫痪工具 ──
       const whitelist = Array.isArray(header.subagent?.skills)
         ? header.subagent.skills
         : undefined;
@@ -76,8 +79,11 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
       const installInjection = (
         listSkills: () => Promise<readonly SkillSummary[]>,
         intro?: string,
+        /** 目录块 key：主会话全量块 = SKILLS_CATALOG_KEY；子代理裁剪块 = 独立 key（§7，
+         *  盲审 P1-1——fork 前缀里的父全量块不再压制裁剪块写入与压缩补写） */
+        sinkKey?: string,
       ): void => {
-        const sink = catalogSinkFor(session);
+        const sink = catalogSinkFor(session, sinkKey);
         // 续聊恢复游标：压缩补写要落当前 turn（账实要真话，todo 同款恢复）
         let currentTurn = "";
         for (const event of session.events()) {
@@ -123,7 +129,11 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         const trimmed = (await registry.list()).filter((skill) => whitelist.includes(skill.name));
         // 过滤后空清单不注入（空目录无意义，与全量路径同口径）；强制位仍在工具执行
         if (trimmed.length > 0) {
-          installInjection(async () => trimmed, SUBAGENT_CATALOG_INTRO);
+          installInjection(
+            async () => trimmed,
+            SUBAGENT_CATALOG_INTRO,
+            SKILLS_CATALOG_SUBAGENT_KEY,
+          );
         }
       }
 

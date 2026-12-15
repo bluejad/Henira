@@ -202,6 +202,32 @@ const SCENARIO_A: readonly MockEntry[] = [
   }),
 ];
 
+/** 景 E：父 dispatch 指定带 skills 白名单的工种（<cwd>/.henira/agents/skilled.md）；
+ *  子 activation 一步直接完成（无工具调用）。用于宿主 header 写入端到端断言。 */
+const SCENARIO_E: readonly MockEntry[] = [
+  (req) => {
+    if (isChildRequest(req)) {
+      return hasToolResult(req)
+        ? [mockText("done"), mockUsage({ inputTokens: 10, outputTokens: 2 }), mockFinish()]
+        : [mockText("working on it"), mockFinish()];
+    }
+    if (lastUserText(req).includes("Background subagent")) {
+      return [mockText("acknowledged"), mockFinish()];
+    }
+    if (!hasToolResult(req)) {
+      return [
+        mockToolCall(
+          "call-1",
+          "subagent",
+          JSON.stringify({ description: "probe", prompt: "do it", agent: "skilled" }),
+        ),
+        mockFinish("tool-calls"),
+      ];
+    }
+    return [mockText("dispatched"), mockFinish()];
+  },
+];
+
 describe("subagent server integration（M5 批 1）", () => {
   it("A: 派发→永不问拒→结算通知进场→REST；子工具面无控制工具；父账本无子审批卡", async () => {
     const dataDir = path.join(root, "data-a");
@@ -917,6 +943,46 @@ describe("subagent server integration（M5 批 1）", () => {
       };
       expect(childHeader.parentSession).toBe(id);
       expect(childHeader.parentToolCallId).toBe("call-fork");
+    } finally {
+      await close();
+    }
+  }, 30000);
+
+  it("E: 带 skills 白名单的工种 dispatch → 子账本首行 header.subagent.skills（宿主写入端到端，盲审 P2-1）", async () => {
+    const dataDir = path.join(root, "data-e");
+    const { server, base, close } = await makeServerAt(dataDir, SCENARIO_E);
+    try {
+      const cwd = path.join(root, "proj-e");
+      const agentsDir = path.join(cwd, ".henira", "agents");
+      await fs.mkdir(agentsDir, { recursive: true });
+      await fs.writeFile(
+        path.join(agentsDir, "skilled.md"),
+        "---\ndescription: Skilled worker\nskills: [alpha, beta]\n---\nDo skilled work.\n",
+        "utf8",
+      );
+      const id = await createSession(base, cwd);
+      await prompt(base, id, "start work");
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "completed");
+
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+      const start = (await ledger(parentDir)).find((e) => e.type === "subagent/start");
+      expect(start?.data).toMatchObject({ agent: "skilled" });
+      const runId = String(start?.data.childSessionId);
+      // 子账本首行 header：skills 白名单经宿主写入（解析终值透传链的最后一跳）
+      const childLog = await fs.readFile(
+        path.join(parentDir, "subagents", runId, SESSION_LOG_FILE),
+        "utf8",
+      );
+      const childHeader = JSON.parse(childLog.split("\n")[0] as string) as {
+        subagent?: { agent?: string; skills?: string[] };
+      };
+      expect(childHeader.subagent?.agent).toBe("skilled");
+      expect(childHeader.subagent?.skills).toEqual(["alpha", "beta"]);
+      // 工种正文经同链落 role 块（skilled.md 有正文）
+      const childEvents = await ledger(path.join(parentDir, "subagents", runId));
+      expect(
+        childEvents.some((e) => e.type === "system/message" && e.data.key === "subagent/role"),
+      ).toBe(true);
     } finally {
       await close();
     }

@@ -7,6 +7,10 @@ import type { SessionService, SkillSummary } from "@henira/protocol";
 
 export const SKILLS_CATALOG_KEY = "skills/catalog";
 
+/** 子代理裁剪版目录的独立 key（skills.md §7，盲审 P1-1）：与主目录并存不互相压制——
+ *  fork 子会话前缀里的父全量块（SKILLS_CATALOG_KEY）不再挡住裁剪块写入与补写 */
+export const SKILLS_CATALOG_SUBAGENT_KEY = "skills/catalog.subagent";
+
 const CATALOG_INTRO =
   "The following skills are available. Before acting on a task that names or clearly " +
   "matches one, call the skill tool with its exact name to load the full instructions " +
@@ -60,13 +64,20 @@ export async function ensureCatalogBlock(
   await sink.appendSystemBlock(turn, renderCatalogBody(skills, intro));
 }
 
-/** 适配 SessionService 的 sink（追加 system/message + 在场检查） */
-export function catalogSinkFor(session: SessionService): CatalogSink {
+/** 适配 SessionService 的 sink（追加 system/message + 在场检查）。
+ *  key 可参数化：子代理裁剪块用独立 key（SKILLS_CATALOG_SUBAGENT_KEY，skills.md §7）——
+ *  fork 子会话的账本前缀带着父的全量块（key=skills/catalog），若裁剪块复用同名 key，
+ *  hasCatalogBlock 检到父块即跳写 = 知情位静默失效（盲审 P1-1）；独立 key 后父子并存、
+ *  「子块在后更具体」成立，压缩补写同 key 不受父块干扰。 */
+export function catalogSinkFor(
+  session: SessionService,
+  key: string = SKILLS_CATALOG_KEY,
+): CatalogSink {
   return {
     async appendSystemBlock(turn, content) {
       await session.append({
         type: "system/message",
-        data: { turn, step: 0, content, key: SKILLS_CATALOG_KEY },
+        data: { turn, step: 0, content, key },
       });
     },
     hasCatalogBlock() {
@@ -74,8 +85,7 @@ export function catalogSinkFor(session: SessionService): CatalogSink {
         .events()
         .some(
           (event) =>
-            event.type === "system/message" &&
-            (event.data as { key?: unknown }).key === SKILLS_CATALOG_KEY,
+            event.type === "system/message" && (event.data as { key?: unknown }).key === key,
         );
     },
   };
