@@ -65,6 +65,8 @@ import { toolsPlugin } from "@henira/plugin-tools";
 import {
   type AgentHostService,
   asHeniraContext,
+  type CommandInfo,
+  type CommandService,
   type CompactionResponse,
   type CompactionService,
   type Delta,
@@ -96,6 +98,7 @@ import {
   type SessionState,
   type SessionSummary,
   type SessionUiState,
+  type SkillSummary,
   type SubagentActivity,
   type SubagentService,
   type SubagentSnapshot,
@@ -1220,6 +1223,36 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         permissionMode: opts?.permissionMode,
       });
       return { queued: receipt.id !== "", id: receipt.id === "" ? null : receipt.id };
+    },
+
+    async commands(sessionId) {
+      const session = requireSession(sessions, sessionId);
+      let commands: CommandInfo[] = [];
+      try {
+        commands = session.ctx.get("commands").list();
+      } catch {
+        // plugin-commands 停用：命令区缺席（skills 区照常——两区独立降级）
+      }
+      let skills: SkillSummary[] = [];
+      try {
+        skills = await session.ctx.get("skills").list();
+      } catch {
+        // plugin-skills 停用：技能区缺席（对称降级）
+      }
+      return { commands, skills };
+    },
+
+    async expandCommand(sessionId, name, args) {
+      const session = requireSession(sessions, sessionId);
+      let service: CommandService;
+      try {
+        service = session.ctx.get("commands");
+      } catch {
+        throw new Error("commands unavailable");
+      }
+      const text = service.expand(name, args ?? "");
+      if (text === undefined) throw new Error("unknown command");
+      return { text };
     },
 
     async steer(sessionId, entryId) {

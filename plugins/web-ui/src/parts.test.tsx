@@ -6846,6 +6846,207 @@ describe("压缩活态与熔断横幅（composer）", () => {
   });
 });
 
+describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102）", () => {
+  const COMMAND_CATALOG = {
+    commands: [
+      { name: "plugin", description: "打开插件管理", kind: "action" as const, source: "builtin" },
+      {
+        name: "deploy",
+        description: "部署服务",
+        kind: "prompt" as const,
+        source: "mock",
+        argumentHint: "[环境]",
+      },
+    ],
+    skills: [
+      { name: "git-commit-helper", description: "写提交信息", source: "user-plugin", path: "x" },
+    ],
+  };
+
+  function commandCtx(opts: {
+    commands?: unknown;
+    expandCommand?: (sessionId: string, name: string, args?: string) => Promise<{ text: string }>;
+    openSettings?: () => void;
+    prompt?: ReturnType<typeof vi.fn>;
+  }): { ctx: WebPartContext; prompt: ReturnType<typeof vi.fn> } {
+    const base = fixtureCtx();
+    const prompt = opts.prompt ?? vi.fn(async () => ({ queued: false, id: null }));
+    const snapshot = { rows: [], state: { busy: false } };
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        prompt,
+        ...(opts.commands !== undefined ? { commands: opts.commands as never } : {}),
+        ...(opts.expandCommand !== undefined ? { expandCommand: opts.expandCommand } : {}),
+      },
+      ...(opts.openSettings !== undefined ? { openSettings: opts.openSettings } : {}),
+      store: {
+        getSession: () => snapshot,
+        subscribe: () => () => {},
+      },
+    };
+    return { ctx, prompt };
+  }
+
+  async function typeInto(area: HTMLTextAreaElement, value: string): Promise<void> {
+    fireEvent.change(area, { target: { value } });
+  }
+
+  function areaOf(container: HTMLElement): HTMLTextAreaElement {
+    return container.querySelector("textarea") as HTMLTextAreaElement;
+  }
+
+  it("菜单：/ 起手弹两区（命令 + 技能）、前缀过滤收窄（判据 5 数据面）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const openSettings = vi.fn();
+    const { ctx } = commandCtx({ commands, openSettings });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/");
+    await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull());
+    expect(screen.getByText("/plugin")).not.toBeNull();
+    expect(screen.getByText("/git-commit-helper")).not.toBeNull();
+    expect(screen.getByText("命令")).not.toBeNull();
+    expect(screen.getByText("技能")).not.toBeNull();
+    await typeInto(areaOf(view.container), "/dep");
+    expect(screen.getByText("部署服务")).not.toBeNull();
+    expect(screen.queryByText("/plugin")).toBeNull(); // 前缀过滤收窄
+    expect(screen.queryByText("git-commit-helper")).toBeNull();
+    expect(commands).toHaveBeenCalledWith("s-1");
+  });
+
+  it("选中 prompt 命令 → 回填 /deploy + 空格（不直发）；技能 → 回填提示句（判据 7）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const { ctx } = commandCtx({ commands });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "/");
+    await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull());
+    fireEvent.mouseDown(screen.getByText("部署服务"));
+    expect(area.value).toBe("/deploy ");
+    await typeInto(area, "/");
+    await waitFor(() => expect(screen.getByText("/git-commit-helper")).not.toBeNull());
+    fireEvent.mouseDown(screen.getByText("/git-commit-helper"));
+    expect(area.value).toBe("请使用技能 `git-commit-helper` 处理以下任务：");
+  });
+
+  it("选中 action 命令 → openSettings 立即执行不回填（判据 7 / §5）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const openSettings = vi.fn();
+    const { ctx } = commandCtx({ commands, openSettings });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/");
+    await waitFor(() => expect(screen.getByText("/plugin")).not.toBeNull());
+    fireEvent.mouseDown(screen.getByText("/plugin"));
+    expect(openSettings).toHaveBeenCalledWith("plugins");
+    expect(areaOf(view.container).value).toBe("");
+  });
+
+  it("提交 prompt 命令 → REST expand → 展开文本直发，草稿清空（判据 6）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const expandCommand = vi.fn(async () => ({ text: "Deploy to staging." }));
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ commands, expandCommand, prompt });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/deploy staging");
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "Deploy to staging.", expect.anything()));
+    expect(expandCommand).toHaveBeenCalledWith("s-1", "deploy", "staging");
+    expect(areaOf(view.container).value).toBe("");
+  });
+
+  it("完整裸命令名回车 → 走提交（无参展开直发），不被菜单回填拦下（活体实锚）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const expandCommand = vi.fn(async () => ({ text: "Deploy to ." }));
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ commands, expandCommand, prompt });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/deploy");
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "Deploy to .", expect.anything()));
+    expect(expandCommand).toHaveBeenCalledWith("s-1", "deploy", "");
+  });
+
+  it("部分名回车 → 选中高亮行回填补全（判据 5 键盘面）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const expandCommand = vi.fn();
+    const { ctx } = commandCtx({ commands, expandCommand });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "/dep");
+    await waitFor(() => expect(screen.getByText("/deploy")).not.toBeNull());
+    fireEvent.keyDown(area, { key: "Enter" });
+    expect(area.value).toBe("/deploy ");
+    expect(expandCommand).not.toHaveBeenCalled();
+  });
+
+  it("发送失败恢复原始命令草稿（不是展开文本）（盲审 P3-5）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const expandCommand = vi.fn(async () => ({ text: "Deploy to staging." }));
+    const prompt = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    const { ctx } = commandCtx({ commands, expandCommand, prompt });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/deploy staging");
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
+    await waitFor(() => expect(prompt).toHaveBeenCalled());
+    expect(areaOf(view.container).value).toBe("/deploy staging");
+  });
+
+  it("/compact 特判先于命令表：表里没有 compact 也不影响（D-092 回归）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const expandCommand = vi.fn();
+    const compact = vi.fn(async () => ({ state: "queued" as const }));
+    const { ctx } = commandCtx({ commands, expandCommand });
+    const ctxWithCompact: WebPartContext = {
+      ...ctx,
+      client: { ...ctx.client, compact },
+    };
+    const view = renderComposer(ctxWithCompact);
+    await typeInto(areaOf(view.container), "/compact 保留决定");
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
+    await waitFor(() => expect(compact).toHaveBeenCalledWith("s-1", "保留决定"));
+    expect(expandCommand).not.toHaveBeenCalled();
+  });
+
+  it("旧宿主（client.commands 缺席）→ /deploy 照常当消息发（能力缺席口径）", async () => {
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ prompt });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/deploy staging");
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "/deploy staging", expect.anything()));
+    expect(screen.queryByText("命令")).toBeNull(); // 菜单不弹
+  });
+
+  it("无门面宿主：action 行不渲染；直敲 /plugin 当消息发（判据 11）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ commands, prompt }); // openSettings 缺席
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/");
+    await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull());
+    expect(screen.queryByText("/plugin")).toBeNull(); // action 过滤
+    await typeInto(areaOf(view.container), "/plugin");
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "/plugin", expect.anything()));
+  });
+
+  it("拉取失败 → 两区缺席「无匹配命令」兜底；提交按未命中当消息发（判据 10）", async () => {
+    const commands = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ commands, prompt });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/");
+    await waitFor(() => expect(screen.getByText("无匹配命令")).not.toBeNull());
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "/", expect.anything()));
+  });
+});
+
 describe("手动压缩经输入框提交（D-092）", () => {
   type CompactFn = NonNullable<HeniraClientLike["compact"]>;
 

@@ -486,16 +486,18 @@ interface LoopService {
   isBusy(): boolean; // 回合/冲刷链在跑（含回合间空窗）——手动压缩等待判据
 }
 
-// 命令收集（D-025）：官方 plugin-commands 实现并占 `commands` 槽位；宿主只消费
+// 命令收集（D-025 定形状；D-102 修订——list 同步化 / expand undefined 同形 / 加 kind 去 path，
+// 修订声明见 commands.md §4）：官方 plugin-commands 实现并占 `commands` 槽位；宿主只消费
 interface CommandInfo {
-  name: string;              // 不含前导 /
-  description: string;
-  argumentHint?: string;
-  source: string;            // 插件 id / 目录
+  name: string;              // 不含前导 /；kebab-case（消解后赢家名 = 文件名 stem）
+  description: string;       // frontmatter 原文（≤1024）
+  argumentHint?: string;     // frontmatter argument-hint 透传（纯展示不校验）
+  kind: "prompt" | "action"; // prompt = 文本展开直发；action = 客户端动作立即执行
+  source: string;            // builtin 或 插件包 id（消解赢家所在包）
 }
 interface CommandService {
-  list(): Promise<CommandInfo[]>;                       // 本会话可见的 commands/
-  expand(name: string, args: string): Promise<string>;  // 替换 $ARGUMENTS，返回待发送文本
+  list(): CommandInfo[];                                // 消解后清单（builtin 先 + 码点序）；装配期扫描内存缓存；永不 reject；子代理会话（header.subagent）空表
+  expand(name: string, args: string): string | undefined; // $ARGUMENTS 替换（args trim）；未知 / action → undefined
 }
 
 // 事件注册表：开放 map（P1）；校验器 = 最小 duck 接口（D-051：protocol 零依赖、
@@ -518,10 +520,10 @@ interface PluginEntry {
   definition?: ServiceDefinition;    // 引擎插件装配物；纯内容包省略（不占槽位，由读者扫目录）
   options?: Record<string, unknown>; // 插件参数（settings 与项目 options 合并后由 config-loader 填入）
 }
-// defaultPreset 共 22 条：当前官方 23 个插件包中除 web-ui 外的全部（web-ui 由 web 宿主装载
+// defaultPreset 共 24 条：当前官方 25 个插件包中除 web-ui 外的全部（web-ui 由 web 宿主装载
 //   界面件，D-043，不在 preset）；全部 id-only（definition 由宿主 / examples 装配时注入运行参数，D-016①）；
 //   已装内容包只以 id + options 出现在装配结果里，供读者按开关过滤。
-export const defaultPreset: PluginEntry[];   // 官方插件目标 25 个（当前已落码 22；D-099 裁剪后其余 3 个随 M6）；想基于默认改 = import 后 spread,
+export const defaultPreset: PluginEntry[];   // 官方插件目标 25 个（当前已落码 24——skills / commands 已随 M6 落码，剩 hooks 1 个随 M6 hooks 批）；想基于默认改 = import 后 spread,
                                              // 不设 add/remove 补丁语法（TS 代码即补丁机制）
 export const bundledSkillDirs: string[];     // 官方随包技能目录清单（D-026，读者按清单扫）
 

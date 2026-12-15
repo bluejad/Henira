@@ -87,7 +87,7 @@ interface SkillsService {
 ```
 
 - 槽名 `skills`，plugin-skills 提供（服务件 + 工具件同包两件，D-049 服务化拆分）；`inject: ["session", "tools"]`（header 定 cwd 与子会话身份；扫描直用 `node:fs`，引擎插件读本地文件与 session/loop 同权限，无围栏概念）。
-- **谁和谁必须一致（D-013③ 自答）**：服务件 ↔ 工具件（同包两件共享摘要/定义形状）；具名未来消费者 = plugin-commands（菜单技能区）、管理面（技能列表，挂账）。v1 **无 REST / server-sdk 面**。对比：todo 无跨包消费者故**不设服务**（interfaces todo 段先例）——skills 设服务是因为目录注入与激活天然跨件（服务件产、工具件与 loop 消费），且 plugin-commands 是已排期的具名消费者。
+- **谁和谁必须一致（D-013③ 自答）**：服务件 ↔ 工具件（同包两件共享摘要/定义形状）；具名未来消费者 = plugin-commands（菜单技能区，**已随其批兑现**——GET /api/sessions/:id/commands 的 skills 区即首个 REST 投影，2026-12-15）、管理面（技能列表，挂账）。~~v1 无 REST / server-sdk 面~~（已随 plugin-commands 批开REST 投影——服务只读投影，无写面）。对比：todo 无跨包消费者故**不设服务**（interfaces todo 段先例）——skills 设服务是因为目录注入与激活天然跨件（服务件产、工具件与 loop 消费），且 plugin-commands 是已排期的具名消费者。
 - `get()` 不带 signal 参数（v1 无取消需求；dsh provider.get 带 signal 是其远程 provider 形态所需——差异登记⑤的一部分）。
 - `skills/changed` 事件 v1 **不设**（无 watch，差异登记②）；重开条件 = 出现「运行中刷新目录」的真需求。
 - 子代理（v1 口径）：`skill` 工具**进子工具面**（可调）；子会话**不新增注入**目录（fork 子会话随父账本前缀继承的目录块在场属 fork 复制语义，不算注入——§9.8 断言按「不新增」写）；差异登记④。**工种白名单例外（§7 定稿）**：`header.subagent.skills` 在场 → 注入**裁剪版目录**（仅清单内技能）+ 工具执行校验清单外拒绝。
@@ -107,7 +107,7 @@ interface SkillsService {
 ## §7 管理面与菜单
 
 - 管理面 v1 **不加**技能列表页（管理面管插件不管内容物；挂账，重开条件 = 用户侧出现「看装了哪些技能」的真需求）。**活体发现（2026-12-15，skill-creator 端到端）**：AI 建的 git-commit-helper 包未进 `/api/plugins` 与管理面——当时归因「纯内容包不进装载列表」，**整体盲审（P1-2）修正归因**：SKILL.md 样例曾教 `"name": "My Pack"` ≠ 目录 id，而装载器硬闸 `name !== id → 整版本跳过`——主因是样例教错（已修 SKILL.md：样例 name = id、自检补核对项），纯内容包是否可见待重验后定论（skills 槽独立扫描不经清单，技能照常工作 = 半坏自检盲区，正是本次修正的根源）；管理面内容包可见性与确认卡仍挂账，重开时一并设计（列表 / 详情 / 卸载 = 删目录语义）+ 先补 config-loader 装载过滤的 file:line 取证。
-- `/` 菜单技能区 → 随 plugin-commands 批（命令 / 技能 / 子智能体合并菜单，dsh 形态已取证）。
+- `/` 菜单技能区 → ✅ 随 plugin-commands 批兑现（命令 / 技能**两区**合并菜单——子智能体区不做随其批，commands.md §8⑨；交互定稿 D-102）。
 - 工种 preset 的 `skills: []` 字段（subagent.md §6.2）→ **裁剪语义定稿（2026-12-15，批 3）**：
   - **缺省（未声明）**：维持 v1 口径——子会话不新增注入目录（父目录块随走），`skill` 工具不裁剪。
   - **声明（含空数组）**：该工种子会话技能面 = 清单，两道独立强制——①**知情位（目录）**：子会话注入裁剪版目录（仅清单内技能、按消解后赢家集过滤，子代理版引导句声明「仅可加载以下技能」；**裁剪块用独立 key `skills/catalog.subagent`**——fork 子代理的账本前缀带着父的全量目录块，若复用主 key 则在场检查被父块满足、裁剪块永不写入（盲审 P1-1 实锚），独立 key 后两块并存、「子块在后更具体、模型按子块执行」成立——账本前缀不可删，追加覆盖是唯一手段；**过滤后空清单不注入**（空目录无意义），强制位仍在工具执行不受影响）；②**强制位（工具）**：`skill` 工具执行校验 `header.subagent.skills`，清单外名字一律拒绝（错误结果不抛穿；不依赖注入在场——注入缺席不破强制）。
@@ -144,4 +144,4 @@ interface SkillsService {
 - **批 2（尾巴）**：`skill-creator` 创建技能内容 + 管理面「创建插件」prefill 按钮（自然语言版）。
 - **批 3（白名单裁剪）**：工种 `skills` 白名单裁剪语义定稿落码（§7）——`AgentKind.skills` 解析 → dispatch 透传 → 子会话 header → plugin-skills 双消费（裁剪版目录注入 + skill 工具执行校验）。TDD，门禁全绿。
 - **批 3 评审修（同日）**：独立盲审 P1×2 / P2×6 / P3×5，所有者追认 v1.2 后修复——P1-1 裁剪块独立 key（fork+白名单知情位静默失效，+2 测试回归锁）、P1-2 状态行（本条）、P2-1 宿主 header 写入端到端测试（server 景 E）、P2-2 压缩补写裁剪清单测试、P2-3/4 文档口径、P2-6 ADR D-101；P2-5（commit message 本机路径已推送无法改写）以本行仓内记录替代：活体关键证据 = 会话 A 目录注入 seq7 < 首请求 seq8、skill 工具调用 seq20、32 工具调用建包、scanSkills 自检 0 告警；会话 C catalog 含 git-commit-helper、skill_content 全文壳返回（seq19）。账本与建包产物留档于仓库外（作者工作区），重开挂账时以本段 seq 证据为仓内对证锚。
-- **不做**（挂账/他批）：`/plugin` 命令（plugin-commands 批）、菜单技能区（同批）、watch / skills/changed、远程源、管理面技能列表。（原挂账「子代理新增目录注入」已随批 3 白名单分支兑现——仅清单内裁剪注入，无白名单仍不新增注入。）
+- **不做**（挂账/他批）：~~`/plugin` 命令、菜单技能区~~（✅ 随 plugin-commands 批兑现，commands.md / D-102）、watch / skills/changed、远程源、管理面技能列表。（原挂账「子代理新增目录注入」已随批 3 白名单分支兑现——仅清单内裁剪注入，无白名单仍不新增注入。）

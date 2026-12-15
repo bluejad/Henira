@@ -1,0 +1,81 @@
+/* 命令菜单（commands.md §3 / D-102）：输入卡上沿的两区候选面板（命令区 + 技能区）。
+ * 白底卡同源 --henira-card-bg + 细边 + 轻影；行 hover/高亮浅底（输入卡工具排同语言）。 */
+
+/* 菜单弹层的定位锚（bottom:100% = 贴输入卡上沿向上弹）；只为本文件定位需求置 relative */
+.henira-app .henira-composer {
+  position: relative;
+}
+
+.henira-command-menu {
+  position: absolute;
+  inset-inline: 16px;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--henira-card-bg);
+  border: 1px solid color-mix(in srgb, var(--henira-fg) 10%, transparent);
+  border-radius: 12px;
+  box-shadow: var(--henira-shadow-composer);
+  padding: 4px;
+}
+
+.henira-app .henira-command-menu-heading {
+  margin: 6px 8px 2px;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--henira-fg) 45%, transparent);
+}
+
+.henira-app .henira-command-menu-empty {
+  margin: 10px 8px;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--henira-fg) 45%, transparent);
+}
+
+.henira-app .henira-command-menu-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--henira-fg);
+}
+
+.henira-app .henira-command-menu-row.is-highlighted,
+.henira-app .henira-command-menu-row:hover {
+  background: color-mix(in srgb, var(--henira-fg) 6%, transparent);
+}
+
+.henira-app .henira-command-menu-name {
+  font-family: var(--henira-mono, monospace);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.henira-app .henira-command-menu-desc {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--henira-fg) 60%, transparent);
+}
+
+.henira-app .henira-command-menu-args {
+  color: color-mix(in srgb, var(--henira-fg) 40%, transparent);
+}
+
+.henira-app .henira-command-menu-badge {
+  margin-left: 6px;
+  font-size: 10px;
+  font-family: inherit;
+  color: color-mix(in srgb, var(--henira-fg) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--henira-fg) 15%, transparent);
+  border-radius: 6px;
+  padding: 0 4px;
+}

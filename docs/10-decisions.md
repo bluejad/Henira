@@ -1452,3 +1452,17 @@
 - **代价**：子代理会话可能两份目录块并存（父全量 + 子裁剪，一次注入面略增）；独立 key 增加 keyed 块词表一项。
 - **非目标**：不做 dsh 式运行时 scope 层过滤（清单本体恒全量）；不改 fork 剥离表；白名单不做通配符 / 排除语法（v1 精确 kebab-case 名平表）。
 - **备注**：落点 = skills.md §4/§7/§8④⑦/§9.8/11/§10、subagent.md §6.2/§7.2、interfaces.md #30、protocol（AgentKind / AgentHostCreateInput / SessionHeader.subagent 三类型）、plugins/subagent（agents.ts 解析 + dispatch 透传）、双宿主（session-registry / runtime header 形状与构造）、plugin-skills（catalog key 参数化 + index 三分支 + tool 校验）；测试 = plugin-skills 16（含 fork+白名单回归锁与压缩裁剪补写）、server subagent 10（景 E 宿主 header 写入端到端）；活体证据见 skills.md §10 批 3 评审修行（会话 A/C seq 锚）。
+
+## D-102 命令交互定稿：prompt/action 两 kind + 菜单回填不直发 + 提交展开直发（plugin-commands，M6）
+
+- **状态**：已定 · 2026-12-15 · 所有者授权自主裁决（「你来写文档，按照正确来写……写好，自己审查，好了，进行功能开发」），设计文档 commands.md v1.1 独立盲审（P1×6 / P2×8 / P3×8）修订后落码。
+- **背景**：50-open「命令怎么进输入框」悬置（菜单 / 补全 / 插入还是直接发送）；D-025 只定 CommandService 槽形状（list/expand 文本展开模型）未定交互；D-092 局部落地 `/compact`（首词识别 + prefill 回填不直发）。取证 [dsh]（服务端 handler 模型 + 客户端贡献两 kind + 菜单目录缓存）与 [zcode]/CC（commands/<名>.md 文本模板 + 提交时展开直发）两派。
+- **决定**：
+  1. **模型**：文本展开不翻案（D-025 既定）——命令 = 提示词模板（`commands/<名>.md`，`$ARGUMENTS`），不是 [dsh] 式服务端动作；`command/run` 审计事件不设（§8①）。
+  2. **kind 扩展**：`CommandInfo.kind: "prompt" | "action"`——action = 客户端动作立即执行不发送（`/plugin` 官方 builtin：web-ui 内 name→门面硬表 `openSettings("plugins")`；无门面宿主过滤不渲染）；插件贡献 action v1 不设（§8②）。
+  3. **交互**：`/` 起手弹菜单两区（命令 + 技能；子智能体区不做）；过滤大小写折叠；**菜单选中 = 回填替换整草稿为 `/名 + 空格` 不直发**（CC 同款，argumentHint 展示不校验）；**点发送 = 首词识别 → REST expand → 展开文本直发**（[zcode] 提交语义；发送失败恢复原始命令草稿）；action 恒立即执行不排队；`/compact` 特判先于命令表。
+  4. **数据通路**：会话激活即预热拉取（提交路径需要表就绪——[dsh] directory warm 同构）+ 冷缓存提交时 await 强等待；空结果与失败结果不缓存（未装配会话回空表是「浏览不付装配成本」真话，挂载后重拉）；拉取失败两区缺席「无匹配命令」兜底。
+  5. **接口形状修订 D-025/interfaces 定稿**：`list()` 同步化（装配期内存缓存，永不 reject——skills `list()` 同形）；`expand → string | undefined`（undefined 替代 reject，skills `get()` 同形）；`CommandInfo` 加 `kind`、去 `path`（服务端绝对路径对客户端无消费者）。
+- **理由**：文本展开与 `commands/<名>.md` 内容包格式天然同构（[zcode]/CC 主流派），服务端 handler 模型适合 [dsh] 的内置六命令但不适合内容包模板；action kind 是 `/plugin` 的最小必要扩展（纯 prompt 模型装不下「打开管理面」）；回填不直发让用户看见命令名与参数提示（知情），展开直发让模型收到完整指令（[zcode] 语义）。
+- **非目标**：插件贡献 action、独立命令目录、别名/命名空间、allowed-tools、命令审计事件、watch、子智能体菜单区（commands.md §8 全条登记）。
+- **备注**：落点 = commands.md 全文、interfaces.md protocol 段 CommandService 小节（随批改写）、skills.md §7 菜单句修订、plugins.md §4 commands 行修订、50-open :15 销账；判据 = commands.md §9（1–11）。

@@ -12,9 +12,12 @@
 
 import { COMPACT_COMMAND } from "@henira/protocol";
 import type { ReactNode } from "react";
+import type React from "react";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ComposerApi, WebPart, WebPartContext } from "../types.js";
+import { CommandMenu } from "./command-menu.js";
 import { ContextUsageButton } from "./context-usage.js";
+import { useDismiss } from "./dropdown.js";
 import { SendGlyph, StopGlyph } from "./icons.js";
 import { PermissionChip } from "./permission-menu.js";
 import { SlotBoundary } from "./slot-boundary.js";
@@ -87,7 +90,11 @@ export const Composer: WebPart = (ctx) => {
 
 function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): ReactNode {
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null); // 命令菜单外点判定的容器（含菜单 + 输入卡）
   const { draft, registerInput } = api;
+  const menu = api.commandMenu;
+  // 菜单开着时点外 / Escape 收（useDismiss 统一出口——草稿不动路径，盲审 P1-2 修后语义）
+  useDismiss(menu.open, wrapRef, menu.closeMenu);
   // 压缩是会话级活动（活态总线）：闲时手动压缩也占用停止钮（compaction.md §4.11）
   const compacting = useSyncExternalStore(
     ctx.store.subscribe,
@@ -102,6 +109,42 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
     },
     [registerInput],
   );
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    // 命令菜单键盘路由（commands.md §3 / D-102）：菜单开着时 ↑↓/Ctrl+N·P/Enter/Tab/Esc 菜单优先
+    if (menu.open) {
+      if (e.key === "ArrowDown" || (e.ctrlKey && e.key.toLowerCase() === "n")) {
+        e.preventDefault();
+        menu.moveHighlight(1);
+        return;
+      }
+      if (e.key === "ArrowUp" || (e.ctrlKey && e.key.toLowerCase() === "p")) {
+        e.preventDefault();
+        menu.moveHighlight(-1);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        menu.closeMenu();
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        menu.completeHighlighted();
+        return;
+      }
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        if (menu.acceptHighlighted()) return; // 选中：prompt 回填 / action 执行 / 技能回填句
+        // 完整命令名（裸名或带参）= 提交：落出菜单分支走下方 submit（展开直发 / action）
+        // 无匹配行（「无匹配命令」兜底态）：Enter 照常提交（当消息发——未命中路径）
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      api.submit(undefined, { steer: e.ctrlKey || e.metaKey }); // Enter=排队 / Ctrl+Enter=插话
+    }
+  };
 
   useEffect(() => {
     // 草稿清空（发送成功）后复位自动增高
@@ -130,7 +173,7 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
       : ctx.t("composer.placeholder.followUp");
 
   return (
-    <div className="henira-composer">
+    <div className="henira-composer" ref={wrapRef}>
       {api.sendFailed ? (
         <p role="alert" className="henira-send-error">
           {api.sendErrorText ?? ctx.t("composer.sendFailed")}
@@ -142,6 +185,14 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
         </p>
       ) : null}
       <CompactionBanner ctx={ctx} />
+      {menu.open ? (
+        <CommandMenu
+          ctx={ctx}
+          items={menu.items}
+          highlight={menu.highlight}
+          onSelect={(item) => menu.acceptItem(item)}
+        />
+      ) : null}
       <div className="henira-composer-card">
         <textarea
           ref={setArea}
@@ -153,12 +204,7 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
             api.setDraft(e.target.value); // 本地态 + 宿主合并防抖落盘（D-063）
             autoGrow(e.target);
           }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              api.submit(undefined, { steer: e.ctrlKey || e.metaKey }); // Enter=排队 / Ctrl+Enter=插话
-            }
-          }}
+          onKeyDown={onKeyDown}
         />
         <div className="henira-composer-bar">
           {/* 权限 chip（D-080）：模型席左侧；不是槽——引擎安全语义的直通控件（同发送/停止） */}

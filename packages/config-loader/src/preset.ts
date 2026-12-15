@@ -58,6 +58,9 @@ export const defaultPreset: PluginEntry[] = [
   // 技能读者件（M6 / skills.md v1.1）：五级来源发现 + 目录注入 + skill 工具按需加载；
   // 外圈可停用（停用后带 skills/catalog 块的账本照常打开；工具缺席目录不发，注入判据同关）
   { id: "plugin-skills" },
+  // 命令读者件（M6 / commands.md v1.1 / D-102）：commands/ 槽发现 + expand + builtin
+  // /plugin；外圈可停用（停用后输入框命令菜单回「无匹配」，/compact 特判不受影响）
+  { id: "plugin-commands" },
 ];
 
 /** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），

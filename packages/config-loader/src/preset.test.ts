@@ -28,6 +28,7 @@ describe("官方默认预设（D-016 / D-041）", () => {
       "plugin-todo",
       "plugin-goal",
       "plugin-skills",
+      "plugin-commands",
     ]);
     expect(defaultPreset.every((e) => !("definition" in e))).toBe(true);
   });

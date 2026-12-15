@@ -1,0 +1,136 @@
+// 命令菜单真浏览器全链（commands.md §9 判据 5 / D-102）：`/` 起手弹两区（命令 + 技能）→
+// 过滤 → 键盘回填 → 补参提交 → REST expand → 展开文本直发；action `/plugin` 开设置插件页；
+// Esc 关闭草稿不动。mock 插件包带 commands/ 槽（heniraHome = server dataDir，装配同源）。
+// 长效规矩「凡交付界面的里程碑必须有真浏览器 e2e + 截图留档」——截图落 artifacts/。
+
+import { promises as fs } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { mockFinish, mockLlm, mockText, mockUsage } from "@henira/llm-mock";
+import { zh } from "@henira/plugin-web-ui";
+import { createServer, type HeniraServer } from "@henira/server";
+import { expect, test } from "@playwright/test";
+
+const MENU = ".henira-command-menu";
+
+async function startServerWithCommands(): Promise<{
+  server: HeniraServer;
+  stop: () => Promise<void>;
+}> {
+  const dataDir = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-e2e-data-"));
+  const globalDir = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-e2e-config-"));
+  await fs.writeFile(
+    path.join(globalDir, "settings.json"),
+    JSON.stringify({ version: 1, model: "mock/mock-1" }),
+    "utf8",
+  );
+  // mock 插件包：契约正确的 plugin.json（name = 目录 id）+ 一条 prompt 命令
+  const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
+  await fs.mkdir(cmdDir, { recursive: true });
+  await fs.writeFile(
+    path.join(dataDir, "plugins", "demo", "1.0.0", "plugin.json"),
+    JSON.stringify({ id: "demo", version: "1.0.0", name: "demo", description: "demo commands" }),
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(cmdDir, "deploy.md"),
+    '---\ndescription: deploy the demo service\nargument-hint: "[env]"\n---\n\nDeploy the demo service to $ARGUMENTS.\n',
+    "utf8",
+  );
+  const server = await createServer({
+    dataDir,
+    globalDir,
+    llm: { name: "llm", start: () => mockLlm([[mockText("mock reply"), mockUsage({ inputTokens: 10, outputTokens: 5 }), mockFinish("stop")]]).service },
+    port: 0,
+  });
+  return {
+    server,
+    stop: async () => {
+      await server.stop();
+      await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
+      await fs.rm(globalDir, { recursive: true, force: true }).catch(() => {});
+    },
+  };
+}
+
+test("command menu: two groups, filter, pick fills, submit expands and sends (criteria 5/6/7)", async ({
+  page,
+}) => {
+  const { server, stop } = await startServerWithCommands();
+  try {
+    await page.goto(server.url);
+    const area = page.getByTestId("composer-input");
+    await expect(area).toBeVisible({ timeout: 20_000 });
+
+    // `/` 起手 → 菜单两区：命令区（builtin plugin + 包命令 deploy）
+    await area.fill("/");
+    await expect(page.locator(MENU)).toBeVisible();
+    await expect(page.locator(MENU).getByText("/plugin")).toBeVisible();
+    await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
+    await expect(
+      page.locator(MENU).getByText(zh["commandMenu.commands"] ?? "命令"),
+    ).toBeVisible();
+    await page.screenshot({ path: "artifacts/commands-menu-open.png" });
+
+    // 前缀过滤收窄：/dep → deploy 在、plugin 不在
+    await area.fill("/dep");
+    await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
+    await expect(page.locator(MENU).getByText("/plugin")).toHaveCount(0);
+
+    // 部分名 Enter = 选中回填（/deploy + 空格），不开回合
+    await area.press("Enter");
+    await expect(area).toHaveValue("/deploy ");
+
+    // 补参提交 → REST expand → 展开文本直发（prompt 收展开文本，草稿清空）
+    const posts: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && req.url().endsWith("/prompt")) {
+        posts.push(req.postData() ?? "");
+      }
+    });
+    await area.fill("/deploy staging");
+    await area.press("Enter");
+    await expect(area).toHaveValue("");
+    await expect
+      .poll(() => posts.join(" "))
+      .toContain("Deploy the demo service to staging.");
+    await expect(page.getByText("mock reply")).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({ path: "artifacts/commands-expanded-turn.png" });
+  } finally {
+    await stop();
+  }
+});
+
+test("action command /plugin opens settings plugins section; Esc keeps draft (criteria 7/11)", async ({
+  page,
+}) => {
+  const { server, stop } = await startServerWithCommands();
+  try {
+    await page.goto(server.url);
+    const area = page.getByTestId("composer-input");
+    await expect(area).toBeVisible({ timeout: 20_000 });
+
+    // Esc 关闭：草稿一字不动（盲审 P1-2 回归——原实现清掉整条草稿）
+    await area.fill("/dep");
+    await expect(page.locator(MENU)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(MENU)).toHaveCount(0);
+    await expect(area).toHaveValue("/dep");
+    // 输入变化 = 新起手意图：重新敲命令菜单要能再弹（否决位复位）
+    await area.fill("");
+    await area.fill("/dep");
+    await expect(page.locator(MENU)).toBeVisible();
+
+    // /plugin（action）：菜单行标「回车执行」，Enter → 设置弹窗开在插件页（不发送）
+    await area.fill("/plugin");
+    await expect(page.locator(MENU).getByText("/plugin")).toBeVisible();
+    await area.press("Enter");
+    await expect(page.locator(".henira-overlay")).toBeVisible({ timeout: 10_000 });
+    await expect(
+      page.locator(".henira-overlay").getByText(zh["settings.plugins.pageTitle"] ?? "插件"),
+    ).toBeVisible();
+    await expect(area).toHaveValue(""); // action 执行后草稿清空、无回合
+  } finally {
+    await stop();
+  }
+});

@@ -1,0 +1,29 @@
+{
+  "name": "@henira/plugin-commands",
+  "version": "0.1.0",
+  "description": "命令读者件：commands/<名>.md 文本展开模型 + builtin /plugin + 菜单/提交查表面（commands.md v1.1 / D-102）",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0"
+  }
+}

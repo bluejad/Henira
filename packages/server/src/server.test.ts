@@ -3284,7 +3284,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
     };
   }
 
-  it("默认装配：fs / shell 槽在场 + 八工具注册（含 ask_user）+ breaker 无名件 + /api/plugins 官方 23 条可见（外圈官方件，M6 skills 入列）", async () => {
+  it("默认装配：fs / shell 槽在场 + 八工具注册（含 ask_user）+ breaker 无名件 + /api/plugins 官方 24 条可见（外圈官方件，M6 skills / commands 入列）", async () => {
     const { server, dataDir, base, cleanup } = await makeServer([]);
     try {
       const entry = await server.registry.create({ cwd: dataDir });
@@ -3311,7 +3311,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(23); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills（M6）
+      expect(list.plugins).toHaveLength(24); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands（M6）
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",
@@ -3327,9 +3327,55 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
         "plugin-ask-user",
         "plugin-compaction",
         "plugin-skills",
+        "plugin-commands",
       ]) {
         expect(ids).toContain(id);
       }
+
+      // 命令面冒烟（commands.md §9 判据 4 / 9，M6 mock 包冒烟）：mock 插件包带 commands/
+      // 槽 → 会话装配发现 → REST 两区 → expand 命中 / 未知 404
+      const cwd = path.join(dataDir, "proj");
+      await fs.mkdir(cwd, { recursive: true });
+      const cmdDir = path.join(dataDir, "plugins", "mock-cmds", "1.0.0", "commands");
+      await fs.mkdir(cmdDir, { recursive: true });
+      await fs.writeFile(
+        path.join(cmdDir, "deploy.md"),
+        "---\ndescription: Deploy the mock service\nargument-hint: \"[环境]\"\n---\n\nDeploy to $ARGUMENTS.\n",
+        "utf8",
+      );
+      const sessRes = (await (await fetch(`${base}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd }),
+      })).json()) as { id: string };
+      const cat = (await (await fetch(`${base}/api/sessions/${sessRes.id}/commands`)).json()) as {
+        commands: { name: string; kind: string; source: string }[];
+        skills: unknown[];
+      };
+      expect(cat.commands.map((c) => c.name)).toEqual(["plugin", "deploy"]);
+      expect(cat.commands[0]).toMatchObject({ kind: "action", source: "builtin" });
+      expect(cat.commands[1]).toMatchObject({ kind: "prompt", source: "mock-cmds" });
+      expect(Array.isArray(cat.skills)).toBe(true);
+      const hit = (await (
+        await fetch(`${base}/api/sessions/${sessRes.id}/commands/expand`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: "deploy", args: "staging" }),
+        })
+      ).json()) as { text: string };
+      expect(hit.text).toBe("Deploy to staging.");
+      const miss = await fetch(`${base}/api/sessions/${sessRes.id}/commands/expand`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "ghost" }),
+      });
+      expect(miss.status).toBe(404);
+      const actionMiss = await fetch(`${base}/api/sessions/${sessRes.id}/commands/expand`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "plugin" }),
+      });
+      expect(actionMiss.status).toBe(404); // action 不展开
     } finally {
       await cleanup();
     }

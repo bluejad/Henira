@@ -36,7 +36,11 @@
     { "path": "../../plugins/web-search-deepseek" },
     { "path": "../../plugins/web-search-tavily" },
     { "path": "../../plugins/subagent" },
-    { "path": "../../plugins/subagent-tools" }
+    { "path": "../../plugins/subagent-tools" },
+    { "path": "../../plugins/todo" },
+    { "path": "../../plugins/goal" },
+    { "path": "../../plugins/skills" },
+    { "path": "../../plugins/commands" }
   ],
   "include": ["src"]
 }

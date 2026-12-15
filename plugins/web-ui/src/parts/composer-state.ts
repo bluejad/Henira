@@ -10,13 +10,16 @@
 import {
   COMPACT_COMMAND,
   COMPACTION_INSTRUCTIONS_MAX,
+  type CommandInfo,
   type PermissionMode,
   type ReasoningEffort,
   type Row,
+  type SkillSummary,
 } from "@henira/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type {
   ComposerApi,
+  CommandMenuItem,
   ModelCatalog,
   PrefillRequest,
   SettingsSection,
@@ -25,6 +28,29 @@ import type {
 
 const EMPTY_ROWS: readonly Row[] = [];
 const EMPTY_CATALOG: ModelCatalog = {};
+
+/** 命令首词识别（commands.md §3；与 parseCompactCommand 同款正则——通用版，/compact 由
+ *  parseCompactCommand 先行特判）。返回 undefined = 首 `/` 不在整条输入开头（正文里的
+ *  /xxx 不是命令）。 */
+export function parseCommandInvocation(text: string): { name: string; args: string } | undefined {
+  const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  if (match?.[1] === undefined) return undefined;
+  return { name: match[1].toLowerCase(), args: match[2]?.trim() ?? "" };
+}
+
+/** action 命令 → 宿主门面硬表（commands.md §5；v1 仅 /plugin → openSettings("plugins")。
+ *  openSettings 挂 WebPartContext 直属（官方 web 宿主 host.ts 组装）；缺席宿主 =
+ *  该 action 命令在菜单与查表两处过滤不渲染/不执行——能力协商住客户端投影） */
+export function actionCommandFace(
+  ctx: WebPartContext,
+): (name: string) => (() => void) | undefined {
+  return (name) => {
+    if (name === "plugin" && ctx.openSettings !== undefined) {
+      return () => ctx.openSettings?.("plugins");
+    }
+    return undefined;
+  };
+}
 
 /** 手动压缩命令（D-092）：去首尾空白后首词为 COMPACT_COMMAND（大小写不敏感），其后为说明
  *  （可空）。只认整条输入的首词——正文里出现的 `/compact` 不是命令，照常当消息发。
@@ -65,7 +91,24 @@ export type ComposerRuntime = Omit<
   | "questionQueueTotal"
   | "onQuestionDecided"
   | "onQuestionFailed"
->;
+> & {
+  /** 命令菜单态（commands.md §3 / D-102）：draft 以 / 开头即开；键盘在 composer.tsx 的
+   *  textarea onKeyDown 路由（↑↓/Enter/Tab/Esc 菜单优先） */
+  commandMenu: {
+    open: boolean;
+    items: CommandMenuItem[];
+    highlight: number;
+    moveHighlight(delta: number): void;
+    /** 选中：prompt 回填 `/名 `、action 立即执行、技能回填提示句；无选中行 = false（Enter 走提交） */
+    acceptHighlighted(): boolean;
+    /** 鼠标点选：按传入 item 执行（与 acceptHighlighted 共享执行体） */
+    acceptItem(item: CommandMenuItem): void;
+    /** Tab 补全：仅命令行回填 `/名 ` */
+    completeHighlighted(): boolean;
+    /** Esc 关闭 = 清掉起手斜杠 */
+    closeMenu(): void;
+  };
+};
 
 /** @param interactionPending 未答交互在位（审批或提问；ComposerDock 的 answered 过滤后判据）
  *  ——提交让位。已点击决定、settle 尚未回传的交互不算（卡已离场、输入栏已回来，提交不该被
@@ -270,9 +313,170 @@ export function useComposerRuntime(
     [ctx],
   );
 
+  // ── 命令目录（commands.md §3 / D-102）：会话激活即预热（提交路径需要表就绪）；
+  // 空结果 / 拉取失败不缓存（未装配会话回空表是真话，挂载后重拉——盲审 P2-2）；
+  // client.commands 缺席（旧宿主）= 恒 null（菜单不弹、提交按消息发——能力缺席）。
+  // 命名：commandCatalog（catalog 已被模型目录 ModelCatalog 占用，composer.model 席）──
+  const [commandCatalog, setCommandCatalog] = useState<{
+    commands: CommandInfo[];
+    skills: SkillSummary[];
+  } | null>(null);
+  const commandCatalogRef = useRef<{ commands: CommandInfo[]; skills: SkillSummary[] } | null>(null);
+  const commandCatalogInFlight = useRef<Promise<void> | undefined>(undefined);
+  const ensureCatalog = useCallback((): Promise<void> => {
+    const sessionId = ctx.sessionId;
+    if (ctx.client.commands === undefined || sessionId === null) {
+      return Promise.resolve(); // 旧宿主：能力缺席；无会话：无可拉
+    }
+    if (commandCatalogRef.current !== null) return Promise.resolve(); // 已有快照（含空表）——不缓存空表所以 null 重拉
+    commandCatalogInFlight.current ??= ctx.client
+      .commands(sessionId)
+      .then((data) => {
+        if (data.commands.length > 0 || data.skills.length > 0) {
+          commandCatalogRef.current = data; // 非空成功快照：缓存
+          setCommandCatalog(data);
+          return;
+        }
+        // 空表 = 未装配会话（GET 只读在册不装配，盲审 P1-1）或真无命令——**不缓存**
+        //（挂载后服务端即有真表，缓存空表 = 死路，盲审 P2-2）；state 置空表驱动「无匹配」兜底
+        commandCatalogRef.current = null;
+        setCommandCatalog({ commands: [], skills: [] });
+        commandCatalogInFlight.current = undefined;
+      })
+      .catch(() => {
+        // 拉取失败同空表口径（盲审 P2-3 转正）：ref 置回 null 允许重拉
+        commandCatalogRef.current = null;
+        setCommandCatalog({ commands: [], skills: [] });
+        commandCatalogInFlight.current = undefined;
+      });
+    return commandCatalogInFlight.current;
+  }, [ctx]);
+  useEffect(() => {
+    // 预热（盲审 P1-3）：会话挂载/切换即拉——提交 `/deploy x` 不等菜单开过
+    commandCatalogRef.current = null;
+    commandCatalogInFlight.current = undefined;
+    setCommandCatalog(null);
+    if (ctx.sessionId !== null) void ensureCatalog();
+  }, [ctx.sessionId, ensureCatalog, ctx]);
+
+  // 菜单态：draft 以 / 开头即候选开启（触发面 = 提交面，盲审 P1-6 收紧）；过滤大小写折叠
+  // 匹配 name + description（commands.md §3）。action 过滤（无门面宿主不渲染，P2-5）。
+  const actionFace = actionCommandFace(ctx);
+  const menuItems = useMemo<CommandMenuItem[]>(() => {
+    const data = commandCatalog;
+    if (data === null) return [];
+    const query = draft.startsWith("/") ? draft.slice(1).trimStart() : "";
+    const q = query.toLowerCase();
+    const firstToken = q.split(/\s/)[0] ?? "";
+    const items: CommandMenuItem[] = [];
+    for (const command of data.commands) {
+      if (command.kind === "action" && actionFace(command.name) === undefined) continue;
+      if (
+        q !== "" &&
+        !command.name.toLowerCase().startsWith(firstToken) &&
+        !command.description.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      items.push({
+        kind: "command",
+        name: command.name,
+        description: command.description,
+        isAction: command.kind === "action",
+        ...(command.argumentHint !== undefined ? { argumentHint: command.argumentHint } : {}),
+      });
+    }
+    for (const skill of data.skills) {
+      if (q !== "" && !skill.name.toLowerCase().startsWith(firstToken)) continue;
+      const description =
+        [...skill.description].length > 500
+          ? `${[...skill.description].slice(0, 500).join("")}…`
+          : skill.description;
+      items.push({ kind: "skill", name: skill.name, description });
+    }
+    return items;
+  }, [commandCatalog, draft, actionFace]);
+  // Esc/点外否决位（盲审 P1-2）：closeMenu 只否决本次起手，**草稿一字不动**（设计 §3.3
+  // 「草稿不动」——原实现清掉整条草稿 = 用户输入丢失）；draft 离开 / 起手（或切会话）时复位
+  const [menuDismissed, setMenuDismissed] = useState(false);
+  useEffect(() => {
+    // 任何输入变化 = 新起手意图（Esc 否决后重新敲命令要能再弹——真浏览器 e2e 实锚：
+    // "/dep" Esc 后敲 "/plugin" 菜单不再弹 = 死菜单）；closeMenu 不改 draft 所以否决稳定
+    setMenuDismissed(false);
+  }, [draft]);
+  useEffect(() => {
+    setMenuDismissed(false);
+  }, [ctx.sessionId]);
+  const menuOpen = draft.startsWith("/") && commandCatalog !== null && !menuDismissed;
+  const [highlight, setHighlight] = useState(0);
+  useEffect(() => {
+    setHighlight(0); // 过滤变化 → 高亮回第一行
+  }, [menuItems]);
+  const moveHighlight = useCallback(
+    (delta: number): void => {
+      setHighlight((current) => {
+        const count = menuItems.length;
+        if (count === 0) return 0;
+        return ((current + delta) % count + count) % count;
+      });
+    },
+    [menuItems],
+  );
+  const closeMenu = useCallback((): void => {
+    // Esc / 点外 = 否决本次起手（commands.md §3.3「草稿不动」——盲审 P1-2：原实现清掉
+    // 整条草稿 = 用户输入丢失）；草稿保持，菜单不再弹，draft 离开 / 起手或切会话时复位
+    setMenuDismissed(true);
+  }, []);
+  /** 按 item 执行选中（鼠标点选走这个——高亮指针属于键盘流，两者共享同一执行体） */
+  const acceptItem = useCallback(
+    (item: CommandMenuItem): void => {
+      if (item.kind === "skill") {
+        const draft = ctx.t("commandMenu.skillDraft").replace("{name}", item.name);
+        setDraftState(draft);
+        ctx.updateUiState?.({ draft });
+      } else if (item.isAction === true) {
+        const face = actionFace(item.name);
+        if (face !== undefined) {
+          face();
+          setDraftState("");
+          ctx.updateUiState?.({ draft: "" });
+        }
+      } else {
+        setDraftState(`/${item.name} `);
+        ctx.updateUiState?.({ draft: `/${item.name} ` });
+      }
+      inputRef.current?.focus();
+    },
+    [actionFace, ctx],
+  );
+  const acceptHighlighted = useCallback((): boolean => {
+    const item = menuItems[highlight];
+    if (item === undefined) return false; // 无匹配：Enter 照常提交（走未命中路径）
+    if (item.kind === "command") {
+      // 完整命令名已敲完（裸名或带参）→ Enter 走提交（prompt 展开直发 / action 立即执行）
+      // ——[dsh] argued-enter 与 D-092 /compact 同款；只有部分名（/dep）才回填补全（真浏览器
+      // 活体实锚：完整名回车被回填拦下 = 提交丢失）。**草稿读 DOM 实时值**（inputRef）——
+      // state 闭包在 fill→Enter 同步派发下过期（活体竞态实锚），DOM 是唯一真源
+      const typed = (inputRef.current?.value ?? draft).trim().toLowerCase();
+      const full = `/${item.name.toLowerCase()}`;
+      if (typed === full || typed.startsWith(`${full} `)) return false;
+    }
+    acceptItem(item);
+    return true;
+  }, [menuItems, highlight, draft, acceptItem]);
+  const completeHighlighted = useCallback((): boolean => {
+    const item = menuItems[highlight];
+    if (item === undefined || item.kind !== "command") return false;
+    setDraftState(`/${item.name} `);
+    ctx.updateUiState?.({ draft: `/${item.name} ` });
+    return true;
+  }, [menuItems, highlight]);
+
   const submit = useCallback(
     (text?: string, opts?: { steer?: boolean }): void => {
-      const submitted = (text ?? draft).trim();
+      // 草稿读 DOM 实时值优先（inputRef）——程序化 fill→submit 同步派发下 state 闭包过期
+      //（commands 活体竞态实锚）；正常打字两者恒等
+      const submitted = (text ?? inputRef.current?.value ?? draft).trim();
       if (submitted === "" || ctx.sessionId === null) return;
       // 接管兜底：未答交互（审批/提问）在位时输入栏虽隐藏，键盘/程序化触发也不得越过
       //（可见态由 ComposerDock 管）。判据来自 answered 过滤结果——乐观已答不再拦
@@ -318,6 +522,91 @@ export function useComposerRuntime(
           });
         return;
       }
+      // 首词命令查表（commands.md §3 / D-102，在 /compact 特判之后）：prompt = REST expand
+      // → 展开文本直发（ZCode 提交语义；发送失败恢复原始命令草稿——盲审 P3-5）；action =
+      // 客户端动作立即执行不排队（盲审 P2-5）；未命中 = 照常当消息发。缓存冷 + `/` 起手
+      // → await 强等待（[dsh] ensureReady 同构，盲审 P1-3）。旧宿主（client 缺方法）= 恒未命中。
+      const invocation = parseCommandInvocation(submitted);
+      const sessionId = ctx.sessionId; // 同步头已判非 null——闭包内收窄（TS）
+      const { commands: fetchCommands, expandCommand } = ctx.client;
+      if (invocation !== undefined && fetchCommands !== undefined) {
+        void (async (): Promise<void> => {
+          if (commandCatalogRef.current === null) await ensureCatalog();
+          const data = commandCatalogRef.current;
+          if (data === null || sessionId === null) {
+            restoreDraft();
+            return;
+          }
+          const command = data.commands.find((c) => c.name.toLowerCase() === invocation.name);
+          if (command === undefined) {
+            // 未命中当消息发（设计 §3.3）——同步路径继续走 prompt 分支
+            clearDraft();
+            void ctx.client
+              .prompt(sessionId, submitted, {
+                steer: opts?.steer || undefined,
+                modelId: model !== "" ? model : undefined,
+                reasoningEffort: effort ?? undefined,
+                permissionMode: permission ?? defaultPermission,
+              })
+              .catch(() => {
+                restoreDraft();
+              });
+            return;
+          }
+          if (command.kind === "action") {
+            const face = actionFace(command.name);
+            if (face === undefined) {
+              // 无门面：按未命中当消息发（§5 能力协商——直敲 /plugin 无门 = 普通消息，
+              // 与菜单过滤同口径，盲审 P2-5）；fallthrough 到下方消息路径
+              clearDraft();
+              void ctx.client
+                .prompt(sessionId, submitted, {
+                  steer: opts?.steer || undefined,
+                  modelId: model !== "" ? model : undefined,
+                  reasoningEffort: effort ?? undefined,
+                  permissionMode: permission ?? defaultPermission,
+                })
+                .catch(() => {
+                  restoreDraft();
+                });
+              return;
+            }
+            clearDraft();
+            face();
+            return;
+          }
+          if (expandCommand === undefined) {
+            // 旧宿主无展开面：prompt 命令当消息发（能力缺席，commands.md §3 未命中口径）
+            clearDraft();
+            void ctx.client
+              .prompt(sessionId, submitted, {
+                steer: opts?.steer || undefined,
+                modelId: model !== "" ? model : undefined,
+                reasoningEffort: effort ?? undefined,
+                permissionMode: permission ?? defaultPermission,
+              })
+              .catch(() => {
+                restoreDraft();
+              });
+            return;
+          }
+          // prompt：服务端展开（模板正文不出服务端）→ 展开文本直发（steer 同消息口径——
+          // 忙时 Ctrl+Enter 插话入队，盲审整体审查 P3-5 缝隙补齐）
+          try {
+            clearDraft();
+            const { text } = await expandCommand(sessionId, command.name, invocation.args);
+            await ctx.client.prompt(sessionId, text, {
+              steer: opts?.steer || undefined,
+              modelId: model !== "" ? model : undefined,
+              reasoningEffort: effort ?? undefined,
+              permissionMode: permission ?? defaultPermission,
+            });
+          } catch {
+            restoreDraft(); // 恢复原始命令草稿（不是展开文本）
+          }
+        })();
+        return;
+      }
       clearDraft();
       void ctx.client
         .prompt(ctx.sessionId, submitted, {
@@ -360,6 +649,16 @@ export function useComposerRuntime(
       submit,
       stop,
       registerInput,
+      commandMenu: {
+        open: menuOpen,
+        items: menuItems,
+        highlight,
+        moveHighlight,
+        acceptHighlighted,
+        acceptItem,
+        completeHighlighted,
+        closeMenu,
+      },
     }),
     [
       ctx.sessionId,
@@ -383,6 +682,14 @@ export function useComposerRuntime(
       submit,
       stop,
       registerInput,
+      menuOpen,
+      menuItems,
+      highlight,
+      moveHighlight,
+      acceptHighlighted,
+      acceptItem,
+      completeHighlighted,
+      closeMenu,
     ],
   );
 }

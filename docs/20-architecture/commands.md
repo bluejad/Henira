@@ -1,0 +1,144 @@
+# plugin-commands 设计文档（命令读者件）
+
+> **状态：v1.1（2026-12-15 起草；同日独立盲审 P1×6 / P2×8 / P3×8 修订后落码）**。交互定稿经所有者授权自主裁决（2026-12-15：「你来写文档，按照正确来写……写好，自己审查，好了，进行功能开发」），定稿决策立 D-102。
+> 结构参照 = [dsh] / [zcode]（公开仓库，行为 + 结构层取证，出处见 §0；本地克隆路径不进文档，D-047）；Claude Code 行为层对照。
+> 关联决策：D-025（CommandService 槽，2026-11-12——**文本展开模型既定不翻案**；本批对其接口形状作修订，见 §4 修订声明与 D-102）、D-092（`/compact` 输入框局部落地）、D-041（命令插件挪 M6）、D-102（交互定稿 + kind 扩展 + 形状修订）。
+
+## §0 参照系对照表（本批触碰面 × 各家做法 + 证据出处，D-066）
+
+| 触碰面 | [dsh]（含证据） | [zcode]（含证据） | 本仓采认 |
+|---|---|---|---|
+| 命令模型 | **服务端 handler**：`CommandDescriptor{definitionId,name,description,input{hint,attachments}}`（`packages/interaction/commands/src/types.ts:57-66`）；执行 = 服务端处理器，会话事件 `command/run`/`command/done` Log-only 对、`args` 由 parseCommand 切分（`types.ts:93-118`）；`commands/change` registry 事件 → 客户端软失效重拉（`types.ts:81-91`、`client/ui-commands/src/client/directory.ts:61-64`） | **文本展开**：`commands/<名>.md` frontmatter（description / argument-hint / allowed-tools / model / skills 安全键集）+ `$ARGUMENTS` 占位（`apps/zcode-cli/packages/adapters/src/commands/index.ts:22-33`）；提交时首词识别 `/^\/([^\s]+)(?:\s+([\s\S]*))?$/` → 展开 → **展开文本直接发送**（`bootstrap/src/custom-command-prompt.ts:6,37-46`） | **文本展开**（D-025 既定）：`expand(name, args) → 待发送文本`，宿主直发——命令 = 人发起的提示词模板，与 `commands/<名>.md` 内容包格式同构。差异登记 §8① |
+| 命令种类 | 两 kind：服务端 handler + **客户端贡献**（`client/ui-commands/src/client/contract.ts:61-127`：action = 裸调用跑客户端回调不提交 / popupSelect = 弹面板选择回填提交；decoration 装饰宿主命令裸调用 :120-127） | 单一（全文本展开）；内置保留名 goal/compact/init/compress/plan，自定义命令不可接管（`bootstrap/src/slash-command-surface.ts:8-31`） | 两 kind：**prompt**（展开直发）/ **action**（客户端动作立即执行不发送）——`/plugin` 需要 action；[dsh] action kind 同构。登记 §8② |
+| 目录/来源 | 服务端 registry（内置六命令 `builtin.ts:4-11` + 插件贡献），会话级目录缓存：cold/pending/ready/failed 四态、单飞、epoch 守卫、软硬失效、**会话出生 warm**（`directory.ts:19-147`，:95-98） | 多根扫描（优先级排序），同名**先到先得** + `custom_command_duplicate_name` 诊断（`adapters/src/commands/index.ts:61-90`）；名字 `[a-z0-9][a-z0-9_:-]{0,63}`、描述 ≤1024、文件 ≤100KB（:22-24） | v1 两源：**用户级插件包 `commands/` 槽** + **官方 builtin**（`/plugin`）。同名消解 = 包 id 字典序靠前者赢 + 告警、builtin 压制 + 告警（D-032 / skills.md §2 同款）。独立 `~/.henira/commands/` 目录不设（§8④） |
+| 输入主张 | 裸回车 = decoration/popup 本地行为，space / 带参回车 = 服务端执行（`contract.ts:113`「argument claim (space / argued enter)」）；input hint + attachments 主张（`types.ts:20-31`） | 提交时展开直发；argument-hint 展示 | **菜单选中 = 回填替换整草稿为 `/名 + 空格` 不直发**（CC 同款）；**点发送 = 首词识别 → REST expand → 展开文本直发**（[zcode] 提交语义 + D-092 同一提交终点替换模式）。§3 |
+| 菜单形态 | `/` 起手弹候选面板（宿主目录 + 客户端贡献合并，同名 fail loud 不遮蔽 `contract.ts:90-95`）；键盘导航 | App `/` 面板按白名单序展示（`slash-command-surface.ts:3-7`） | `/` 起手弹菜单两区：**命令区** + **技能区**（skills.md §7 既定「菜单技能区随本批」；子智能体区不做，登记 §8⑨）；过滤/键盘 §3 |
+| 命名 | 小写无斜杠；内置中英文别名（`/压缩`=`/compact`，alias 只选第一方 definition，`builtin.ts:32-49`） | 提交识别 lowercase（`custom-command-prompt.ts:44`） | kebab-case（与 skills 同款）；查表与过滤大小写折叠；v1 无别名/命名空间（§8⑤） |
+
+## §1 命令文件格式
+
+`commands/<名>.md`（单层，kebab-case 文件名 stem 即命令名；**不递归**——[zcode]/CC 的子目录命名空间 v1 不做，登记 §8⑤）：
+
+```markdown
+---
+description: 部署当前服务到 staging # 必填，非空 ≤1024（模型可见的菜单描述）
+argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流式序列 `[环境]` 会被 YAML 解析成数组（宽容 join 回展示串），带尾随文本则是非法 YAML 整条解析失败
+---
+
+把当前分支部署到 $ARGUMENTS。先跑测试再部署。
+```
+
+- 正文 = 提示词模板；`$ARGUMENTS` 占位符（可多处出现，全部替换为用户参数；缺席时替换为空串——**不报错**，模板自己兜底，CC 同款）。args trim 后替换（[zcode] 同款）。
+- **校验矩阵（本批随批修订 plugins.md §4 commands 行**——定稿原文仅「frontmatter 有 description；正文非空；$ARGUMENTS 可选」，本稿收紧三处并随批回写）：frontmatter 缺失 / `description` 缺失空白 / >1024 / 文件名 stem 非 kebab-case / 正文空白 → **跳过该命令 + 告警**，其余命令照常；未知 frontmatter keys 透传不解释；文件 >64KB → 跳过 + 告警（[zcode] 100KB 同思路收紧）。命令无 `name` 字段（stem 即名），故无「name 与目录名一致」校验（skills 有 name 字段才有此条）。
+- `$ARGUMENTS` 大小写敏感精确匹配（CC 同款）。
+
+## §2 来源与消解
+
+| 源 | 位置 | 说明 |
+|---|---|---|
+| 用户级插件包 | `~/.henira/plugins/<id>/<最高版本>/commands/*.md` | v1 唯一内容来源（`$HENIRA_HOME` 可覆盖）；项目级插件装配 ⏸ 挂起（skills 级 2 同款）；**官方随包命令不扫**——v1 官方包无 commands 内容物，重开 = 第一个官方包要带 commands/（登记 §8⑩） |
+| 官方 builtin | plugin-commands 代码内置 | v1 仅 `/plugin`（action）；代码注册非文件扫描 |
+
+- **同名消解**：不同插件包同名命令 → 包 id 字典序靠前者赢 + 告警（skills.md §2 同款，D-032 口径）；builtin 与包命令同名 → **builtin 赢 + 告警**（保留名语义，[zcode] 同方向）。
+- **发现时机**：会话装配期扫描一次（与 skills 同口径——新装命令下个会话生效，D-016；无 watch，登记 §8③）；服务件常驻内存表，`list()` 不读盘。
+- **展示序**：builtin 先、包命令按名字码点序（菜单呈现序，消解语义不变）。
+- description 口径差异登记：[zcode] 缺失回退正文首行、超限截断；我们必填 + 跳过（与 skills 校验同款严格口径）。
+
+## §3 输入框交互（定稿，D-102）
+
+**数据源**：`GET /api/sessions/:id/commands` → `{ commands, skills }` 两区一次给齐（命令 = CommandService.list()；技能 = SkillsService.list()，skills.md §7「菜单技能区随本批」）。**拉取时机 = 会话激活即预热**（composer 挂载拉一次缓存——盲审 P1-3：提交路径需要表就绪，不能等菜单第一次打开）；**缓存空结果不缓存、拉取失败不缓存**（盲审 P2-2：未装配会话回空表是「浏览不付装配成本」的真话，但空表缓存会造成挂载后永久死路——每次需要时重拉）；拉取失败 → 两区缺席、菜单显示「无匹配命令」兜底（盲审 P2-3 转正，fetch 失败不弹错）。
+
+**菜单（`/` 起手）**：
+1. **触发**：草稿为空或草稿以 `/` 开头时键入 `/` → 弹菜单（盲审 P1-6 收紧：不支持多行草稿中部行首触发——提交识别只认整条草稿首词，触发面与提交面严格对齐，CC 行为层同款）；草稿 `/` 开头继续打字 → 按名**前缀大小写折叠**过滤（名字与 description 都参与匹配）。
+2. **两区**：命令区（`/name` — description；action 命令带「回车执行」标记）在上、技能区（`/名` — 描述截断 500，skills 同款）在下；各区空则不渲染该区；两区全空（无匹配）显示「无匹配命令」。**子智能体区不做**（skills.md §7 原句已修订，登记 §8⑨）。
+3. **键盘**：↑↓ / Ctrl+N·P 移动高亮（跨区连续）；Enter 选中；Esc / 点外部关闭（草稿不动）；Tab 补全名。
+4. **选中行为**（回填 = **以完整词替换整草稿**——草稿 `/par` 选中 deploy → 草稿变 `/deploy `；盲审 P1-6 补通用口径）：
+   - prompt 命令 → 回填 `/名 + 空格`（argumentHint 显示在菜单行 detail，不进文本）；
+   - action 命令（`/plugin`）→ **立即执行**（回车即动作，无文本回填；菜单行标「回车执行」）；
+   - 技能 → 回填提示句「请使用技能 `<名>` 处理以下任务：」（发送后模型经目录 + skill 工具走激活正道——菜单不直接调工具，保持「模型侧激活」单一通路）。
+5. **鼠标**：点击条目 = 选中该行（prompt 回填 / action 执行 / 技能回填句——与键盘 Enter 的「完整名提交」细化相独立，盲审整体审查 P3-6 措辞对齐实现）。
+6. **Enter 语义细化（真浏览器活体实锚）**：草稿已是**完整命令名**（裸名或带参）→ Enter 走提交（prompt 展开直发 / action 立即执行——[dsh] argued-enter 与 D-092 `/compact` 同款）；草稿为**部分名**（如 `/dep`）→ Enter = 选中高亮行回填补全。
+
+**提交（点发送 / Enter 无菜单在开或草稿为完整命令名）**：与消息同一个提交函数（D-092 模式延伸）——草稿首词匹配 `/^\/([^\s]+)(?:\s+([\s\S]*))?$/`（args trim）：
+1. `/compact` 特判**先于**命令表（现状保持，D-092——它是 client.compact 专用调用不是文本展开，登记 §8⑥）。
+2. 查命令表（大小写折叠匹配，[zcode] 同款；**缓存冷且首词以 `/` 开头 → await 强等待拉取后裁决**——[dsh] ensureReady「directory must be reached」同构，盲审 P1-3；拉取失败按未命中处理）：
+   - **prompt 命令** → REST `expand(name, args)` → **展开文本直接发送**（`client.prompt`，与普通消息同一条队列/审批链；草稿清空；**发送失败恢复原始命令草稿**而非展开文本，盲审 P3-5；busy 时 prompt 命令同消息排队——排队卡显示展开文本，盲审 P3-6 登记）；模型侧只见展开后的文本——命令不落独立事件，登记 §8①。
+   - **action 命令** → 立即执行客户端动作（草稿清空，不发送不排队——openSettings 是客户端动作，排队无意义，盲审 P2-5）；宿主无对应门面 → 按未命中处理（当消息发）。
+   - **action 能力协商**：web-ui 内 name→门面硬表（v1 仅 `plugin → openSettings("plugins")`）；表中无门的 action 命令在菜单与查表两处都过滤不渲染（盲审 P2-5）。
+3. 未命中 / 首 `/` 在正文中 → 照常当消息发（D-092「正文里的 /compact 不是命令」同款语义）。
+
+## §4 服务契约（CommandService，protocol；SlotMap 扩 `commands` 槽）
+
+> **对 interfaces.md 定稿小节的修订声明（盲审 P1-4）**：定稿原文 `list(): Promise<CommandInfo[]>` / `expand(name, args): Promise<string>` / `CommandInfo{name,description,argumentHint?,source}`——本批改为同步 `list()`（装配期扫描内存缓存，skills `list()` 同款永不 reject）与 `expand → string | undefined`（未知名/action → undefined，skills `get()` undefined 同形）；`CommandInfo` 加 `kind`（action 支持，§5）、去 `path`（服务端绝对路径对客户端无消费者，盲审 P3-3）。interfaces.md protocol 段 CommandService 小节随批改写；D-025 补「后续修订」指向 D-102。
+
+```ts
+interface CommandInfo {
+  name: string;              // kebab-case（消解后赢家名；不含斜杠）
+  description: string;       // frontmatter 原文（≤1024）
+  argumentHint?: string;     // frontmatter argument-hint 透传
+  kind: "prompt" | "action"; // prompt = 文本展开直发；action = 客户端动作
+  source: string;            // 来源：builtin 或 插件包 id（消解赢家所在包）
+}
+interface CommandService {
+  /** 消解后清单（builtin 先、包命令名字码点序）；装配期扫描一次后内存缓存；永不 reject */
+  list(): CommandInfo[];
+  /** 文本展开：$ARGUMENTS 全部替换为 args（trim 后；可空）；未知命令 / action 命令 → undefined */
+  expand(name: string, args: string): string | undefined;
+}
+```
+
+- **REST**：`GET /api/sessions/:id/commands` → `{ commands: CommandInfo[]; skills: SkillSummary[] }`（两区一次给齐；会话未装配回空表——浏览不付装配成本，挂载后重拉，盲审 P2-2）；`POST /api/sessions/:id/commands/expand` `{ name, args }` → `{ text }`（未知命令 / action → 404）——**展开通路**（盲审 P1-2：模板正文不进 list 面、浏览器读不到服务端文件，展开必须走服务端往返）。
+- **SDK facade**：`commands(sessionId)` / `expandCommand(sessionId, name, args)`。web 宿主 `client.commands(sessionId)` 预拉缓存。
+- **子 harness**：plugin-commands 服务件自查 `header.subagent` 在场 → `list()` 空表 / REST 空（盲审 P2-4 推荐案：skills 白名单双消费同哲学，无宿主特例；子代理无人发起命令面，真话）。
+
+## §5 `/plugin` 官方 action 命令
+
+- 注册：plugin-commands 代码内置 `CommandInfo { name: "plugin", kind: "action", description: 打开插件管理, source: "builtin" }`。
+- 执行映射：**web-ui 内 name→门面硬表**（v1 仅 `plugin → host.openSettings("plugins")`，types.ts :479 / :532——跨包约定住 web-ui，将来 action 插件贡献（§8②）扩展时升级为协议面）；其他宿主无 openSettings 门面 → 该 action 命令在菜单与查表两处过滤不渲染；直敲 `/plugin` 而无门面 → 按未命中当消息发（盲审 P2-5）。
+- 菜单行带「回车执行」标记；发送路径首词 `/plugin` 同样立即执行（两条路同一动作）。
+
+## §6 安全口径
+
+- 命令正文 = 模型可见提示词模板 = **提示注入面**；v1 信任边界与 skills 同向：来源全部本地可信（用户插件包 + builtin），无远程源；`expand` 后文本 verbatim 发送，无转义（不是壳渲染，是纯文本提示）。
+- **菜单渲染转义**：命令名 / description / argumentHint 进菜单 DOM 一律文本节点（React 默认转义），不 `dangerouslySetInnerHTML`。
+- 命令不做工具授权（allowed-tools v1 不设——登记 §8⑦）；展开文本走普通消息审批链，无特权。
+
+## §7 管理面
+
+- v1 管理面**不加**命令列表页（与技能同款：管理面管插件不管内容物；挂账同 skills.md §7）。
+
+## §8 差异登记（对照 [dsh] / [zcode] / CC，诚实账）
+
+1. **文本展开模型 vs [dsh] 服务端 handler 模型**：展开面形态差异——[dsh] 命令执行在服务端（command.execute + 事件对）；我们展开在服务件、发送在客户端（POST expand → client.prompt），**`command/run` 事件不设**——展开文本就是 user/message，模型面与账本无命令痕迹（重开条件：出现「命令执行审计」的真需求）。
+2. **action kind 自主设计**：[dsh] 客户端贡献是客户端进程内注册；我们 v1 的 action 只有官方 builtin（`/plugin`），插件贡献 action v1 不设（重开条件：出现插件要「纯客户端动作命令」的真需求——涉客户端贡献面协议，独立批）。
+3. **无 watch / 无失效事件**：新装命令下个会话生效（D-016 对齐）；[dsh] 有 `commands/change` 软失效 + 会话级目录缓存四态。
+4. **独立命令目录不设**：CC `~/.claude/commands/`、[zcode] 多根扫描不做——命令只能住插件包 `commands/` 槽（「一切皆插件包」哲学）；重开条件：用户侧出现「不打包就要命令」的真需求。
+5. **无别名 / 无命名空间**：v1 名字 = 单层 kebab-case（文件名 stem）；中英别名（[dsh] `/压缩`）、冒号命名空间（[zcode]/CC 子目录）都不做。
+6. **`/compact` 不迁**：D-092 手动压缩入口保持 client.compact() 专用调用（它不是文本展开——压缩是引擎动作），首词特判先于命令表。
+7. **allowed-tools / model frontmatter 不设**：[zcode]/CC 的命令级工具授权与模型指定不进口（v1 命令无执行体，授权无附着点；重开条件 = action 插件贡献落码时一并议）。
+8. **argumentHint 仅展示**：不校验参数（§1）。
+9. **子智能体菜单区不做**：skills.md §7 原句「命令 / 技能 / 子智能体合并菜单」修订为「命令 / 技能合并菜单」——子智能体区牵 plugin-subagent 投影面，随其批（重开条件：plugin-subagent 菜单贡献落码时）。
+10. **官方随包命令不扫**：plugins.md §4 命令链定稿含官方随包级——v1 官方包无 commands 内容物，读者暂不扫（重开 = 第一个官方包要带 commands/）。
+11. **busy 排队卡显示展开文本**：prompt 命令忙时排队，queue.json 存展开后的文本，排队卡即显示它（非命令形；[zcode] 排队卡显命令形、D-092 compact 显 `/compact` 行——差异登记）。
+
+## §9 判据（验收清单）
+
+1. 格式校验（§1 矩阵逐条）：frontmatter 缺失 / description 缺失空白超限 / stem 非 kebab / 正文空白 / 超 64KB → 跳过 + 告警，其余照常（测试）。
+2. 来源与消解：用户级插件包发现；同名包命令包 id 字典序决胜 + 告警；builtin 压制同名 + 告警；list 序 = builtin 先 + 码点序（测试）。
+3. expand：`$ARGUMENTS` 单处 / 多处替换；args trim、空替换为空串；未知命令 / action → undefined（测试）。
+4. REST：`GET .../commands` 返回 commands + skills 两区；未装配会话回空表；子代理会话（header.subagent）回空表；`POST .../expand` 未知 / action → 404（测试）。
+5. 菜单：`/` 起手弹出、前缀大小写折叠过滤（名 + description）、↑↓/Enter/Esc/Tab 键盘、两区呈现、空区不渲染、**真浏览器 e2e + 截图**（凡交付界面的里程碑必须有真浏览器 e2e + 截图留档——长效规矩）。
+6. 提交语义：prompt 命令 REST expand → 展开文本直发（`client.prompt` 收展开文本，草稿清空；发送失败恢复原始命令草稿）；action 立即执行不发送（`openSettings("plugins")`）；`/compact` 特判先于命令表；正文 `/xxx` 不是命令照常发；忙时 prompt 同消息排队（测试）。
+7. 菜单选中：prompt 回填 `/名 + 空格`（整草稿替换）、action 立即执行、技能回填提示句（测试）。
+8. 子 harness：plugin-commands 自查 `header.subagent` → list 空表（测试；§4 机制——服务件自查，无宿主特例）。
+9. mock 包冒烟（M6 判据）：mock 插件包带 `commands/` 槽 → 装配 → REST 可见 → 展开直发全链（测试 + 活体）。
+10. 拉取失败降级：fetch 失败 → 菜单两区缺席、显示「无匹配命令」，提交按未命中当消息发（盲审 P2-3 转正，测试）。
+11. action 能力协商：无 openSettings 门面 → action 行不渲染、直敲 `/plugin` 按消息发（盲审 P2-5，测试）。
+
+## §10 批次
+
+- **批 1（本批）**：protocol（CommandService / CommandInfo + SlotMap `commands` + **interfaces.md protocol 段 CommandService 小节随批改写**（P1-4 修订声明））→ **server session-registry case "plugin-commands"**（对照 plugin-skills :651 先例——缺 case 走 default 静默跳过 = 假绿）→ **config-loader preset 条目** → **/api/plugins 计数测试更新** → **plugins.md §4 commands 行修订回写**（P1-5）→ plugin-commands 服务件（发现 / 消解 / expand / builtin `/plugin` / 子 harness 自查空表）→ REST（commands + expand 两端点）+ facade（commands / expandCommand）→ web-ui（菜单组件 / 提交首词扩展 / action 硬表 / 技能区 / locale）→ **INDEX.md 加行** → **50-open.md :15 销账** → **skills.md :90/:110 引用同步** → **D-102 立**。TDD，门禁全绿，真 key + 真浏览器活体。
+
+## §11 Open questions
+
+无（盲审 P2-3 转正：拉取失败 → 两区缺席、「无匹配命令」兜底、提交按未命中——已入 §3/§9.10 正文）。

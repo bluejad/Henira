@@ -5,6 +5,7 @@
 import type { Disposable } from "@henira/kernel";
 import type {
   ApprovalRow,
+  CommandInfo,
   Decision,
   DirBrowse,
   GoalActionResult,
@@ -32,6 +33,7 @@ import type {
   SessionState,
   SessionSummary,
   SessionUiState,
+  SkillSummary,
   SubagentInfo,
   TokenUsage,
   ToolRow,
@@ -76,6 +78,19 @@ export interface HeniraClientLike {
     sessionId: string,
     instructions?: string,
   ): Promise<{ state: "accepted" | "queued" | "skipped" | "rejected"; reason?: string }>;
+  /** 命令 + 技能两区（可选，commands.md §4 / D-102）：composer 菜单数据源。旧宿主缺席 =
+   *  菜单不渲染、`/xxx` 照常当消息发（两区独立降级不存在——一次拉取两区一体） */
+  commands?(sessionId: string): Promise<{
+    commands: CommandInfo[];
+    skills: SkillSummary[];
+  }>;
+  /** 命令展开（可选，commands.md §4 展开通路）：未知 / action → 404（调用方按未命中当消息发）；
+   *  旧宿主缺席 = prompt 命令提交按消息发 */
+  expandCommand?(
+    sessionId: string,
+    name: string,
+    args?: string,
+  ): Promise<{ text: string }>;
   /** 长时目标 UI 操作（可选，goal 批；v2.0 回执 GoalActionResult）：edit（改文本 / maxRounds
    *  patch）/ pause / resume / clear——撤目标是人类意志（模型无 clear 工具）；失败带 code +
    *  error，GoalDock 面板内联展示；宿主缺方法 = 条上动作钮禁用 */
@@ -359,8 +374,22 @@ export interface ComposerApi {
   readonly settingsReady: boolean;
   /** 提交：缺省用当前草稿；steer=true 忙时插话入队（E1）。失败回填草稿并置 sendFailed。
    *  首词 COMPACT_COMMAND = 手动压缩意图（其后为说明；D-092）——与消息同一个提交函数：经
-   *  client.compact() 入同一条队列，被拒 / 失败同样回填草稿；steer 对压缩无效 */
+   *  client.compact() 入同一条队列，被拒 / 失败同样回填草稿；steer 对压缩无效。
+   *  首词命中命令表（commands.md §3 / D-102）→ prompt 展开 直发 / action 立即执行；
+   *  未命中照常当消息发 */
   submit(text?: string, opts?: { steer?: boolean }): void;
+  /** 命令菜单态（commands.md §3 / D-102；composer-state 唯一真源，bar 只渲染 + 键盘路由） */
+  readonly commandMenu: {
+    open: boolean;
+    items: CommandMenuItem[];
+    highlight: number;
+    moveHighlight(delta: number): void;
+    acceptHighlighted(): boolean;
+    /** 鼠标点选：按传入 item 执行（与 acceptHighlighted 共享执行体） */
+    acceptItem(item: CommandMenuItem): void;
+    completeHighlighted(): boolean;
+    closeMenu(): void;
+  };
   stop(): void;
   readonly pendingApproval: ApprovalRow | undefined;
   /** 审批队列计数（接管卡「1/N」；第三方 takeover 条目同源 owner 字段） */
@@ -377,6 +406,18 @@ export interface ComposerApi {
   onQuestionFailed(requestId: string): void;
   /** 输入框挂载点登记（bar 调用；focus() 目标）——座位件不必直接调用 */
   registerInput(el: HTMLTextAreaElement | null): void;
+}
+
+/** 菜单行（命令区 + 技能区两区；commands.md §3 / D-102）——定义住类型层（composer-state
+ *  产出、command-menu 渲染共用，避免类型循环） */
+export interface CommandMenuItem {
+  kind: "command" | "skill";
+  /** 命令名 / 技能名 */
+  name: string;
+  description: string;
+  /** 仅命令区：action = 回车立即执行；prompt = 回填补参 */
+  isAction?: boolean;
+  argumentHint?: string;
 }
 
 /** 预览目标（R188）：文件 = 会话行引用（右栏/弹窗共用同一 resolver）；图片 = src。 */

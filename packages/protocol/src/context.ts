@@ -4,6 +4,7 @@
 
 import type { HarnessContext } from "@henira/kernel";
 import type { ApprovalService } from "./approval.js";
+import type { CommandService } from "./commands.js";
 import type { CompactionService } from "./compaction.js";
 import type { ConfigService } from "./config.js";
 import type { FsService } from "./fs.js";
@@ -18,7 +19,7 @@ import type { AgentHostService, SubagentService } from "./subagent.js";
 import type { ToolsService } from "./tools.js";
 import type { WebService } from "./web.js";
 
-/** 槽位名 → 服务类型。commands 槽随 plugin-commands 落码（M6）进入（D-025）；
+/** 槽位名 → 服务类型。commands 槽随 plugin-commands 落码进入（D-025 / D-102 / commands.md §4）；
  *  mcp 槽随 plugin-mcp 落码进入（D-064）；fs / shell 槽随批 B 落码进入（D-065）；
  *  web 槽随 web 族落码进入（D-096）；subagents 槽随 plugin-subagent 落码、agentHost 槽
  *  随宿主装配落码进入（M5 批 1，subagent.md §4.1 #1）；skills 槽随 plugin-skills 落码进入
@@ -40,6 +41,7 @@ export interface SlotMap {
   subagents: SubagentService;
   agentHost: AgentHostService;
   skills: SkillsService;
+  commands: CommandService;
 }
 
 export type HeniraContext = Omit<HarnessContext, "get"> & {

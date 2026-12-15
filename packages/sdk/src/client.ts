@@ -5,6 +5,7 @@
 import type { PluginDataUsage } from "@henira/config-loader";
 import type {
   CompactionResponse,
+  CommandInfo,
   DirBrowse,
   GlobalUiState,
   GoalActionResult,
@@ -21,6 +22,7 @@ import type {
   SessionSnapshot,
   SessionSummary,
   SessionUiState,
+  SkillSummary,
   WorkspaceFileContent,
 } from "@henira/protocol";
 import {
@@ -210,6 +212,19 @@ export function createClient(opts: ClientOptions): HeniraFacade {
           method: "POST",
           body: JSON.stringify(instructions !== undefined ? { instructions } : {}),
         },
+      );
+    },
+
+    async commands(sessionId) {
+      return requestJson<{ commands: CommandInfo[]; skills: SkillSummary[] }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/commands`,
+      );
+    },
+
+    async expandCommand(sessionId, name, args) {
+      return requestJson<{ text: string }>(
+        `/api/sessions/${encodeURIComponent(sessionId)}/commands/expand`,
+        { method: "POST", body: JSON.stringify({ name, ...(args !== undefined ? { args } : {}) }) },
       );
     },
 
