@@ -947,7 +947,7 @@ interface SkillsService {
 ```
 
 - **发现形态**：目录包 `<名>/SKILL.md`（标准，全部来源根）+ 扁平 `<名>.md`（便利，**仅插件包 skills/ 槽与官方随包**；`.agents` 根限目录包，plugins.md 定稿对齐）；同名目录包优先（比较大小写折叠，plugins.md §7.1 定稿）；来源根与 rank 表见 skills.md §2（v1 项目插件包级随项目级插件装配后置生效）。
-- **目录注入（plugin-skills 自监听落块）**：首回合恰一次 `system/message`，`key="skills/catalog"`（一次性常驻系统块，session.md §4 允许位；`loop/base` / `todo/policy` / `goal/policy` 同模式；**时机 = `turn/start` 触发 + 账本缺席判据**，todo/policy 同款）；内容 = `<available_skills>`（名字 + 截断 500 描述 + whenToUse）+ 激活指引句；续聊 / 重启不重复；压缩覆盖目录块 → `compaction/applied` 后补写恰一次，旧会话 resume 缺席补写恰一次（D-100 例外允许位，todo / goal 同款）。
+- **目录注入（plugin-skills 自监听落块）**：首回合恰一次 `system/message`，`key="skills/catalog"`（一次性常驻系统块，session.md §4 允许位；`loop/base` / `todo/policy` / `goal/policy` 同模式；**时机 = `loop/pre-step` waterfall 内 await**——活体实锚：fire-and-forget + 扫描慢曾让目录块落在首请求之后，todo P1 记账同构）；内容 = `<available_skills>`（名字 + 截断 500 描述 + whenToUse）+ 激活指引句；续聊 / 重启不重复；压缩覆盖目录块 → `compaction/applied` 后补写恰一次，旧会话 resume 缺席补写恰一次（D-100 例外允许位，todo / goal 同款）。
 - **激活（工具件同包）**：`skill` 工具 `{ name }` → `<skill_content>` 壳（资源基目录提示 + instructions；名字/描述/资源提示转义，**正文 verbatim 信任嵌入**——dsh 同款）；未知名 → 工具错误结果；**会话级去重与内容缓存**（重复激活内容未变 → 简短回执，plugins.md 技能披露语义定稿对齐）。目录发布以 skill 工具在册为判据（dsh 同款）。
 - **容错**：单根失败 warn 跳过不拖垮；v1 无 watch / 无 `skills/changed`（新装技能下个会话生效，D-016 对齐）；无远程 provider；`get()` 无 signal 参数（无取消需求）。派生会话（`header.subagent` / `header.parentSession` 在场）：工具进子工具面、**不新增**目录注入（父块随前缀在场属继承）。**inject `["session", "tools"]`**（header 定 cwd / 子会话身份；扫描直用 node:fs，无围栏概念）。
 - **创建技能**：`skill-creator` 随包 `skills/`（第五级来源，D-026）——「AI 创建插件」的知识载体，创建入口三件见 skills.md §5。

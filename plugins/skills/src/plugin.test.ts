@@ -112,24 +112,13 @@ const catalogBlocks = (appended: SessionEvent[]): SessionEvent[] =>
       (event.data as { key?: unknown }).key === "skills/catalog",
   );
 
-/** 注入是 turn/start 监听里的 fire-and-forget 异步 append——断言前轮询到位（AGENTS 禁固定 sleep） */
-async function until(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error("waitFor timeout");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
-
 describe("目录注入（skills.md §9 判据 4）", () => {
-  it("turn/start 后恰一次 skills/catalog 块；重复 turn/start 不重复注入", async () => {
+  it("pre-step waterfall 注入恰一次 skills/catalog 块；后续 pre-step 不重复（await 挡在请求构建前——活体实锚 race 修复）", async () => {
     const { ctx, appended } = await mount({
       skills: [{ name: "deploy", description: "Deploy the service." }],
     });
-    ctx.events.emit("turn/start", { turn: "t1" });
-    ctx.events.emit("turn/start", { turn: "t2" });
-    await until(() => catalogBlocks(appended).length >= 1);
-    await new Promise((resolve) => setTimeout(resolve, 25)); // 第二次 ensure 完成窗
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t2" });
     expect(catalogBlocks(appended)).toHaveLength(1);
     const content = (catalogBlocks(appended)[0]?.data as { content?: string }).content ?? "";
     expect(content).toContain("<available_skills>");
@@ -140,7 +129,7 @@ describe("目录注入（skills.md §9 判据 4）", () => {
 
   it("清单为空 → 不注入（空目录无意义）", async () => {
     const { ctx, appended } = await mount({ skills: [] });
-    ctx.events.emit("turn/start", { turn: "t1" });
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     expect(catalogBlocks(appended)).toHaveLength(0);
   });
 
@@ -150,7 +139,7 @@ describe("目录注入（skills.md §9 判据 4）", () => {
       fork: true,
     });
     expect(tool.name).toBe("skill");
-    ctx.events.emit("turn/start", { turn: "t1" });
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     expect(catalogBlocks(appended)).toHaveLength(0);
   });
 
@@ -160,7 +149,7 @@ describe("目录注入（skills.md §9 判据 4）", () => {
       child: true,
     });
     expect(tool.name).toBe("skill");
-    ctx.events.emit("turn/start", { turn: "t1" });
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     expect(catalogBlocks(appended)).toHaveLength(0);
   });
 
@@ -168,9 +157,7 @@ describe("目录注入（skills.md §9 判据 4）", () => {
     const { ctx, appended } = await mount({
       skills: [{ name: "deploy", description: "d" }],
     });
-    // 模拟压缩替换：目录块被替换区间吞掉（从表面摘除——单测里直接摘账本事件副本）
-    ctx.events.emit("turn/start", { turn: "t1" });
-    await until(() => catalogBlocks(appended).length === 1);
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     const index = appended.findIndex(
       (event) =>
         event.type === "system/message" &&

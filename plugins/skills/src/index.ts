@@ -88,13 +88,20 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         };
         cx.events.on("turn/start", (payload: unknown) => {
           currentTurn = String((payload as { turn?: unknown }).turn ?? "");
-          void ensureCatalog();
+        });
+        // 注入挡在首个请求构建之前：pre-step waterfall 里 await（活体实锚：turn/start
+        // fire-and-forget + 磁盘扫描慢，目录块曾落在 request/header 之后——首回合看不到
+        // 目录；await 后 append 先于请求组装，todo P1 记账同构）
+        cx.events.onWaterfall("loop/pre-step", async (raw, next) => {
+          const value = raw as { turn?: unknown };
+          if (typeof value?.turn === "string" && value.turn !== "") currentTurn = value.turn;
+          if (!stopped) await ensureCatalog();
+          return next(value);
         });
         // 压缩替换区间可能吞掉目录块（落点在首条 user 之后，不在头部保护区）——
-        // applied 后缺席即补写一次（D-100 例外允许位）
-        cx.events.onSerial("compaction/applied", () => {
-          if (stopped) return;
-          void ensureCatalog();
+        // applied 后缺席即补写一次（D-100 例外允许位；serial await 保证在下一请求前落位）
+        cx.events.onSerial("compaction/applied", async () => {
+          if (!stopped) await ensureCatalog();
         });
       }
 

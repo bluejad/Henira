@@ -56,7 +56,7 @@
 
 ## §3 目录注入与激活
 
-- **目录注入**：会话首回合注入一次 `system/message`，`key="skills/catalog"`（一次性常驻系统块，session.md §4「首个 LLM 请求之前写定的一次性块」允许位——与 `loop/base`、`todo/policy`、`goal/policy` 同槽；**时机 = `turn/start` 触发 + 账本缺席判据**，todo/policy 同款）；内容 = `<available_skills>` 清单（每条：名字 + 截断 500 的描述 + whenToUse）+ 一句指引（「任务命中目录中技能时，先调 skill 工具读全文再行动」）。**续聊 / 重启不重复注入**（key 一次性）。
+- **目录注入**：会话首回合注入一次 `system/message`，`key="skills/catalog"`（一次性常驻系统块，session.md §4「首个 LLM 请求之前写定的一次性块」允许位——与 `loop/base`、`todo/policy`、`goal/policy` 同槽；**时机 = `loop/pre-step` waterfall 内 await**——活体实锚（2026-12-15，OpenCode Go 429 回合）：turn/start fire-and-forget + 磁盘扫描慢，目录块曾落在 `request/header`（seq 7）之后 seq 8，首回合请求看不到目录；await 后 append 先于请求组装，todo P1 记账同构）；内容 = `<available_skills>` 清单（每条：名字 + 截断 500 的描述 + whenToUse）+ 一句指引（「任务命中目录中技能时，先调 skill 工具读全文再行动」）。**续聊 / 重启不重复注入**（key 一次性）。
 - **压缩互动（D-100 例外允许位，todo / goal 同款）**：替换区间覆盖目录块（目录块落点在首条 user 消息之后，不在头部保护区）→ 监听 `compaction/applied` **补写一次**目录块（压缩后缓存本就要重算，这次写入免费）；旧会话（本插件上线前开的）resume 时目录块**缺席补写一次**（`goal/policy`「缺席补写一次」同款，interfaces goal 段）——两次都是一次性前缀代价，登记在案。
 - **激活**：`skill` 工具（plugin-skills 工具件注册，进 defaultPreset）：参数 `{ name }`（精确 kebab 名）；输出 = `<skill_content name="…">` 壳（`<skill_resources>` 基目录提示 + `<skill_instructions>` 正文，dsh 同款；名字 / 描述 / 资源提示转义，**正文 verbatim 信任嵌入**，§6）；未知名 / 不可用 → 工具错误结果（不抛穿）。
 - **去重与内容缓存**（plugins.md「技能披露语义」定稿原文对齐）：会话级按 name 缓存已加载定义；同会话重复激活同一技能 → 工具回执**简短回执**（「已在本会话加载，见前文」，不重复贴全文）。缓存命中不读盘（get 契约）——会话内不重读与「新装技能下个会话生效」同一纪律；缓存是会话内存态，不落账本。
@@ -114,7 +114,7 @@ interface SkillsService {
 1. **目录载体**：dsh 用独立 catalog 消息 + MessageSourceMap；我们用 `system/message key="skills/catalog"`（账本词汇只有 session 事件词表，机制零新增，D-044 口径）。
 2. **无 watch / 无 invalidate / 无 `skills/changed`**：新装 / 改技能下个会话生效（D-016 纪律对齐）。dsh 有 chokidar + 事件。重开条件：出现运行中刷新的真需求。
 3. **无远程 provider**：SkillProvider 的远程源形态不进口，v1 只有本地五级（`get()` 亦无 signal 参数——无取消需求）。
-4. **派生会话（fork / 侧问 / 子代理）不新增注入目录**（dsh scope 层可按 agent 裁量；我们 v1 派生会话继承父账本前缀——父目录块随走即继承，本会话不再注入，工具可用；落码判据 = `header.subagent` 或 `header.parentSession` 在场即派生。落码注：注入时机实装为 `turn/start` 触发 + 账本缺席判据，非 pre-step——todo/policy 同款）。
+4. **派生会话（fork / 侧问 / 子代理）不新增注入目录**（dsh scope 层可按 agent 裁量；我们 v1 派生会话继承父账本前缀——父目录块随走即继承，本会话不再注入，工具可用；落码判据 = `header.subagent` 或 `header.parentSession` 在场即派生）。
 5. **无 `excludedSkills` / `modelInvocable / userInvocable` 双通道 / signal**：dsh 的调用策略双通道、排除表与取消参数不进口（v1 无消费者）；frontmatter 里出现这些 keys 进 metadata 透传不解释。
 6. **静态五级替动态 scope 层**：dsh 的层是运行时 agent 作用域链；我们的「层」是文件系统来源级（D-032 拍板），消解语义同为整名顶替；同级多包从 plugins.md §7.1（id 字典序）。
 7. **工种 `skills` 字段转正**：subagent.md 工种 frontmatter 预留的 `skills: []`（现未知字段忽略 + 诊断）本批转正为工种级技能裁剪（§7）——dsh 无此物（其 scope 层承担同类职责），属结合部自主设计，验收加倍（D-066）。
