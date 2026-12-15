@@ -4332,6 +4332,64 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
     }
   });
 
+  it("评审 P1（真实账本）：blocked 目标 edit 上调 maxRounds → 200 且 blockedReason 保留 → resume 成功", async () => {
+    // 长回合占住 loop，防驱动器自动投轮；block/edit/resume 全走真 SessionStore 校验器（非 fake）
+    const { base, cleanup, server } = await makeServer(["hang"]);
+    try {
+      const id = await createSession(base);
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "长回合", permissionMode: "full" }),
+      });
+      await waitFor(async () => {
+        const s = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { busy: boolean };
+        };
+        return s.state.busy ? s : undefined;
+      });
+      const entry = server.registry.get(id);
+      if (entry === undefined) throw new Error("session not mounted");
+      const goal = entry.ctx.get("goal") as GoalService;
+      const created = await goal.create({ text: "迁移", maxRounds: 2 }, "user");
+      const blocked = await goal.block(
+        { goalId: created.goalId, revision: created.revision },
+        { code: "round-limit", message: "limit" },
+        "engine",
+      );
+      expect(blocked).toMatchObject({
+        phase: "blocked",
+        maxRounds: 2,
+        blockedReason: { code: "round-limit", message: "limit" },
+      });
+      // 修复前：edit 快照带 blockedReason 但 op=edit → validators 拒 → 500 GOAL_APPEND_FAILED；
+      // fakeSession 的 index.test 预算用例无校验器所以假绿。
+      const edit = await fetch(`${base}/api/sessions/${id}/goal/edit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ maxRounds: 5 }),
+      });
+      expect(edit.status, await edit.clone().text()).toBe(200);
+      const afterEdit = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+        state: { goal?: { phase?: string; maxRounds?: number; blockedReason?: unknown } | null };
+      };
+      expect(afterEdit.state.goal).toMatchObject({
+        phase: "blocked",
+        maxRounds: 5,
+        blockedReason: { code: "round-limit", message: "limit" },
+      });
+      const resume = await fetch(`${base}/api/sessions/${id}/goal/resume`, { method: "POST" });
+      expect(resume.status, await resume.clone().text()).toBe(200);
+      const afterResume = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+        state: { goal?: { phase?: string; activation?: string; blockedReason?: unknown } | null };
+      };
+      expect(afterResume.state.goal).toMatchObject({ phase: "active", activation: "armed" });
+      expect(afterResume.state.goal?.blockedReason).toBeUndefined();
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("v2.1 暂停即止轮：宿主 goal/pause 中止挂起 goal-round → 队列 park（不冻结）→ 新消息唤醒按 FIFO 先跑保留待办；resume 不动", async () => {
     const { base, cleanup, server, mock } = await makeServer([
       "hang", // goal round 1：挂起等 pause 掐

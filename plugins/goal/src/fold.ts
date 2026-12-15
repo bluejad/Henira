@@ -69,6 +69,10 @@ function validateTransition(
   if (data.op === "edit") {
     requireSameDefinition(current, { ...next, text: current.text, maxRounds: current.maxRounds }, data.op);
     if (next.phase !== current.phase) throw new Error("goal edit cannot change phase");
+    // dsh fold.ts:217-221：edit 不得改 blockedReason（blocked 中 edit 必须保留同一原因）
+    if (JSON.stringify(next.blockedReason) !== JSON.stringify(current.blockedReason)) {
+      throw new Error("goal edit cannot change blockedReason");
+    }
     return;
   }
   requireSameDefinition(current, next, data.op);

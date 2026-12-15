@@ -454,11 +454,16 @@ const schemas: Record<string, z.ZodType> = {
       if (value.cleared !== undefined || value.clearedAt !== undefined) {
         ctx.issues.push({ code: "custom", message: "cleared fields are only valid with op clear", input: ctx.value });
       }
-      if (value.goal.blockedReason !== undefined && value.op !== "block") {
-        ctx.issues.push({ code: "custom", message: "blockedReason is only valid with op block", input: ctx.value });
+      // blockedReason 与 phase 配套（评审 P1，2026-12-15）：phase=blocked 的快照必须带原因；
+      // 非 blocked 相位（含 pause/resume/complete 离开 blocked）不得带；op=block 必须带。
+      // 这把「blocked 中 edit 上调 maxRounds」放行——此前 `op!==block 一律拒` 让预算耗尽后
+      // /goal/edit 在真账本上被校验器拒（GOAL_APPEND_FAILED），预算无法上调/恢复；dsh
+      // fold.ts:217-221 也是 edit 保留 blockedReason。fold 仍负责 op↔phase 迁移合法性。
+      if (value.goal.blockedReason === undefined && (value.op === "block" || value.goal.phase === "blocked")) {
+        ctx.issues.push({ code: "custom", message: "blocked snapshot requires goal.blockedReason", input: ctx.value });
       }
-      if (value.op === "block" && value.goal.blockedReason === undefined) {
-        ctx.issues.push({ code: "custom", message: "block change requires goal.blockedReason", input: ctx.value });
+      if (value.goal.blockedReason !== undefined && value.goal.phase !== "blocked") {
+        ctx.issues.push({ code: "custom", message: "blockedReason is only valid with phase blocked", input: ctx.value });
       }
       if (value.op === "complete" && value.summary === undefined) {
         ctx.issues.push({ code: "custom", message: "complete change requires summary", input: ctx.value });

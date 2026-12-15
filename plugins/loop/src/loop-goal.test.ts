@@ -103,6 +103,8 @@ describe("goal-round 队列语义（评审批 I-1 / I-2）", () => {
     });
     const userLine = await loop.send("用户的话");
     expect(goalRound.kind).toBe("goal-round");
+    // goal-round 不可提升（自动续跑轮不是可抢占的人类意图）——走真 service.promote 守卫
+    expect(await loop.promote(goalRound.id)).toBe(false);
     // 用户通道不可删 goal-round（守卫）；例外口可删（goal 插件自查/重启清队）
     expect(await loop.remove(goalRound.id)).toBe(false);
     expect(await loop.remove(goalRound.id, { by: "plugin-goal" })).toBe(true);
@@ -135,6 +137,60 @@ describe("goal-round 队列语义（评审批 I-1 / I-2）", () => {
       );
     expect((row?.data as { source?: string } | undefined)?.source).toBe("custom-src");
     await harness.dispose();
+  });
+
+  it("投递纪律（§10 判据 6）：goal-round 与普通 prompt 同一条 FIFO；冻结只入队不解冻，resume 后按队头顺序进场", async () => {
+    const { harness, loop, session, mock } = await startedLoop(
+      [
+        "hang",
+        [mockText("自动轮回复"), mockFinish("stop")],
+        [mockText("普通回复"), mockFinish("stop")],
+        [mockText("冻结自动轮回复"), mockFinish("stop")],
+      ],
+      { withGoalSlot: true },
+    );
+    try {
+      void loop.send("首回合挂住");
+      await waitUntil(() => loop.isBusy());
+      await waitUntil(() => mock.requests.length > 0);
+      // 忙时两条同队：goal-round 先入、普通 prompt 后入
+      await loop.send("<goal_round> round 1", {
+        source: "goal-round",
+        goalId: "g-fifo",
+        round: 1,
+        goalRevision: 1,
+      });
+      await loop.send("普通用户消息");
+      await loop.interrupt(); // 当前回合中止 → 队列冻结（两条留守）
+      await waitUntil(() => loop.paused());
+      // 冻结态再投 goal-round：只入队、绝不起链解冻
+      const frozenGoal = await loop.send("<goal_round> frozen", {
+        source: "goal-round",
+        goalId: "g-fifo",
+        round: 2,
+        goalRevision: 1,
+      });
+      expect(loop.paused()).toBe(true);
+      expect(loop.isBusy()).toBe(false);
+      expect(loop.pending().map((e) => e.id)).toContain(frozenGoal.id);
+      expect(loop.pending()).toHaveLength(3);
+
+      expect(await loop.resume()).toBe(true);
+      await waitUntil(() => !loop.isBusy() && loop.pending().length === 0);
+      const userOrder = session
+        .events()
+        .filter((e) => e.type === "user/message")
+        .map((e) => (e.data as { content?: string }).content);
+      // 回合 1（已进场）→ resume 后按队头 FIFO：goal-round → 普通 → 冻结期间入队的 goal-round
+      expect(userOrder).toEqual([
+        "首回合挂住",
+        "<goal_round> round 1",
+        "普通用户消息",
+        "<goal_round> frozen",
+      ]);
+    } finally {
+      await harness.dispose();
+    }
   });
 });
 

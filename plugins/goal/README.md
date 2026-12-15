@@ -12,7 +12,7 @@
 - 向账本补一条常驻系统块 `system/message{key:"goal/policy"}`（create 判据 / 重启后 resume 重新点火 / blocked 纪律 / complete 判据）；
 - 每次持久变更与 armed 翻转广播总线 `goal/changed`（宿主桥进 `SessionState.goal` → 横幅；compactionBreaker 同款活态通道）。
 
-- 宿主暂停即止轮（v2.1）：`GoalService.pause(ref, "user")` 落账后先清过期 goal-round，再 `await loop.cancelCurrentTurn()` 中止在跑回合；模型自己在回合内 `update_goal action=pause` 不中止。队列 pending park（保留、不自动冲刷、不置 `queuePaused`），下一次唤醒（新用户 send 先跑保留条目 / `resume()` / `run()` / `promote()`）继续；UI 的 goal resume（user）若队列有 park/冻结待办会调 `loop.resume()` 一并唤醒。
+- 宿主暂停即止轮（v2.1）：`GoalService.pause(ref, "user")` 落账后先清过期 goal-round，再 `await loop.cancelCurrentTurn()` 中止在跑回合；模型自己在回合内 `update_goal action=pause` 不中止。队列 pending park（保留、不自动冲刷、不置 `queuePaused`），下一次唤醒（新用户 send 先跑保留条目 / `resume()` / `run()` / `promote()`）继续；UI 的 goal resume（user）若队列有 pending（含 park/冻结待办）会调 `loop.resume()` 一并唤醒。
 
 明确不做：多目标并行（单会话一个 active goal）、产出差异式无进展精判（blocked 判定 = 工具闸轮数下限 + 提示词纪律，dsh 机制层）、clear 模型工具（撤目标是人类意志）、/goal 命令件、终局 wrapup 注入、queue-failed/prompt-rejected 引擎 block（均挂账 goal.md §11）。
 
@@ -41,23 +41,24 @@
 | 判据（goal.md §10） | 测试 |
 | --- | --- |
 | 生命周期迁移矩阵 + 非法迁移拒绝 | `fold.test.ts`（pause 仅 active / resume 预算闸 / edit 不改定义 / clear tombstone / 轮序严格） |
-| 预算：耗尽自动 blocked{round-limit}；resume 闸拦；上调后可续 | `index.test.ts` 预算熔断用例 |
+| 预算：耗尽自动 blocked{round-limit}；resume 闸拦；上调后可续 | `index.test.ts` 预算熔断用例（fake）；`packages/server/src/server.test.ts` v2.1 评审 P1 真账本：blocked → `/goal/edit {maxRounds}` → `/goal/resume` 全链（校验器/append/重放） |
 | blocked 工具闸（轮数下限 / reason 必填） | `index.test.ts` 鉴权矩阵用例 |
 | 鉴权矩阵（人类回合 / goal-round / resume paused 拒 / stale CAS 拒） | `index.test.ts` 鉴权矩阵 + 过期 CAS 用例 |
 | 重启不复活（相位复原 / armed 恒失 / 队列清残留 / 损坏账本 fail-closed） | `index.test.ts` 重启不复活两用例 |
-| 投递纪律（回合内不提前投轮 / 忙时不投） | `index.test.ts` 生命周期用例（busy 语义） |
-| 过期条目（revision 过期 / 相位非 active / 轮序错位 → remove） | `index.test.ts` 过期条目用例 |
+| 投递纪律（回合内不提前投轮 / 忙时不投 / goal-round 同一条 FIFO / 冻结只入队） | `index.test.ts` 生命周期用例（busy 时不投）；`plugins/loop/src/loop-goal.test.ts`「投递纪律（§10 判据 6）」：goal-round + 普通 prompt 同一 FIFO、冻结只入队不解冻、resume 按队头顺序进场 |
+| 过期条目（revision 过期 / 目标换代 / 轮序错位 → remove；相位非 active → pause 清条） | `index.test.ts` 过期条目用例（revision/换代/轮序）；v2.1 宿主 pause 用例（phase=paused 的队头被清、普通待办保留） |
 | 活态广播（goal/changed banner 含 activation） | `index.test.ts` 生命周期用例 |
 | 档位快照随轮（promptOptions 注入） | `index.test.ts` 投轮档位用例 |
 | `goal/change` 校验器（op ↔ 字段交叉一致性） | `plugins/session/src/goal-validators.test.ts` 直测（goal/change 交叉 + user/message goal-round 键配套；评审批 I-6①） |
 | 并发纪律（双变更一成一败 / fold 不损坏） | `index.test.ts` 并发纪律 describe（C-1 / 重入闸 / 在飞守卫 / armed 态 resume 拒） |
 | server 端点分型（404 / 400 / 409 / 四动作全链） | `packages/server/src/server.test.ts` goal UI 端点 describe（评审批 I-6③） |
 | GoalDock 行为（goalId 重置编辑态 / pendingRef 去重） | `plugins/web-ui/src/parts.test.tsx` GoalDock describe（评审批 M-10） |
-| loop 侧守卫与 source 透传（remove 例外口 / v3 契约） | `plugins/loop/src/loop-goal.test.ts` + `queue.test.ts` source 持久化用例（评审批 I-1/I-2） |
+| loop 侧守卫与 source 透传（remove 例外口 / promote 拒 / v3 契约） | `plugins/loop/src/loop-goal.test.ts` I-1（remove false、promote false、by:plugin-goal 例外口）/ I-2 source 透传 + `queue.test.ts` source 持久化用例（评审批 I-1/I-2） |
 | goal 槽缺席冲刷守卫（M-8） | `plugins/loop/src/loop-goal.test.ts` M-8 用例（goal 槽缺席 → goal-round 丢弃不开回合；桩 goal 槽在册 → 照常进场） |
 | fold 损坏可见化与重建（M-9） | `index.test.ts` 损坏占位/重建 describe；`plugins/session/src/goal-validators.test.ts` goal/reset 校验器；`packages/server/src/server.test.ts` 损坏态 snapshot + goal/clear 重建；`plugins/web-ui/src/parts.test.tsx` GoalDock 损坏占位 |
-| goal UI 缺口（v2.0：预算上调入口 + 动作失败内联错误） | `packages/server/src/server.test.ts` `/goal/edit {text?, maxRounds?}` 全链；`plugins/web-ui/src/parts.test.tsx` GoalDock 轮次预算输入 + `GoalActionResult` 失败内联；`packages/sdk/src/goal-action.test.ts` 双形态回执 |
-| 暂停即止轮（v2.1） | `plugins/goal/src/index.test.ts` 宿主 pause 调 `cancelCurrentTurn` / 模型 pause 不调 / user resume 唤醒 / goal/changed 双触发清过期条目；`plugins/loop/src/loop-interrupt.test.ts` `cancelCurrentTurn` park（`parked()` true、`paused()` false）+ 新 send 按 FIFO 唤醒 + resume 唤醒 + 删空解除；`packages/server/src/server.test.ts` 真 server 链：暂停中止挂起回合、队列 `queueParked` 投影、下一次发送唤醒；`plugins/web-ui/src/parts.test.tsx` QueuePanel：park 时闲态胶囊可见「待唤醒」+ 继续发送钮 |
+| goal UI 缺口（v2.0：预算上调入口 + 动作失败内联错误） | `packages/server/src/server.test.ts` `/goal/edit {text?, maxRounds?}` 全链；`plugins/web-ui/src/parts.test.tsx` GoalDock 轮次预算输入 + `GoalActionResult` 失败内联；`packages/sdk/src/goal-action.test.ts` HTTP client 形态回执（嵌入 SDK runtime 形态待补，见审查 P2） |
+| 暂停即止轮（v2.1） | `plugins/goal/src/index.test.ts` 宿主 pause 调 `cancelCurrentTurn` / 模型 pause 不调 / user resume 唤醒 / goal/changed 双触发清过期条目 / **评审 P1：cancel 等待时 serialize 已释放（并发旧 ref 立即 stale、resume 可完成）**；`plugins/loop/src/loop-interrupt.test.ts` `cancelCurrentTurn` park（`parked()` true、`paused()` false）+ 新 send 按 FIFO 唤醒 + resume 唤醒 + 删空解除；`packages/server/src/server.test.ts` 真 server 链：暂停中止挂起回合、队列 `queueParked` 投影、下一次发送唤醒；`plugins/web-ui/src/parts.test.tsx` QueuePanel：park 时闲态胶囊可见「待唤醒」+ 继续发送钮 |
+| 评审 P1（v2.1 文档回写）：`blockedReason` 与 phase 配套；blocked 中 edit 保留 | `plugins/session/src/goal-validators.test.ts`（blocked edit 合法 / 缺 blockedReason 拒 / 非 blocked 带 blockedReason 拒）；`plugins/goal/src/fold.test.ts`「blocked 中 edit 保留同一 blockedReason；改 blockedReason 拒」；`packages/server/src/server.test.ts` 评审 P1 真账本全链 blocked → edit → resume |
 
 ## 配置
 

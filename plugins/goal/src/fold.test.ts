@@ -132,6 +132,51 @@ describe("goal fold 生命周期矩阵（合法序列）", () => {
     applyGoalChange(state, createData("g-3"));
     expect(state.goal?.goalId).toBe("g-3");
   });
+
+  it("blocked 中 edit 保留同一 blockedReason；改 blockedReason 拒（dsh fold.ts:217-221）", () => {
+    const state = seededWithGoal(2);
+    const reason = { code: "round-limit", message: "上限" };
+    applyGoalChange(state, {
+      op: "block",
+      goal: snapshot({ revision: 2, phase: "blocked", maxRounds: 2, blockedReason: reason }),
+      roundsStarted: 0,
+      createdAt: BASE,
+      updatedAt: BASE + 1,
+      by: "engine",
+    });
+    // 预算耗尽后上调 maxRounds：phase 仍 blocked、blockedReason 原样保留 → 合法
+    applyGoalChange(state, {
+      op: "edit",
+      goal: snapshot({ revision: 3, phase: "blocked", maxRounds: 8, blockedReason: reason }),
+      roundsStarted: 0,
+      createdAt: BASE,
+      updatedAt: BASE + 2,
+      by: "user",
+    });
+    expect(state.goal).toMatchObject({
+      phase: "blocked",
+      maxRounds: 8,
+      blockedReason: { code: "round-limit", message: "上限" },
+    });
+    // 错误快照不得借 edit 静默改写阻塞原因
+    expectThrow(
+      state,
+      {
+        op: "edit",
+        goal: snapshot({
+          revision: 4,
+          phase: "blocked",
+          maxRounds: 16,
+          blockedReason: { code: "other", message: "改写" },
+        }),
+        roundsStarted: 0,
+        createdAt: BASE,
+        updatedAt: BASE + 3,
+        by: "user",
+      },
+      "goal edit cannot change blockedReason",
+    );
+  });
 });
 
 describe("goal fold 非法迁移（逐景拒绝）", () => {

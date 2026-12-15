@@ -26,6 +26,7 @@ interface Fixture {
   busy: { value: boolean };
   paused: { value: boolean };
   calls: { cancels: number; resumes: number; interrupts: number };
+  loop: LoopService;
   service: GoalService;
 }
 
@@ -153,6 +154,7 @@ async function mount(opts?: {
     busy,
     paused,
     calls,
+    loop: fakeLoop,
     service: (await ctx.get("goal")) as GoalService,
   };
 }
@@ -542,12 +544,12 @@ describe("fold 损坏可见化与重建（评审批 M-9）", () => {
 });
 
 describe("plugin-goal 过期条目自查（goal.md §10 判据 7）", () => {
-  it("queue/changed → revision 过期 / 相位非 active / 轮序错位的条目被 remove", async () => {
+  it("queue/changed → revision 过期 / 目标换代 / 轮序错位被 remove（相位非 active 由 v2.1 pause 用例覆盖）", async () => {
     const fixture = await mount();
     await beginHumanTurn(fixture);
     const created = await call(fixture, "create_goal", { objective: "迁移" });
     const goalId = (JSON.parse(created.content) as { goal: { id: string } }).goal.id;
-    // 手动塞三条：一条过期 revision、一条合法、一条别的目标残留
+    // 手动塞四条：过期 revision、合法、别的目标残留、轮序错位（round 应为 roundsStarted+1=1）
     fixture.queue.push(
       {
         id: "q-old",
@@ -577,6 +579,16 @@ describe("plugin-goal 过期条目自查（goal.md §10 判据 7）", () => {
         source: "goal-round",
         goalId: "g-dead",
         round: 1,
+        goalRevision: 1,
+      },
+      {
+        id: "q-wrong-round",
+        kind: "goal-round",
+        text: "wrong round",
+        steer: false,
+        source: "goal-round",
+        goalId,
+        round: 2,
         goalRevision: 1,
       },
     );
@@ -774,5 +786,113 @@ describe("宿主暂停即止轮（v2.1，dsh goal-round-driver pause cancel 对�
       "user",
     );
     await vi.waitFor(() => expect(fixture.queue.some((e) => e.id === "q-old-revision")).toBe(false));
+  });
+
+  it("评审 P1：pause 等 cancelCurrentTurn 时不占 serialize 链——在跑模型工具（旧 CAS ref）立即 stale 返回、并发 resume 可完成，不互锁", async () => {
+    const fixture = await mount();
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    if (view === undefined) throw new Error("goal not created");
+    let releaseCancel!: () => void;
+    let markCancelStarted!: () => void;
+    const cancelStarted = new Promise<void>((resolve) => {
+      markCancelStarted = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseCancel = resolve;
+    });
+    fixture.loop.cancelCurrentTurn = async () => {
+      markCancelStarted();
+      await gate;
+    };
+    type Settled =
+      | { kind: "ok"; value?: unknown }
+      | { kind: "error"; err: unknown }
+      | { kind: "timeout" };
+    const timeout = (): Promise<Settled> =>
+      new Promise<Settled>((resolve) => {
+        setTimeout(() => resolve({ kind: "timeout" }), 300);
+      });
+    const pausePromise = fixture.service.pause(
+      { goalId: view.goalId, revision: view.revision },
+      "user",
+    );
+    try {
+      await cancelStarted; // pause 已落账 paused 并进入 cancel 等待（serialize 必须已释放）
+      // 模拟在跑模型回合里的 update_goal：旧 CAS ref → 应立刻以 GOAL_STALE_REVISION 返回，而不是被 pause 挡住
+      const late = fixture.service.complete(
+        { goalId: view.goalId, revision: view.revision },
+        "late",
+        "model",
+      );
+      const lateResult: Settled = await Promise.race([
+        late.then(
+          () => ({ kind: "ok" as const }),
+          (err: unknown) => ({ kind: "error" as const, err }),
+        ),
+        timeout(),
+      ]);
+      expect(lateResult.kind).not.toBe("timeout");
+      expect(lateResult.kind).toBe("error");
+      if (lateResult.kind === "error") {
+        expect(lateResult.err).toMatchObject({ code: "GOAL_STALE_REVISION" });
+      }
+      // 并发的 resume 也要能进链（dsh 测试：pause 后立即 resume 不被 pause 收敛挡住）
+      const resumed: Settled = await Promise.race([
+        fixture.service
+          .resume({ goalId: view.goalId, revision: view.revision + 1 }, "user")
+          .then(
+            (value) => ({ kind: "ok" as const, value }),
+            (err: unknown) => ({ kind: "error" as const, err }),
+          ),
+        timeout(),
+      ]);
+      expect(resumed.kind).toBe("ok");
+      expect(fixture.service.get()).toMatchObject({ phase: "active", activation: "armed" });
+    } finally {
+      releaseCancel();
+      await pausePromise.catch(() => {});
+    }
+    // pause 的 cancel 收尾后不得把并发 resume 的结果改回 paused
+    expect(fixture.service.get()).toMatchObject({ phase: "active", activation: "armed" });
+  });
+
+  it("评审 P1：cancel 收尾期间并发 resume——旧 pause 不把已重新点火的 active+armed 压回，并补唤醒 park 待办", async () => {
+    const fixture = await mount();
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    if (view === undefined) throw new Error("goal not created");
+    fixture.queue.push({ id: "q-wait", kind: "prompt", text: "待办", steer: false });
+    let releaseCancel!: () => void;
+    let markCancelStarted!: () => void;
+    const cancelStarted = new Promise<void>((resolve) => {
+      markCancelStarted = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseCancel = resolve;
+    });
+    fixture.loop.cancelCurrentTurn = async () => {
+      markCancelStarted();
+      await gate;
+      fixture.busy.value = false; // 模拟 abort 链收尾完成
+    };
+    const pausePromise = fixture.service.pause(
+      { goalId: view.goalId, revision: view.revision },
+      "user",
+    );
+    try {
+      await cancelStarted;
+      // cancel 还在等 gate（旧 pause 未收敛）：人类立刻 resume 必须能完成
+      await fixture.service.resume({ goalId: view.goalId, revision: view.revision + 1 }, "user");
+      expect(fixture.service.get()).toMatchObject({ phase: "active", activation: "armed" });
+    } finally {
+      releaseCancel();
+      await pausePromise;
+    }
+    // 旧 pause 的 cancel 收尾后：resume 没被回压成 paused；park 的待办被补唤醒
+    expect(fixture.service.get()).toMatchObject({ phase: "active", activation: "armed" });
+    expect(fixture.calls.resumes).toBeGreaterThanOrEqual(1);
   });
 });

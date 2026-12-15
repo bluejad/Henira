@@ -378,7 +378,10 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         },
 
         pause(ref, by) {
-          return serialize(async () => {
+          // 只把「CAS 校验 + 落账」放进 serialize 链；sweep / cancel 等 loop 收尾在链外。
+          // 否则在跑模型回合里的 update_goal 工具若已排进同一条 serialize 链，会形成
+          // pause 等 loop 收尾、loop 等工具、工具等 serialize 的循环等待（v2.1 评审 P1）。
+          const committed = serialize(async () => {
             const current = expectCurrent(ref);
             if (current.phase !== "active") {
               throw new GoalError(
@@ -398,17 +401,42 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
               },
               "disarmed",
             );
-            // 宿主暂停即止轮（goal.md §4 v2.1，dsh goal-round-driver pause cancel 对齐）：
-            // 落账 paused + disarmed 后先清掉在队的过期 goal-round（否则 abort 后的唤醒会把
-            // 它们当合法队列项冲出来），再等 loop 中止当前回合并收尾。by:"model"（模型自己在
-            // 回合内 update_goal pause）不中止当前回合——与 dsh currentInitiator 判据同义。
-            if (by === "user") {
-              await sweepStaleGoalRounds({
-                loop,
-                view: () => (foldBroken !== null ? undefined : viewOf(fold, activation)),
-                warn,
-              });
-              await loop.cancelCurrentTurn();
+            return paused;
+          });
+          if (by !== "user") return committed;
+          // 宿主暂停即止轮（goal.md §4 v2.1，dsh goal-round-driver pause cancel 对齐）：
+          // 链外先清掉在队的过期 goal-round（否则 abort 后的唤醒会把它们当合法队列项冲出来），
+          // 再等 loop 中止当前回合并收尾。模型自身 pause（by:"model"）不中止当前回合。
+          return committed.then(async (paused) => {
+            // 并发的 resume / clear / block / complete 可改变状态：只有仍是同一目标且 paused
+            // 才继续止轮；pause 已落链，此 guard 是 dsh「暂停收敛前不得回压刚 resume 的目标」的栅栏。
+            const stillPausedSameGoal = (): boolean => {
+              if (foldBroken !== null) return false;
+              const current = viewOf(fold, activation);
+              return current !== undefined && current.goalId === paused.goalId && current.phase === "paused";
+            };
+            if (!stillPausedSameGoal()) return paused;
+            await sweepStaleGoalRounds({
+              loop,
+              view: () => (foldBroken !== null ? undefined : viewOf(fold, activation)),
+              warn,
+            });
+            if (!stillPausedSameGoal()) return paused;
+            await loop.cancelCurrentTurn();
+            // 释放 serialize 后，人类 resume 可能在 cancel 收尾期间完成点火（dsh 的
+            // 「pause 后立即 resume 不得被旧 pause 压回」）：此刻 abort 收尾可能把剩余待办
+            // park 住，而 resume 当时还看到 loop 忙没唤醒——这里补一次 queue wake。
+            if (foldBroken === null) {
+              const after = viewOf(fold, activation);
+              if (
+                after !== undefined &&
+                after.phase === "active" &&
+                after.activation === "armed" &&
+                !loop.isBusy() &&
+                (loop.parked() || loop.pending().length > 0)
+              ) {
+                await loop.resume();
+              }
             }
             return paused;
           });

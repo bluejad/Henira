@@ -63,7 +63,7 @@ describe("goal/change 校验器（op↔字段交叉，评审批 I-6①）", () =
     ).toBe(false);
   });
 
-  it("block 必带 blockedReason；blockedReason 只许 block 带", () => {
+  it("block 必带 blockedReason；blocked 相位快照必带；blocked 中 edit 保留 blockedReason 合法", () => {
     expect(
       parseGoalChange({ ...base, op: "block", goal: { ...snapshot, revision: 2 } }).ok,
     ).toBe(false);
@@ -85,6 +85,23 @@ describe("goal/change 校验器（op↔字段交叉，评审批 I-6①）", () =
         op: "pause",
         goal: { ...snapshot, revision: 2, phase: "paused", blockedReason: { code: "x", message: "y" } },
       }).ok,
+    ).toBe(false);
+    const blocked = {
+      ...snapshot,
+      revision: 2,
+      phase: "blocked" as const,
+      blockedReason: { code: "round-limit", message: "limit" },
+    };
+    // v2.1 评审 P1：预算耗尽 blocked 后必须能 edit 上调 maxRounds（快照保留 blockedReason，
+    // 相位仍是 blocked）——dsh fold.ts:217-221 edit 要求 phase/blockedReason 与当前一致。
+    expect(
+      parseGoalChange({ ...base, op: "edit", goal: { ...blocked, revision: 3, maxRounds: 8 } }).ok,
+    ).toBe(true);
+    expect(parseGoalChange({ ...base, op: "edit", goal: { ...snapshot, revision: 3, phase: "blocked" } }).ok).toBe(
+      false,
+    );
+    expect(
+      parseGoalChange({ ...base, op: "edit", goal: { ...snapshot, revision: 3, blockedReason: { code: "x", message: "y" } } }).ok,
     ).toBe(false);
   });
 
