@@ -519,6 +519,10 @@ export const zh = {
   "settings.plugins.pageTitle": "插件",
   "settings.plugins.pageHint":
     "启停、版本切换与卸载；数据区可单独清理。内置核心件由引擎护住，不在此停用。",
+  "settings.plugins.createPlugin": "创建插件",
+  "settings.plugins.createPluginHint":
+    "告诉 AI 你想要的插件，它会把插件包写进 ~/.henira/plugins/<id>/<版本>/，新会话生效；带引擎代码的包会先弹确认卡。",
+  "settings.plugins.createPluginDraft": "帮我创建一个插件，需求是：",
   "settings.plugins.installed": "已安装",
   "settings.plugins.builtin": "内置",
   "settings.plugins.builtinSection": "内置插件",

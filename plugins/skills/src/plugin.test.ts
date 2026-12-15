@@ -5,6 +5,7 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHarness, type ServiceDefinition } from "@henira/kernel";
 import {
   asHeniraContext,
@@ -14,6 +15,7 @@ import {
   type ToolDefinition,
 } from "@henira/protocol";
 import { describe, expect, it } from "vitest";
+import { scanSkills } from "./discovery.js";
 import { skillsPlugin } from "./index.js";
 
 interface Fixture {
@@ -249,5 +251,19 @@ describe("容错（skills.md §9 判据 6）", () => {
     const { ctx } = await mount({ brokenAgentsHome: true });
     const skills = await ctx.get("skills").list();
     expect(skills).toEqual([]);
+  });
+});
+
+describe("官方随包根（skills.md §9 判据 7，批 2 skill-creator 真根）", () => {
+  it("skill-creator 随包在册可装载：额外 frontmatter keys 透传、正文含清单形状", async () => {
+    const bundled = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "skills");
+    const result = await scanSkills([
+      { source: "bundled", dir: bundled, rank: 500, allowFlat: true },
+    ]);
+    const creator = result.winners.find((skill) => skill.name === "skill-creator");
+    expect(creator?.description).toContain("plugin");
+    expect(creator?.content).toContain("plugin.json");
+    expect(creator?.metadata).toMatchObject({ license: "MIT" });
+    expect(result.warnings).toEqual([]);
   });
 });

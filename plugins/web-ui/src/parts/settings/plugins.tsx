@@ -550,6 +550,19 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
       <header className="henira-settings-page-head">
         <h2>{ctx.t("settings.plugins.pageTitle")}</h2>
         <p>{ctx.t("settings.plugins.pageHint")}</p>
+        {/* 创建入口（skills.md §5 批 2）：不是安装器——prefill 引导交给 AI，发送由用户点
+            （D-092 口径；文案在 locale 词表）。点了关设置弹窗，视线回到输入框 */}
+        <button
+          type="button"
+          className="henira-plugins-create"
+          title={ctx.t("settings.plugins.createPluginHint")}
+          onClick={() => {
+            ctx.host.prefill({ text: ctx.t("settings.plugins.createPluginDraft") });
+            ctx.closeSettings?.();
+          }}
+        >
+          {ctx.t("settings.plugins.createPlugin")}
+        </button>
         {rows !== null ? (
           <div className="henira-plugin-summary">
             <span>

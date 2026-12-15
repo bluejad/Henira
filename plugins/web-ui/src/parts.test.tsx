@@ -5583,6 +5583,27 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(sections[1]?.textContent).toContain(zh["settings.plugins.remove"]);
   });
 
+  it("创建插件入口（skills.md §5 批 2）：prefill 引导文案 + 关设置弹窗，文案走 locale", async () => {
+    const base = fixtureCtx();
+    const prefill = vi.fn();
+    const closeSettings = vi.fn();
+    const ctx: WebPartContext = {
+      ...base,
+      host: { ...base.host, prefill },
+      closeSettings,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({ plugins: [], fingerprint: "abc123456789" }),
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.empty"]));
+    const button = screen.getByRole("button", { name: zh["settings.plugins.createPlugin"] });
+    button.click();
+    expect(prefill).toHaveBeenCalledWith({ text: zh["settings.plugins.createPluginDraft"] });
+    expect(closeSettings).toHaveBeenCalledTimes(1);
+  });
+
   it("web 源设置（D-096 续）：无自动项 + resolved 显示 + 缺 key 项点开填 key 表单（不选中）", async () => {
     const base = fixtureCtx();
     const calls: string[] = [];
