@@ -16,37 +16,40 @@ market). Everything below is the whole contract — you do not need other docs.
 
 - User packs: `~/.henira/plugins/<pack-id>/<version>/` — one directory per version,
   **versions are immutable** (fix forward: write a new version directory, never edit an
-  old one). The highest version wins.
-- Project packs: `<project>/.henira/plugins/<pack-id>/<version>/` (same layout; project
-  overrides user on same id).
+  old one). The highest version wins. **This is the only working location in v1** —
+  project-level packs are planned but the loader does not scan them yet (do not create
+  them until it does).
 - Pack data (`plugins-data/<pack-id>/`) survives uninstall by default — never store
   anything into the pack directory at runtime.
 
 ## plugin.json (required)
 
-Minimal manifest at the pack root:
+Minimal manifest at the pack root. **`name` must equal the pack directory id
+exactly** — the loader skips any version directory where `name` differs from `id`:
 
 ```json
 {
   "id": "my-pack",
   "version": "1.0.0",
-  "name": "My Pack",
-  "description": "one line",
-  "forms": ["ui"]
+  "name": "my-pack",
+  "description": "one line"
 }
 ```
 
-`forms` lists what the pack ships: any of `ui` / `engine`. Pure content packs may omit
-`forms` entirely.
+Manifest fields are `id` / `version` / `name` / `description` plus optional `engines`,
+`ui`, `engine` sections (what the pack ships is expressed by which directories exist:
+`skills/`, `commands/`, `hooks/`, `mcp/`, `agents/`, `ui/`, `engine/` — pure content
+packs need nothing beyond the four fields above). `name` here is the pack id, not a
+display label.
 
 ## Content slots (any combination, none required)
 
 | Directory | Content | Notes |
 | --- | --- | --- |
 | `skills/<name>/SKILL.md` | skill instructions | frontmatter `name` **must equal** the directory name (kebab-case) and `description` non-empty ≤1024 chars; body non-empty; extra frontmatter keys are passed through. Flat `<name>.md` also allowed here |
-| `commands/<name>.md` | slash command | frontmatter `description`; body with optional `$ARGUMENTS` placeholder |
-| `hooks/` | hook files | `event` must be a known engine event, `matcher` a valid regex, `type` process/shell, `command` non-empty, `timeout` numeric |
-| `mcp/*.json` | MCP server declaration | reference credentials by name — **never write API keys into pack files** (keys live in `credentials.json`, injected by the host) |
+| `commands/<name>.md` | slash command | frontmatter `description`; body with optional `$ARGUMENTS` placeholder. **Reader not shipped yet** (plugin-commands is unbuilt) — the directory is inert until then; do not promise it works |
+| `hooks/` | hook files | `event` must be a known engine event, `matcher` a valid regex, `type` process/shell, `command` non-empty, `timeout` numeric. **Reader not shipped yet** (plugin-hooks is unbuilt) — inert until then; do not promise it works |
+| `mcp/*.json` | MCP server declaration | reference credentials by name — **never write API keys into pack files**; the reference syntax is `${credential:<name>}` in `env`/`url` values, resolved from the host `credentials.json` at load time (missing entry → that server is skipped, fail-closed) |
 | `agents/` | subagent kinds | markdown kind files with frontmatter |
 | `ui/` | interface module | built ESM; keep sources in `ui/src/` next to the build output so updates carry them |
 | `engine/` | engine code | ESM using the same public API as official plugins; may register tools/slots/events or replace an official pack |
@@ -73,8 +76,9 @@ path rules come for free; a genuinely new capability may ship as its own service
 1. **Read the input** — restate the need in one line; classify into the three levels above.
 2. **Plan slots + confirm shape** (only if level 2/3 requires it).
 3. **Create** — write `plugin.json` + the slot files directly into
-   `~/.henira/plugins/<id>/<version>/` (or the project root the user names).
-4. **Self-check** — `plugin.json` parses; every skill/command/hook file passes the
+   `~/.henira/plugins/<id>/<version>/` (user level; project level is not scanned in v1).
+4. **Self-check** — `plugin.json` parses; `name` equals the pack directory id (loader
+   skips the version otherwise); every skill/command/hook file passes the
    validation rules above; engine packs declare dependencies and register nothing the
    user did not agree to.
 5. **Self-test** — a pack with `ui/` must actually be seen in a browser (screenshot or a

@@ -178,7 +178,7 @@ function mountHost(opts: HostOptions = {}) {
     .use(
       subagentPlugin({
         sources: opts.sources ?? {},
-        parentTools: () => ["read", "write", "bash", "subagent", "ask_user"],
+        parentTools: () => ["read", "write", "bash", "skill", "subagent", "ask_user"],
         promptOptions: opts.promptOptions ?? (async (): Promise<SubagentSnapshot> => ({})),
         warn: () => {},
       }),
@@ -232,6 +232,27 @@ describe("subagent 服务件（M5 批 1）", () => {
     await cx.get("subagents").dispatch(dispatchInput({ agent: "skilled" }));
     await waitUntil(() => createdInputs.length > 0);
     expect(createdInputs[0]?.skills).toEqual(["alpha", "beta"]);
+    // 白名单在场 = 「这工种要用技能」的强信号：显式 tools 面不含 skill 时自动并入
+    // （否则注入目录却调不到工具 = unknown tool，盲审整体审查 P2-3）
+    expect(createdInputs[0]?.tools.allow).toContain("skill");
+    await harness.dispose();
+  });
+
+  it("工种 skills 白名单 + 显式 tools 面不含 skill → 注册面自动并入 skill（盲审 P2-3）", async () => {
+    const dir = path.join(root, "agents2");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "scoped.md"),
+      "---\ndescription: Scoped worker\ntools: [read, grep]\nskills: [alpha]\n---\nDo scoped work.\n",
+      "utf8",
+    );
+    const { harness, createdInputs } = mountHost({ sources: { projectDir: dir } });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    await cx.get("subagents").dispatch(dispatchInput({ agent: "scoped" }));
+    await waitUntil(() => createdInputs.length > 0);
+    expect(createdInputs[0]?.tools.allow).toContain("read");
+    expect(createdInputs[0]?.tools.allow).toContain("skill");
     await harness.dispose();
   });
 

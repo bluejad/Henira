@@ -39,4 +39,10 @@ export interface SkillsService {
   /** 按需加载全文（会话级缓存命中不读盘）；未知名 / 来源根消失 / 装载失败 → undefined
    *  （调用方兜错误结果；无 signal 参数——v1 无取消需求，差异登记 skills.md §8⑤） */
   get(name: string): Promise<SkillDefinition | undefined>;
+  /** 清空会话级内容缓存（skills.md §3 压缩互动）：技能正文以 tool/result 进账本、
+   *  是压缩单元——被压缩摘要替换后若不清缓存，工具层去重会回执「正文在前文」而前文
+   *  已不在 = 该技能本会话永久取不回。宿主在 compaction/applied 后调用。 */
+  invalidateLoaded(): void;
+  /** 工具层去重判据（只读）：本会话该技能已装载（内容 hash 在场）→ 简短回执不再贴全文 */
+  loadedHash(name: string): string | undefined;
 }

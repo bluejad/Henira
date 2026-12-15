@@ -13,8 +13,12 @@ export class SkillsRegistry implements SkillsService {
   private readonly roots: readonly SkillRootSpec[];
   private readonly warn: (message: string) => void;
   private scanned: ScanResult | undefined;
+  /** 首扫 promise 缓存（盲审 P3-5）：并发首调共享同一次扫描，不双份全盘 + 双份告警 */
+  private scanning: Promise<ScanResult> | undefined;
   /** 会话级缓存：name → 定义 + 内容 hash（get 装载即登记；工具层据此去重） */
   private readonly loaded = new Map<string, { hash: string; definition: SkillDefinition }>();
+  /** 装载失败标记（盲审 P3-4）：目录在册但文件被删 / 无权限——工具层区分 unknown 与 failed */
+  private readonly failed = new Set<string>();
 
   constructor(roots: readonly SkillRootSpec[], warn: (message: string) => void) {
     this.roots = roots;
@@ -39,9 +43,21 @@ export class SkillsRegistry implements SkillsService {
     return definition;
   }
 
+  /** 压缩互动（skills.md §3，盲审整体审查 P1-1）：技能正文以 tool/result 进账本、是压缩
+   *  单元——被摘要替换后清内容缓存，工具层去重不再回执「正文在前文」。宿主在
+   *  compaction/applied 后调用；目录块不受影响（I-3 系统消息永不进压缩区间）。 */
+  invalidateLoaded(): void {
+    this.loaded.clear();
+  }
+
   /** 工具层去重判据：本会话该技能已装载（内容 hash 在场）→ 简短回执，不再贴全文 */
   loadedHash(name: string): string | undefined {
     return this.loaded.get(name)?.hash;
+  }
+
+  /** 该技能目录在册但本次装载失败（文件被删 / 无权限）——工具层据此给比 unknown 更真的错误 */
+  loadFailed(name: string): boolean {
+    return this.failed.has(name);
   }
 
   hashOf(content: string): string {
@@ -49,16 +65,19 @@ export class SkillsRegistry implements SkillsService {
   }
 
   private async ensureScan(): Promise<ScanResult> {
-    if (this.scanned !== undefined) return this.scanned;
-    try {
-      this.scanned = await scanSkills(this.roots);
-    } catch (err) {
-      // scanSkills 内部已逐根兜错——这里是结构性兜底（契约：永不 reject）
-      this.warn(`catalog scan failed: ${err instanceof Error ? err.message : String(err)}`);
-      this.scanned = { winners: [], warnings: [] };
-    }
-    for (const warning of this.scanned.warnings) this.warn(warning);
-    return this.scanned;
+    this.scanning ??= (async (): Promise<ScanResult> => {
+      try {
+        return await scanSkills(this.roots);
+      } catch (err) {
+        // scanSkills 内部已逐根兜错——这里是结构性兜底（契约：永不 reject）
+        this.warn(`catalog scan failed: ${err instanceof Error ? err.message : String(err)}`);
+        return { winners: [], warnings: [] };
+      }
+    })();
+    const result = await this.scanning;
+    this.scanned = result;
+    for (const warning of result.warnings) this.warn(warning);
+    return result;
   }
 
   private async readDefinition(summary: SkillSummary): Promise<SkillDefinition | undefined> {
@@ -67,6 +86,7 @@ export class SkillsRegistry implements SkillsService {
       if (split.data === undefined || split.body === "") return undefined;
       return { ...summary, content: split.body };
     } catch (err) {
+      this.failed.add(summary.name);
       this.warn(
         `skill "${summary.name}" failed to load: ${err instanceof Error ? err.message : String(err)}`,
       );

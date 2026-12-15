@@ -72,6 +72,13 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         : undefined;
       tools.register(makeSkillTool(registry, whitelist));
 
+      // 压缩失效内容缓存（盲审整体审查 P1-1）：**所有会话形态**——技能正文以 tool/result
+      // 进账本、是压缩单元，被摘要替换后去重缓存不清 = 该技能本会话永久取不回（回执谎称
+      // 「正文在前文」）。不注入的派生会话同样覆盖（子代理正文同被压缩）。
+      cx.events.onSerial("compaction/applied", () => {
+        if (!stopped) registry.invalidateLoaded();
+      });
+
       // ── 目录注入（skills.md §7 定稿三分支）：自主会话 = 全量清单；子代理带工种白名单 =
       // 裁剪版清单（知情位，子代理引导句）；其余派生（fork / 侧问 / 无白名单子代理）=
       // 不新增注入——父目录块随账本前缀继承（skills.md §8④）──
@@ -117,16 +124,25 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
           if (!stopped) await ensureCatalog();
           return next(value);
         });
-        // 压缩替换区间可能吞掉目录块（落点在首条 user 之后，不在头部保护区）——
-        // applied 后缺席即补写一次（D-100 例外允许位；serial await 保证在下一请求前落位）
+        // 压缩后目录块在场性重扫 + 缺席补写（D-100 例外允许位；serial await 保证在下一
+        // 请求前落位）。因果真话（盲审整体审查 P2-2）：I-3 系统消息永不进压缩区间，现行
+        // 压缩**不会**吞 keyed 块——此补写为防御性保险；真实可达场景是旧会话 resume 缺席
+        // 补写，两者复用同一路径。内容缓存失效已由分支外的独立监听处理。
         cx.events.onSerial("compaction/applied", async () => {
-          if (!stopped) await ensureCatalog();
+          if (stopped) return;
+          sink.invalidatePresent();
+          await ensureCatalog();
         });
       };
       if (!isDerived) {
         installInjection(() => registry.list());
       } else if (whitelist !== undefined) {
         const trimmed = (await registry.list()).filter((skill) => whitelist.includes(skill.name));
+        // 白名单拼错名给回音（盲审整体审查 P3-6，账实要真话）：静默丢弃 = 工种作者无感知
+        const missing = whitelist.filter((name) => !trimmed.some((skill) => skill.name === name));
+        if (missing.length > 0) {
+          warn(`kind whitelist entries not found in catalog: ${missing.join(", ")}`);
+        }
         // 过滤后空清单不注入（空目录无意义，与全量路径同口径）；强制位仍在工具执行
         if (trimmed.length > 0) {
           installInjection(
@@ -137,7 +153,12 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         }
       }
 
-      return { list: () => registry.list(), get: (name) => registry.get(name) };
+      return {
+        list: () => registry.list(),
+        get: (name) => registry.get(name),
+        loadedHash: (name: string) => registry.loadedHash(name),
+        invalidateLoaded: () => registry.invalidateLoaded(),
+      };
     },
   };
 }

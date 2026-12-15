@@ -1001,6 +1001,12 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             : base;
         const deny = kind.disallowedTools ?? [];
         if (deny.length > 0) allowed = allowed.filter((name) => !deny.includes(name));
+        // 工种 skills 白名单在场 = 「这工种要用技能」的强信号：注册面自动并入 skill 工具
+        // （盲审整体审查 P2-3——否则注入裁剪目录却调不到工具 = unknown tool，知情位与
+        // 注册面互相打架）。父工具面没有 skill（宿主未装 plugin-skills）则无从并入。
+        if (kind.skills !== undefined && !allowed.includes("skill") && base.includes("skill")) {
+          allowed = [...allowed, "skill"];
+        }
         return allowed;
       };
 

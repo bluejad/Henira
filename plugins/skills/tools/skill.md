@@ -31,11 +31,12 @@
 | --- | --- |
 | 名字缺失 / 空串 | `[input] name must be a non-empty skill name from the catalog` |
 | 未知名（不在消解后目录） | `[error] unknown skill "…" — use an exact name from the available skills list` |
-| 来源根消失 / 文件读取失败 | `[error]` 由 `get()` 返回 undefined 兜成错误结果（registry 内已告警） |
+| 目录在册但装载失败（文件被删 / 无权限） | `[error] skill "…" failed to load — its files may have been removed or are unreadable; a warning was logged`（与未知名两态区分） |
+| 工种白名单外（子代理会话，`header.subagent.skills` 在场） | `[error] Skill "…" is not allowed for this agent kind — available skills: …`（skills.md §7 强制位；不依赖目录注入在场） |
 
 ## 子代理
 
-`skill` 工具进子工具面（可调）；子会话不注入目录——父代理按名指引时子代理可照调（skills.md §8④）。
+`skill` 工具进子工具面（可调；工种声明 `skills` 白名单时注册面自动并入本工具，subagent.md §6.2）；子会话不新增注入目录——父代理按名指引时子代理可照调（skills.md §8④）。**工种白名单例外**：`header.subagent.skills` 在场 → 注入裁剪版目录（独立 key `skills/catalog.subagent`，仅清单内 + 子代理引导句）+ 清单外调用被拒。
 
 ## 参考实现出处
 

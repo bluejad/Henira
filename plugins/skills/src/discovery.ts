@@ -70,8 +70,12 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
       .filter((dirent) => dirent.isDirectory())
       .map((dirent) => dirent.name)
       .sort((a, b) => (a < b ? -1 : 1));
-  } catch {
-    packIds = []; // 目录不存在 = 没有插件包，不告警
+  } catch (err) {
+    // 目录不存在 = 没有插件包，不告警；其他错误（权限等）≠ 没有——静默等于撒谎（盲审 P3-2）
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      console.warn(`[skills] plugins root "${packsDir}" unreadable, treated as empty: ${String(err)}`);
+    }
+    packIds = [];
   }
   for (const packId of packIds) {
     const packDir = path.join(packsDir, packId);
@@ -135,7 +139,8 @@ export interface ScanResult {
   warnings: string[];
 }
 
-/** 扫描全部来源根 → 校验 → 消解。永不 reject（单根 / 单文件失败降级告警，skills.md §4 契约）。 */export async function scanSkills(roots: readonly SkillRootSpec[]): Promise<ScanResult> {
+/** 扫描全部来源根 → 校验 → 消解。永不 reject（单根 / 单文件失败降级告警，skills.md §4 契约）。 */
+export async function scanSkills(roots: readonly SkillRootSpec[]): Promise<ScanResult> {
   const warnings: string[] = [];
   const loaded: { skill: LoadedSkill; spec: SkillRootSpec; order: number }[] = [];
   let order = 0;
@@ -147,7 +152,7 @@ export interface ScanResult {
       }
     } catch (err) {
       warnings.push(
-        `skill source "${spec.source}${spec.packId ?? ""}" (${spec.dir}) skipped: ${
+        `skill source "${spec.source}${spec.packId !== undefined ? `/${spec.packId}` : ""}" (${spec.dir}) skipped: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
@@ -167,7 +172,7 @@ export interface ScanResult {
     const existing = byKey.get(key);
     if (existing !== undefined) {
       warnings.push(
-        `skill "${entry.skill.name}" from ${entry.spec.source}${entry.spec.packId ?? ""} ignored ` +
+        `skill "${entry.skill.name}" from ${entry.spec.source}${entry.spec.packId !== undefined ? `/${entry.spec.packId}` : ""} ignored ` +
           `because a higher-priority skill already exists`,
       );
       continue;

@@ -5,12 +5,11 @@
 
 import path from "node:path";
 import type { ToolDefinition, ToolResult } from "@henira/protocol";
+import { escapeText } from "./catalog.js";
 import type { SkillsRegistry } from "./service.js";
 
 const escapeAttr = (value: string): string =>
-  value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-const escapeText = (value: string): string =>
-  value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  escapeText(value).replaceAll('"', "&quot;");
 
 /** 模型可见输出壳（dsh renderSkillContent 同形：resources 提示 + instructions） */
 export function renderSkillContent(name: string, baseDir: string, content: string): string {
@@ -78,6 +77,13 @@ export function makeSkillTool(
       }
       const definition = await registry.get(name);
       if (definition === undefined) {
+        // 目录在册但装载失败（文件被删 / 无权限）与真未知名分开说——账实要真话（盲审 P3-4）
+        if (registry.loadFailed(name)) {
+          return {
+            content: `[error] skill "${name}" failed to load — its files may have been removed or are unreadable; a warning was logged`,
+            isError: true,
+          };
+        }
         return {
           content: `[error] unknown skill "${name}" — use an exact name from the available skills list`,
           isError: true,
