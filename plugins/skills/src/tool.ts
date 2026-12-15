@@ -29,7 +29,12 @@ export function renderSkillContent(name: string, baseDir: string, content: strin
   ].join("\n");
 }
 
-export function makeSkillTool(registry: SkillsRegistry): ToolDefinition {
+export function makeSkillTool(
+  registry: SkillsRegistry,
+  /** 工种技能白名单（skills.md §7 强制位）：header.subagent.skills 在场 → 清单外一律拒绝；
+   *  不依赖目录注入在场——注入缺席不破强制 */
+  allowed?: readonly string[],
+): ToolDefinition {
   return {
     name: "skill",
     description:
@@ -54,6 +59,14 @@ export function makeSkillTool(registry: SkillsRegistry): ToolDefinition {
       if (name === "") {
         return {
           content: "[input] name must be a non-empty skill name from the catalog",
+          isError: true,
+        };
+      }
+      if (allowed !== undefined && !allowed.includes(name)) {
+        return {
+          content:
+            `Skill "${name}" is not allowed for this agent kind — ` +
+            `available skills: ${allowed.length > 0 ? allowed.join(", ") : "(none)"}`,
           isError: true,
         };
       }

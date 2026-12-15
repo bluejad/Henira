@@ -399,7 +399,7 @@ export class SessionRegistry {
     /** 子会话身份三字段（ctx 顶层，sdk runtime 同形；plugin-session 开档写进账本抬头） */
     parentSession?: string;
     parentToolCallId?: string;
-    subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
+    subagentHeader?: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
     /** 子 harness 形态（M5 批 1，subagent.md §7.1）：审批「永不问」装配 + 工具注册面
      *  白名单 + 不挂 interaction 槽（注入 interaction 的件跳过——子代理永不向用户发起交互）；
      *  maxTurns = 工种步上限（映射 loop maxStepsPerTurn，subagent.md §7.4）；delegation =
@@ -483,7 +483,7 @@ export class SessionRegistry {
       };
       parentSession?: string;
       parentToolCallId?: string;
-      subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
+      subagentHeader?: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
       agentSources?: unknown;
       promptOptions?: () => Promise<SubagentSnapshot>;
       parentTools?: () => string[];
@@ -954,7 +954,7 @@ export class SessionRegistry {
     child?: {
       parentSession: string;
       parentToolCallId: string;
-      subagent: { name: string; agent: string; model: string; depth: 1 };
+      subagent: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
       registerAllow: readonly string[];
       maxTurns?: number;
       /** 父会话级允许快照种子（§8）：开档时落 delegation 审计事件 */
@@ -1525,6 +1525,7 @@ export class SessionRegistry {
               agent: input.agent,
               model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
               depth: 1 as const,
+              ...(input.skills !== undefined ? { skills: [...input.skills] } : {}),
             };
             const childHeader: import("@henira/protocol").SessionHeader = {
               version: 1,

@@ -81,6 +81,25 @@ describe("discoverKinds", () => {
     }
   });
 
+  it("skills 白名单解析：数组 / 逗号空格字符串双形态；非法类型诊断忽略（skills.md §7）", async () => {
+    const root = await fs.mkdtemp(path.join(tmpdir(), "henira-agents-skills-"));
+    try {
+      const dir = path.join(root, "agents");
+      await writeAgent(dir, "arr.md", "---\ndescription: A\nskills: [alpha, beta]\n---\nbody\n");
+      await writeAgent(dir, "str.md", "---\ndescription: B\nskills: gamma, delta\n---\nbody\n");
+      await writeAgent(dir, "bad.md", "---\ndescription: C\nskills: 42\n---\nbody\n");
+      const result = await discoverKinds({ projectDir: dir });
+      expect(result.kinds.find((k) => k.name === "arr")?.skills).toEqual(["alpha", "beta"]);
+      expect(result.kinds.find((k) => k.name === "str")?.skills).toEqual(["gamma", "delta"]);
+      expect(result.kinds.find((k) => k.name === "bad")?.skills).toBeUndefined();
+      expect(result.diagnostics.some((d) => d.includes("bad.md") && d.includes("skills"))).toBe(
+        true,
+      );
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("同名折叠：项目 > 用户 > 插件 > 内置（后者覆盖前者，发现序低→高）", async () => {
     const root = await fs.mkdtemp(path.join(tmpdir(), "henira-agents-"));
     try {

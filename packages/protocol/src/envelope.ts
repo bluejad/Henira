@@ -32,6 +32,8 @@ export interface SessionHeader {
     /** provider/model */
     model: string;
     depth: 1;
+    /** 工种技能白名单（skills.md §7）：在场 = 裁剪版目录注入 + skill 工具校验；续聊沿用 */
+    skills?: string[];
   };
   /** 云端归属（D-036）：部署时写入的用户标识，本地缺省；写入后不改 */
   user?: string;

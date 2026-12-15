@@ -44,6 +44,7 @@ interface RawFrontmatter {
   description?: unknown;
   tools?: unknown;
   disallowedTools?: unknown;
+  skills?: unknown;
   model?: unknown;
   maxTurns?: unknown;
 }
@@ -113,8 +114,8 @@ async function parseKindFile(
   const baseName =
     typeof data.name === "string" && data.name.trim() !== "" ? data.name.trim() : stem;
   const name = pluginId === undefined ? baseName : `${pluginId}:${baseName}`;
-  // skills = 工种级技能白名单（skills.md §7，M6 转正：字段识别不诊断；裁剪语义挂账——
-  // 子会话不注入目录，白名单的强制位需要跨件协调，独立小批）
+  // skills = 工种级技能白名单（skills.md §7 定稿）：数组 / 逗号空格字符串双形态（tools 同款
+  // parseToolList）；非法类型诊断忽略。缺省 = 不裁剪；声明 = 子会话技能面 = 清单
   const known = new Set([
     "name",
     "description",
@@ -138,6 +139,12 @@ async function parseKindFile(
   if (data.maxTurns !== undefined && maxTurns === undefined) {
     diagnostics.push(`${filePath}: "maxTurns" must be a positive integer — ignored`);
   }
+  const skills = parseToolList(data.skills);
+  if (data.skills !== undefined && skills === undefined) {
+    diagnostics.push(
+      `${filePath}: "skills" must be an array or a comma/space separated string — ignored`,
+    );
+  }
   const model =
     data.model === undefined || data.model === "inherit"
       ? "inherit"
@@ -150,6 +157,7 @@ async function parseKindFile(
       description: data.description.trim(),
       tools: parseToolList(data.tools),
       disallowedTools: parseToolList(data.disallowedTools),
+      ...(skills !== undefined ? { skills } : {}),
       model,
       maxTurns,
       prompt: raw.slice(match[0].length).trim(),

@@ -4,6 +4,7 @@
 > 结构主参考 = [dsh]（插件体系唯一结构来源，AGENTS D-066）；ZCode / OpenCode 行为层补盲；Claude Code 行为层对照（agentskills.io 标准出处，不引源码路径）。
 > 生态兼容拍板（D-019）：格式采用行业标准 agentskills.io，市面现成技能直接可用；来源五级与同名消解已拍板（D-020 / D-026 / D-032）；skills 服务契约随本批定稿（D-049）。
 > **v1.1 修订记（评审批）**：§2 同级多包消解改齐 D-032 / plugins.md §7.1（包 id 字典序 + 告警，原文「注册序」作废）；§1 格式校验从 plugins.md §4 定稿（name 必填 + 与目录名一致 + 非空正文，原文「缺省回退 + 不一致告警不拒」作废——宽容口径登记重开条件）；激活补「去重与内容缓存」（对齐 plugins.md 技能披露语义定稿）；补压缩互动（compaction/applied 补写 + 旧会话缺席补写，D-100 例外允许位）；补大小写折叠、扁平形态适用范围（.agents 根限目录包）、fork 继承口径、工种 preset `skills` 字段转正挂账；全部引用锚勘误。
+> **v1.2 修订记（2026-12-15，批 3）**：工种 `skills` 白名单裁剪语义定稿落码（§7）——裁剪版目录注入（知情位）+ skill 工具执行校验（强制位）；§4 子代理口径补白名单分支；§8④⑦、§9.8/11、§10 批次同步。
 
 ---
 
@@ -89,7 +90,7 @@ interface SkillsService {
 - **谁和谁必须一致（D-013③ 自答）**：服务件 ↔ 工具件（同包两件共享摘要/定义形状）；具名未来消费者 = plugin-commands（菜单技能区）、管理面（技能列表，挂账）。v1 **无 REST / server-sdk 面**。对比：todo 无跨包消费者故**不设服务**（interfaces todo 段先例）——skills 设服务是因为目录注入与激活天然跨件（服务件产、工具件与 loop 消费），且 plugin-commands 是已排期的具名消费者。
 - `get()` 不带 signal 参数（v1 无取消需求；dsh provider.get 带 signal 是其远程 provider 形态所需——差异登记⑤的一部分）。
 - `skills/changed` 事件 v1 **不设**（无 watch，差异登记②）；重开条件 = 出现「运行中刷新目录」的真需求。
-- 子代理（v1 口径）：`skill` 工具**进子工具面**（可调）；子会话**不新增注入**目录（fork 子会话随父账本前缀继承的目录块在场属 fork 复制语义，不算注入——§9.8 断言按「不新增」写）；差异登记④。
+- 子代理（v1 口径）：`skill` 工具**进子工具面**（可调）；子会话**不新增注入**目录（fork 子会话随父账本前缀继承的目录块在场属 fork 复制语义，不算注入——§9.8 断言按「不新增」写）；差异登记④。**工种白名单例外（§7 定稿）**：`header.subagent.skills` 在场 → 注入**裁剪版目录**（仅清单内技能）+ 工具执行校验清单外拒绝。
 
 ## §5 创建技能（`skill-creator`，D-026）
 
@@ -107,17 +108,21 @@ interface SkillsService {
 
 - 管理面 v1 **不加**技能列表页（管理面管插件不管内容物；挂账，重开条件 = 用户侧出现「看装了哪些技能」的真需求）。
 - `/` 菜单技能区 → 随 plugin-commands 批（命令 / 技能 / 子智能体合并菜单，dsh 形态已取证）。
-- 工种 preset 的 `skills: []` 字段（subagent.md §工种 frontmatter，现存「未知字段忽略 + 诊断」）→ **本批转正为「字段识别」**（agents.ts known 集合收编，不再诊断）；白名单的**裁剪语义挂账**——子会话不注入目录，强制位需要跨件协调（subagent 工种表 ↔ skills 激活判据），独立小批再议（登记 subagent.md 转正注记兑现为「识别」半边）。
+- 工种 preset 的 `skills: []` 字段（subagent.md §6.2）→ **裁剪语义定稿（2026-12-15，批 3）**：
+  - **缺省（未声明）**：维持 v1 口径——子会话不新增注入目录（父目录块随走），`skill` 工具不裁剪。
+  - **声明（含空数组）**：该工种子会话技能面 = 清单，两道独立强制——①**知情位（目录）**：子会话注入裁剪版目录（仅清单内技能、按消解后赢家集过滤，子代理版引导句声明「仅可加载以下技能」；父全量目录块随 fork 复制语义随走——账本前缀不可删，追加覆盖是唯一手段，子块在后更具体、模型按子块执行，已知取舍）；②**强制位（工具）**：`skill` 工具执行校验 `header.subagent.skills`，清单外名字一律拒绝（错误结果不抛穿；不依赖注入在场——注入缺席不破强制）。
+  - 匹配用**精确 kebab-case 名**（消解后赢家名，§3 同款）；fork / 侧问（`parentSession` 在场而 `subagent` 不在场）不受工种白名单影响（无工种概念）。
+  - 流动链（跨件协调落点全在既有公共路径，无特权 API）：agents.ts 解析进 `AgentKind.skills` → dispatch 构造 `AgentHostCreateInput.skills`（解析终值，`tools.allow` 同哲学）→ 宿主写子会话 `header.subagent.skills`（续聊沿用，不从历史 tool call 重新推导）→ plugin-skills 双消费（注入过滤 + 工具校验）。
 
 ## §8 差异登记（对照 dsh，诚实账）
 
 1. **目录载体**：dsh 用独立 catalog 消息 + MessageSourceMap；我们用 `system/message key="skills/catalog"`（账本词汇只有 session 事件词表，机制零新增，D-044 口径）。
 2. **无 watch / 无 invalidate / 无 `skills/changed`**：新装 / 改技能下个会话生效（D-016 纪律对齐）。dsh 有 chokidar + 事件。重开条件：出现运行中刷新的真需求。
 3. **无远程 provider**：SkillProvider 的远程源形态不进口，v1 只有本地五级（`get()` 亦无 signal 参数——无取消需求）。
-4. **派生会话（fork / 侧问 / 子代理）不新增注入目录**（dsh scope 层可按 agent 裁量；我们 v1 派生会话继承父账本前缀——父目录块随走即继承，本会话不再注入，工具可用；落码判据 = `header.subagent` 或 `header.parentSession` 在场即派生）。
+4. **派生会话（fork / 侧问 / 子代理）不新增注入目录**（dsh scope 层可按 agent 裁量；我们 v1 派生会话继承父账本前缀——父目录块随走即继承，本会话不再注入，工具可用；落码判据 = `header.subagent` 或 `header.parentSession` 在场即派生）。**例外（§7 定稿，2026-12-15）**：子代理工种声明 `skills` 白名单时注入裁剪版目录——dsh 按作用域过滤清单本体，我们把过滤放在注入侧追加一份裁剪块（账本前缀不可删的结构差异所致），强制位在工具执行。
 5. **无 `excludedSkills` / `modelInvocable / userInvocable` 双通道 / signal**：dsh 的调用策略双通道、排除表与取消参数不进口（v1 无消费者）；frontmatter 里出现这些 keys 进 metadata 透传不解释。
 6. **静态五级替动态 scope 层**：dsh 的层是运行时 agent 作用域链；我们的「层」是文件系统来源级（D-032 拍板），消解语义同为整名顶替；同级多包从 plugins.md §7.1（id 字典序）。
-7. **工种 `skills` 字段转正**：subagent.md 工种 frontmatter 预留的 `skills: []`（现未知字段忽略 + 诊断）本批转正为工种级技能裁剪（§7）——dsh 无此物（其 scope 层承担同类职责），属结合部自主设计，验收加倍（D-066）。
+7. **工种 `skills` 字段转正**：subagent.md 工种 frontmatter 预留的 `skills: []` 转正为工种级技能白名单（§7）——dsh 无此物（其 scope 层承担同类职责），属结合部自主设计，验收加倍（D-066）。批 1 兑现「字段识别」半边；裁剪语义 2026-12-15 定稿落码（§7 / §9.11）。
 
 ## §9 判据（验收清单，对齐 roadmap M6 判据「技能目录注入且可激活」）
 
@@ -128,12 +133,14 @@ interface SkillsService {
 5. `skill` 工具：按需读全文、`<skill_content>` 壳结构 + 名字/描述/资源提示转义（正文 verbatim）、未知名错误结果不抛穿、会话级去重缓存（重复激活内容未变 → 简短回执；内容变更 → 重新全文）（测试）。
 6. 容错：单根失败不拖垮其余来源；`list()` 永不 reject（测试）。
 7. 创建技能 `skill-creator` 随包在册、可经 skill 工具激活（测试）。
-8. 子代理：skill 工具可用、fork 子会话**不新增**目录注入（父块随前缀在场属继承）（口径锁，测试）。
+8. 子代理：skill 工具可用、fork 子会话**不新增**目录注入（父块随前缀在场属继承；工种白名单分支见 11）（口径锁，测试）。
 9. 只读三不：`.agents` 根发现路径无写操作（不创建 / 不复制 / 不登记）（代码审 + 测试）。
 10. 资源行为：装配期扫描恰 1 次、无后台定时器 / 无文件监听器（测试 + 代码审——AGENTS 资源行为属验收面）。
+11. 工种 `skills` 白名单（§7 定稿）：frontmatter 解析（数组 / 逗号空格字符串双形态，tools 同款；非法类型诊断忽略）进 `AgentKind`（测试）；dispatch 透传 → 子会话 `header.subagent.skills`（测试）；子代理带白名单 → 注入裁剪版目录（仅清单内 + 子代理引导句）、无白名单维持不新增注入、fork/侧问不注入（测试）；skill 工具——清单内放行、清单外拒绝（错误结果不抛穿）、空数组全拒、无白名单不裁（测试）。
 
 ## §10 批次
 
 - **批 1（主体）**：protocol 契约（SkillSummary / SkillDefinition / SkillsService + SlotMap 扩槽）→ plugin-skills 服务件（发现 / 消解 / 校验 / 会话级缓存）→ 目录注入接线（loop/pre-step 首步判据 + compaction/applied 补写 + 缺席补写）→ `skill` 工具件 → 工种 `skills` 字段转正（subagent 侧小改）→ preset / README / 测试。TDD，门禁全绿，e2e + 真 key 活体（装一个 agentskills.io 现成技能真跑）。随批文档修订痕：plugins.md §4 无需改（本稿从定稿）；session.md §4 允许位例举补「技能目录」（批准同批）；subagent.md 工种字段注记转正回写。
 - **批 2（尾巴）**：`skill-creator` 创建技能内容 + 管理面「创建插件」prefill 按钮（自然语言版）。
-- **不做**（挂账/他批）：`/plugin` 命令（plugin-commands 批）、菜单技能区（同批）、watch / skills/changed、远程源、管理面技能列表、子代理新增目录注入。
+- **批 3（白名单裁剪）**：工种 `skills` 白名单裁剪语义定稿落码（§7）——`AgentKind.skills` 解析 → dispatch 透传 → 子会话 header → plugin-skills 双消费（裁剪版目录注入 + skill 工具执行校验）。TDD，门禁全绿。
+- **不做**（挂账/他批）：`/plugin` 命令（plugin-commands 批）、菜单技能区（同批）、watch / skills/changed、远程源、管理面技能列表。（原挂账「子代理新增目录注入」已随批 3 白名单分支兑现——仅清单内裁剪注入，无白名单仍不新增注入。）

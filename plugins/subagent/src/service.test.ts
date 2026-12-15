@@ -11,6 +11,8 @@ import {
   asHeniraContext,
   type ChildAgentHandle,
   type ChildSettlement,
+  type AgentHostCreateInput,
+  type AgentKindSources,
   type SubagentSnapshot,
 } from "@henira/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -46,6 +48,8 @@ interface HostOptions {
   promptOptions?: () => Promise<SubagentSnapshot>;
   /** 预置账本事件（挂载回放用：排序/恢复类测试给可控时间戳） */
   seedEvents?: Array<{ type: string; data: Record<string, unknown>; seq: number; time: number }>;
+  /** 工种来源（工种文件解析 / 白名单透传测试用） */
+  sources?: AgentKindSources;
 }
 
 function mountHost(opts: HostOptions = {}) {
@@ -62,6 +66,7 @@ function mountHost(opts: HostOptions = {}) {
   const pending: Array<{ id: string; kind: string; steer?: boolean }> = [];
   const sends: string[] = [];
   const runs: string[] = [];
+  const createdInputs: AgentHostCreateInput[] = [];
   let creates = 0;
 
   const disposed: string[] = [];
@@ -117,7 +122,8 @@ function mountHost(opts: HostOptions = {}) {
   const agentHostStub: ServiceDefinition = {
     name: "agentHost",
     start: () => ({
-      create: async (input: { name: string; agent: string; runId: string }) => {
+      create: async (input: AgentHostCreateInput) => {
+        createdInputs.push(input);
         if (opts.gateCreate !== undefined) await opts.gateCreate(input);
         if (opts.failCreate?.(input) === true) throw new Error("assembly failed");
         creates += 1;
@@ -171,7 +177,7 @@ function mountHost(opts: HostOptions = {}) {
     .use(agentHostStub)
     .use(
       subagentPlugin({
-        sources: {},
+        sources: opts.sources ?? {},
         parentTools: () => ["read", "write", "bash", "subagent", "ask_user"],
         promptOptions: opts.promptOptions ?? (async (): Promise<SubagentSnapshot> => ({})),
         warn: () => {},
@@ -186,6 +192,7 @@ function mountHost(opts: HostOptions = {}) {
     sends,
     runs,
     creates: () => creates,
+    createdInputs,
     disposed,
   };
 }
@@ -211,6 +218,23 @@ const dispatchInput = (over: Record<string, unknown> = {}) => {
 };
 
 describe("subagent 服务件（M5 批 1）", () => {
+  it("工种 skills 白名单：解析终值随 dispatch 透传 AgentHostCreateInput.skills（skills.md §7）", async () => {
+    const dir = path.join(root, "agents");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "skilled.md"),
+      "---\ndescription: Skilled worker\nskills: [alpha, beta]\n---\nDo skilled work.\n",
+      "utf8",
+    );
+    const { harness, createdInputs } = mountHost({ sources: { projectDir: dir } });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    await cx.get("subagents").dispatch(dispatchInput({ agent: "skilled" }));
+    await waitUntil(() => createdInputs.length > 0);
+    expect(createdInputs[0]?.skills).toEqual(["alpha", "beta"]);
+    await harness.dispose();
+  });
+
   it("并发上限：8 起跑、第 9 排队；interrupt 空出槽位后 FIFO 启动", async () => {
     const { harness } = mountHost();
     await harness.start();

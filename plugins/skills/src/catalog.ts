@@ -12,6 +12,12 @@ const CATALOG_INTRO =
   "matches one, call the skill tool with its exact name to load the full instructions " +
   "first, then follow them.";
 
+/** 子代理裁剪版目录引导句（skills.md §7 知情位）：声明清单内技能 + 越权拒绝预告 */
+export const SUBAGENT_CATALOG_INTRO =
+  "This subagent can only load the following skills; requests for any other skill will be " +
+  "denied. Before acting on a task that names or clearly matches one, call the skill tool " +
+  "with its exact name to load the full instructions first, then follow them.";
+
 /** 目录描述渲染截断 500 码点（dsh 同值；frontmatter 校验上限 1024 是另一道闸） */
 export function truncateCatalogDescription(text: string, limit = 500): string {
   const chars = [...text];
@@ -21,14 +27,17 @@ export function truncateCatalogDescription(text: string, limit = 500): string {
 
 /** `<available_skills>` 目录正文（dsh 渲染口径：`- \`name\`: description`；名字/描述出壳面即转义前的原文——
  *  壳本身是普通 Markdown 列表不是 XML 标签，无需转义；转义发生在 skill 工具的 skill_content 壳上） */
-export function renderCatalogBody(skills: readonly SkillSummary[]): string {
+export function renderCatalogBody(
+  skills: readonly SkillSummary[],
+  intro: string = CATALOG_INTRO,
+): string {
   const lines = skills.map((skill) => {
     const description = truncateCatalogDescription(skill.description);
     return `- \`${skill.name}\`: ${description}${
       skill.whenToUse !== undefined ? ` (${skill.whenToUse})` : ""
     }`;
   });
-  return `${CATALOG_INTRO}\n\n<available_skills>\n${lines.join("\n")}\n</available_skills>`;
+  return `${intro}\n\n<available_skills>\n${lines.join("\n")}\n</available_skills>`;
 }
 
 export interface CatalogSink {
@@ -43,10 +52,12 @@ export async function ensureCatalogBlock(
   sink: CatalogSink,
   turn: string,
   skills: readonly SkillSummary[],
+  /** 引导句：自主会话主句（缺省）/ 子代理裁剪版子句（SUBAGENT_CATALOG_INTRO，skills.md §7） */
+  intro: string = CATALOG_INTRO,
 ): Promise<void> {
   if (skills.length === 0) return; // 空清单不注入（todo「空清单不注入」同口径）
   if (sink.hasCatalogBlock()) return;
-  await sink.appendSystemBlock(turn, renderCatalogBody(skills));
+  await sink.appendSystemBlock(turn, renderCatalogBody(skills, intro));
 }
 
 /** 适配 SessionService 的 sink（追加 system/message + 在场检查） */

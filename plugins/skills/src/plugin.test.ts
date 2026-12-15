@@ -38,6 +38,8 @@ async function mount(opts: {
   skills?: { name: string; description: string; body?: string }[];
   /** header.subagent 在场 = 子会话 */
   child?: boolean;
+  /** header.subagent.skills 在场 = 工种技能白名单（child: true 时生效） */
+  subagentSkills?: string[];
   /** header.parentSession 在场 = fork / 侧问派生会话 */
   fork?: boolean;
   /** agentsHome 指向一个普通文件（坏根） */
@@ -66,7 +68,15 @@ async function mount(opts: {
       createdAt: 0,
       cwd: path.join(root, "proj"),
       ...(opts.child === true
-        ? { subagent: { name: "child", agent: "general-purpose", model: "mock/mock-1", depth: 1 } }
+        ? {
+            subagent: {
+              name: "child",
+              agent: "general-purpose",
+              model: "mock/mock-1",
+              depth: 1,
+              ...(opts.subagentSkills !== undefined ? { skills: opts.subagentSkills } : {}),
+            },
+          }
         : {}),
       ...(opts.fork === true ? { parentSession: "s-parent" } : {}),
     }),
@@ -243,6 +253,73 @@ describe("skill 工具（skills.md §9 判据 5 / 7）", () => {
       content: string;
     };
     expect(hit.content).toContain("skill-creator");
+  });
+});
+
+describe("工种 skills 白名单（skills.md §9 判据 11，§7 定稿）", () => {
+  it("子代理带白名单 → 注入裁剪版目录：仅清单内技能 + 子代理引导句", async () => {
+    const { ctx, appended } = await mount({
+      skills: [
+        { name: "deploy", description: "Deploy things." },
+        { name: "audit", description: "Audit things." },
+      ],
+      child: true,
+      subagentSkills: ["deploy"],
+    });
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
+    const blocks = catalogBlocks(appended);
+    expect(blocks).toHaveLength(1);
+    const content = (blocks[0]?.data as { content?: string }).content ?? "";
+    expect(content).toContain("`deploy`");
+    expect(content).not.toContain("`audit`");
+    expect(content).toContain("only load the following skills");
+  });
+
+  it("白名单指向不存在的技能名 → 过滤后空清单不注入（空清单不注入同口径）", async () => {
+    const { ctx, appended } = await mount({
+      skills: [{ name: "deploy", description: "d" }],
+      child: true,
+      subagentSkills: ["ghost"],
+    });
+    await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
+    expect(catalogBlocks(appended)).toHaveLength(0);
+  });
+
+  it("skill 工具：清单内放行；清单外拒绝（错误结果不抛穿）；空数组全拒", async () => {
+    const allowed = await mount({
+      skills: [{ name: "deploy", description: "d", body: "Run." }],
+      child: true,
+      subagentSkills: ["deploy"],
+    });
+    const hit = (await allowed.tool.execute({ name: "deploy" }, FAKE_TOOL_CTX)) as {
+      content: string;
+    };
+    expect(hit.content).toContain("<skill_content");
+    const denied = (await allowed.tool.execute({ name: "ghost" }, FAKE_TOOL_CTX)) as {
+      content: string;
+      isError?: boolean;
+    };
+    expect(denied.isError).toBe(true);
+    expect(denied.content).toContain("not allowed");
+
+    const empty = await mount({
+      skills: [{ name: "deploy", description: "d" }],
+      child: true,
+      subagentSkills: [],
+    });
+    const blocked = (await empty.tool.execute({ name: "deploy" }, FAKE_TOOL_CTX)) as {
+      isError?: boolean;
+    };
+    expect(blocked.isError).toBe(true);
+  });
+
+  it("无白名单子会话：skill 工具不裁剪（v1 口径不变，判据 8）", async () => {
+    const { tool } = await mount({
+      skills: [{ name: "deploy", description: "d", body: "Run." }],
+      child: true,
+    });
+    const hit = (await tool.execute({ name: "deploy" }, FAKE_TOOL_CTX)) as { content: string };
+    expect(hit.content).toContain("<skill_content");
   });
 });
 

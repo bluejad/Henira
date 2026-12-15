@@ -1,14 +1,19 @@
-// plugin-skills（skills.md v1.1 / M6）：技能读者件——五级来源发现 + 目录注入 + skill 工具。
+// plugin-skills（skills.md v1.2 / M6）：技能读者件——五级来源发现 + 目录注入 + skill 工具。
 // 服务件（SkillsService，占 skills 槽）+ 工具件（skill）同包两件（D-049 服务化拆分）；
 // 目录注入经 turn/start 触发、compaction/applied 补写（D-100 例外允许位，todo/goal 同款）；
-// 子代理会话（header.subagent 在场）：skill 工具可用、**不新增目录注入**（skills.md §8④）。
+// 派生会话不新增注入（fork / 侧问 / 子代理继承父账本前缀，skills.md §8④）——例外：子代理
+// 工种白名单在场（header.subagent.skills）注入裁剪版目录 + skill 工具清单外拒绝（§7）。
 
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServiceDefinition } from "@henira/kernel";
-import { asHeniraContext, type SkillsService } from "@henira/protocol";
-import { catalogSinkFor, ensureCatalogBlock } from "./catalog.js";
+import { asHeniraContext, type SkillSummary, type SkillsService } from "@henira/protocol";
+import {
+  catalogSinkFor,
+  ensureCatalogBlock,
+  SUBAGENT_CATALOG_INTRO,
+} from "./catalog.js";
 import { resolveRoots } from "./discovery.js";
 import { SkillsRegistry } from "./service.js";
 import { makeSkillTool } from "./tool.js";
@@ -57,13 +62,21 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         };
       });
 
-      // ── 工具件：主会话与子代理都在册（子代理按父指引用名调用，skills.md §8④）──
-      tools.register(makeSkillTool(registry));
+      // ── 工具件：主会话与子代理都在册（子代理按父指引用名调用，skills.md §8④）；
+      // 工种白名单在场 → 工具执行校验清单外拒绝（skills.md §7 强制位）──
+      const whitelist = Array.isArray(header.subagent?.skills)
+        ? header.subagent.skills
+        : undefined;
+      tools.register(makeSkillTool(registry, whitelist));
 
-      // ── 目录注入：仅自主会话（派生会话不新增注入——fork / 侧问 / 子代理继承父账本
-      // 前缀，父目录块随走；skills.md §8④）──
+      // ── 目录注入（skills.md §7 定稿三分支）：自主会话 = 全量清单；子代理带工种白名单 =
+      // 裁剪版清单（知情位，子代理引导句）；其余派生（fork / 侧问 / 无白名单子代理）=
+      // 不新增注入——父目录块随账本前缀继承（skills.md §8④）──
       const isDerived = header.subagent !== undefined || header.parentSession !== undefined;
-      if (!isDerived) {
+      const installInjection = (
+        listSkills: () => Promise<readonly SkillSummary[]>,
+        intro?: string,
+      ): void => {
         const sink = catalogSinkFor(session);
         // 续聊恢复游标：压缩补写要落当前 turn（账实要真话，todo 同款恢复）
         let currentTurn = "";
@@ -75,8 +88,8 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         const ensureCatalog = async (): Promise<void> => {
           if (stopped) return;
           try {
-            const skills = await registry.list();
-            await ensureCatalogBlock(sink, currentTurn, skills);
+            const skills = await listSkills();
+            await ensureCatalogBlock(sink, currentTurn, skills, intro);
           } catch (err) {
             // 目录块缺席不阻断回合（todo/policy 同款软机制；缺口由警告暴露）
             warn(
@@ -103,6 +116,15 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         cx.events.onSerial("compaction/applied", async () => {
           if (!stopped) await ensureCatalog();
         });
+      };
+      if (!isDerived) {
+        installInjection(() => registry.list());
+      } else if (whitelist !== undefined) {
+        const trimmed = (await registry.list()).filter((skill) => whitelist.includes(skill.name));
+        // 过滤后空清单不注入（空目录无意义，与全量路径同口径）；强制位仍在工具执行
+        if (trimmed.length > 0) {
+          installInjection(async () => trimmed, SUBAGENT_CATALOG_INTRO);
+        }
       }
 
       return { list: () => registry.list(), get: (name) => registry.get(name) };

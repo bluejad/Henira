@@ -200,7 +200,7 @@ function builtinDefinition(
     };
     parentSession?: string;
     parentToolCallId?: string;
-    subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
+    subagentHeader?: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
     promptOptions?: () => Promise<SubagentSnapshot>;
     parentTools?: () => string[];
     agentPluginDirs?: { pluginId: string; dir: string }[];
@@ -608,7 +608,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     };
     parentSession?: string;
     parentToolCallId?: string;
-    subagentHeader?: { name: string; agent: string; model: string; depth: 1 };
+    subagentHeader?: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
     promptOptions?: () => Promise<SubagentSnapshot>;
     parentTools?: () => string[];
     agentPluginDirs?: { pluginId: string; dir: string }[];
@@ -697,7 +697,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     child?: {
       parentSession: string;
       parentToolCallId: string;
-      subagent: { name: string; agent: string; model: string; depth: 1 };
+      subagent: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
       registerAllow: readonly string[];
       maxTurns?: number;
       /** 父会话级允许快照种子（§8；resnapshot = 续聊/fork 重快照） */
@@ -990,6 +990,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
               agent: input.agent,
               model: `${input.model?.provider ?? ""}/${input.model?.id ?? ""}`,
               depth: 1 as const,
+              ...(input.skills !== undefined ? { skills: [...input.skills] } : {}),
             };
             // fork 子代理（§5.2/§7.3）：父账本最后一个 turn/end 之前的前缀写成子账本；
             // 子账本已存在 = 恢复（send_message 跨重启续聊），不重复 spawn 前导

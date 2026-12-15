@@ -877,6 +877,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             : {}),
           tools: { allow: childToolFace(kind) },
           maxTurns: kind.maxTurns,
+          ...(kind.skills !== undefined ? { skills: kind.skills } : {}),
           ...(opts?.forkAtSeq !== undefined ? { forkAtSeq: opts.forkAtSeq } : {}),
         });
       };

@@ -129,6 +129,8 @@ export interface AgentHostCreateInput {
   /** 子工具面（注册面白名单——注册过滤即执行侧强制，被剔工具强行调用报 unknown tool） */
   tools: { allow: readonly string[] };
   maxTurns?: number;
+  /** 工种技能白名单（解析终值；skills.md §7）——宿主写进子会话 header.subagent.skills */
+  skills?: readonly string[];
   /** fork 子代理（subagent.md §5.2/§7.3，批 2）：父账本切点 seq（最后一个 turn/end）——
    *  宿主复制该前缀到子账本（复用父 system prompt 字节），宿主负责在切点为半回合时收尾 */
   forkAtSeq?: number;
@@ -180,6 +182,9 @@ export interface AgentKind {
   /** "inherit"（缺省）或 `provider/model` */
   model: "inherit" | string;
   maxTurns?: number;
+  /** 工种级技能白名单（skills.md §7）：缺省不裁剪；声明（含 []）= 子会话技能面 = 清单
+   *  （裁剪版目录注入 + skill 工具清单外拒绝） */
+  skills?: string[];
   /** 正文 = 工种系统提示词 */
   prompt: string;
   source: "builtin" | "project" | "user" | "plugin";
