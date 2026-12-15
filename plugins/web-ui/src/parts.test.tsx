@@ -7574,6 +7574,20 @@ describe("QueuePanel 胶囊化（2026-12-14 用户拍板：点击胶囊显示排
     await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith("s-1"));
   });
 
+  it("v2.1 宿主暂停 park：busy=false 仍显示排队胶囊 +「待唤醒」角标；面板保留说明与继续发送钮（调 resumeQueue）", async () => {
+    const ctx = ctxWith({ busy: false, queueParked: true, queue });
+    const resumeSpy = vi.spyOn(ctx.client, "resumeQueue");
+    const { container } = render(<QueuePanel ctx={ctx} />);
+    const pill = container.querySelector(".henira-queue-pill") as HTMLButtonElement;
+    expect(pill).not.toBeNull(); // 待办不因宿主暂停而隐身（旧实现 busy=false && !queuePaused 直接 null）
+    expect(pill.textContent).toContain(t("composer.queue.parkedBadge"));
+    expect(pill.textContent).not.toContain(t("composer.queue.pausedBadge"));
+    fireEvent.click(pill);
+    expect(screen.getByText(t("composer.queue.parkedTitle"))).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: t("composer.queue.resume") }));
+    await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith("s-1"));
+  });
+
   it("空队列 / 闲时无活动 → 不渲染胶囊", () => {
     const empty = render(<QueuePanel ctx={fixtureCtx()} />);
     expect(empty.container.querySelector(".henira-queue-dock")).toBeNull();

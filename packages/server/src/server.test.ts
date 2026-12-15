@@ -4331,4 +4331,101 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
       await cleanup();
     }
   });
+
+  it("v2.1 暂停即止轮：宿主 goal/pause 中止挂起 goal-round → 队列 park（不冻结）→ 新消息唤醒按 FIFO 先跑保留待办；resume 不动", async () => {
+    const { base, cleanup, server, mock } = await makeServer([
+      "hang", // goal round 1：挂起等 pause 掐
+      [mockText("排队用户回复"), mockFinish("stop")],
+      [mockText("唤醒回复"), mockFinish("stop")],
+    ]);
+    try {
+      const id = await createSession(base);
+      const entry = server.registry.get(id);
+      if (entry === undefined) throw new Error("session not mounted");
+      // 闲时直接立目标 → goal/changed 驱动轮立即投第 1 轮（不等 idle）
+      const goal = entry.ctx.get("goal") as GoalService;
+      await goal.create({ text: "迁移", maxRounds: 2 }, "user");
+      await waitFor(async () => {
+        const snap = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { busy: boolean; goal?: { phase?: string } | null };
+        };
+        return snap.state.busy && mock.requests.length === 1 ? snap : undefined;
+      });
+      // 在挂起的 goal-round 背后排一条普通用户消息
+      const queued = await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "用户待办", permissionMode: "full" }),
+      });
+      expect(queued.status, await queued.clone().text()).toBe(200);
+      await waitFor(async () => {
+        const snap = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { queue?: Array<{ kind?: string; text?: string }> };
+        };
+        return snap.state.queue?.some((e) => e.kind === "prompt" && e.text === "用户待办")
+          ? snap
+          : undefined;
+      });
+
+      // 宿主暂停：有挂起的 goal-round + 有排队用户消息 → 中止在跑回合、队列 park（paused 不置位）
+      const pause = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });
+      expect(pause.status, await pause.clone().text()).toBe(200);
+      const parked = await waitFor(async () => {
+        const snap = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: {
+            busy: boolean;
+            queuePaused?: boolean;
+            queueParked?: boolean;
+            queue?: Array<{ kind?: string; text?: string }>;
+            goal?: { phase?: string; activation?: string } | null;
+          };
+        };
+        return !snap.state.busy && snap.state.goal?.phase === "paused" ? snap : undefined;
+      });
+      expect(parked.state.queue?.map((e) => e.text)).toEqual(["用户待办"]); // 保留，不丢
+      expect(parked.state.queuePaused).not.toBe(true); // park 不是 interrupt 的冻结横幅
+      expect(parked.state.queueParked).toBe(true); // 但队列 UI 要看得见（v2.1 投影位，待唤醒）
+      expect((entry.ctx.get("loop") as unknown as { paused(): boolean }).paused()).toBe(false);
+      expect(mock.requests).toHaveLength(1); // 被保留的待办不自动跑（等唤醒）
+
+      // 新用户消息 = 唤醒：新消息入队尾后从队头 FIFO 冲刷，先跑保留条目
+      const wake = await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "唤醒消息", permissionMode: "full" }),
+      });
+      expect(wake.status, await wake.clone().text()).toBe(200);
+      await waitFor(async () => {
+        const snap = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          state: { busy: boolean; queue?: unknown[]; goal?: { phase?: string } | null };
+        };
+        return !snap.state.busy && (snap.state.queue?.length ?? 0) === 0 ? snap : undefined;
+      });
+      const events = entry.ctx.get("session").events();
+      const replies = events
+        .filter((e) => e.type === "assistant/message")
+        .map((e) => (e.data as { content?: string }).content)
+        .filter((content) => content === "排队用户回复" || content === "唤醒回复");
+      expect(replies).toEqual(["排队用户回复", "唤醒回复"]);
+      const aborted = events.filter((e) => {
+        if (e.type !== "turn/end") return false;
+        const data = e.data as { reason?: string; cause?: string };
+        return data.reason === "aborted" && data.cause === "user";
+      });
+      expect(aborted).toHaveLength(1); // 暂停确实掐掉了在跑的 goal-round 回合
+      const final = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+        state: {
+          goal?: { phase?: string } | null;
+          busy: boolean;
+          queueParked?: boolean;
+        };
+      };
+      expect(final.state.goal?.phase).toBe("paused"); // 唤醒待办不复活目标；要跑得人类另点 resume
+      expect(final.state.busy).toBe(false);
+      expect(final.state.queueParked).not.toBe(true); // 新消息唤醒后 park 解除
+      expect(mock.requests).toHaveLength(3); // 挂起轮 + 保留待办 + 唤醒新消息；无额外自动轮
+    } finally {
+      await cleanup();
+    }
+  });
 });

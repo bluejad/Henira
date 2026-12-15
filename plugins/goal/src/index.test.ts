@@ -25,6 +25,7 @@ interface Fixture {
   tools: Map<string, ToolDefinition>;
   busy: { value: boolean };
   paused: { value: boolean };
+  calls: { cancels: number; resumes: number; interrupts: number };
   service: GoalService;
 }
 
@@ -48,6 +49,7 @@ async function mount(opts?: {
   const removed: string[] = [];
   const busy = { value: false };
   const paused = { value: false };
+  const calls = { cancels: 0, resumes: 0, interrupts: 0 };
 
   const fakeSession = {
     append: async (input: SessionEventInput) => {
@@ -91,6 +93,7 @@ async function mount(opts?: {
     },
     isBusy: () => busy.value,
     paused: () => paused.value,
+    parked: () => false,
     steer: async () => false,
     promote: async () => false,
     enqueueCompact: async () => {
@@ -100,8 +103,17 @@ async function mount(opts?: {
       throw new Error("not implemented");
     },
     registerCompactWorker: () => {},
-    interrupt: async () => {},
-    resume: async () => false,
+    interrupt: async () => {
+      calls.interrupts += 1;
+    },
+    cancelCurrentTurn: async () => {
+      calls.cancels += 1;
+      busy.value = false; // 真实语义：等链收尾后才 resolve（在跑回合已中止）
+    },
+    resume: async () => {
+      calls.resumes += 1;
+      return false;
+    },
     contextUsage: () => undefined,
     restoreContext: async () => {},
   } as unknown as LoopService;
@@ -140,6 +152,7 @@ async function mount(opts?: {
     tools,
     busy,
     paused,
+    calls,
     service: (await ctx.get("goal")) as GoalService,
   };
 }
@@ -669,5 +682,97 @@ describe("plugin-goal 并发纪律（评审批 C-1 / I-5 / M-4）", () => {
       fixture.service.resume({ goalId: view?.goalId ?? "", revision: view?.revision ?? 0 }, "user"),
     ).rejects.toMatchObject({ code: "GOAL_INVALID_TRANSITION" });
     expect(fixture.appended.filter((e) => e.type === "goal/change").length).toBe(before);
+  });
+});
+
+describe("宿主暂停即止轮（v2.1，dsh goal-round-driver pause cancel 对齐）", () => {
+  it('宿主 pause（by:"user"）落账后调 cancelCurrentTurn、不调 interrupt；清掉排队 goal-round、普通待办保留；失败/重复 pause 不再中止', async () => {
+    const fixture = await mount();
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    if (view === undefined) throw new Error("goal not created");
+    await endTurn(fixture, "t-h1");
+    fixture.ctx.events.emit("loop/idle", {});
+    await vi.waitFor(() => expect(fixture.sends.length).toBe(1));
+    await beginGoalRound(fixture, view.goalId, 1);
+    // 入队里混一条过期 goal-round 与一条普通用户待办：pause 只清前者，后者保留
+    fixture.queue.push(
+      {
+        id: "q-stale-goal",
+        kind: "goal-round",
+        text: "<goal_round> stale",
+        steer: false,
+        source: "goal-round",
+        goalId: view.goalId,
+        round: 2,
+        goalRevision: view.revision,
+      },
+      { id: "q-user-keep", kind: "prompt", text: "用户待办", steer: false },
+    );
+    const paused = await fixture.service.pause(
+      { goalId: view.goalId, revision: view.revision },
+      "user",
+    );
+    expect(paused).toMatchObject({ phase: "paused", activation: "disarmed" });
+    expect(fixture.calls.cancels).toBe(1);
+    expect(fixture.calls.interrupts).toBe(0); // 新缝，不是用户停止钮（interrupt 会冻队列）
+    expect(fixture.queue.map((e) => e.id)).toEqual(["q-user-keep"]); // 过期自动轮清掉、普通待办留住
+
+    // 已经 paused：再 pause 被 CAS/迁移拒，不重复中止
+    await expect(
+      fixture.service.pause({ goalId: view.goalId, revision: paused.revision }, "user"),
+    ).rejects.toMatchObject({ code: "GOAL_INVALID_TRANSITION" });
+    expect(fixture.calls.cancels).toBe(1);
+
+    // 人类 resume 发现待办：一并调 loop.resume() 唤醒（dsh 的 resume 即 wake）
+    const resumed = await fixture.service.resume(
+      { goalId: view.goalId, revision: paused.revision },
+      "user",
+    );
+    expect(resumed.phase).toBe("active");
+    expect(fixture.calls.resumes).toBe(1);
+  });
+
+  it("模型自己在回合内 update_goal action=pause 不中止当前回合（by:'model'）", async () => {
+    const fixture = await mount();
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    if (view === undefined) throw new Error("goal not created");
+    const result = await call(fixture, "update_goal", {
+      goal_id: view.goalId,
+      revision: view.revision,
+      action: "pause",
+    });
+    expect(result.isError).toBeFalsy();
+    expect(fixture.service.get()).toMatchObject({ phase: "paused", activation: "disarmed" });
+    expect(fixture.calls.cancels).toBe(0);
+    expect(fixture.calls.interrupts).toBe(0);
+  });
+
+  it("goal/changed 也触发过期 goal-round 自查（双触发，补齐 goal.md §4 原口径）", async () => {
+    const fixture = await mount();
+    await beginHumanTurn(fixture);
+    await call(fixture, "create_goal", { objective: "迁移" });
+    const view = fixture.service.get();
+    if (view === undefined) throw new Error("goal not created");
+    fixture.queue.push({
+      id: "q-old-revision",
+      kind: "goal-round",
+      text: "<goal_round> old",
+      steer: false,
+      source: "goal-round",
+      goalId: view.goalId,
+      round: 1,
+      goalRevision: view.revision,
+    });
+    // 只发 goal/changed（不发 queue/changed）：revision 变更后该条应被清
+    await fixture.service.edit(
+      { goalId: view.goalId, revision: view.revision },
+      { text: "迁移（改）" },
+      "user",
+    );
+    await vi.waitFor(() => expect(fixture.queue.some((e) => e.id === "q-old-revision")).toBe(false));
   });
 });

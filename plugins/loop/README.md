@@ -17,6 +17,7 @@ for await (const event of ctx.get("loop").run(prompt, signal)) consume(event);
 ctx.get("loop").send(text); // 闲 = 直开回合；忙 = 入队（queue.json）
 ctx.get("loop").steer(entryId); // 插话升格：step 边界进场，不打断工具
 ctx.get("loop").interrupt(); // 掐当前回合
+ctx.get("loop").cancelCurrentTurn(); // 宿主暂停取消（v2.1）：掐当前回合但保留队列（park），不置 queuePaused
 ```
 
 ## 文件 ↔ 设计
@@ -28,13 +29,13 @@ ctx.get("loop").interrupt(); // 掐当前回合
 | queue.ts   | PromptQueue：会话目录 queue.json，tmp + rename 原子重写；重启恢复 = start 时装载；队列状态不进事件账本（队列不是对话事实）                                                                                                      | D-045 / loop.md §1 / P9-1                   |
 | batcher.ts | DeltaBatcher：16ms 攒批（首包不等待——定时器与首事件竞速；结构事件永不攒批，flushNow 兜底）；16ms = 一帧，Claude Code 的渲染闸同值（行为层）                                                                                     | loop.md §3                                  |
 | prompts.ts | 基底系统块（key `loop/base`，英文永不本地化——引擎提示词不受界面 locale 约束）                                                                                                                                                   | session.md §4 / D-050                       |
-| service.ts | loopPlugin（占 'loop' 槽）：EventChannel 泵 run() 生成器 / send()（闲 = 直开回合、忙 = 入队）/ steer（插话升格）/ interrupt；LoopBusyError                                                                                      | interfaces.md protocol 段 loop 部分 / D-045 |
+| service.ts | loopPlugin（占 'loop' 槽）：EventChannel 泵 run() 生成器 / send()（闲 = 直开回合、忙 = 入队）/ steer（插话升格）/ interrupt / cancelCurrentTurn（v2.1 宿主取消保留队列 park）；LoopBusyError                                                                                      | interfaces.md protocol 段 loop 部分 / D-045 / loop.md §1 |
 
 ## 测试 ↔ 判据
 
 | 测试                   | 锁什么                                                                                                               |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| loop-interrupt.test.ts | 纪律①–⑤五个具名测试，一行一测试（roadmap M2 判据②）                                                                  |
+| loop-interrupt.test.ts | 纪律①–⑤五个具名测试，一行一测试（roadmap M2 判据②）；中断冻结 + `cancelCurrentTurn` park（v2.1：不置 `queuePaused`、`parked()` 投影位、新 send 唤醒 FIFO / resume 唤醒 / 删空解除） |
 | loop-turn.test.ts      | 忙时投递 / 插话 step 边界进场不打断工具 / 队列重启恢复 / maxStepsPerTurn 可选上限默认不设（roadmap M2 判据③，D-045） |
 | batcher.test.ts        | 首包立即 + 窗口攒批 + 结构事件透传 + flushNow 兜底                                                                   |
 | loop-opts.test.ts      | 按次模型/思考档覆盖、队列条目携带覆盖、D-080 权限模式落账                                                            |

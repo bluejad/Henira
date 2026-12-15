@@ -12,7 +12,7 @@ import {
   type LlmService,
   type ToolDefinition,
 } from "@henira/protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loopPlugin } from "./service.js";
 
 // 中断纪律五条（P6 / loop.md §2）——每条一个具名测试（roadmap M2 判据②：loop.md §2 表格一行一测试）。
@@ -336,5 +336,111 @@ describe("中断×队列（队列非空中断 = 冻结不冲刷，resume 显式�
     }
     expect(loop.pending()).toHaveLength(0);
     await harness.dispose();
+  });
+});
+
+describe("宿主取消 cancelCurrentTurn（v2.1：中止当前回合、保留队列 park，不冻结）", () => {
+  it("只掐当前回合：待办 park（paused()=false、不自动跑）；新用户 send 唤醒并按 FIFO 先跑保留条目再跑新消息", async () => {
+    const { harness, ctx, loop, session, mock } = await startedLoop([
+      "hang",
+      [mockText("保留回复"), mockUsage(USAGE), mockFinish("stop")],
+      [mockText("新消息回复"), mockUsage(USAGE), mockFinish("stop")],
+    ]);
+    try {
+      const stopSignals: unknown[] = [];
+      ctx.events.on("compaction/stop", (payload: unknown) => stopSignals.push(payload));
+      const consuming = (async () => {
+        for await (const _ of loop.run("首回合挂住")) void _;
+      })();
+      await vi.waitFor(() => expect(mock.requests.length).toBe(1), { timeout: 4000 });
+      await loop.send("保留条目");
+      expect(loop.pending()).toHaveLength(1);
+      await loop.cancelCurrentTurn();
+      await consuming;
+
+      expect(loop.isBusy()).toBe(false);
+      expect(loop.pending()).toHaveLength(1); // 保留，不丢
+      expect(loop.paused()).toBe(false); // 不是已中断冻结（不亮冻结横幅）
+      expect(loop.parked()).toBe(true); // 宿主暂停 park：UI 排队胶囊「待唤醒」判据
+      expect(stopSignals).toHaveLength(0); // 不发 compaction/stop（不是用户停止钮）
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(mock.requests).toHaveLength(1); // park：等下一次唤醒，不自己起链
+
+      const receipt = await loop.send("新消息");
+      expect(receipt.kind).toBe("prompt");
+      await vi.waitFor(() => {
+        expect(loop.isBusy()).toBe(false);
+        expect(loop.pending()).toHaveLength(0);
+      }, { timeout: 4000 });
+      expect(loop.parked()).toBe(false);
+      const replies = session
+        .events()
+        .filter((e) => e.type === "assistant/message")
+        .map((e) => (e.data as { content: string }).content)
+        .filter((content) => content === "保留回复" || content === "新消息回复");
+      expect(replies).toEqual(["保留回复", "新消息回复"]); // 唤醒先跑保留条目（入队尾后从队头 FIFO）
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("无在跑链时 no-op；resume() 唤醒 park 的待办", async () => {
+    const { harness, loop, session, mock } = await startedLoop([
+      "hang",
+      [mockText("恢复回复"), mockUsage(USAGE), mockFinish("stop")],
+    ]);
+    try {
+      await loop.cancelCurrentTurn(); // 无在跑链：no-op
+      expect(loop.isBusy()).toBe(false);
+      expect(loop.paused()).toBe(false);
+      expect(loop.parked()).toBe(false);
+      expect(loop.pending()).toHaveLength(0);
+
+      const consuming = (async () => {
+        for await (const _ of loop.run("挂住")) void _;
+      })();
+      await vi.waitFor(() => expect(mock.requests.length).toBe(1), { timeout: 4000 });
+      await loop.send("等唤醒");
+      await loop.cancelCurrentTurn();
+      await consuming;
+      expect(loop.pending()).toHaveLength(1);
+      expect(loop.paused()).toBe(false);
+      expect(loop.parked()).toBe(true);
+      expect(loop.isBusy()).toBe(false);
+
+      expect(await loop.resume()).toBe(true);
+      await vi.waitFor(() => {
+        expect(loop.isBusy()).toBe(false);
+        expect(loop.pending()).toHaveLength(0);
+      }, { timeout: 4000 });
+      expect(loop.parked()).toBe(false);
+      const replies = session
+        .events()
+        .filter((e) => e.type === "assistant/message")
+        .map((e) => (e.data as { content: string }).content);
+      expect(replies).toContain("恢复回复");
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("park 的待办被删空 → park 解除（不残留 queueParked 饿死后续链启动）", async () => {
+    const { harness, loop, mock } = await startedLoop(["hang"]);
+    try {
+      const consuming = (async () => {
+        for await (const _ of loop.run("挂住")) void _;
+      })();
+      await vi.waitFor(() => expect(mock.requests.length).toBe(1), { timeout: 4000 });
+      const queued = await loop.send("要删的待办");
+      await loop.cancelCurrentTurn();
+      await consuming;
+      expect(loop.parked()).toBe(true);
+      expect(await loop.remove(queued.id)).toBe(true);
+      expect(loop.pending()).toHaveLength(0);
+      expect(loop.parked()).toBe(false);
+      expect(loop.paused()).toBe(false);
+    } finally {
+      await harness.dispose();
+    }
   });
 });

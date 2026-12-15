@@ -240,6 +240,9 @@ export interface SessionState {
   queue?: QueuedPrompt[];
   /** 中断冻结（队列非空时中断不冲刷，等 resume 恢复；投影态非账本事实，与 queue 键同批并线） */
   queuePaused?: boolean;
+  /** v2.1 宿主暂停取消（cancelCurrentTurn）后的 park：待办保留、不自动冲刷，等新用户 send /
+   *  resume 唤醒；投影态非账本事实，与 queue 键同批并线。不是 queuePaused 冻结。 */
+  queueParked?: boolean;
   /** 当前 busy 段的真实起点（R173：回合 turn/start 事件 time；turn/end 清除；账本重放
    *  重建自愈——刷新/重连/换窗口计时续上不归零。前端无此字段时兜底本地起表。 */
   busySince?: number;

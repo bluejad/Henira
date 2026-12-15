@@ -1168,11 +1168,13 @@ export class SessionRegistry {
   #stateWithQueue(entry: SessionEntry, base: SessionState): SessionState {
     let pending: QueuedPrompt[] | undefined;
     let paused: boolean | undefined;
+    let parked: boolean | undefined;
     let context: SessionState["context"];
     try {
       const loop = entry.ctx?.get("loop");
       pending = loop.pending();
       paused = loop.paused();
+      parked = loop.parked();
       context = loop.contextUsage();
     } catch {
       pending = undefined; // 清单没列 loop = 听清单的（无队列面）
@@ -1191,6 +1193,7 @@ export class SessionRegistry {
         ...(instructions !== undefined ? { instructions } : {}),
       })),
       queuePaused: paused === true ? true : undefined,
+      queueParked: parked === true ? true : undefined,
     };
   }
 

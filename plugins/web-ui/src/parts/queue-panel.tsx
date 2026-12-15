@@ -47,6 +47,11 @@ export function QueuePanel({
     () => ctx.store.getSession(ctx.sessionId).state.queuePaused === true,
     () => false,
   );
+  const parked = useSyncExternalStore(
+    ctx.store.subscribe,
+    () => ctx.store.getSession(ctx.sessionId).state.queueParked === true,
+    () => false,
+  );
   const compacting = useSyncExternalStore(
     ctx.store.subscribe,
     () => ctx.store.getSession(ctx.sessionId).state.compacting === true,
@@ -60,7 +65,7 @@ export function QueuePanel({
   // notice（子代理结算/无进展提醒）不进面板（四家对齐：ZCode/CC 藏排队通知，进场后走通知行）
   const visible = queue.filter((entry) => entry.kind !== "notice");
   // D-092：压缩本身也是一条队列活动（没有回合 busy），排队胶囊要照常可见
-  if (ctx.sessionId === null || visible.length === 0 || !(busy || paused || compacting)) {
+  if (ctx.sessionId === null || visible.length === 0 || !(busy || paused || parked || compacting)) {
     return null;
   }
   const canRemove = ctx.client.removeQueueEntry !== undefined;
@@ -87,8 +92,10 @@ export function QueuePanel({
           <QueueGlyph size={14} />
         </span>
         <span className="henira-queue-pill-text">{count}</span>
-        {paused ? (
-          <span className="henira-queue-pill-paused">{ctx.t("composer.queue.pausedBadge")}</span>
+        {paused || parked ? (
+          <span className="henira-queue-pill-paused">
+            {ctx.t(parked ? "composer.queue.parkedBadge" : "composer.queue.pausedBadge")}
+          </span>
         ) : null}
         <span className="henira-queue-pill-caret" aria-hidden={true}>
           <CaretDownGlyph size={11} />
@@ -107,9 +114,11 @@ export function QueuePanel({
             </span>
             <span>{ctx.t("composer.queue.title")}</span>
           </div>
-          {paused ? (
+          {paused || parked ? (
             <div className="henira-queue-paused">
-              <span className="henira-queue-paused-text">{ctx.t("composer.queue.pausedTitle")}</span>
+              <span className="henira-queue-paused-text">
+                {ctx.t(parked ? "composer.queue.parkedTitle" : "composer.queue.pausedTitle")}
+              </span>
               <button
                 type="button"
                 className="henira-queue-resume"

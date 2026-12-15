@@ -382,6 +382,7 @@ const RESOURCE_MAX_CHARS = 200 * 1024;
 function stateWithQueue(state: SessionState, ctx: unknown): SessionState {
   let pending: QueuedPrompt[] | undefined;
   let paused: boolean | undefined;
+  let parked: boolean | undefined;
   let context: SessionState["context"];
   try {
     const loop = (
@@ -390,6 +391,7 @@ function stateWithQueue(state: SessionState, ctx: unknown): SessionState {
             get(slot: "loop"): {
               pending(): QueuedPrompt[];
               paused(): boolean;
+              parked(): boolean;
               contextUsage(): SessionState["context"];
             };
           }
@@ -397,6 +399,7 @@ function stateWithQueue(state: SessionState, ctx: unknown): SessionState {
     )?.get("loop");
     pending = loop?.pending();
     paused = loop?.paused();
+    parked = loop?.parked();
     context = loop?.contextUsage();
   } catch {
     pending = undefined; // 清单没列 loop = 听清单的（无队列面）
@@ -415,6 +418,7 @@ function stateWithQueue(state: SessionState, ctx: unknown): SessionState {
       ...(instructions !== undefined ? { instructions } : {}),
     })),
     queuePaused: paused === true ? true : undefined,
+    queueParked: parked === true ? true : undefined,
   };
 }
 

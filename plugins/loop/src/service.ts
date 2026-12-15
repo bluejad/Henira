@@ -96,6 +96,18 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
       // 非空」时置位；resume()/冲刷成功/send 闲时开跑三处清除——不能由 !busy 推导
       // （回合末 busy 翻 false 与冲刷广播之间有真实窗口，推导会让横幅每对回合间闪烁）。
       let queuePaused = false;
+      // 宿主取消后的 park（v2.1，goal 暂停用）：`cancelCurrentTurn` 中止当前回合，剩余队列保留
+      // 但不再自动冲刷；不置 queuePaused（不亮「已中断」冻结横幅），等下一次唤醒（新用户 send /
+      // resume / run / promote）才从队头继续。一次性 abort 标记 keepQueueArmed 只在本次链收尾
+      // 消费；chainWaiters 让 cancelCurrentTurn 能 await 到链死透（goal pause 返回 = 回合已收）。
+      let queueParked = false;
+      let keepQueueArmed = false;
+      let chainWaiters: Array<() => void> = [];
+      const notifyChainSettled = (): void => {
+        const waiters = chainWaiters;
+        chainWaiters = [];
+        for (const resolve of waiters) resolve();
+      };
       /** 压缩队列项的执行口（D-092）：压缩插件 start 时注册；loop 不依赖 compaction 包。
        *  未注册 = 压缩件缺席——队头 compact 项丢弃并广播，不悬死队列 */
       let compactWorker: CompactQueueWorker | undefined;
@@ -158,8 +170,9 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
 
       /** 解除中断冻结（显式开新回合 = 重新上路；回合末队列照常自动续冲） */
       const clearPause = (): void => {
-        if (!queuePaused) return;
+        if (!queuePaused && !queueParked) return;
         queuePaused = false;
+        queueParked = false;
         broadcastQueue();
       };
 
@@ -225,7 +238,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           // 留守，等 resume() 显式恢复；队列空则无事可冻。promote 抢占的 abort 不置冻结
           // （剩余队列在其新回合结束后照常自动续冲）
           if (signal.aborted) {
-            if (queue.pending.length > 0 && !promoteArmed) {
+            if (queue.pending.length > 0 && !promoteArmed && !keepQueueArmed) {
               queuePaused = true;
               broadcastQueue();
             }
@@ -235,7 +248,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           if (next !== undefined && signal.aborted) {
             // 摘条目与中断撞在同一拍（drain 的落盘 await 期间）：塞回队头，不丢不乱序
             await queue.pushBack(next);
-            if (queue.pending.length > 0 && !promoteArmed) {
+            if (queue.pending.length > 0 && !promoteArmed && !keepQueueArmed) {
               queuePaused = true;
             }
             broadcastQueue();
@@ -302,7 +315,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         const { source, ...promptOpts } = opts ?? {};
         yield* executeTurn(prompt, signal, promptOpts, queueId, source);
         if (signal.aborted) {
-          if (queue.pending.length > 0 && !promoteArmed) {
+          if (queue.pending.length > 0 && !promoteArmed && !keepQueueArmed) {
             queuePaused = true;
             broadcastQueue();
           }
@@ -331,12 +344,19 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             drainChainAlive = false;
             current = undefined;
             currentController = undefined;
+            const parked = keepQueueArmed && queue.pending.length > 0;
+            keepQueueArmed = false;
+            if (parked) {
+              queueParked = true;
+              broadcastQueue(); // 宿主并入 SessionState.queueParked：闲时队列 UI 仍可见（待唤醒）
+            }
+            notifyChainSettled();
             // 收口竞态兜底：链清标志的同一拍已有新条目入队（send 看到链活而排队）——
             // 直接续一条链消费，条目不会留在「无链的队列」里。promote 武装期间跳过
             //（下一拍由 promote 自己开新链，不能抢跑）
-            if (!queuePaused && !promoteArmed && queue.pending.length > 0) {
+            if (!queuePaused && !promoteArmed && !queueParked && queue.pending.length > 0) {
               startChainWith((signal) => drainQueue(signal));
-            } else if (!queuePaused && !promoteArmed && queue.pending.length === 0) {
+            } else if (!queuePaused && !promoteArmed && !queueParked && queue.pending.length === 0) {
               // 全闲边沿（goal 批，loop.md §4）：链死 + 队空 + 未冻结——goal 驱动器唯一
               // 投轮触发点（此前链死无任何广播，闲边沿只能轮询）；不落账本（投影态纪律）
               cx.events.emit("loop/idle", {});
@@ -363,9 +383,16 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             drainChainAlive = false;
             current = undefined;
             currentController = undefined;
+            const parked = keepQueueArmed && queue.pending.length > 0;
+            keepQueueArmed = false;
+            if (parked) {
+              queueParked = true;
+              broadcastQueue();
+            }
+            notifyChainSettled();
             // run() 直跑路径的全闲边沿同广播（startChainWith finally 同款；SDK 形态下
             // goal 驱动器靠它点火）
-            if (!queuePaused && queue.pending.length === 0) {
+            if (!queuePaused && !queueParked && queue.pending.length === 0) {
               cx.events.emit("loop/idle", {});
             }
           }
@@ -385,7 +412,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               permissionMode: opts.permissionMode,
             });
             broadcastQueue();
-            if (!drainChainAlive && !queuePaused) {
+            if (!drainChainAlive && !queuePaused && !queueParked) {
               startChainWith((signal) => drainQueue(signal));
             }
             return entry;
@@ -403,7 +430,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               permissionMode: opts.permissionMode,
             });
             broadcastQueue();
-            if (!drainChainAlive && !queuePaused) {
+            if (!drainChainAlive && !queuePaused && !queueParked) {
               startChainWith((signal) => drainQueue(signal));
             }
             return entry;
@@ -418,6 +445,24 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               permissionMode: opts?.permissionMode,
             });
             broadcastQueue();
+            return entry;
+          }
+          // 宿主取消后的 park（v2.1）：下一次用户唤醒 = 新消息入队尾，再从队头按 FIFO 冲刷
+          //（保留条目先跑——dsh keepInbox 的 next-wake 次序）。
+          if (queueParked) {
+            const entry = await queue.enqueue(prompt, opts?.steer === true, {
+              source: opts?.source,
+              modelId: opts?.modelId,
+              reasoningEffort: opts?.reasoningEffort,
+              permissionMode: opts?.permissionMode,
+            });
+            queueParked = false;
+            broadcastQueue();
+            // 两个并发唤醒都在 await enqueue 的窗口里看到 queueParked——先落盘的那个起链，
+            // 后到的只留队尾等它冲刷（不能让第二条链抢跑）
+            if (!drainChainAlive && !queuePaused) {
+              startChainWith((signal) => drainQueue(signal));
+            }
             return entry;
           }
           // 闲时直开回合：后台跑，事件经总线 loop/event 观察（D-045：无第二种投递语义）
@@ -435,7 +480,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           // 不在跑（也不在冻结态）时入队即消费——与「闲时发消息立即开跑」同语义。
           const entry = await queue.enqueueCompact(instructions);
           broadcastQueue();
-          if (!drainChainAlive && !queuePaused) {
+          if (!drainChainAlive && !queuePaused && !queueParked) {
             startChainWith((signal) => drainQueue(signal));
           }
           return entry;
@@ -545,12 +590,21 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           if (entry.kind === "notice") return false;
           if (entry.kind === "goal-round" && opts?.by !== "plugin-goal") return false;
           const ok = await queue.remove(entryId);
-          if (ok) broadcastQueue();
+          if (ok) {
+            // 待办被删空后 park 自然解除（否则下一次 goal resume / goal-round 会被残留的
+            // queueParked 误判为仍有待唤醒队列）
+            if (queue.pending.length === 0 && queueParked) queueParked = false;
+            broadcastQueue();
+          }
           return ok;
         },
 
         paused() {
           return queuePaused;
+        },
+
+        parked() {
+          return queueParked;
         },
 
         contextUsage() {
@@ -574,13 +628,13 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           // 忙时判定从严：链在跑（含回合间空窗）一律拒绝——冻结态下 UI 横幅在场，
           // 点击间隔够不着该窗口；链彻底死透才允许显式恢复
           if (drainChainAlive) return false;
+          const hadHold = queuePaused || queueParked;
+          queuePaused = false;
+          queueParked = false;
           if (queue.pending.length === 0) {
-            const hadPause = queuePaused;
-            queuePaused = false;
-            if (hadPause) broadcastQueue();
+            if (hadHold) broadcastQueue();
             return false;
           }
-          queuePaused = false;
           broadcastQueue();
           // 从队头恢复冲刷（D-092：队头可能是消息也可能是压缩项，同一套 FIFO 消费）
           startChainWith((signal) => drainQueue(signal));
@@ -590,7 +644,22 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         async interrupt() {
           // 在途手动压缩也归停止钮管（compaction.md §4.11）：插件监听总线自行中断
           cx.events.emit("compaction/stop", {});
+          keepQueueArmed = false; // 用户停止优先：不按 cancelCurrentTurn 的保留语义走
           currentController?.abort(); // 中止当前回合（中断纪律在 turn.ts 逐条收尾）
+        },
+
+        async cancelCurrentTurn() {
+          // 宿主暂停取消（goal.md §4 v2.1；dsh agent.cancel({keepInbox:true}) 对应物）：只中止
+          // 当前回合，不广播 compaction/stop、不置 queuePaused；await = 本次冲刷链死透（链收尾
+          // 时由 keepQueueArmed 把剩余 pending 置 queueParked，等下一次唤醒再冲刷）。
+          if (!drainChainAlive) return;
+          const controller = currentController;
+          if (controller === undefined || controller.signal.aborted) return;
+          await new Promise<void>((resolve) => {
+            chainWaiters.push(resolve);
+            keepQueueArmed = true;
+            controller.abort();
+          });
         },
       };
       return service;

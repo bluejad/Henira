@@ -196,6 +196,9 @@ export interface LoopService {
   remove(entryId: string, opts?: { by?: "plugin-goal" }): Promise<boolean>;
   /** 队列是否处于「中断冻结」态（中断后不自动冲刷，等显式恢复；UI 暂停横幅判据） */
   paused(): boolean;
+  /** 宿主暂停取消（cancelCurrentTurn）后的 park 态：待办保留、不自动冲刷，等下一次唤醒
+   *  （新用户 send / resume / run / promote）。不是 queuePaused 冻结；UI 排队胶囊可见判据。 */
+  parked(): boolean;
   /** 本会话当前余量读数（每步重算；尚无读数时 undefined）。停用压缩插件照常成立 */
   contextUsage(): ContextReading | undefined;
   /** 重启恢复（compaction.md §4.11）：装载历史会话后由宿主调用一次——无活态读数时
@@ -208,4 +211,11 @@ export interface LoopService {
   resume(): Promise<boolean>;
   /** 中止当前回合（turn/end{aborted, cause:'user'}；队列非空时中断 = 队列冻结不冲刷） */
   interrupt(signal?: AbortSignal): Promise<void>;
+  /**
+   * 宿主暂停取消（goal.md §4 v2.1；dsh `agent.cancel({kind:"user"},{keepInbox:true})` 对应物）：
+   * 中止当前回合并等冲刷链收尾（Promise resolve = 链死透）；不广播 compaction/stop、不置
+   * queuePaused——剩余队列条目 park（保留、不自动冲刷），等下一次唤醒（新用户 send 入队尾后
+   * 从队头 FIFO 冲刷 / resume / run / promote）。无在跑链时 no-op。
+   */
+  cancelCurrentTurn(): Promise<void>;
 }

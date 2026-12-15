@@ -29,7 +29,7 @@ import {
   type ToolsService,
 } from "@henira/protocol";
 import { applyGoalChange, applyGoalRound, classifyGoalRound, emptyGoalFoldState, type GoalFoldState } from "./fold.js";
-import { installDriver } from "./driver.js";
+import { installDriver, sweepStaleGoalRounds } from "./driver.js";
 import { installTools } from "./tools.js";
 import { GOAL_POLICY, GOAL_POLICY_KEY } from "./prompt.js";
 
@@ -386,7 +386,7 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
                 "GOAL_INVALID_TRANSITION",
               );
             }
-            return commit(
+            const paused = await commit(
               {
                 ...turnStamp(),
                 op: "pause",
@@ -398,6 +398,19 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
               },
               "disarmed",
             );
+            // 宿主暂停即止轮（goal.md §4 v2.1，dsh goal-round-driver pause cancel 对齐）：
+            // 落账 paused + disarmed 后先清掉在队的过期 goal-round（否则 abort 后的唤醒会把
+            // 它们当合法队列项冲出来），再等 loop 中止当前回合并收尾。by:"model"（模型自己在
+            // 回合内 update_goal pause）不中止当前回合——与 dsh currentInitiator 判据同义。
+            if (by === "user") {
+              await sweepStaleGoalRounds({
+                loop,
+                view: () => (foldBroken !== null ? undefined : viewOf(fold, activation)),
+                warn,
+              });
+              await loop.cancelCurrentTurn();
+            }
+            return paused;
           });
         },
 
@@ -424,7 +437,7 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
                 "GOAL_INVALID_TRANSITION",
               );
             }
-            return commit(
+            const resumed = await commit(
               {
                 ...turnStamp(),
                 op: "resume",
@@ -436,6 +449,16 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
               },
               "armed",
             );
+            // dsh 的 resume 即 wake：宿主暂停 park 的待办（或此前用户停止冻结的队列）要靠
+            // 人类 resume 一并唤醒；等队列冲空后的 loop/idle 边沿再由驱动器投下一轮。
+            if (
+              by === "user" &&
+              !loop.isBusy() &&
+              (loop.pending().length > 0 || loop.parked())
+            ) {
+              await loop.resume();
+            }
+            return resumed;
           });
         },
 

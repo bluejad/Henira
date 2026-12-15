@@ -12,30 +12,35 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function installDriver(deps: GoalRuntimeDeps, events: HeniraContext["events"]): void {
-  /** 过期 goal-round 条目清理（goal.md §4 投递时校验）：入队后目标可能已变（pause /
-   *  block / clear / edit / 预算耗尽）——相位非 active、goalId 换代、CAS revision 过期、
-   *  轮序错位，四者任一即 remove（不进场）。text 滞后一轮可接受（edit 人类回合内做，
-   *  进场轮的账本快照已是新文本；goal.md §9 #7）。 */
-  const sweepQueue = async (): Promise<void> => {
-    const view = deps.view();
-    for (const entry of deps.loop.pending()) {
-      if (entry.kind !== "goal-round") continue;
-      const stale =
-        view === undefined ||
-        view.phase !== "active" ||
-        entry.goalId !== view.goalId ||
-        entry.goalRevision !== view.revision ||
-        entry.round !== view.roundsStarted + 1;
-      if (!stale) continue;
-      try {
-        const removed = await deps.loop.remove(entry.id, { by: "plugin-goal" });
-        if (removed) deps.warn(`discarded stale goal-round entry (round ${entry.round ?? "?"})`);
-      } catch (err) {
-        deps.warn(`failed to discard stale goal-round entry: ${messageOf(err)}`);
-      }
+/** 过期 goal-round 条目清理（goal.md §4 投递时校验）：入队后目标可能已变（pause /
+ *  block / clear / edit / 预算耗尽）——相位非 active、goalId 换代、CAS revision 过期、
+ *  轮序错位，四者任一即 remove（不进场）。text 滞后一轮可接受（edit 人类回合内做，
+ *  进场轮的账本快照已是新文本；goal.md §9 #7）。`queue/changed` 与 `goal/changed`
+ *  双触发；`GoalService.pause` 也在 abort 前 await 它（先清过期自动轮再停轮，v2.1）。 */
+export async function sweepStaleGoalRounds(
+  deps: Pick<GoalRuntimeDeps, "loop" | "view" | "warn">,
+): Promise<void> {
+  const view = deps.view();
+  for (const entry of deps.loop.pending()) {
+    if (entry.kind !== "goal-round") continue;
+    const stale =
+      view === undefined ||
+      view.phase !== "active" ||
+      entry.goalId !== view.goalId ||
+      entry.goalRevision !== view.revision ||
+      entry.round !== view.roundsStarted + 1;
+    if (!stale) continue;
+    try {
+      const removed = await deps.loop.remove(entry.id, { by: "plugin-goal" });
+      if (removed) deps.warn(`discarded stale goal-round entry (round ${entry.round ?? "?"})`);
+    } catch (err) {
+      deps.warn(`failed to discard stale goal-round entry: ${messageOf(err)}`);
     }
-  };
+  }
+}
+
+export function installDriver(deps: GoalRuntimeDeps, events: HeniraContext["events"]): void {
+  const sweepQueue = (): Promise<void> => sweepStaleGoalRounds(deps);
 
   // 重入闸（评审批 I-5）：loop/idle 与 goal/changed 双触发在 promptSnapshot 的 await
   // 窗口交错会双投同一轮（两条 drive 同时过 isBusy/pending 检查）——在飞标志串行化。
@@ -119,6 +124,9 @@ export function installDriver(deps: GoalRuntimeDeps, events: HeniraContext["even
   });
   // 触发二：目标变更自查（UI resume 全闲点火 / edit 上调预算继续；幂等——条件不满足即返回）
   events.on("goal/changed", () => {
+    // 过期条目清理此前只挂 queue/changed（goal.md §4 口径是双触发）——补上 goal/changed：
+    // pause/clear/edit 后残留的自动轮在下一拍 queue 变化前就应摘掉（v2.1）。
+    void sweepQueue();
     void drive();
   });
   // 触发三：队列变更 → 过期条目清理
