@@ -113,7 +113,17 @@ async function parseKindFile(
   const baseName =
     typeof data.name === "string" && data.name.trim() !== "" ? data.name.trim() : stem;
   const name = pluginId === undefined ? baseName : `${pluginId}:${baseName}`;
-  const known = new Set(["name", "description", "tools", "disallowedTools", "model", "maxTurns"]);
+  // skills = 工种级技能白名单（skills.md §7，M6 转正：字段识别不诊断；裁剪语义挂账——
+  // 子会话不注入目录，白名单的强制位需要跨件协调，独立小批）
+  const known = new Set([
+    "name",
+    "description",
+    "tools",
+    "disallowedTools",
+    "model",
+    "maxTurns",
+    "skills",
+  ]);
   const unknownFields = Object.keys(data).filter((key) => !known.has(key));
   const diagnostics: string[] = [];
   if (unknownFields.length > 0) {

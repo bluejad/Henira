@@ -59,6 +59,7 @@ import { shellToolsPlugin } from "@henira/plugin-shell-tools";
 import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
 import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
 import { bannerOf, goalPlugin } from "@henira/plugin-goal";
+import { skillsPlugin } from "@henira/plugin-skills";
 import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
@@ -317,6 +318,9 @@ function builtinDefinition(
           warn: (message) => console.warn(`[sdk] goal：${message}`),
         })
       );
+    case "plugin-skills":
+      // 技能读者件（M6 / skills.md §4）：与 server 同构——skills 服务槽 + 目录注入 + skill 工具
+      return entry.definition ?? skillsPlugin();
     default:
       if (entry.definition !== undefined) return entry.definition;
       console.warn(`[sdk] 插件：清单条目 "${entry.id}" 无 definition——跳过`);

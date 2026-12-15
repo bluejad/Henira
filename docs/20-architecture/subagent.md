@@ -404,7 +404,7 @@ tools: [read, grep, glob] # 可选；缺省 * = 全部；[] = 无工具
 disallowedTools: [write, edit] # 可选；先 allow 后 deny，deny 胜
 model: inherit # 可选；inherit（缺省）或 provider/model
 maxTurns: 20 # 可选；缺省不设上限（D-045）
-skills: [] # 可选；当前按未知字段忽略 + 诊断（plugin-skills 落码后转正，M6）
+skills: [] # 可选；M6 skills 批已转正为「字段识别」（不再诊断）；白名单裁剪语义挂账（skills.md §7 / §8⑦）
 mcpServers: [] # 可选；当前按未知字段忽略 + 诊断（子智能体 MCP 工具面方案落定后转正）
 ---
 正文 = 工种系统提示词。

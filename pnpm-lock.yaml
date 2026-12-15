@@ -219,6 +219,9 @@ importers:
       '@henira/plugin-shell-tools':
         specifier: workspace:*
         version: link:../../plugins/shell-tools
+      '@henira/plugin-skills':
+        specifier: workspace:*
+        version: link:../../plugins/skills
       '@henira/plugin-subagent':
         specifier: workspace:*
         version: link:../../plugins/subagent
@@ -295,6 +298,9 @@ importers:
       '@henira/plugin-shell-tools':
         specifier: workspace:*
         version: link:../../plugins/shell-tools
+      '@henira/plugin-skills':
+        specifier: workspace:*
+        version: link:../../plugins/skills
       '@henira/plugin-subagent':
         specifier: workspace:*
         version: link:../../plugins/subagent
@@ -610,6 +616,22 @@ importers:
       '@henira/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/skills:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      yaml:
+        specifier: ^2.6.1
+        version: 2.9.1
     devDependencies:
       '@henira/kernel':
         specifier: workspace:*

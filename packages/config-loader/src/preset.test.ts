@@ -27,11 +27,12 @@ describe("官方默认预设（D-016 / D-041）", () => {
       "plugin-subagent-tools",
       "plugin-todo",
       "plugin-goal",
+      "plugin-skills",
     ]);
     expect(defaultPreset.every((e) => !("definition" in e))).toBe(true);
   });
 
-  it("bundledSkillDirs 空表（官方技能随 M6 落地）", () => {
+  it("bundledSkillDirs 空表（随包根由 plugin-skills 包内自解析；本清单留给宿主侧消费者）", () => {
     expect(bundledSkillDirs).toEqual([]);
   });
 });

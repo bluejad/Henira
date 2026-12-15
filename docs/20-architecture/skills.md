@@ -56,10 +56,10 @@
 
 ## §3 目录注入与激活
 
-- **目录注入**：会话首回合注入一次 `system/message`，`key="skills/catalog"`（一次性常驻系统块，session.md §4「首个 LLM 请求之前写定的一次性块」允许位——与 `loop/base`、`todo/policy`、`goal/policy` 同槽同时机模式，经 `loop/pre-step` 首步判据触发）；内容 = `<available_skills>` 清单（每条：名字 + 截断 500 的描述 + whenToUse）+ 一句指引（「任务命中目录中技能时，先调 skill 工具读全文再行动」）。**续聊 / 重启不重复注入**（key 一次性）。
+- **目录注入**：会话首回合注入一次 `system/message`，`key="skills/catalog"`（一次性常驻系统块，session.md §4「首个 LLM 请求之前写定的一次性块」允许位——与 `loop/base`、`todo/policy`、`goal/policy` 同槽；**时机 = `turn/start` 触发 + 账本缺席判据**，todo/policy 同款）；内容 = `<available_skills>` 清单（每条：名字 + 截断 500 的描述 + whenToUse）+ 一句指引（「任务命中目录中技能时，先调 skill 工具读全文再行动」）。**续聊 / 重启不重复注入**（key 一次性）。
 - **压缩互动（D-100 例外允许位，todo / goal 同款）**：替换区间覆盖目录块（目录块落点在首条 user 消息之后，不在头部保护区）→ 监听 `compaction/applied` **补写一次**目录块（压缩后缓存本就要重算，这次写入免费）；旧会话（本插件上线前开的）resume 时目录块**缺席补写一次**（`goal/policy`「缺席补写一次」同款，interfaces goal 段）——两次都是一次性前缀代价，登记在案。
 - **激活**：`skill` 工具（plugin-skills 工具件注册，进 defaultPreset）：参数 `{ name }`（精确 kebab 名）；输出 = `<skill_content name="…">` 壳（`<skill_resources>` 基目录提示 + `<skill_instructions>` 正文，dsh 同款；名字 / 描述 / 资源提示转义，**正文 verbatim 信任嵌入**，§6）；未知名 / 不可用 → 工具错误结果（不抛穿）。
-- **去重与内容缓存**（plugins.md「技能披露语义」定稿原文对齐）：会话级按 name 缓存已加载内容；同会话重复激活同一技能且内容未变 → 工具回执**简短回执**（「已在本会话加载，见前文」，不重复贴全文）；内容已变（磁盘 mtime/hash 变化）→ 重新给出全文并更新缓存。缓存是会话内存态，不落账本。
+- **去重与内容缓存**（plugins.md「技能披露语义」定稿原文对齐）：会话级按 name 缓存已加载定义；同会话重复激活同一技能 → 工具回执**简短回执**（「已在本会话加载，见前文」，不重复贴全文）。缓存命中不读盘（get 契约）——会话内不重读与「新装技能下个会话生效」同一纪律；缓存是会话内存态，不落账本。
 - **目录与工具的发布判据**：目录只在 `skill` 工具在册时发布（dsh 同款；D-049 两级替换下若单换工具件，只要换上者仍提供 skill 工具即成立——判据以「skill 工具在册」计，不以「同包」计）。
 - **记账口径**：目录块与工具结果都是账本事件（system/message、tool/result），无独立旁挂文件（P1 账本即事实源）。
 - **资源行为（验收面，D-066）**：目录注入 = 每会话常驻 1 条（压缩补写为上限 +1）；装配期扫描恰 1 次；**无后台定时器、无文件监听器**；`skill` 工具调用 = 模型按需（读盘次数随激活，缓存命中不读盘）。
@@ -85,7 +85,7 @@ interface SkillsService {
 }
 ```
 
-- 槽名 `skills`，plugin-skills 提供（服务件 + 工具件同包两件，D-049 服务化拆分）；`inject: []`（扫描直用 `node:fs`，引擎插件读本地文件与 session/loop 同权限，无围栏概念）。
+- 槽名 `skills`，plugin-skills 提供（服务件 + 工具件同包两件，D-049 服务化拆分）；`inject: ["session", "tools"]`（header 定 cwd 与子会话身份；扫描直用 `node:fs`，引擎插件读本地文件与 session/loop 同权限，无围栏概念）。
 - **谁和谁必须一致（D-013③ 自答）**：服务件 ↔ 工具件（同包两件共享摘要/定义形状）；具名未来消费者 = plugin-commands（菜单技能区）、管理面（技能列表，挂账）。v1 **无 REST / server-sdk 面**。对比：todo 无跨包消费者故**不设服务**（interfaces todo 段先例）——skills 设服务是因为目录注入与激活天然跨件（服务件产、工具件与 loop 消费），且 plugin-commands 是已排期的具名消费者。
 - `get()` 不带 signal 参数（v1 无取消需求；dsh provider.get 带 signal 是其远程 provider 形态所需——差异登记⑤的一部分）。
 - `skills/changed` 事件 v1 **不设**（无 watch，差异登记②）；重开条件 = 出现「运行中刷新目录」的真需求。
@@ -107,14 +107,14 @@ interface SkillsService {
 
 - 管理面 v1 **不加**技能列表页（管理面管插件不管内容物；挂账，重开条件 = 用户侧出现「看装了哪些技能」的真需求）。
 - `/` 菜单技能区 → 随 plugin-commands 批（命令 / 技能 / 子智能体合并菜单，dsh 形态已取证）。
-- 工种 preset 的 `skills: []` 字段（subagent.md §工种 frontmatter，现存「未知字段忽略 + 诊断」）→ **本批转正**：工种可声明技能白名单，声明即裁剪该工种子代理的目录与可激活集（批 1 顺带，登记于 subagent.md 的转正注记兑现）。
+- 工种 preset 的 `skills: []` 字段（subagent.md §工种 frontmatter，现存「未知字段忽略 + 诊断」）→ **本批转正为「字段识别」**（agents.ts known 集合收编，不再诊断）；白名单的**裁剪语义挂账**——子会话不注入目录，强制位需要跨件协调（subagent 工种表 ↔ skills 激活判据），独立小批再议（登记 subagent.md 转正注记兑现为「识别」半边）。
 
 ## §8 差异登记（对照 dsh，诚实账）
 
 1. **目录载体**：dsh 用独立 catalog 消息 + MessageSourceMap；我们用 `system/message key="skills/catalog"`（账本词汇只有 session 事件词表，机制零新增，D-044 口径）。
 2. **无 watch / 无 invalidate / 无 `skills/changed`**：新装 / 改技能下个会话生效（D-016 纪律对齐）。dsh 有 chokidar + 事件。重开条件：出现运行中刷新的真需求。
 3. **无远程 provider**：SkillProvider 的远程源形态不进口，v1 只有本地五级（`get()` 亦无 signal 参数——无取消需求）。
-4. **子代理不新增注入目录**（dsh scope 层可按 agent 裁量；我们 v1 fork 继承在场 + 不新增，工具可用）。
+4. **派生会话（fork / 侧问 / 子代理）不新增注入目录**（dsh scope 层可按 agent 裁量；我们 v1 派生会话继承父账本前缀——父目录块随走即继承，本会话不再注入，工具可用；落码判据 = `header.subagent` 或 `header.parentSession` 在场即派生。落码注：注入时机实装为 `turn/start` 触发 + 账本缺席判据，非 pre-step——todo/policy 同款）。
 5. **无 `excludedSkills` / `modelInvocable / userInvocable` 双通道 / signal**：dsh 的调用策略双通道、排除表与取消参数不进口（v1 无消费者）；frontmatter 里出现这些 keys 进 metadata 透传不解释。
 6. **静态五级替动态 scope 层**：dsh 的层是运行时 agent 作用域链；我们的「层」是文件系统来源级（D-032 拍板），消解语义同为整名顶替；同级多包从 plugins.md §7.1（id 字典序）。
 7. **工种 `skills` 字段转正**：subagent.md 工种 frontmatter 预留的 `skills: []`（现未知字段忽略 + 诊断）本批转正为工种级技能裁剪（§7）——dsh 无此物（其 scope 层承担同类职责），属结合部自主设计，验收加倍（D-066）。

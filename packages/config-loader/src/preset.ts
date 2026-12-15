@@ -55,7 +55,11 @@ export const defaultPreset: PluginEntry[] = [
   // 快照落账本；外圈可停用（停用后带 goal/change 事件的账本照常打开，I-11；armed 易失
   // 点火位不落账——重启不复活，点火权归人类）。inject loop：无 loop 提供者不装载（D-049）
   { id: "plugin-goal" },
+  // 技能读者件（M6 / skills.md v1.1）：五级来源发现 + 目录注入 + skill 工具按需加载；
+  // 外圈可停用（停用后带 skills/catalog 块的账本照常打开；工具缺席目录不发，注入判据同关）
+  { id: "plugin-skills" },
 ];
 
-/** 官方随包技能目录清单（D-026；官方技能随 M6 plugin-skills 落地，此前为空） */
+/** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），
+ *  本清单留给宿主侧消费者（UI 列表等）；技能发现不读它 */
 export const bundledSkillDirs: string[] = [];

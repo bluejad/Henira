@@ -1,0 +1,44 @@
+{
+  "name": "@henira/plugin-skills",
+  "version": "0.1.0",
+  "description": "技能读者件：agentskills.io 兼容 SKILL.md 五级来源发现 + 目录注入 + skill 工具按需加载（skills.md v1.1）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/skills"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "tools",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "yaml": "^2.6.1"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@types/node": "^24.0.0"
+  }
+}
