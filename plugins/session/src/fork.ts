@@ -95,16 +95,23 @@ export async function seedForkLedger(opts: SeedForkOptions): Promise<void> {
   );
   await fs.mkdir(opts.targetDir, { recursive: true });
   const lock = await acquireSessionLock(opts.targetDir);
-  let handle: fs.FileHandle | null = null;
   try {
-    handle = await fs.open(file, "wx");
-    await handle.writeFile(`${JSON.stringify(opts.header)}\n`);
-    for (const event of prefix) await handle.writeFile(`${JSON.stringify(event)}\n`);
-    await handle.sync();
+    // 种子写盘原子化（session.md §5 唯一例外，清单 #11）：半截只可能留在 tmp，目标文件
+    // 要么不存在（下次重试照常种子）要么完整——「非空即跳过」的幂等判据从此无洞
+    const tmp = `${file}.seed-tmp`;
+    await fs.rm(tmp, { force: true }).catch(() => {}); // 上次崩溃残留（wx 撞名会永久卡死种子）
+    const handle = await fs.open(tmp, "wx");
+    try {
+      await handle.writeFile(`${JSON.stringify(opts.header)}\n`);
+      for (const event of prefix) await handle.writeFile(`${JSON.stringify(event)}\n`);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await fs.rename(tmp, file);
   } finally {
-    // 句柄必须关（2026-12-05 活体实锚）：成功路漏 close 让 fd 靠 GC 兜底——Windows 上
-    // 打开着的句柄挡住挂载时 repair 的 rename（EPERM），fork 整体失败
-    await handle?.close().catch(() => {});
+    // 句柄已在写入路径内 close（2026-12-05 活体实锚教训）：打开着的句柄挡住挂载时
+    // repair 的 rename（EPERM），fork 整体失败
     await lock.release();
   }
 }
@@ -149,14 +156,8 @@ export async function forkSession(opts: ForkOptions): Promise<SessionStore> {
   };
 
   const lock = await acquireSessionLock(newDir);
-  let handle: fs.FileHandle | null = null;
   try {
-    handle = await fs.open(path.join(newDir, SESSION_LOG_FILE), "a");
-    const store = await SessionStore.importPrefix(
-      { dir: newDir, header, events: prefix },
-      lock,
-      handle,
-    );
+    const store = await SessionStore.importPrefix({ dir: newDir, header, events: prefix }, lock);
     // 半回合切点：前缀有 turn/start 无 turn/end → 为复制出的前缀补写收尾（session.md §6）
     const open = openTurnOf(prefix);
     if (open !== null) {
@@ -198,7 +199,6 @@ export async function forkSession(opts: ForkOptions): Promise<SessionStore> {
     }
     return store;
   } catch (err) {
-    await handle?.close();
     await lock.release();
     throw err;
   }

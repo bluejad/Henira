@@ -21,3 +21,37 @@ export async function atomicWriteFile(filePath: string, data: string | Uint8Arra
     throw err;
   }
 }
+
+/** rename 重试（session.md §5，2026-12-15 修复批）：修理路重写账本后的换名在 Windows 上
+ *  会被并发读者（ledgerEvents 快照/翻页）短暂握持报 EPERM——按退避序列重试，穷尽后清
+ *  tmp 并抛最后的错误。旧实现固定 5×50ms（总窗 250ms）在慢盘/重 IO 下会误报修理失败。
+ *  delaysMs / sleep / rename 可注入（单测不需要真时钟）。 */
+export async function renameWithRetry(
+  from: string,
+  to: string,
+  opts: {
+    delaysMs?: readonly number[];
+    sleep?: (ms: number) => Promise<void>;
+    rename?: (from: string, to: string) => Promise<void>;
+  } = {},
+): Promise<void> {
+  const delaysMs = opts.delaysMs ?? [50, 100, 200, 400, 800, 1600];
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const rename = opts.rename ?? ((f: string, t: string) => fs.rename(f, t));
+  let lastError: unknown;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(from, to);
+        return;
+      } catch (err) {
+        lastError = err;
+        if (attempt >= delaysMs.length) throw err;
+        await sleep(delaysMs[attempt]);
+      }
+    }
+  } catch (err) {
+    await fs.rm(from, { force: true }).catch(() => {}); // 不让清理噪声盖过原始错误
+    throw err;
+  }
+}

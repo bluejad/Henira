@@ -293,6 +293,24 @@ describe("subagent 服务件（M5 批 1）", () => {
     await harness.dispose();
   });
 
+  it("并发派发容量一致：maxActive=1 时并发 5 派发恒只 1 running（清单 #6 锁）", async () => {
+    const { harness } = mountHost({ settings: { maxActive: 1, maxQueued: 8 } });
+    await harness.start();
+    const cx = asHeniraContext(harness.context);
+    const service = cx.get("subagents");
+    await Promise.all(
+      Array.from({ length: 5 }, () => service.dispatch(dispatchInput())),
+    );
+    const entries = service.list();
+    const running = entries.filter((entry) => entry.status === "running");
+    const queued = entries.filter((entry) => entry.status === "queued");
+    expect(running).toHaveLength(1); // 容量永不越 maxActive——快照竞态会让它瞬时 2+
+    expect(running.length + queued.length).toBe(5);
+    const names = new Set(entries.map((entry) => entry.name));
+    expect(names.size).toBe(5); // 起名不受并发影响
+    await harness.dispose();
+  });
+
   it("list 排序=创建时间倒序（2026-12-04 十修，用户拍板）：后派发在前、结算不挪位", async () => {
     const t0 = 1_700_000_000_000;
     const startEvent = (name: string, seq: number, time: number) => ({

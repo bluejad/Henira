@@ -128,4 +128,14 @@ function assertEnvelope(event: SessionEvent, lastSeq: number): void {
   if (validatorFor(event.type) === undefined && event.ignorable !== true) {
     throw new UnknownEventTypeError(event.type, event.seq);
   }
+  // 读路 data 形状闸（session.md §3，2026-12-15 修复批）：写路 append 有校验器把关，
+  // 读路此前只验信封——旧 schema / 手改 data 的事件会静默产出坏模型历史。在册类型且
+  // 未标 ignorable → safeParse，失败按损坏拒绝（[dsh] storage-contract.ts:94-101 同构：
+  // 存储事件装载时校验、失败按损坏拒绝）。ignorable 事件不参与（对所有消费者本来就透明）。
+  if (event.ignorable !== true) {
+    const validator = validatorFor(event.type);
+    if (validator !== undefined && !validator.safeParse(event.data).success) {
+      throw new SessionCorruptError(`event seq ${event.seq} (${event.type}) has invalid data`);
+    }
+  }
 }

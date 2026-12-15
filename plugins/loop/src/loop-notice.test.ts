@@ -8,8 +8,14 @@ import { createHarness, type ServiceDefinition } from "@henira/kernel";
 import { mockFinish, mockLlm, mockText } from "@henira/llm-mock";
 import { sessionPlugin } from "@henira/plugin-session";
 import { toolsPlugin } from "@henira/plugin-tools";
-import { asHeniraContext, type LlmService } from "@henira/protocol";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  asHeniraContext,
+  type ApprovalService,
+  type ConfigService,
+  type LlmService,
+  type LoopEvent,
+} from "@henira/protocol";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PromptQueue } from "./queue.js";
 import { loopPlugin } from "./service.js";
 
@@ -99,24 +105,24 @@ const llmStub = (service: LlmService): ServiceDefinition<LlmService> => ({
   start: () => service,
 });
 
-function approvalStub(): ServiceDefinition {
-  return {
-    name: "approval",
-    start: () => ({ requestPermission: async () => ({ decision: "allowed-once" }) }),
-  } as never;
+function approvalStub(): ServiceDefinition<ApprovalService> {
+  const service: ApprovalService = {
+    requestPermission: async () => ({ decision: "allowed-once" }),
+  };
+  return { name: "approval", start: () => service };
 }
 
-function configStub(): ServiceDefinition {
-  return {
-    name: "config",
-    start: () => ({
-      cwd: root,
-      model: () => ({ provider: "mock", model: "mock-1" }),
-      credential: async () => "k",
-      get: () => undefined,
-      permissionRules: async () => [],
-    }),
-  } as never;
+function configStub(): ServiceDefinition<ConfigService> {
+  const service: ConfigService = {
+    cwd: root,
+    model: async () => ({ provider: "mock", model: "mock-1" }),
+    credential: async () => "k",
+    get: async () => undefined,
+    permissionRules: async () => [],
+    projectPermissionRules: async () => [],
+    addProjectPermissionRule: async () => {},
+  };
+  return { name: "config", start: () => service };
 }
 
 async function startedLoop(script: Parameters<typeof mockLlm>[0]) {
@@ -186,6 +192,21 @@ describe("notice 合成投递（service 层，M5 批 1）", () => {
     expect((noticeMessage?.data as { queueId?: unknown } | undefined)?.queueId).toBe(
       "notice:run#1",
     );
+    await harness.dispose();
+  });
+});
+
+describe("run() abort 转发监听的生命周期（清单 #7）", () => {
+  it("生成器提前弃用 → finally 摘除监听（无泄漏）", async () => {
+    const { harness, loop } = await startedLoop([[mockText("hello"), mockFinish("stop")]]);
+    const controller = new AbortController();
+    const addSpy = vi.spyOn(controller.signal, "addEventListener");
+    const removeSpy = vi.spyOn(controller.signal, "removeEventListener");
+    const gen = loop.run("hello", controller.signal) as AsyncGenerator<LoopEvent>;
+    await gen.next(); // 取首个事件（监听已注册）
+    expect(addSpy).toHaveBeenCalledWith("abort", expect.any(Function), { once: true });
+    await gen.return(undefined); // 提前弃用 → run 的 finally 收尾
+    expect(removeSpy).toHaveBeenCalledWith("abort", addSpy.mock.calls[0]?.[1]);
     await harness.dispose();
   });
 });

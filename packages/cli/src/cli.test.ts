@@ -45,9 +45,12 @@ describe("serve 点火车", () => {
       throw new Error(`cli bin missing: ${cliBin()}\ndist contents: ${distContents.join(", ")}`);
     }
     const url = await new Promise<string>((resolve, reject) => {
+      // 30s 硬闸（2026-12-15 放宽，原 10s）：全仓并行跑时 spawn + serve 冷启动曾被负载压过
+      // 10s（AGENTS flaky 纪律——时红时绿且与提交内容无关 = flaky 首要信号，先修垫子）；
+      // 单跑实测 ~1s，30s 只吃最坏情形不吃 happy path
       const timer = setTimeout(
-        () => reject(new Error(`serve did not print URL in 10s\nstderr: ${stderr}`)),
-        10_000,
+        () => reject(new Error(`serve did not print URL in 30s\nstderr: ${stderr}`)),
+        30_000,
       );
       child.stdout?.on("data", (chunk: Buffer) => {
         const match = /listening on (http:\/\/\S+)/.exec(chunk.toString());

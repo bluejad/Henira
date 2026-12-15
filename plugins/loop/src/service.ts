@@ -162,6 +162,28 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
       /** promote 抢占的 abort 标记（标记位见 promoteArmed——reason 会被收尾兜底 abort
        * 覆盖不可作判据；常量保留给 abort 调用本身，语义自文档） */
       const PROMOTE_ABORT_REASON = "queue-promote";
+      /** 抢占收尾等待（2026-12-15 修复批 #4）：旧实现 compact / prompt 两分支各一份
+       *  `while (drainChainAlive) + setTimeout(25ms)` 忙等（10s deadline 空转 400 次），
+       *  且逻辑手抄两份。改挂 chainWaiters（cancelCurrentTurn 同一机制——链尾 finally 的
+       *  notifyChainSettled 兑现，事件驱动零轮询）；超时把自己的 waiter 摘除再返回 false
+       *  （promote 语义：收尾失败条目原位不动、无半完成态）。 */
+      const abortAndAwaitChainDeath = async (): Promise<boolean> => {
+        promoteArmed = true;
+        currentController?.abort(PROMOTE_ABORT_REASON);
+        const died = await new Promise<boolean>((resolve) => {
+          const waiter = (): void => {
+            if (timer !== undefined) clearTimeout(timer);
+            resolve(true);
+          };
+          const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+            chainWaiters = chainWaiters.filter((candidate) => candidate !== waiter);
+            resolve(false);
+          }, 10_000);
+          chainWaiters.push(waiter);
+        });
+        if (!died) promoteArmed = false;
+        return died;
+      };
 
       /** 队列变更总线广播（排队卡 UI 的观察口，同 user/steer 模式）：载荷 = 当前条目快照 */
       const broadcastQueue = (): void => {
@@ -375,11 +397,17 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           clearPause(); // 显式开新回合 = 重新上路
           const controller = new AbortController();
           currentController = controller;
-          signal?.addEventListener("abort", () => controller.abort(signal.reason), { once: true });
+          // 转发监听收命名引用（清单 #7）：finally 里逐对摘除——旧匿名箭头无 cleanup，
+          // run() 生成器提前 break 后监听残留在调用方的 signal 上
+          const forwardAbort = (): void => {
+            if (signal !== undefined) controller.abort(signal.reason);
+          };
+          signal?.addEventListener("abort", forwardAbort, { once: true });
           drainChainAlive = true;
           try {
             yield* executeAndDrain(prompt, controller.signal, opts);
           } finally {
+            signal?.removeEventListener("abort", forwardAbort);
             drainChainAlive = false;
             current = undefined;
             currentController = undefined;
@@ -527,16 +555,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               // 链活在首回合尚未起跑的微窗：没有回合可打断——旧链下一拍消费队头
               return true;
             }
-            promoteArmed = true;
-            currentController?.abort(PROMOTE_ABORT_REASON);
-            const deadline = Date.now() + 10_000;
-            while (drainChainAlive) {
-              if (Date.now() > deadline) {
-                promoteArmed = false;
-                return false;
-              }
-              await new Promise((r) => setTimeout(r, 25));
-            }
+            if (!(await abortAndAwaitChainDeath())) return false;
             promoteArmed = false;
             startChainWith((signal) => drainQueue(signal));
             return true;
@@ -553,16 +572,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             // 抢占式立即发送：abort 当前回合 → 等整条链死（不是等 current 清——current
             // 的清点在链尾 finally，链在回合间空窗时 current 仍在册）→ 摘条目 → 开新回合。
             // 此刻才摘条目：等收尾失败（超时）则条目原位不动，无半完成态
-            promoteArmed = true;
-            currentController?.abort(PROMOTE_ABORT_REASON);
-            const deadline = Date.now() + 10_000;
-            while (drainChainAlive) {
-              if (Date.now() > deadline) {
-                promoteArmed = false;
-                return false;
-              }
-              await new Promise((r) => setTimeout(r, 25));
-            }
+            if (!(await abortAndAwaitChainDeath())) return false;
           }
           promoteArmed = false;
           await queue.remove(entryId);

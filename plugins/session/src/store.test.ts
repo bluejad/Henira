@@ -8,6 +8,7 @@ import {
   EventDataInvalidError,
   NoOpenTurnError,
   type SessionHandle,
+  SessionCorruptError,
   SessionLockedError,
   SessionStore,
   SessionVersionError,
@@ -143,6 +144,41 @@ describe("追加与落盘", () => {
     open.push(s);
     expect(s.events()).toHaveLength(1); // opaque 记录保留在日志、不参与派生
     expect(s.deriveMessages()).toEqual([]);
+  });
+
+  it("读路 data 形状闸：已知类型载荷不合 schema → 拒绝重建（session.md §3，清单 #2）", async () => {
+    const dir = path.join(root, "bad-data");
+    await fs.mkdir(dir, { recursive: true });
+    const header = JSON.stringify({ version: 1, id: "a", createdAt: 0, cwd: "" });
+    // 信封合法、类型在册，data 缺 content（写路 append 会拒的形状，读路此前放行）
+    const bad = JSON.stringify({
+      type: "user/message",
+      seq: 1,
+      time: 1,
+      data: { turn: "t1", step: 0, source: "user" },
+    });
+    await fs.writeFile(path.join(dir, "session.v1.jsonl"), `${header}\n${bad}\n`);
+    await expect(createSession({ dir, cwd: root, id: "a" })).rejects.toBeInstanceOf(
+      SessionCorruptError,
+    );
+  });
+
+  it("读路 data 形状闸：ignorable 事件不参与本闸（豁免通道照常透明载入）", async () => {
+    const dir = path.join(root, "ignorable-bad-data");
+    await fs.mkdir(dir, { recursive: true });
+    const header = JSON.stringify({ version: 1, id: "a", createdAt: 0, cwd: "" });
+    const bad = JSON.stringify({
+      type: "compaction/summary",
+      seq: 1,
+      time: 1,
+      ignorable: true,
+      data: {}, // 形状不合规，但 ignorable = 对所有消费者透明
+    });
+    await fs.writeFile(path.join(dir, "session.v1.jsonl"), `${header}\n${bad}\n`);
+    const s = await createSession({ dir, cwd: root, id: "a" });
+    open.push(s);
+    expect(s.events()).toHaveLength(1); // opaque 记录保留在日志
+    expect(s.deriveMessages()).toEqual([]); // 且不进派生表面
   });
 
   it("append 校验：未注册类型与不合 schema 的载荷都被拒", async () => {

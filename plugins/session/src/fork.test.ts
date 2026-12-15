@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { SessionEvent } from "@henira/protocol";
 import { createSession, type SessionHandle, seedForkLedger } from "./index.js";
 
 // fork / replay 语义（session.md §6）：前缀复制、半回合补 forked 收尾、整目录随走、
@@ -354,5 +355,37 @@ describe("seedForkLedger 剥父域系统提示（2026-12-05 收口审查 ④）"
     // seq 保原值留空洞（读路不依赖连续 seq；store 追加按 lastSeq+1 单调）
     const seqs = events.map((event) => (event as unknown as { seq: number }).seq);
     expect(seqs).toEqual([1, 5, 8, 9, 10]);
+  });
+});
+
+describe("seedForkLedger 原子种子（session.md §5 唯一例外，清单 #11）", () => {
+  it("写盘中途失败 → 目标文件不出现半截账本、tmp 不残留", async () => {
+    const targetDir = path.join(root, "child-atomic");
+    const header = { version: 1 as const, id: "run-atomic", createdAt: 1, cwd: root };
+    const boom = {
+      seq: 2,
+      time: 1,
+      type: "turn/start",
+      data: { turn: "t1" },
+      toJSON() {
+        throw new Error("boom");
+      },
+    } as unknown as SessionEvent;
+    const sourceEvents: SessionEvent[] = [
+      {
+        seq: 1,
+        time: 1,
+        type: "user/message",
+        data: { turn: "t1", step: 0, content: "hi", source: "user" },
+      } as SessionEvent,
+      boom, // 第二行序列化时炸——旧实现此处已在目标文件留下 1.5 行
+    ];
+    await expect(seedForkLedger({ targetDir, header, sourceEvents, atSeq: 2 })).rejects.toThrow(
+      "boom",
+    );
+    const file = path.join(targetDir, "session.v1.jsonl");
+    await expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+    const leftovers = (await fs.readdir(targetDir)).filter((name) => name.includes(".tmp"));
+    expect(leftovers).toEqual([]);
   });
 });

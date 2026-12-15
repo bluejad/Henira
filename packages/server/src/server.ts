@@ -89,8 +89,16 @@ export async function createServer(opts: ServerOptions = {}): Promise<HeniraServ
   await new Promise<void>((resolve) => {
     server.once("listening", resolve);
   });
-  const address = server.address();
-  const actualPort = typeof address === "object" && address !== null ? address.port : port;
+  // 地址稳定读（2026-12-15 修复批顺带）：全仓并行负载下观察到一次 listening 后 address()
+  // 仍读出前导态（port 0）——url 带 :0 时客户端首个 fetch 直接 undici「bad port」。重读至
+  // 真实端口 > 0（正常路径首次即中，零额外等待）
+  let actualPort = 0;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const address = server.address();
+    actualPort = typeof address === "object" && address !== null ? address.port : 0;
+    if (actualPort > 0) break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   const url = `http://${host}:${actualPort}`;
 
   // 握手文件（一切客户端发现：port/pid/version/token/urls——本地回环发现协议）

@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   childOutcomeFromLedger,
   childSettlementFromEvents,
-  EMPTY_REPORT_TEXT,
   extractReport,
   truncateReport,
   wrapNotice,
@@ -26,9 +25,9 @@ describe("extractReport", () => {
     expect(extractReport(events)).toBe("最终报告");
   });
 
-  it("全空 → 固定文案（opencode NO_TEXT 同款口径）", () => {
-    expect(extractReport([ev("assistant/message", { content: "" })])).toBe(EMPTY_REPORT_TEXT);
-    expect(extractReport([])).toBe(EMPTY_REPORT_TEXT);
+  it("全空 → 空串（清单 #1：合成句退役，账实相符——没有报告就让 report 为空）", () => {
+    expect(extractReport([ev("assistant/message", { content: "" })])).toBe("");
+    expect(extractReport([])).toBe("");
   });
 });
 
@@ -74,14 +73,11 @@ describe("wrapNotice（dsh 句形，2026-12-05 审查批）", () => {
     );
   });
 
-  it("空报告 / 固定空文案 → It left no closing message.", () => {
+  it("空报告 → It left no closing message.（合成句不再特判）", () => {
     expect(wrapNotice({ name: "a", status: "completed", report: "" })).toContain(
       "It left no closing message.",
     );
-    expect(wrapNotice({ name: "a", status: "completed", report: EMPTY_REPORT_TEXT })).toContain(
-      "It left no closing message.",
-    );
-    expect(wrapNotice({ name: "a", status: "completed", report: EMPTY_REPORT_TEXT })).not.toContain(
+    expect(wrapNotice({ name: "a", status: "completed", report: "" })).not.toContain(
       "Its closing message:",
     );
   });
@@ -173,5 +169,14 @@ describe("childOutcomeFromLedger / childSettlementFromEvents", () => {
       ev("turn/end", { turn: "t1", reason: "aborted" }, 2100),
     ]);
     expect(aborted.status).toBe("interrupted");
+  });
+
+  it("被停无文本 → settled 的 report 为空串（清单 #1 回归：合成句不入账本）", () => {
+    // 12/5 活体实锚：settled 里 status:"cancelled" 配 report:"Subagent completed
+    // without a text response."——下游无法区分「真没说」与「说了这句」
+    const settled = childSettlementFromEvents([ev("turn/start", { turn: "t1" }, 1000)], "user");
+    expect(settled.status).toBe("cancelled");
+    expect(settled.report).toBe("");
+    expect(settled.report).not.toContain("Subagent completed");
   });
 });

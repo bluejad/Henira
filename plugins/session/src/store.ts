@@ -14,6 +14,7 @@ import type {
   SessionHeader,
 } from "@henira/protocol";
 import { validatorFor } from "@henira/protocol";
+import { renameWithRetry } from "./atomic.js";
 import { acquireSessionLock, type SessionLock } from "./lock.js";
 import { readSessionFile } from "./reader.js";
 import { overlaps, type ReplaceInterval, readSurfaceOp } from "./surface-op.js";
@@ -149,14 +150,33 @@ export class SessionStore {
   static async importPrefix(
     opts: { dir: string; header: SessionHeader; events: readonly SessionEvent[] },
     lock: SessionLock,
-    handle: fs.FileHandle,
   ): Promise<SessionStore> {
-    const store = new SessionStore(opts.header, opts.dir, lock, handle);
-    await handle.writeFile(`${JSON.stringify(opts.header)}\n`);
-    for (const event of opts.events) {
-      await handle.writeFile(`${JSON.stringify(event)}\n`);
-      store.track(event);
+    // 种子写盘原子化（session.md §5 唯一例外，2026-12-15 修复批 #11）：逐行直写目标文件
+    // 中途崩溃会留下「合法事件前缀」的半截账本——reader 不报错、幂等判据还会把它当合法
+    // 种子接受。改走 tmp 逐行写 + rename：半截只可能留在 tmp（不生效），目标要么不存在、
+    // 要么完整。写入仍在磁盘侧逐行进行（不整串进内存）。
+    const filePath = path.join(opts.dir, SESSION_LOG_FILE);
+    const tmp = `${filePath}.seed-tmp`;
+    await fs.rm(tmp, { force: true }).catch(() => {}); // 上次崩溃残留（wx 撞名会永久卡死种子）
+    const tmpHandle = await fs.open(tmp, "wx");
+    try {
+      try {
+        await tmpHandle.writeFile(`${JSON.stringify(opts.header)}\n`);
+        for (const event of opts.events) {
+          await tmpHandle.writeFile(`${JSON.stringify(event)}\n`);
+        }
+        await tmpHandle.sync();
+      } finally {
+        await tmpHandle.close();
+      }
+      await fs.rename(tmp, filePath); // 目标尚不存在（种子只建新档），无需读者退避
+    } catch (err) {
+      await fs.rm(tmp, { force: true }).catch(() => {}); // 不让清理噪声盖过原始错误
+      throw err;
     }
+    const handle = await fs.open(filePath, "a");
+    const store = new SessionStore(opts.header, opts.dir, lock, handle);
+    for (const event of opts.events) store.track(event);
     await handle.sync();
     return store;
   }
@@ -408,19 +428,10 @@ export async function repairLedgerFile(filePath: string): Promise<boolean> {
   if (!needs) return false;
   const tmp = `${filePath}.repair-tmp`;
   await fs.writeFile(tmp, `${out.join("\n")}\n`, "utf8");
-  // Windows 下目标被并发读者（ledgerEvents 快照/翻页路径）短暂握持时 rename 报 EPERM——退避重试
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      await fs.rename(tmp, filePath);
-      return true;
-    } catch (err) {
-      lastError = err;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-  }
-  await fs.rm(tmp, { force: true }).catch(() => {});
-  throw lastError;
+  // Windows 下目标被并发读者（ledgerEvents 快照/翻页路径）短暂握持时 rename 报 EPERM——
+  // 指数退避重试（50ms→1.6s，总窗 ~3.1s；清单 #3：旧 5×50ms 在慢盘/重 IO 下误报失败）
+  await renameWithRetry(tmp, filePath);
+  return true;
 }
 
 function summarize(error: unknown): string {

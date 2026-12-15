@@ -590,6 +590,7 @@ describe("subagent server integration（M5 批 1）", () => {
           turn: "t-old",
           step: 1,
           requestId: "seed-1",
+          callId: "seed-call-1", // 现行 schema 必带（读路 data 形状闸，2026-12-15 修复批 #2）
           tool: "bash",
           argsDigest: "{}",
         },

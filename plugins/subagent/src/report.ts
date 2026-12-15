@@ -1,6 +1,6 @@
 // 报告提取 / 截断 / 通知包装（subagent.md §11 / §13.1）。
 // 报告 = 本次 activation 最后一条非空 assistant 文本（最后一步只有 tool_use 时向前找）；
-// 全空 → 固定文案（opencode NO_TEXT 同款）。截断按 Unicode 码点（不劈代理对）。
+// 全空 → 空串（2026-12-15 修复批 #1：合成句退役——账实相符）。截断按 Unicode 码点（不劈代理对）。
 // 通知正文 = dsh 句形（2026-12-05 审查批，主参考拍板）：一句总结 + 结束语原文。
 
 import { promises as fs } from "node:fs";
@@ -9,9 +9,6 @@ import type { TokenUsage } from "@henira/protocol";
 
 /** 子账本文件名（与 plugins/session 同值；插件互不 import——check:deps 规则 2，就地复制） */
 const SESSION_LOG_FILE = "session.v1.jsonl";
-
-/** 空报告固定文案（subagent.md §11） */
-export const EMPTY_REPORT_TEXT = "Subagent completed without a text response.";
 
 interface AssistantMessageData {
   content?: unknown;
@@ -25,7 +22,10 @@ export function extractReport(events: readonly { type: string; data: unknown }[]
     const content = (event.data as AssistantMessageData).content;
     if (typeof content === "string" && content.trim() !== "") return content;
   }
-  return EMPTY_REPORT_TEXT;
+  // 全空 → 空串（subagent.md §11，2026-12-15 修复批 #1）：合成固定文案曾混进 settled 的
+  // report 字段造成账实不符（下游无法区分「真没说」与「说了这句」）；「没有报告」由
+  // status / stoppedBy 表达，通知路的 It left no closing message. 句形不变
+  return "";
 }
 
 /** 码点截断（subagent.md §11：不切代理对） */
@@ -68,9 +68,7 @@ export function wrapNotice(fields: NoticeFields): string {
       summary = `${subject} ended abnormally (${fields.status}).`;
   }
   const closing =
-    fields.report.trim() === "" || fields.report === EMPTY_REPORT_TEXT
-      ? "It left no closing message."
-      : `Its closing message:\n${fields.report}`;
+    fields.report.trim() === "" ? "It left no closing message." : `Its closing message:\n${fields.report}`;
   const still =
     fields.stillRunning !== undefined && fields.stillRunning.length > 0
       ? `\n\nStill running in this session: ${fields.stillRunning

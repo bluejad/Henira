@@ -591,6 +591,52 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         }
       };
 
+      /** 手工收口统一尾段（2026-12-15 修复批 #8）：填终态 → endedAt → activations+1 →
+       *  settleId → writeMeta → settled 落账。此前同一套约 20 行 ×8 份手抄（派发启动失败 /
+       *  排队取消 / 启动失败推进 / disposeTree 强制收口 / reconcile 三路 / 孤儿审计），
+       *  已现漂移——stoppedBy 有的写有的不写、tryLaunchQueued 失败路漏 writeMeta。收编
+       *  一处后语义只有一个版本。settle() 主路不经此（它另有 first-settle-wins 与
+       *  settling 收尾窗口语义）。返回 settleId 供通知投递用。 */
+      const finalizeEntry = async (
+        entry: BookEntry,
+        outcome: {
+          status: "completed" | "error" | "cancelled" | "interrupted";
+          stoppedBy?: "user" | "model" | "system";
+          endedAt?: number;
+          report: string;
+          truncated?: boolean;
+          usage?: TokenUsage;
+          toolUseCount?: number;
+          durationMs?: number;
+          error?: string;
+        },
+      ): Promise<string> => {
+        entry.status = outcome.status;
+        entry.endedAt = outcome.endedAt ?? Date.now();
+        entry.activations += 1;
+        const settleId = `${entry.runId}#${entry.activations}`;
+        entry.settleId = settleId;
+        if (outcome.stoppedBy !== undefined) entry.stoppedBy = outcome.stoppedBy;
+        entry.report = outcome.report;
+        entry.truncated = outcome.truncated || undefined;
+        entry.usage = outcome.usage ?? { inputTokens: 0, outputTokens: 0 };
+        entry.toolUseCount = outcome.toolUseCount ?? 0;
+        entry.durationMs = outcome.durationMs ?? 0;
+        entry.error = outcome.error;
+        await writeMeta(entry);
+        await appendSettledSafe(entry, settleId, {
+          status: outcome.status,
+          ...(outcome.stoppedBy !== undefined ? { stoppedBy: outcome.stoppedBy } : {}),
+          report: outcome.report,
+          ...(outcome.truncated ? { truncated: outcome.truncated } : {}),
+          usage: entry.usage,
+          toolUseCount: entry.toolUseCount,
+          durationMs: entry.durationMs,
+          ...(outcome.error !== undefined ? { error: outcome.error } : {}),
+        });
+        return settleId;
+      };
+
       /** 通知投递（subagent.md §12.3）：忙时入队 / 闲且未冻结开新回合 / 冻结只入队——
        *  loop.send(settleId) 一条路径全覆盖。PromptOptions = 投递时父会话当前记忆
        *  （与输入框提交同源，非派发时快照——用户中途换模型，通知开的回合跟新选择）。 */
@@ -930,25 +976,13 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
                 // 启动失败：条目收口 error，不占槽（派发已回执 queued——失败走通知）
                 const message = err instanceof Error ? err.message : String(err);
                 warn(`launch failed for ${next.name}: ${message}`);
-                next.status = "error";
-                next.endedAt = Date.now();
-                next.activations += 1;
-                const settleId = `${next.runId}#${next.activations}`;
-                next.settleId = settleId;
-                next.report = `Subagent failed to start: ${message}`;
-                next.error = message;
-                next.usage = { inputTokens: 0, outputTokens: 0 };
-                next.toolUseCount = 0;
-                next.durationMs = 0;
-                await appendSettledSafe(next, settleId, {
+                const report = `Subagent failed to start: ${message}`;
+                const settleId = await finalizeEntry(next, {
                   status: "error",
-                  report: next.report,
-                  usage: next.usage,
-                  toolUseCount: 0,
-                  durationMs: 0,
+                  report,
                   error: message,
                 });
-                await deliverNotice(next, settleId, next.report).catch(() => {});
+                await deliverNotice(next, settleId, report).catch(() => {});
                 tryLaunchQueued(); // 启动失败的条目已出 active（排队→error）→ 继续推进
               }
             }
@@ -1114,23 +1148,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
                 // 账本落 error 收口——工具照旧报错、名字不烧、容量干净；start 事件已落，
                 // settled 让重启回放不会复活幽灵条目（live 与回放两端一致）
                 book.delete(name);
-                entry.status = "error";
-                entry.endedAt = Date.now();
-                entry.activations += 1;
-                const failedSettleId = `${entry.runId}#${entry.activations}`;
-                entry.settleId = failedSettleId;
                 entry.error = err instanceof Error ? err.message : String(err);
-                entry.report = `Subagent failed to start: ${entry.error}`;
-                entry.usage = { inputTokens: 0, outputTokens: 0 };
-                entry.toolUseCount = 0;
-                entry.durationMs = 0;
-                await writeMeta(entry);
-                await appendSettledSafe(entry, failedSettleId, {
+                await finalizeEntry(entry, {
                   status: "error",
-                  report: entry.report,
-                  usage: entry.usage,
-                  toolUseCount: 0,
-                  durationMs: 0,
+                  report: `Subagent failed to start: ${entry.error}`,
                   error: entry.error,
                 });
                 throw err;
@@ -1167,25 +1188,12 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           }
           if (entry.status === "queued") {
             entry.status = "cancelled";
-            entry.stoppedBy = stoppedBy;
-            entry.endedAt = Date.now();
-            entry.activations += 1;
-            const settleId = `${entry.runId}#${entry.activations}`;
-            entry.settleId = settleId;
-            entry.report = "";
-            entry.usage = { inputTokens: 0, outputTokens: 0 };
-            entry.toolUseCount = 0;
-            entry.durationMs = 0;
             const handle = entry.handle;
             entry.handle = undefined;
-            await writeMeta(entry);
-            await appendSettledSafe(entry, settleId, {
+            const settleId = await finalizeEntry(entry, {
               status: "cancelled",
               stoppedBy,
               report: "",
-              usage: { inputTokens: 0, outputTokens: 0 },
-              toolUseCount: 0,
-              durationMs: 0,
             });
             await deliverNotice(entry, settleId, "").catch(() => {});
             // 排队项的子 harness 已装配（锁在）则一并收尾；建立推迟后排队项通常无句柄
@@ -1382,14 +1390,17 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             await entry.handle?.interrupt("system").catch(() => {});
           }
           // 等子 harness 收尾（结算路异步）——有界等待，不把删除/关机悬死
+          //（清单 #5：指数步进 50→500ms——旧固定 50ms 在 5s 窗里空转百次）
           const deadline = Date.now() + 5_000;
+          let stepMs = 50;
           while (
             Date.now() < deadline &&
             [...book.values()].some(
               (item) => item.status === "running" && item.handle !== undefined,
             )
           ) {
-            await new Promise((resolve) => setTimeout(resolve, 50));
+            await new Promise((resolve) => setTimeout(resolve, stepMs));
+            stepMs = Math.min(stepMs * 2, 500);
           }
           for (const entry of [...book.values()]) {
             await entry.settling?.catch(() => {}); // 等收尾窗口关闭（句柄释放）再收树
@@ -1400,24 +1411,13 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               continue;
             }
             // 仍在跑 / 排队：强制收口 interrupted（§9 宿主收尾口径；卡片靠 settled 收口）
-            entry.status = "interrupted";
-            entry.stoppedBy = "system";
-            entry.endedAt = Date.now();
-            entry.activations += 1;
-            const settleId = `${entry.runId}#${entry.activations}`;
-            entry.settleId = settleId;
-            entry.report = entry.report ?? "";
-            entry.usage = entry.usage ?? { inputTokens: 0, outputTokens: 0 };
-            entry.toolUseCount = entry.toolUseCount ?? 0;
-            entry.durationMs = entry.durationMs ?? 0;
-            await writeMeta(entry);
-            await appendSettledSafe(entry, settleId, {
+            await finalizeEntry(entry, {
               status: "interrupted",
               stoppedBy: "system",
-              report: entry.report,
-              usage: entry.usage,
-              toolUseCount: entry.toolUseCount,
-              durationMs: entry.durationMs,
+              report: entry.report ?? "",
+              usage: entry.usage ?? { inputTokens: 0, outputTokens: 0 },
+              toolUseCount: entry.toolUseCount ?? 0,
+              durationMs: entry.durationMs ?? 0,
             });
             await handle?.dispose().catch(() => {});
           }
@@ -1434,24 +1434,11 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             const endedAt = Math.max(outcome.lastActivity, entry.startedAt);
             if (entry.status === "queued") {
               // 排队项：丢弃并通知父（§10——不自动重排）；通知只入队（挂载期不开回合）
-              entry.status = "interrupted";
-              entry.stoppedBy = "system";
-              entry.endedAt = endedAt;
-              entry.activations += 1;
-              const settleId = `${entry.runId}#${entry.activations}`;
-              entry.settleId = settleId;
-              entry.report = "";
-              entry.usage = { inputTokens: 0, outputTokens: 0 };
-              entry.toolUseCount = 0;
-              entry.durationMs = 0;
-              await writeMeta(entry);
-              await appendSettledSafe(entry, settleId, {
+              await finalizeEntry(entry, {
                 status: "interrupted",
                 stoppedBy: "system",
+                endedAt,
                 report: "",
-                usage: { inputTokens: 0, outputTokens: 0 },
-                toolUseCount: 0,
-                durationMs: 0,
               });
               continue;
             }
@@ -1459,23 +1446,11 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               const status = outcomeStatus(outcome.reason);
               const { reportLimit } = cachedLimits;
               const cut = truncateReport(outcome.report, reportLimit);
-              entry.status = status;
-              // 登记簿与账本一字不差（#28-⑤ 同病同治的漏网处）：中断收口也写 stoppedBy——
-              // 活体实锚：账本事件带 system、面板行 undefined，重启回放后才「自己好」
-              if (status === "interrupted") entry.stoppedBy = "system";
-              entry.endedAt = endedAt;
-              entry.activations += 1;
-              const settleId = `${entry.runId}#${entry.activations}`;
-              entry.settleId = settleId;
-              entry.report = cut.text;
-              entry.truncated = cut.truncated || undefined;
-              entry.usage = outcome.usage;
-              entry.toolUseCount = outcome.toolUseCount;
-              entry.durationMs = outcome.durationMs;
-              await writeMeta(entry);
-              await appendSettledSafe(entry, settleId, {
+              await finalizeEntry(entry, {
+                // 中断收口也写 stoppedBy（#28-⑤ 同病同治的漏网处）：登记簿与账本一字不差
                 status,
                 ...(status === "interrupted" ? { stoppedBy: "system" as const } : {}),
+                endedAt,
                 report: cut.text,
                 truncated: cut.truncated,
                 usage: outcome.usage,
@@ -1485,20 +1460,10 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               continue;
             }
             // 死在回合中途：interrupted（§12.3 懒恢复，不自动续跑）
-            entry.status = "interrupted";
-            entry.stoppedBy = "system";
-            entry.endedAt = endedAt;
-            entry.activations += 1;
-            const settleId = `${entry.runId}#${entry.activations}`;
-            entry.settleId = settleId;
-            entry.report = "";
-            entry.usage = outcome.usage;
-            entry.toolUseCount = outcome.toolUseCount;
-            entry.durationMs = Math.max(0, endedAt - entry.startedAt);
-            await writeMeta(entry);
-            await appendSettledSafe(entry, settleId, {
+            await finalizeEntry(entry, {
               status: "interrupted",
               stoppedBy: "system",
+              endedAt,
               report: "",
               usage: outcome.usage,
               toolUseCount: outcome.toolUseCount,
@@ -1564,7 +1529,6 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             const durationMs = finished
               ? outcome.durationMs
               : Math.max(0, lastActivity - start.startedAt);
-            const settleId = `${start.runId}#1`;
             const auditEntry: BookEntry = {
               name: start.name,
               agent: start.agent,
@@ -1579,13 +1543,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               fork: start.fork,
               startedAt: start.startedAt,
               endedAt: lastActivity,
-              activations: 1,
-              settleId,
-              report: cut.text,
-              ...(cut.truncated ? { truncated: true } : {}),
-              usage: outcome.usage,
-              toolUseCount: outcome.toolUseCount,
-              durationMs,
+              activations: 0, // finalizeEntry 会 +1 → settleId = `<runId>#1`（原手抄同值）
               usageTotal: {},
               stallLevel: 0,
               stallBase: start.startedAt,
@@ -1595,12 +1553,12 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             // 审计孤儿的子目录可能不存在（无句柄历史孩）——writeMeta 现自带 mkdir，仍保留
             // 显式补建（历史孩目录语义不变）
             await fs.mkdir(childDirOf(start.runId), { recursive: true }).catch(() => {});
-            await writeMeta(auditEntry);
-            await appendSettledSafe(auditEntry, settleId, {
+            await finalizeEntry(auditEntry, {
               status,
               ...(status === "interrupted" ? { stoppedBy: "system" as const } : {}),
+              endedAt: lastActivity,
               report: cut.text,
-              ...(cut.truncated ? { truncated: true } : {}),
+              truncated: cut.truncated,
               usage: outcome.usage,
               toolUseCount: outcome.toolUseCount,
               durationMs,

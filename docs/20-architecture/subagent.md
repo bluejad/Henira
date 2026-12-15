@@ -592,7 +592,7 @@ interface SubagentSessionHeader extends SessionHeader {
 
 ## 11. 结果、usage、错误
 
-- **报告**：子智能体本次 activation 的最后一条非空 assistant 文本；最后一步只有 tool_use 时向前找最近一条有文本的 assistant；全空 → `Subagent completed without a text response.`（opencode 同款文案）。
+- **报告**：子智能体本次 activation 的最后一条非空 assistant 文本；最后一步只有 tool_use 时向前找最近一条有文本的 assistant；**全空 → 空串**（2026-12-15 修复批，清单 #1——旧口径「空报告落固定文案 `Subagent completed without a text response.`」作废：合成句混进 `subagent/settled` 的 `report` 字段后账实不符，下游无法区分「真没说」与「说了这句」，且硬编码英文句绕过 locale 闸。「没有报告」由 `status` / `stoppedBy` 表达，通知路的 `It left no closing message.` 句形不变；12/5 活体实锚：被停无文本子代理的 settled 里 `status:"cancelled"` 配 `report:"Subagent completed without a text response."`）。
 - **限长**：默认 32K 字符（可配）；超出按 **Unicode 码点**截断（不切代理对）+ `truncated: true` + 指向子账本完整记录。父账本只存截断后的文本；完整文本在子账本。
 - **usage**：子会话 `step/end` 汇总 `{inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens}`；结算带 `toolUseCount` / `durationMs`。父 UI 可汇总 family usage；父 token 预算不吸收。
 - **错误**：子 loop 失败 → `status:error` + `error` 文本 + 已产生的部分报告；启动失败（工种不存在、深度超限、模型不可用）→ 工具错误，不建子会话。

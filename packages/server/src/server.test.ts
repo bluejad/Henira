@@ -4460,10 +4460,15 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
         return !snap.state.busy && (snap.state.queue?.length ?? 0) === 0 ? snap : undefined;
       });
       const events = entry.ctx.get("session").events();
-      const replies = events
-        .filter((e) => e.type === "assistant/message")
-        .map((e) => (e.data as { content?: string }).content)
-        .filter((content) => content === "排队用户回复" || content === "唤醒回复");
+      // 回复按事实等（2026-12-15 修复批）：队列排水与快照投影有一拍迟——排水即断言曾偶发
+      // 在唤醒回合的 assistant 行落账前取样（假红）；等两条回复都在场再断言次序
+      const replies = await waitFor(async () => {
+        const list = events
+          .filter((e) => e.type === "assistant/message")
+          .map((e) => (e.data as { content?: string }).content)
+          .filter((content) => content === "排队用户回复" || content === "唤醒回复");
+        return list.length >= 2 ? list : undefined;
+      });
       expect(replies).toEqual(["排队用户回复", "唤醒回复"]);
       const aborted = events.filter((e) => {
         if (e.type !== "turn/end") return false;

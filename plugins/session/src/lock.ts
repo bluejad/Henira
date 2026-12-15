@@ -93,6 +93,7 @@ export async function acquireSessionLock(dir: string): Promise<SessionLock> {
       if ((await probeHolder(endpoint)) === "alive") throw new SessionLockedError(dir);
       // 死者留下的 socket 文件：清掉重绑
       await fs.rm(endpoint, { force: true }).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 5)); // 重绑间隔（清单 #10：旧纯自旋）
     }
   }
   if (server === null) throw new SessionLockedError(dir); // 并发抢锁连败：保守拒绝

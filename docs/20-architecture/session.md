@@ -113,6 +113,7 @@ interface SessionHeader {
 - 消费端封闭处用 `assertNever` 收尾；
 - `KNOWN_EVENT_TYPES`、schema 反查表、客户端事件清单**全部从注册表派生**，禁止手抄（P9 红线 5）；
 - 未知类型只有两条路：`ignorable: true` → 跳过；否则抛 `UnknownEventTypeError` 并**拒绝重建会话**。
+- **已知类型的 `data` 形状读路闸（2026-12-15 修复批，清单 #2）**：写路 append 有校验器把关（strict），读路此前只验信封不验 `data`——一行「JSON 合法、类型已注册、data 是旧 schema 或手改过」的事件能穿过 reader 静默产出坏模型历史。修复后 reader 对**在册类型且未标 `ignorable`** 的事件跑 `validatorFor(type).safeParse(data)`，失败抛 `SessionCorruptError` 拒绝重建会话（fail-closed 同款语义；[dsh] `packages/session/session-persistence/src/storage-contract.ts:94-101` 同构——存储事件装载时校验、失败按损坏拒绝）。`ignorable: true` 的事件不参与本闸（它们对所有消费者本来就是透明的，§2.5）。
 - **`session/appended` 总线广播（goal 批 2026-12-14）**：session 插件在每次 `append` 结算后向总线 emit `{ event }`（载荷 = 已落账事件含 seq；不落账本，投影态纪律同 `queue/changed`）。`SessionService` 契约不变（无回调面）——广播挂在插件壳层，不进槽位接口。消费者：持有「账本派生状态」的插件（goal 的轮次折算实时性——goal-round 的 `user/message` 由 loop 落账，goal 插件必须实时感知才能推进内存 fold；否则重放值滞后、驱动器会重投同一轮）。
 
 ## 4. deriveMessages 派生规则（已定）
@@ -152,9 +153,12 @@ interface SessionHeader {
 
 - 一会话一文件：`~/.henira/projects/--<slug60>-<hash8>--/sessions/<sessionId>/session.v1.jsonl`；**第 1 行是 `SessionHeader`（不是事件），第 2 行起每行一个事件，`seq` 从 1 开始**（目录规则见 [data-directory.md](./data-directory.md)，D-014）；
 - **追加写入**：每行一个完整事件，写入后 `fsync`；`tmp + rename` **只用于** `meta.json` / `projects.json` 这类整体重写的小文件——对只追加日志用 rename 等于整文件重写，语义错误；
+- **唯一例外（2026-12-15 修复批，清单 #11）**：fork 的**种子写盘**（`importPrefix` / `seedForkLedger`）是一次性整体建文件、不是追加——同样走 `tmp + rename` 原子落盘。此前逐行直写目标文件，中途崩溃会留下「合法事件前缀」的半截账本：reader 不报错、`seedForkLedger` 的「非空即跳过」还会把它当合法种子接受。原子化后半截只可能留在 tmp（不生效），目标文件要么不存在、要么完整；
 - **崩溃恢复**：读取时若最后一行不完整（半行 JSON），**丢弃该行**，从最后一个完整事件继续；不因一个半行丢掉整段会话。此外开档时若发现最后一个回合有 `turn/start` 无 `turn/end`，补写 `turn/end{reason:'interrupted'}`——崩溃也要有收尾；
 - 读取：全量加载入内存；**版本检查 + 拒读未来版本**（不做迁移链，过度设计）；
+- **seq 重排修理的 rename 退避（2026-12-15 修复批，清单 #3）**：`repairLedgerFile` 重写账本后 rename 换名，Windows 下目标被并发读者短暂握持时报 `EPERM`——退避序列 `50/100/200/400/800/1600ms`（指数，总窗 ~3.1s）后仍失败才放弃并清 tmp。旧实现固定 5×50ms（总窗 250ms），慢盘/重 IO 负载会误报修理失败；
 - 单写者：同一会话同时只有一个进程可写。**仲裁权交给内核命名对象**（2026-11-27 修订）：持有 = 一个活着的倾听句柄，进程一死内核立即回收、下一个进程立即可接管——没有 pid 探活、没有过期接管（[dsh] `lease.ts` 同语义：过期没收一个卡住的活写者，它恢复后的续写会撕日志）。[dsh] 用原生 flock / Windows 命名信号量实现；本仓用 `node:net` 内置等价物，零原生依赖：win32 = 命名管道 `\\.\pipe\henira-lock-<sha1(会话目录)>`（重名 `listen` 报 `EADDRINUSE`，进程死管道名即释放）；其他平台 = `<tmp>/henira-locks/<sha1>.sock`（哈希短路径，`sun_path` 108 字节装不下真实会话路径），绑定占名、`EEXIST` 时 connect 探测（连上 = 活持有者；`ECONNREFUSED`/`ENOENT` = 已死 → 清残留后重绑，有限重试收敛出一个赢家）。会话目录里的 `session.lock` **降级为诊断文件**（pid / 时刻 / 端点，供人看「谁挂着」），不参与判决——旧实现拿它探活，Windows pid 复用让死锁看起来活着，曾把全部会话误判 409。
+  - POSIX 死残留重绑的重试间隔 5ms（2026-12-15，清单 #10：旧纯自旋五连发；win32 重名即活持有者、直接抛不重试，不受影响）。
 
 存储根路径、项目目录命名与两层结构见 [data-directory.md](./data-directory.md)（D-014）。
 
