@@ -74,24 +74,30 @@ function Ring({ progress }: { progress: number }): ReactNode {
   );
 }
 
-export function ContextUsageButton({ ctx }: { ctx: WebPartContext }): ReactNode {
+export function ContextUsageButton(props: {
+  ctx: WebPartContext;
+  /** 会话作用域（缺省 ctx.sessionId；子会话视图传 runId——子会话投影与主会话同机制） */
+  readonly sessionId?: string;
+  /** 直发压缩（子会话无命令面——绕开输入框 prefill，直接打子会话 compact 通路） */
+  readonly onRequestCompact?: () => void;
+}): ReactNode {
+  const { ctx, sessionId: scopedId, onRequestCompact } = props;
+  const sid = scopedId ?? ctx.sessionId;
   const context = useSyncExternalStore(
     ctx.store.subscribe,
-    () => ctx.store.getSession(ctx.sessionId).state.context,
+    () => ctx.store.getSession(sid).state.context,
     () => undefined,
   );
   const compacting = useSyncExternalStore(
     ctx.store.subscribe,
-    () => ctx.store.getSession(ctx.sessionId).state.compacting === true,
+    () => ctx.store.getSession(sid).state.compacting === true,
     () => false,
   );
   // D-092：压缩是队列意图——已排队（尚未轮到时）也算「已提交」，入口不再收第二次
   const compactQueued = useSyncExternalStore(
     ctx.store.subscribe,
     () =>
-      (ctx.store.getSession(ctx.sessionId).state.queue ?? []).some(
-        (entry) => entry.kind === "compact",
-      ),
+      (ctx.store.getSession(sid).state.queue ?? []).some((entry) => entry.kind === "compact"),
     () => false,
   );
   const [open, setOpen] = useState(false);
@@ -122,7 +128,7 @@ export function ContextUsageButton({ ctx }: { ctx: WebPartContext }): ReactNode 
     setOpen(false);
   });
 
-  if (ctx.sessionId === null || context === undefined) return null;
+  if (sid === null || context === undefined) return null;
   const { used, size, pressure, parts, estimated, cacheHitRate } = context;
   if (!Number.isFinite(used) || !Number.isFinite(size) || size <= 0 || used <= 0) return null;
 
@@ -139,6 +145,12 @@ export function ContextUsageButton({ ctx }: { ctx: WebPartContext }): ReactNode 
   // 交给输入框（D-092）：手动压缩只从输入框出去——本件不调 client.compact。输入框已有草稿时
   // 宿主不覆盖，这里先看一眼就地提示（先发送或清空）。
   const handOffCompact = (): void => {
+    if (onRequestCompact !== undefined) {
+      // 子会话口径（§3 条 9 续聊 chrome 批）：无命令面——直发子会话 compact 通路
+      setOpen(false);
+      onRequestCompact();
+      return;
+    }
     if ((ctx.composer?.draft ?? "").trim() !== "") {
       setFeedback(ctx.t("context.compactDraftBusy"));
       return;

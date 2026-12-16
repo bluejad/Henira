@@ -22,7 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ComposerInput } from "../composer-input.js";
 import { HeniraSelect } from "../dropdown.js";
 import type { ModelCatalog, WebPartContext } from "../../types.js";
-import { formatTokens } from "../context-usage.js";
+import { ContextUsageButton, formatTokens } from "../context-usage.js";
 import { BrainGlyph } from "../icons.js";
 import { ModelSelect } from "../model-select.js";
 import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph } from "../icons.js";
@@ -490,6 +490,13 @@ export function SubagentSessionView({
               }}
             />
             <div className="henira-composer-bar">
+              {parent !== null ? (
+                <ContextUsageButton
+                  ctx={ctx}
+                  sessionId={runId}
+                  onRequestCompact={compactNow}
+                />
+              ) : null}
               {chromeSelectable ? (
                 <>
                   <ModelSelect
