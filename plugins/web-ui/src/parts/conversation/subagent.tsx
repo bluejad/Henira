@@ -9,15 +9,22 @@
 
 import type {
   NoticeRow,
+  PermissionMode,
+  ReasoningEffort,
+  ReasoningOption,
   SubagentInfo,
   SubagentRow,
   SubagentStatus,
   TokenUsage,
 } from "@henira/protocol";
+import { reasoningCapability, reasoningLevels } from "@henira/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ComposerInput } from "../composer-input.js";
-import type { WebPartContext } from "../../types.js";
+import { HeniraSelect } from "../dropdown.js";
+import type { ModelCatalog, WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
+import { BrainGlyph } from "../icons.js";
+import { ModelSelect } from "../model-select.js";
 import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph } from "../icons.js";
 import { formatWorkDuration } from "./format.js";
 import { SubagentPanelCard } from "./subagent-dispatch.js";
@@ -218,6 +225,91 @@ export function SubagentSessionView({
   const noopCaret = useCallback((): void => {}, []);
   const onDraftText = useCallback((text: string): void => setDraft(text), []);
 
+  // ── 续聊 chrome（§3 条 9 续聊 chrome 批，B 拍板「直接使用同一套」）：模型/思考/权限三席
+  //  + 手动压缩。数据源 = listSubagents 条目（model/effort/permissionMode）+ listModels 目录；
+  //  改选 = 会话级（写子目录 meta，下一 activation 生效——运行中改选不打断在跑回合）。
+  const [catalog, setCatalog] = useState<ModelCatalog>({});
+  const [childPrefs, setChildPrefs] = useState<
+    { model?: string; effort?: ReasoningEffort; permissionMode?: PermissionMode } | undefined
+  >(undefined);
+  useEffect(() => {
+    if (parent === null) return;
+    let alive = true;
+    void ctx.client
+      .listModels?.()
+      .then((c) => {
+        if (alive) setCatalog(c.providers);
+      })
+      .catch(() => {});
+    void ctx.client
+      .listSubagents?.(parent)
+      .then((list) => {
+        if (!alive) return;
+        const me = list.agents.find((a) => a.childSessionId === runId);
+        if (me !== undefined) {
+          setChildPrefs({ model: me.model, effort: me.effort, permissionMode: me.permissionMode });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [ctx, parent, runId]);
+  const chromeSelectable =
+    parent !== null &&
+    ctx.client.selectSubagentModel !== undefined &&
+    ctx.client.selectSubagentPermission !== undefined;
+  const pickModel = useCallback(
+    (next: string): void => {
+      if (parent === null) return;
+      setChildPrefs((prev) => ({ ...prev, model: next }));
+      void ctx.client
+        .selectSubagentModel?.(parent, runId, next)
+        .catch((err: unknown) => setSendError(err instanceof Error ? err.message : String(err)));
+    },
+    [ctx, parent, runId],
+  );
+  const pickEffort = useCallback(
+    (next: ReasoningEffort): void => {
+      if (parent === null) return;
+      setChildPrefs((prev) => ({ ...prev, effort: next }));
+      void ctx.client
+        .selectSubagentModel?.(parent, runId, childPrefs?.model ?? "", next)
+        .catch((err: unknown) => setSendError(err instanceof Error ? err.message : String(err)));
+    },
+    [ctx, parent, runId, childPrefs],
+  );
+  const pickPermission = useCallback(
+    (next: PermissionMode): void => {
+      if (parent === null) return;
+      setChildPrefs((prev) => ({ ...prev, permissionMode: next }));
+      void ctx.client
+        .selectSubagentPermission?.(parent, runId, next)
+        .catch((err: unknown) => setSendError(err instanceof Error ? err.message : String(err)));
+    },
+    [ctx, parent, runId],
+  );
+  const compactNow = useCallback((): void => {
+    if (parent === null) return;
+    void ctx.client
+      .compactSubagent?.(parent, runId)
+      .then((res) => {
+        if (res.state === "rejected") setSendError(res.reason ?? ctx.t("context.compactFailed"));
+      })
+      .catch((err: unknown) => setSendError(err instanceof Error ? err.message : String(err)));
+  }, [ctx, parent, runId]);
+  const childModel = childPrefs?.model ?? "";
+  const childCapability: ReturnType<typeof reasoningCapability> =
+    childModel === "" ? "none" : reasoningCapability(childModel.split("/")[0] ?? "");
+  const childProvider = childModel === "" ? "" : (childModel.split("/")[0] ?? "");
+  const childModelOptions: ReasoningOption[] | undefined = catalog[childProvider]?.models?.find(
+    (m) => m.id === childModel.slice(childProvider.length + 1),
+  )?.reasoningOptions;
+  const childLevels = useMemo(
+    () => reasoningLevels(childCapability, childModelOptions),
+    [childCapability, childModelOptions],
+  );
+
   useEffect(() => {
     if (parent === null || client.readSubagentSnapshot === undefined) return;
     if (ctx.store.has?.(runId) === true) return; // 已装载（tab 切回不重拉）
@@ -398,6 +490,64 @@ export function SubagentSessionView({
               }}
             />
             <div className="henira-composer-bar">
+              {chromeSelectable ? (
+                <>
+                  <ModelSelect
+                    ctx={ctx}
+                    value={childModel}
+                    onChange={pickModel}
+                    ariaLabel={ctx.t("composer.model")}
+                    direction="up"
+                    providers={catalog}
+                  />
+                  {childLevels.length === 0 ? (
+                    <span
+                      className="henira-thinking-select"
+                      data-disabled="true"
+                      title={ctx.t("composer.thinking.none")}
+                    >
+                      <BrainGlyph size={14} />
+                      <span aria-hidden="true">—</span>
+                    </span>
+                  ) : (
+                    <span className="henira-thinking-select">
+                      <BrainGlyph size={14} />
+                      <HeniraSelect
+                        ariaLabel={ctx.t("composer.thinking")}
+                        value={childPrefs?.effort ?? "off"}
+                        direction="up"
+                        options={childLevels.map((level) => ({
+                          value: level,
+                          label: ctx.t(`composer.thinking.${level}`),
+                        }))}
+                        onChange={(next) => {
+                          pickEffort(next as ReasoningEffort);
+                        }}
+                      />
+                    </span>
+                  )}
+                  <HeniraSelect
+                    ariaLabel={ctx.t("composer.permission")}
+                    value={childPrefs?.permissionMode ?? "ask"}
+                    direction="up"
+                    options={[
+                      { value: "ask", label: ctx.t("composer.permission.ask") },
+                      { value: "full", label: ctx.t("composer.permission.full") },
+                    ]}
+                    onChange={(next) => {
+                      pickPermission(next as PermissionMode);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="henira-context-compact-btn"
+                    title={ctx.t("context.compact")}
+                    onClick={compactNow}
+                  >
+                    {ctx.t("context.compact")}
+                  </button>
+                </>
+              ) : null}
               <span className="henira-composer-spacer" />
               {busy && draft.trim() === "" ? (
                 <button

@@ -630,6 +630,86 @@ export function createApp(deps: AppDeps): Hono {
     }
   });
 
+  // 续聊 chrome 批（2026-12-16，§3 条 9 / subagent.md 子会话视图节）：会话级改选三件——
+  // 模型+思考 / 权限模式 / 手动压缩。改选写子目录 meta（下一 activation 生效，运行中不打断）；
+  // 压缩打子 harness 自带的 compaction 件（子会话是同一条共享装配——余量/压缩与主会话同机制）。
+
+  /** runId → 服务件名字（与 messages 路同一把钥匙） */
+  const subagentNameOf = async (c: Context, runId: string): Promise<string | undefined> => {
+    const subagents = await subagentsOf(c);
+    if (subagents === undefined) return undefined;
+    return (
+      subagents.resolveByRunId?.(runId) ??
+      subagents.list().find((agent) => agent.childSessionId === runId)?.name
+    );
+  };
+
+  app.post("/api/sessions/:id/subagents/:runId/model", async (c) => {
+    const runId = c.req.param("runId");
+    const subagents = await subagentsOf(c);
+    if (subagents === undefined) return c.json({ error: "subagents unavailable" }, 404);
+    const name = await subagentNameOf(c, runId);
+    if (name === undefined) return c.json({ error: "subagent not found" }, 404);
+    if (subagents.selectModel === undefined) return c.json({ error: "unsupported" }, 404);
+    const parsed = z
+      .object({
+        modelId: z.string().trim().min(1),
+        reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
+      })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "modelId required" }, 400);
+    try {
+      await subagents.selectModel(name, parsed.data.modelId, parsed.data.reasoningEffort);
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
+    }
+  });
+
+  app.post("/api/sessions/:id/subagents/:runId/permission", async (c) => {
+    const runId = c.req.param("runId");
+    const subagents = await subagentsOf(c);
+    if (subagents === undefined) return c.json({ error: "subagents unavailable" }, 404);
+    const name = await subagentNameOf(c, runId);
+    if (name === undefined) return c.json({ error: "subagent not found" }, 404);
+    if (subagents.selectPermission === undefined) return c.json({ error: "unsupported" }, 404);
+    const parsed = z
+      .object({ permissionMode: z.enum(["ask", "full"]) })
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "permissionMode required" }, 400);
+    try {
+      await subagents.selectPermission(name, parsed.data.permissionMode);
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
+    }
+  });
+
+  // 手动压缩子会话上下文：子会话不是独立挂载条目（活态源 = 注册表 childEntry）——
+  // 直接取子 harness 的 compaction 件，四态响应与主会话同形
+  app.post("/api/sessions/:id/subagents/:runId/compact", async (c) => {
+    const runId = c.req.param("runId");
+    if (!SUBAGENT_RUN_ID_RE.test(runId)) return c.json({ error: "invalid runId" }, 400);
+    const child = deps.registry.childEntry(runId);
+    if (child === undefined) return c.json({ error: "subagent session not mounted" }, 404);
+    const parsed = z
+      .object({ instructions: z.string().optional() })
+      .safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) return c.json({ error: "invalid body" }, 400);
+    let service: CompactionService;
+    try {
+      service = child.ctx.get("compaction");
+    } catch {
+      return c.json({ error: "compaction unavailable" }, 404);
+    }
+    const response = await service.request(
+      parsed.data.instructions !== undefined
+        ? { instructions: parsed.data.instructions }
+        : undefined,
+    );
+    return c.json(response);
+  });
+
   // useResource 数据泵单跳（plugins.md §4 / D-064）：所有权闸（地址 pluginId 必须 = 调用方
   // 插件且该插件声明了此 server，越权 403）在 registry——30s 超时与 200 × 1024 字符截断同层
   app.post("/api/sessions/:id/resource", async (c) => {

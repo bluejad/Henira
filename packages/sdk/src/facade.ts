@@ -22,6 +22,7 @@ import type {
   PromptReceipt,
   QuestionAnswer,
   ReasoningCapability,
+  ReasoningEffort,
   ReasoningOption,
   RegisteredDir,
   ResourceReply,
@@ -214,6 +215,25 @@ export interface HeniraFacade {
   /** 子代理续聊（批 2，subagent.md §5.3）：运行中 = 插话（下一 step 边界进场）；
    *  已结算 = 从子账本恢复开新一轮（占并发槽，槽满抛错） */
   sendSubagentMessage(sessionId: string, runId: string, text: string): Promise<{ ok: boolean }>;
+  /** 会话级改选子会话模型+思考档（下一 activation 生效；§3 条 9 续聊 chrome 批） */
+  selectSubagentModel(
+    sessionId: string,
+    runId: string,
+    modelId: string,
+    effort?: ReasoningEffort,
+  ): Promise<{ ok: boolean }>;
+  /** 会话级改选子会话权限模式（下一 activation 放行快照宽严；审批永不问不变） */
+  selectSubagentPermission(
+    sessionId: string,
+    runId: string,
+    mode: PermissionMode,
+  ): Promise<{ ok: boolean }>;
+  /** 手动压缩子会话上下文（四态响应与主会话 compact 同形） */
+  compactSubagent(
+    sessionId: string,
+    runId: string,
+    instructions?: string,
+  ): Promise<{ state: "queued" | "accepted" | "skipped" | "rejected"; reason?: string }>;
   /** 设置读（settings.json；凭据永不出现，D-030） */
   getSettings(): Promise<SettingsData>;
   /** 设置写（程序写；data-directory §2.3） */

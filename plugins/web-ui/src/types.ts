@@ -220,6 +220,25 @@ export interface HeniraClientLike {
   interruptSubagent?(sessionId: string, runId: string): Promise<{ ok: boolean }>;
   /** 子代理续聊（可选，M5 批 2：运行中插话 / 已结算恢复新一轮；缺方法 = 子会话不渲染输入框） */
   sendSubagentMessage?(sessionId: string, runId: string, text: string): Promise<{ ok: boolean }>;
+  /** 会话级改选子会话模型+思考档（可选，§3 条 9 续聊 chrome 批；缺方法 = 子会话座位置灰） */
+  selectSubagentModel?(
+    sessionId: string,
+    runId: string,
+    modelId: string,
+    effort?: ReasoningEffort,
+  ): Promise<{ ok: boolean }>;
+  /** 会话级改选子会话权限模式（可选；下一 activation 放行快照宽严，审批永不问不变） */
+  selectSubagentPermission?(
+    sessionId: string,
+    runId: string,
+    mode: PermissionMode,
+  ): Promise<{ ok: boolean }>;
+  /** 手动压缩子会话上下文（可选；四态响应与主会话 compact 同形） */
+  compactSubagent?(
+    sessionId: string,
+    runId: string,
+    instructions?: string,
+  ): Promise<{ state: "queued" | "accepted" | "skipped" | "rejected"; reason?: string }>;
   /** 插件清单（可选——设置弹窗插件页数据源；批 C：状态 enabled≠loaded + 指纹；C5 起 mcp 槽信息） */
   listPlugins?(): Promise<{
     plugins: Array<{

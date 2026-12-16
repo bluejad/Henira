@@ -1936,6 +1936,56 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return subagents.message(info.name, text);
     },
 
+    async selectSubagentModel(sessionId, runId, modelId, effort) {
+      const session = requireSession(sessions, sessionId);
+      let subagents: SubagentService;
+      try {
+        subagents = session.ctx.get("subagents");
+      } catch {
+        throw new Error("subagents unavailable (plugin-subagent not installed)");
+      }
+      if (subagents.selectModel === undefined) {
+        throw new Error("selectModel unsupported (old plugin-subagent)");
+      }
+      const info = subagents
+        .list()
+        .find((agent: { childSessionId: string }) => agent.childSessionId === runId);
+      if (info === undefined) throw new Error(`subagent not found: ${runId}`);
+      await subagents.selectModel(info.name, modelId, effort);
+      return { ok: true };
+    },
+
+    async selectSubagentPermission(sessionId, runId, mode) {
+      const session = requireSession(sessions, sessionId);
+      let subagents: SubagentService;
+      try {
+        subagents = session.ctx.get("subagents");
+      } catch {
+        throw new Error("subagents unavailable (plugin-subagent not installed)");
+      }
+      if (subagents.selectPermission === undefined) {
+        throw new Error("selectPermission unsupported (old plugin-subagent)");
+      }
+      const info = subagents
+        .list()
+        .find((agent: { childSessionId: string }) => agent.childSessionId === runId);
+      if (info === undefined) throw new Error(`subagent not found: ${runId}`);
+      await subagents.selectPermission(info.name, mode);
+      return { ok: true };
+    },
+
+    async compactSubagent(sessionId, runId, instructions) {
+      const child = children.get(runId)?.session;
+      if (child === undefined) throw new Error(`subagent session not mounted: ${runId}`);
+      let service: CompactionService;
+      try {
+        service = child.ctx.get("compaction");
+      } catch {
+        throw new Error("compaction unavailable");
+      }
+      return service.request(instructions !== undefined ? { instructions } : undefined);
+    },
+
     async listDirs() {
       return dirs.list();
     },

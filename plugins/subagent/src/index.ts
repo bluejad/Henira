@@ -39,6 +39,8 @@ import {
   type SubagentSnapshot,
   type SubagentStatus,
   type TokenUsage,
+  type PermissionMode,
+  type ReasoningEffort,
 } from "@henira/protocol";
 import { collapseKinds, discoverKinds } from "./agents.js";
 import { childOutcomeFromLedger, readChildLedger, truncateReport, wrapNotice } from "./report.js";
@@ -81,6 +83,10 @@ interface BookEntry {
   description: string;
   runId: string;
   model: string;
+  /** 续聊思考档（会话级改选；缺省沿 activation 快照口径——2026-12-16 续聊 chrome 批） */
+  effort?: ReasoningEffort;
+  /** 续聊权限模式（会话级改选；下一 activation 放行快照宽严——审批永不问不变） */
+  permissionMode?: PermissionMode;
   status: SubagentStatus;
   stoppedBy?: "user" | "model" | "system";
   callId: string;
@@ -133,6 +139,8 @@ interface ChildMeta {
   description: string;
   runId: string;
   model: string;
+  effort?: ReasoningEffort;
+  permissionMode?: PermissionMode;
   status: SubagentStatus;
   stoppedBy?: string;
   settleId?: string;
@@ -520,6 +528,8 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           description: entry.description,
           runId: entry.runId,
           model: entry.model,
+          ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
+          ...(entry.permissionMode !== undefined ? { permissionMode: entry.permissionMode } : {}),
           status: entry.status,
           ...(entry.stoppedBy !== undefined ? { stoppedBy: entry.stoppedBy } : {}),
           ...(entry.settleId !== undefined ? { settleId: entry.settleId } : {}),
@@ -535,6 +545,23 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             `meta write failed for ${entry.name}: ${err instanceof Error ? err.message : String(err)}`,
           ),
         );
+      };
+
+      /** 选择三件套从 meta 回灌（六次 chrome 批）：父账本无此域（选择发生在 start 之后），
+       *  meta.json 是唯一持久处——重启恢复 / 首次改选前调用，幂等 */
+      const hydrateSelection = async (entry: BookEntry): Promise<void> => {
+        if (entry.effort !== undefined && entry.permissionMode !== undefined) return;
+        try {
+          const raw = await fs.readFile(path.join(childDirOf(entry.runId), "meta.json"), "utf8");
+          const meta = JSON.parse(raw) as ChildMeta;
+          if (entry.model === "" && meta.model !== "") entry.model = meta.model;
+          if (meta.effort !== undefined && entry.effort === undefined) entry.effort = meta.effort;
+          if (meta.permissionMode !== undefined && entry.permissionMode === undefined) {
+            entry.permissionMode = meta.permissionMode;
+          }
+        } catch {
+          // 无 meta / 读不了：维持现状（选择缺省沿 activation 口径）
+        }
       };
 
       const appendSettled = async (
@@ -907,7 +934,12 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           entry.handle = fresh;
         }
         const snapshot = await options.promptOptions();
-        entry.snapshot = { ...snapshot, modelId: entry.model };
+        entry.snapshot = {
+          ...snapshot,
+          modelId: entry.model,
+          ...(entry.effort !== undefined ? { reasoningEffort: entry.effort } : {}),
+          ...(entry.permissionMode !== undefined ? { permissionMode: entry.permissionMode } : {}),
+        };
         const prompt = promptOverride ?? entry.prompt ?? "";
         entry.prompt = undefined;
         entry.stallLevel = 0;
@@ -1029,6 +1061,8 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               status: entry.status,
               childSessionId: entry.runId,
               ...(entry.model !== "" ? { model: entry.model } : {}),
+              ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
+              ...(entry.permissionMode !== undefined ? { permissionMode: entry.permissionMode } : {}),
               ...(entry.usage !== undefined ? { usage: entry.usage } : {}),
               startedAt: entry.startedAt,
               ...(entry.endedAt !== undefined ? { endedAt: entry.endedAt } : {}),
@@ -1281,6 +1315,9 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             releaseResume = resolve;
           });
           try {
+            // 选择回灌在串行化窗口内（六次 chrome 批）：await 不得落在窗口建立之前，
+            // 否则并发第二条消息读到 resuming=undefined 各开各的 activation（测试实锚）
+            await hydrateSelection(entry);
             if (disposing || stopped) {
               throw new Error(`session is shutting down; cannot resume ${name}`);
             }
@@ -1337,6 +1374,22 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             releaseResume();
             entry.resuming = undefined;
           }
+        },
+        selectModel: async (name, modelId, effort) => {
+          const entry = book.get(name);
+          if (entry === undefined) throw new Error(`unknown subagent "${name}"`);
+          await hydrateSelection(entry);
+          const resolved = await config.model(modelId);
+          entry.model = `${resolved.provider}/${resolved.model}`;
+          if (effort !== undefined) entry.effort = effort;
+          await writeMeta(entry); // 运行中改选不打断在跑回合——下一 activation 生效
+        },
+        selectPermission: async (name, mode) => {
+          const entry = book.get(name);
+          if (entry === undefined) throw new Error(`unknown subagent "${name}"`);
+          await hydrateSelection(entry);
+          entry.permissionMode = mode;
+          await writeMeta(entry); // 下一 activation 的放行快照口径（审批永不问不变）
         },
         familyUsage: () => {
           let total: TokenUsage = {};

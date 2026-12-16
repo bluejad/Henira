@@ -601,6 +601,30 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       );
     },
 
+    async selectSubagentModel(sessionId, runId, modelId, effort) {
+      return requestJson<{ ok: boolean }>(
+        `/api/sessions/${sessionId}/subagents/${runId}/model`,
+        { method: "POST", body: JSON.stringify({ modelId, reasoningEffort: effort }) },
+      );
+    },
+
+    async selectSubagentPermission(sessionId, runId, mode) {
+      return requestJson<{ ok: boolean }>(
+        `/api/sessions/${sessionId}/subagents/${runId}/permission`,
+        { method: "POST", body: JSON.stringify({ permissionMode: mode }) },
+      );
+    },
+
+    async compactSubagent(sessionId, runId, instructions) {
+      return requestJson<{
+        state: "queued" | "accepted" | "skipped" | "rejected";
+        reason?: string;
+      }>(`/api/sessions/${sessionId}/subagents/${runId}/compact`, {
+        method: "POST",
+        body: JSON.stringify({ instructions }),
+      });
+    },
+
     async *events() {
       // 断档不猜（客户端纪律）：lastSeq 按会话跟踪；跳号 → 回拉快照换发，消费端永不猜中间态
       const lastSeq = new Map<string, number>();

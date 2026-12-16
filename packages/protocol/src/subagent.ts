@@ -83,6 +83,10 @@ export interface SubagentInfo {
   childSessionId: string;
   /** 解析后的模型 `provider/model` */
   model?: string;
+  /** 续聊思考档（会话级改选；缺省沿父会话口径——2026-12-16 续聊 chrome 批） */
+  effort?: ReasoningEffort;
+  /** 续聊权限模式（会话级改选；改变下一 activation 的放行快照宽严——审批仍永不问） */
+  permissionMode?: PermissionMode;
   usage?: TokenUsage;
   startedAt?: number;
   endedAt?: number;
@@ -254,6 +258,12 @@ export interface SubagentService {
    *  进场）；排队中 = 追加到任务正文；已结算 = 从子账本恢复子 Agent 开新一轮（占并发槽，
    *  槽满抛错）。名字不存在抛错 */
   message(name: string, text: string): Promise<{ ok: true }>;
+  /** 会话级改选模型+思考档（2026-12-16 续聊 chrome 批，subagent.md 子会话视图节）：
+   *  写 meta + 名册条目，下一 activation 生效（运行中改选不打断在跑回合）；续聊沿用。
+   *  可选——旧服务件缺 = REST 404（客户端置灰） */
+  selectModel?(name: string, modelId: string, effort?: ReasoningEffort): Promise<void>;
+  /** 会话级改选权限模式（下一 activation 的放行快照宽严；审批永不问语义不变）。可选同上 */
+  selectPermission?(name: string, mode: PermissionMode): Promise<void>;
   /** 父会话树的 usage 汇总（subagent.md §11：父 UI 可汇总，父 token 预算不吸收） */
   familyUsage(): TokenUsage;
   /** 让出回合等待输入（wait_agent 语义）：队列里出现任一下一 step 边界会进场的条目

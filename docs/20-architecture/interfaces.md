@@ -841,6 +841,9 @@ interface ShellService {
 | `GET /api/sessions/:id/subagents/:runId/rows?before=&limit=` | 子会话行翻页（`sliceRowsPage` 同参语义）                                                  |
 | `POST /api/sessions/:id/subagents/:runId/interrupt`          | 停止（= interrupt_agent，stoppedBy=user；已结算 no-op）                                   |
 | `POST /api/sessions/:id/subagents/:runId/messages {text}`    | 续聊（`facade.sendSubagentMessage`）：运行中插话 / 已结算恢复新一轮；409 = 槽满或恢复失败 |
+| `POST /api/sessions/:id/subagents/:runId/model {modelId, reasoningEffort?}` | 会话级改选模型+思考档（2026-12-16 续聊 chrome 批）：写子目录 meta + 名册，下一 activation 生效（运行中不打断）；旧服务件缺方法 = 404 |
+| `POST /api/sessions/:id/subagents/:runId/permission {permissionMode}` | 会话级改选权限模式：下一 activation 的放行快照宽严（审批永不问语义不变）；`SubagentInfo` 增 `effort?` / `permissionMode?` 投影 |
+| `POST /api/sessions/:id/subagents/:runId/compact {instructions?}` | 手动压缩子会话上下文：子会话不是独立挂载条目——注册表 `childEntry(runId)` 取子 harness 自带的 compaction 件，四态响应与主会话同形 |
 
 ## goal（官方插件；对外形状 = GoalService，D-099；定稿 2026-12-14，goal.md v1.1 同批）
 
