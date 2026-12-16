@@ -450,6 +450,9 @@ interface QueuedPrompt {
   modelId?: string; // 覆盖随条目持久化（queue.json；冲刷按原选择开新回合）
   reasoningEffort?: ReasoningEffort;
   permissionMode?: PermissionMode; // D-080 同上
+  /** 展示/模型面分离（commands 三次修订）：条目级合成文本——冲刷开回合时落
+   *  user/message.modelText（content 恒存用户原文；derive 组装优先生效） */
+  modelText?: string;
   instructions?: string; // compact 项的用户说明（≤2000 码点，consumed by compaction worker）
 }
 
@@ -465,7 +468,7 @@ type LoopEvent =
   | { type: "error"; message: string };
 
 interface LoopService {
-  run(prompt: string, signal?: AbortSignal): AsyncIterable<LoopEvent>; // 开启一回合并流出事件
+  run(prompt: string, signal?: AbortSignal, opts?: PromptOptions & { source?: string }): AsyncIterable<LoopEvent>; // 开启一回合并流出事件（opts 含 modelText 等——与 send 同参，commands 三次修订）
   send(prompt: string, opts?: {
     steer?: boolean;
     /** 展示/模型面分离（commands 三次修订 2026-12-16）：账本 `user/message.content` = 展示文本
@@ -1089,7 +1092,7 @@ GET  /api/sessions                                      → SessionSummary[] // 
 DELETE /api/sessions/:id                                → { ok: true }     // busy → 409 { code: "session_busy" }；删账本目录整棵（data-directory §7）；id 形态闸收两种：`s-<slug>-<6hex>`（create）与 UUID（fork 子会话）——2026-11-27 前闸只认前者，fork 会话删不掉（404）
 GET  /api/sessions/:id/snapshot                         → SessionSnapshot（初始渲染与断档重拉共用一出口；长会话 = 尾窗 60——ZCode snapshotTailWindowRows 同档；title 随快照下发——R188）
 GET  /api/sessions/:id/rows?before=&limit=              → RowsPage        // 行翻页（长会话历史：before = rowSeq 排他游标、页首补齐到轮边界、limit 钳 200——D-061）
-POST /api/sessions/:id/prompt               { text, steer?, modelId?, reasoningEffort?, permissionMode? }  → { queued: boolean; id: string | null }  // D-045 单口：闲直跑 / 忙入队（id = 排队条目）；steer=true 忙时直插（E1 发送模式 Ctrl+Enter）；模型/思考/权限按次覆盖（每次提问绑定，骨架批 + D-080；permissionMode 词表外 400）
+POST /api/sessions/:id/prompt               { text, steer?, modelId?, reasoningEffort?, permissionMode?, modelText? }  → { queued: boolean; id: string | null }  // D-045 单口：闲直跑 / 忙入队（id = 排队条目）；steer=true 忙时直插（E1 发送模式 Ctrl+Enter）；模型/思考/权限按次覆盖（每次提问绑定，骨架批 + D-080；permissionMode 词表外 400）；modelText = 展示/模型面分离合成文本（commands 三次修订：content 存原文、合成入模）
 POST /api/sessions/:id/steer                { entryId } → { ok: boolean }                         // 排队条目"立即发送"升格
 DELETE /api/sessions/:id/queue/:entryId     → { ok } | 404                                        // 排队条目删除（E1 排队卡行级操作）
 POST /api/sessions/:id/queue/resume                     → { ok: boolean }                         // 恢复中断冻结的队列冲刷（取队头开新回合；无事可做 ok:false）

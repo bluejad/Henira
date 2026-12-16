@@ -1086,4 +1086,158 @@ describe("subagent server integration（M5 批 1）", () => {
       await close();
     }
   }, 30000);
+
+  it("K: 子会话权限允许区——GET/撤销读子账本：delegation 规则可见、撤销落子账本、父不受影响", async () => {
+    // 口径（2026-12-16 拍板「子会话 permissions 读子自己的账本」）：键解析 = 顶层 get →
+    // childEntry 在订子会话 → 都没有再 attach（顶层语义不变）。挂载中的子会话：GET 快照的
+    // session.rules 来自子账本（含派发时从父种子的 delegation 规则）；POST revoke 往子账本
+    // 追加 approval/revoked{scope:"session"}，再 GET 对应规则消失；父允许区不受子撤销影响。
+    // 未挂载（已结算摘除）的子会话缺席——审批视图要装配态，404 由客户端允许区优雅降级，
+    // 子 id 绝不误 attach 成顶层会话。
+    const dataDir = path.join(root, "data-k");
+    const cwd = path.join(root, "proj-k");
+    await fs.mkdir(cwd, { recursive: true });
+    // 规则级种子：命令类工具的 scope:"session" 允许落 rule（R198 粒度——折叠进
+    // session.rules 而非 tools），允许区断言得以写清匹配字段
+    const seededRule = {
+      match: { tool: "bash", commandExact: "echo seeded-ok" },
+      decision: "allow" as const,
+    };
+    let parentSessionId = "";
+    // 第一程：只建会话（写 header），随后停机做账本手术（E 景同款）
+    {
+      const { base, close } = await makeServerAt(dataDir, []);
+      parentSessionId = await createSession(base, cwd);
+      await close();
+    }
+    const parentDir = path.join(dataDir, "projects", projectKey(cwd), "sessions", parentSessionId);
+    const lines = (await fs.readFile(path.join(parentDir, SESSION_LOG_FILE), "utf8"))
+      .split("\n")
+      .filter((line) => line.trim() !== "");
+    // 第一程只建了会话（账本仅有 header 行）——seq 从 0 起算
+    const lastSeq = (() => {
+      const last = JSON.parse(lines[lines.length - 1] as string) as { seq?: number };
+      return typeof last.seq === "number" ? last.seq : 0;
+    })();
+    // 父会话曾点过「本会话允许此命令」（asked + decided{scope:"session", rule} 审计对）
+    const seedEvents = [
+      {
+        type: "approval/asked",
+        seq: lastSeq + 1,
+        time: Date.now(),
+        data: {
+          turn: "t-old",
+          step: 1,
+          requestId: "seed-1",
+          callId: "seed-call-1", // 现行 schema 必带（读路 data 形状闸，2026-12-15 修复批 #2）
+          tool: "bash",
+          argsDigest: "{}",
+        },
+      },
+      {
+        type: "approval/decided",
+        seq: lastSeq + 2,
+        time: Date.now(),
+        data: {
+          turn: "t-old",
+          step: 1,
+          requestId: "seed-1",
+          decision: "allowed-once",
+          scope: "session",
+          rule: seededRule,
+        },
+      },
+    ];
+    await fs.appendFile(
+      path.join(parentDir, SESSION_LOG_FILE),
+      `${seedEvents.map((event) => JSON.stringify(event)).join("\n")}\n`,
+      "utf8",
+    );
+
+    // 第二程：派发子代理并挂住（B 景同款 hang route——子保持 running、childEntry 在订）
+    const { server, base, close } = await makeServerAt(dataDir, [
+      hangChildRoute("slow", "take forever"),
+    ]);
+    try {
+      await prompt(base, parentSessionId, "go");
+      await waitFor(async () => (await listSubagents(base, parentSessionId))[0]?.status === "running");
+      const runId = (await listSubagents(base, parentSessionId))[0]?.childSessionId as string;
+      expect(server.registry.childEntry(runId)).toBeDefined(); // 在订确认（J 景同款活态源）
+
+      type PermSnapshot = {
+        session: {
+          rules: Array<{ match: { tool: string; commandExact?: string }; decision: string }>;
+          tools: string[];
+        };
+        project: unknown[];
+        global: unknown[];
+      };
+
+      // ── GET 子会话允许区：读子账本，delegation 种的规则折叠可见 ──
+      const childRes = await fetch(`${base}/api/sessions/${runId}/permissions`);
+      expect(childRes.status).toBe(200);
+      const childSnap = (await childRes.json()) as PermSnapshot;
+      expect(childSnap.session.rules).toHaveLength(1);
+      expect(childSnap.session.rules[0]).toEqual({
+        match: { tool: "bash", commandExact: "echo seeded-ok" },
+        decision: "allow",
+      });
+      expect(childSnap.session.tools).toEqual([]); // 父只种了规则级 → 工具级桶空
+      expect(childSnap.project).toEqual([]);
+      expect(childSnap.global).toEqual([]);
+      // 子账本直读对照（E 景读法）：GET 折叠的就是这份账本——种子带 source:"delegation"
+      const childEvents = await ledger(path.join(parentDir, "subagents", runId));
+      const seeds = childEvents.filter(
+        (event) => event.type === "approval/decided" && event.data.source === "delegation",
+      );
+      expect(seeds).toHaveLength(1);
+      expect(seeds[0]?.data).toMatchObject({
+        decision: "allowed-once",
+        scope: "session",
+        turn: "spawn",
+        rule: seededRule,
+      });
+
+      // ── POST 撤销（空 body = 清空）：往子账本追加 approval/revoked{scope:"session"} ──
+      const revokeRes = await fetch(`${base}/api/sessions/${runId}/permissions/session/revoke`, {
+        method: "POST",
+      });
+      expect(revokeRes.status).toBe(200);
+      expect(((await revokeRes.json()) as { ok: boolean }).ok).toBe(true);
+      // 再 GET：子允许区已空
+      const childAfter = (await (
+        await fetch(`${base}/api/sessions/${runId}/permissions`)
+      ).json()) as PermSnapshot;
+      expect(childAfter.session).toEqual({ rules: [], tools: [] });
+      // 撤销审计落在子账本：revoked{scope:"session"}，空 body = 无 tool/rule 键
+      const childAfterEvents = await ledger(path.join(parentDir, "subagents", runId));
+      const revokes = childAfterEvents.filter((event) => event.type === "approval/revoked");
+      expect(revokes).toHaveLength(1);
+      expect(revokes[0]?.data).toEqual({ scope: "session" });
+
+      // ── 父允许区不受影响：父的规则仍在、父账本无 revoked（撤销只落子账本）──
+      const parentSnap = (await (
+        await fetch(`${base}/api/sessions/${parentSessionId}/permissions`)
+      ).json()) as PermSnapshot;
+      expect(parentSnap.session).toEqual({
+        rules: [{ match: { tool: "bash", commandExact: "echo seeded-ok" }, decision: "allow" }],
+        tools: [],
+      });
+      expect((await ledger(parentDir)).some((event) => event.type === "approval/revoked")).toBe(
+        false,
+      );
+
+      // ── 未挂载子会话缺席：结算摘除后 runId 打允许区 404（不误 attach 成顶层会话）──
+      const interruptRes = await fetch(
+        `${base}/api/sessions/${parentSessionId}/subagents/${runId}/interrupt`,
+        { method: "POST" },
+      );
+      expect(((await interruptRes.json()) as { ok: boolean }).ok).toBe(true);
+      await waitFor(async () => (await listSubagents(base, parentSessionId))[0]?.status === "cancelled");
+      await waitFor(async () => server.registry.childEntry(runId) === undefined);
+      expect((await fetch(`${base}/api/sessions/${runId}/permissions`)).status).toBe(404);
+    } finally {
+      await close();
+    }
+  }, 30000);
 });

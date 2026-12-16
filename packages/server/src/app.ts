@@ -850,9 +850,14 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   // ── 权限规则视图（R198）：会话级 = 账本折叠，项目/全局 = 配置文件——权限菜单撤销入口的
-  // 数据源（无独立可变状态，P1 对偶）──
+  // 数据源（无独立可变状态，P1 对偶）。键解析含子会话（2026-12-16 拍板「读子自己的账本」）：
+  // 顶层 get/attach 照旧；runId → childEntry 在订子会话（允许区/撤销落子账本——delegation
+  // 种子 + 子会话自己的 decided）；未挂载已结算子会话缺席（审批视图要装配态，404 由客户端
+  // 允许区优雅降级）──
   app.get("/api/sessions/:id/permissions", async (c) => {
-    const entry = await requireEntry(c, deps);
+    const entry =
+      deps.registry.get(c.req.param("id")) ?? deps.registry.childEntry(c.req.param("id")) ??
+      (await requireEntry(c, deps));
     if (entry === undefined) return c.json({ error: "session not found" }, 404);
     const allowance = sessionAllowance(entry.ctx.get("session").events());
     const config = entry.ctx.get("config");
@@ -867,7 +872,10 @@ export function createApp(deps: AppDeps): Hono {
   // ── 撤销本会话允许（R198/R199）：撤销是设置动作不是审批记录——可发生在回合之外（store 闸豁免）。
   // body 缺省/{} = 清空；{tool} = 该工具（含其命令规则）；{rule} = 精确一条；二者互斥。──
   app.post("/api/sessions/:id/permissions/session/revoke", async (c) => {
-    const entry = await requireEntry(c, deps);
+    // 键解析同 GET（子会话拍板「读子自己的账本」）：撤销落子账本
+    const entry =
+      deps.registry.get(c.req.param("id")) ?? deps.registry.childEntry(c.req.param("id")) ??
+      (await requireEntry(c, deps));
     if (entry === undefined) return c.json({ error: "session not found" }, 404);
     const text = await c.req.text().catch(() => "");
     let body: unknown = {};

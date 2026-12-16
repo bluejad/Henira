@@ -97,8 +97,60 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     await expect
       .poll(() => posts.join(" "))
       .toContain("Deploy the demo service to staging.");
+    // 展示/模型面分离（整体审查批锁）：text = 用户原文、modelText = 合成文——两字段分别断言
+    const bodies = posts.map((p) => JSON.parse(p) as { text?: string; modelText?: string });
+    const lastBody = bodies[bodies.length - 1];
+    expect(lastBody?.text).toBe("/deploy staging");
+    expect(lastBody?.modelText).toBe("Deploy the demo service to staging.");
+    // 界面用户行显示原文（非合成文本）
+    await expect(page.getByText("/deploy staging").first()).toBeVisible();
     await expect(page.getByText("mock reply")).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: "artifacts/commands-expanded-turn.png" });
+  } finally {
+    await stop();
+  }
+});
+
+// fixme（50-open ②余项，2026-12-16 e2e 立案）：中段词段触发在真浏览器不开菜单
+// （fill/insertText/type 三种输入光标均在尾仍不弹——jsdom 直喂 caret 的锁全绿 =
+// 假绿实锤）。排查面 = ComposerInput onText 的 caret 派发链 / selectionchange 监听。
+// 修复后去 fixme 转正式用例（断言已备好）。
+test.fixme("inline slash segment mid-text: menu opens, expands in place, faces split (criteria 5/6)", async ({
+  page,
+}) => {
+  const { server, stop } = await startServerWithCommands();
+  try {
+    await page.goto(server.url);
+    const area = page.getByTestId("composer-input");
+    await expect(area).toBeVisible({ timeout: 20_000 });
+    const posts: string[] = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST" && req.url().endsWith("/prompt")) {
+        posts.push(req.postData() ?? "");
+      }
+    });
+    // 词段触发（三次修订）：命令不在草稿开头也弹菜单——insertText 逐字入（fill 后光标
+    // 不在词段尾，词段探测依光标——活体差异）
+    await area.click();
+    await page.keyboard.type("帮我 /deploy staging");
+    await expect(page.locator(MENU)).toBeVisible();
+    await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
+    await area.press("Enter"); // 完整名+参数 = 放行提交
+    await expect(area).toHaveText("");
+    // 分面：text = 原文整句（含前缀），modelText = 内联展开合成
+    await expect
+      .poll(() =>
+        posts
+          .map((p) => {
+            const body = JSON.parse(p) as { text?: string; modelText?: string };
+            return `${body.text ?? ""}\u241e${body.modelText ?? ""}`;
+          })
+          .join("\n"),
+      )
+      .toContain("帮我 /deploy staging\u241eDeploy the demo service to staging.");
+    await expect(page.getByText("帮我 /deploy staging").first()).toBeVisible();
+    await expect(page.getByText("mock reply")).toBeVisible({ timeout: 30_000 });
+    await page.screenshot({ path: "artifacts/commands-inline-expand.png" });
   } finally {
     await stop();
   }

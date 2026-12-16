@@ -78,7 +78,9 @@ export function ContextUsageButton(props: {
   ctx: WebPartContext;
   /** 会话作用域（缺省 ctx.sessionId；子会话视图传 runId——子会话投影与主会话同机制） */
   readonly sessionId?: string;
-  /** 直发压缩（子会话无命令面——绕开输入框 prefill，直接打子会话 compact 通路） */
+  /** 直发压缩（子会话口径）：主会话走输入框 prefill /compact（D-092）；子会话输入面虽有
+   *  命令面（commands.md §3 七次修订，/compact 特判同款），圆环面板仍直发子会话压缩通路
+   *  ——面板是「立即压」的意图，不经输入框折返 */
   readonly onRequestCompact?: () => void;
 }): ReactNode {
   const { ctx, sessionId: scopedId, onRequestCompact } = props;
