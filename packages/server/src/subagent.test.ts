@@ -1160,7 +1160,9 @@ describe("subagent server integration（M5 批 1）", () => {
     ]);
     try {
       await prompt(base, parentSessionId, "go");
-      await waitFor(async () => (await listSubagents(base, parentSessionId))[0]?.status === "running");
+      await waitFor(
+        async () => (await listSubagents(base, parentSessionId))[0]?.status === "running",
+      );
       const runId = (await listSubagents(base, parentSessionId))[0]?.childSessionId as string;
       expect(server.registry.childEntry(runId)).toBeDefined(); // 在订确认（J 景同款活态源）
 
@@ -1233,7 +1235,9 @@ describe("subagent server integration（M5 批 1）", () => {
         { method: "POST" },
       );
       expect(((await interruptRes.json()) as { ok: boolean }).ok).toBe(true);
-      await waitFor(async () => (await listSubagents(base, parentSessionId))[0]?.status === "cancelled");
+      await waitFor(
+        async () => (await listSubagents(base, parentSessionId))[0]?.status === "cancelled",
+      );
       await waitFor(async () => server.registry.childEntry(runId) === undefined);
       expect((await fetch(`${base}/api/sessions/${runId}/permissions`)).status).toBe(404);
     } finally {
