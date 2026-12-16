@@ -202,7 +202,12 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
           placeholder={placeholder}
           onChange={(e) => {
             api.setDraft(e.target.value); // 本地态 + 宿主合并防抖落盘（D-063）
+            api.setCaret(e.target.selectionStart); // 词段触发面依光标解析（commands.md §3.1）
             autoGrow(e.target);
+          }}
+          onSelect={(e) => {
+            // 方向键移动 / 鼠标点选光标也走词段解析（React onSelect 覆盖选择变化）
+            api.setCaret(e.currentTarget.selectionStart);
           }}
           onKeyDown={onKeyDown}
         />

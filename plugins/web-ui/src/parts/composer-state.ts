@@ -25,18 +25,10 @@ import type {
   SettingsSection,
   WebPartContext,
 } from "../types.js";
+import { activeSlashSegment, composeExpandedMessage, parseSlashTokens } from "./slash-tokens.js";
 
 const EMPTY_ROWS: readonly Row[] = [];
 const EMPTY_CATALOG: ModelCatalog = {};
-
-/** 命令首词识别（commands.md §3；与 parseCompactCommand 同款正则——通用版，/compact 由
- *  parseCompactCommand 先行特判）。返回 undefined = 首 `/` 不在整条输入开头（正文里的
- *  /xxx 不是命令）。 */
-export function parseCommandInvocation(text: string): { name: string; args: string } | undefined {
-  const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
-  if (match?.[1] === undefined) return undefined;
-  return { name: match[1].toLowerCase(), args: match[2]?.trim() ?? "" };
-}
 
 /** action 命令 → 宿主门面硬表（commands.md §5；v1 仅 /plugin → openSettings("plugins")。
  *  openSettings 挂 WebPartContext 直属（官方 web 宿主 host.ts 组装）；缺席宿主 =
@@ -373,10 +365,14 @@ export function useComposerRuntime(
   // actionFace 身份必须稳定（useMemo）：内联调用每渲染新闭包 → menuItems memo 每渲染重算
   // → 高亮重置 effect 每渲染触发 = 箭头键死锁在第 0 行（2026-12-16 活体实锚，§3.7）
   const actionFace = useMemo(() => actionCommandFace(ctx), [ctx]);
+  // 光标位置（commands.md §3.1 三次修订：词段触发面依光标解析——任意位置 `/词段` 可弹）
+  const [caret, setCaret] = useState(0);
+  const syncCaret = useCallback((pos: number): void => setCaret(pos), []);
+  const slashSegment = useMemo(() => activeSlashSegment(draft, caret), [draft, caret]);
   const menuItems = useMemo<CommandMenuItem[]>(() => {
     const data = commandCatalog;
     if (data === null) return [];
-    const query = draft.startsWith("/") ? draft.slice(1).trimStart() : "";
+    const query = slashSegment !== undefined ? slashSegment.query : "";
     const q = query.toLowerCase();
     const firstToken = q.split(/\s/)[0] ?? "";
     const items: CommandMenuItem[] = [];
@@ -406,7 +402,7 @@ export function useComposerRuntime(
       items.push({ kind: "skill", name: skill.name, description });
     }
     return items;
-  }, [commandCatalog, draft, actionFace]);
+  }, [commandCatalog, draft, slashSegment, actionFace]);
   // Esc/点外否决位（盲审 P1-2）：closeMenu 只否决本次起手，**草稿一字不动**（设计 §3.3
   // 「草稿不动」——原实现清掉整条草稿 = 用户输入丢失）；draft 离开 / 起手（或切会话）时复位
   const [menuDismissed, setMenuDismissed] = useState(false);
@@ -418,7 +414,7 @@ export function useComposerRuntime(
   useEffect(() => {
     setMenuDismissed(false);
   }, [ctx.sessionId]);
-  const menuOpen = draft.startsWith("/") && commandCatalog !== null && !menuDismissed;
+  const menuOpen = slashSegment !== undefined && commandCatalog !== null && !menuDismissed;
   const [highlight, setHighlight] = useState(0);
   useEffect(() => {
     setHighlight(0); // 过滤变化 → 高亮回第一行
@@ -438,26 +434,34 @@ export function useComposerRuntime(
     // 整条草稿 = 用户输入丢失）；草稿保持，菜单不再弹，draft 离开 / 起手或切会话时复位
     setMenuDismissed(true);
   }, []);
+  /** 段替换回填（commands.md §3.4 三次修订）：以 replacement 替换光标处 `/词段`，光标两侧
+   *  文字保留（[dsh] TokenSpan 消费同构）；草稿读 DOM 真源、光标随回填落位。 */
+  const applySegmentBackfill = useCallback(
+    (replacement: string): void => {
+      const el = inputRef.current;
+      const source = el?.value ?? draft;
+      const caretNow = el?.selectionStart ?? caret;
+      const seg = activeSlashSegment(source, caretNow) ?? slashSegment;
+      const start = seg?.start ?? 0;
+      const end = seg?.end ?? source.length;
+      const next = source.slice(0, start) + replacement + source.slice(end);
+      const caretNext = start + replacement.length;
+      setDraftState(next);
+      ctx.updateUiState?.({ draft: next });
+      setCaret(caretNext);
+      requestAnimationFrame(() => el?.setSelectionRange(caretNext, caretNext));
+    },
+    [draft, caret, slashSegment, ctx],
+  );
   /** 按 item 执行选中（鼠标点选走这个——高亮指针属于键盘流，两者共享同一执行体） */
   const acceptItem = useCallback(
     (item: CommandMenuItem): void => {
-      if (item.kind === "skill") {
-        const draft = ctx.t("commandMenu.skillDraft").replace("{name}", item.name);
-        setDraftState(draft);
-        ctx.updateUiState?.({ draft });
-    } else if (item.isAction === true) {
-      // action 与 prompt 同口径回填 `/名 `（commands.md §3.7 修订：菜单选中不直发无例外——
-      // 原实现选中即执行 = Enter 落空直接开设置窗，2026-12-16 项目所有者实测拍板撤销）；
-      // 执行住提交路径单点：草稿完整名再按 Enter / 点发送 → submit 的 action 分支 face()
-      setDraftState(`/${item.name} `);
-      ctx.updateUiState?.({ draft: `/${item.name} ` });
-    } else {
-        setDraftState(`/${item.name} `);
-        ctx.updateUiState?.({ draft: `/${item.name} ` });
-      }
+      // 统一段替换回填（commands.md §3.4 三次修订）：prompt / action / 技能一律 `/名 + 空格`，
+      // 只替换光标处词段、两侧文字保留（[dsh] TokenSpan 消费同构）；技能提示句组装移到提交时。
+      applySegmentBackfill(`/${item.name} `);
       inputRef.current?.focus();
     },
-    [actionFace, ctx],
+    [applySegmentBackfill, ctx],
   );
   const acceptHighlighted = useCallback((): boolean => {
     const item = menuItems[highlight];
@@ -477,10 +481,9 @@ export function useComposerRuntime(
   const completeHighlighted = useCallback((): boolean => {
     const item = menuItems[highlight];
     if (item === undefined || item.kind !== "command") return false;
-    setDraftState(`/${item.name} `);
-    ctx.updateUiState?.({ draft: `/${item.name} ` });
+    applySegmentBackfill(`/${item.name} `);
     return true;
-  }, [menuItems, highlight]);
+  }, [menuItems, highlight, applySegmentBackfill]);
 
   const submit = useCallback(
     (text?: string, opts?: { steer?: boolean }): void => {
@@ -532,24 +535,19 @@ export function useComposerRuntime(
           });
         return;
       }
-      // 首词命令查表（commands.md §3 / D-102，在 /compact 特判之后）：prompt = REST expand
-      // → 展开文本直发（ZCode 提交语义；发送失败恢复原始命令草稿——盲审 P3-5）；action =
-      // 客户端动作立即执行不排队（盲审 P2-5）；未命中 = 照常当消息发。缓存冷 + `/` 起手
-      // → await 强等待（[dsh] ensureReady 同构，盲审 P1-3）。旧宿主（client 缺方法）= 恒未命中。
-      const invocation = parseCommandInvocation(submitted);
+      // 斜杠 token 扫描（commands.md §3 三次修订，触发面同批放宽）：全草稿独立 `/名` token
+      // 查命令表/技能表——prompt 内联替换 / action 执行剔除 / 技能转提示句；未识别原样保留。
+      // 判定 = 形状 + 查表两步（§3 提交 0）。缓存冷 await 强等待（[dsh] ensureReady 同构，
+      // 盲审 P1-3）；目录缺席按未命中口径整条当文本发。旧宿主（缺 expandCommand）= expand
+      // 恒 undefined → prompt token 原样（能力缺席口径不变）。
       const sessionId = ctx.sessionId; // 同步头已判非 null——闭包内收窄（TS）
       const { commands: fetchCommands, expandCommand } = ctx.client;
-      if (invocation !== undefined && fetchCommands !== undefined) {
+      if (fetchCommands !== undefined && parseSlashTokens(submitted).length > 0) {
         void (async (): Promise<void> => {
           if (commandCatalogRef.current === null) await ensureCatalog();
           const data = commandCatalogRef.current;
           if (data === null || sessionId === null) {
-            restoreDraft();
-            return;
-          }
-          const command = data.commands.find((c) => c.name.toLowerCase() === invocation.name);
-          if (command === undefined) {
-            // 未命中当消息发（设计 §3.3）——同步路径继续走 prompt 分支
+            // 目录缺席（拉取失败）：按未命中口径整条当文本发（盲审 P1-3 拉取失败口径）
             clearDraft();
             void ctx.client
               .prompt(sessionId, submitted, {
@@ -563,57 +561,44 @@ export function useComposerRuntime(
               });
             return;
           }
-          if (command.kind === "action") {
-            const face = actionFace(command.name);
-            if (face === undefined) {
-              // 无门面：按未命中当消息发（§5 能力协商——直敲 /plugin 无门 = 普通消息，
-              // 与菜单过滤同口径，盲审 P2-5）；fallthrough 到下方消息路径
-              clearDraft();
-              void ctx.client
-                .prompt(sessionId, submitted, {
-                  steer: opts?.steer || undefined,
-                  modelId: model !== "" ? model : undefined,
-                  reasoningEffort: effort ?? undefined,
-                  permissionMode: permission ?? defaultPermission,
-                })
-                .catch(() => {
-                  restoreDraft();
-                });
-              return;
-            }
+          const composed = await composeExpandedMessage(submitted, {
+            commands: data.commands.map((c) => ({ name: c.name, kind: c.kind })),
+            skills: data.skills,
+            expand: async (name, args) => {
+              if (expandCommand === undefined) return undefined;
+              try {
+                return (await expandCommand(sessionId, name, args)).text;
+              } catch {
+                return undefined; // 404 / 网络：该 token 按未命中原样保留（§3 提交 0）
+              }
+            },
+            runAction: (name) => {
+              const face = actionFace(name);
+              if (face === undefined) return false; // 无门面：按未命中（§5 能力协商，盲审 P2-5）
+              face();
+              return true;
+            },
+            skillSentence: (name, args) => {
+              const base = ctx.t("commandMenu.skillDraft").replace("{name}", name);
+              return args === "" ? base : `${base}\n\n${args}`;
+            },
+          });
+          if (composed === null) {
+            // 纯 action 且剔除后无剩余文本：动作已执行，不发送（§3 提交 action 分支）
             clearDraft();
-            face();
             return;
           }
-          if (expandCommand === undefined) {
-            // 旧宿主无展开面：prompt 命令当消息发（能力缺席，commands.md §3 未命中口径）
-            clearDraft();
-            void ctx.client
-              .prompt(sessionId, submitted, {
-                steer: opts?.steer || undefined,
-                modelId: model !== "" ? model : undefined,
-                reasoningEffort: effort ?? undefined,
-                permissionMode: permission ?? defaultPermission,
-              })
-              .catch(() => {
-                restoreDraft();
-              });
-            return;
-          }
-          // prompt：服务端展开（模板正文不出服务端）→ 展开文本直发（steer 同消息口径——
-          // 忙时 Ctrl+Enter 插话入队，盲审整体审查 P3-5 缝隙补齐）
-          try {
-            clearDraft();
-            const { text } = await expandCommand(sessionId, command.name, invocation.args);
-            await ctx.client.prompt(sessionId, text, {
+          clearDraft();
+          void ctx.client
+            .prompt(sessionId, composed.text, {
               steer: opts?.steer || undefined,
               modelId: model !== "" ? model : undefined,
               reasoningEffort: effort ?? undefined,
               permissionMode: permission ?? defaultPermission,
+            })
+            .catch(() => {
+              restoreDraft(); // 恢复原始草稿（不是合成文本，盲审 P3-5 同款）
             });
-          } catch {
-            restoreDraft(); // 恢复原始命令草稿（不是展开文本）
-          }
         })();
         return;
       }
@@ -642,6 +627,7 @@ export function useComposerRuntime(
       sessionId: ctx.sessionId,
       draft,
       setDraft,
+      setCaret: syncCaret,
       focus,
       busy,
       isEmpty: rows.length === 0,
@@ -674,6 +660,7 @@ export function useComposerRuntime(
       ctx.sessionId,
       draft,
       setDraft,
+      syncCaret,
       focus,
       busy,
       rows.length,

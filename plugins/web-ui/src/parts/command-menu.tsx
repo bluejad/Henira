@@ -85,6 +85,9 @@ export function CommandMenu(props: {
           {skills.map(rowOf)}
         </div>
       ) : null}
+      {/* 底部提示条（[zcode] chat-composer-action-menu「底部横排提示」同款——说明文字，
+          不是菜单候选） */}
+      <p className="henira-command-menu-footer">{props.ctx.t("commandMenu.hints")}</p>
     </div>
   );
 }

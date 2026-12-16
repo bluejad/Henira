@@ -222,6 +222,7 @@ export const zh = {
   "commandMenu.skills": "技能",
   "commandMenu.empty": "无匹配命令",
   "commandMenu.actionHint": "动作",
+  "commandMenu.hints": "↑↓ 选择 · Enter 回填 · Tab 补全 · Esc 关闭",
   "commandMenu.skillDraft": "请使用技能 `{name}` 处理以下任务：",
   "composer.stop": "停止",
   "composer.queue.title": "排队消息",

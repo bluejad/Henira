@@ -347,6 +347,8 @@ export interface ComposerApi {
   readonly draft: string;
   /** 写草稿：本地态 + 会话级 uiState 双写（宿主持有） */
   setDraft(text: string): void;
+  /** 同步光标位置（命令菜单词段触发面依光标解析——commands.md §3.1 三次修订） */
+  setCaret(pos: number): void;
   /** 焦点回输入框（bar 已挂载时；接管/座位按钮用） */
   focus(): void;
   readonly busy: boolean;

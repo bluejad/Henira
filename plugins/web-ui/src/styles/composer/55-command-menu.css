@@ -8,18 +8,28 @@
 
 .henira-command-menu {
   position: absolute;
-  /* 与输入框同宽（commands.md §3.7）：锚在 composer 包装层 = 卡外盒，
-   * 内缩 = 卡边框 1px + 卡 padding（--henira-space-3）= textarea 盒左右缘 */
-  inset-inline: calc(1px + var(--henira-space-3));
-  bottom: calc(100% + 8px);
+  /* 与输入卡同宽（commands.md §3.8 三次修订）：面板 = 输入卡的正上延伸，
+   * 左右缘与卡外缘重合（此前对齐 textarea 文本盒系口径错误——所有者实测「没对齐」） */
+  inset-inline: 0;
+  bottom: calc(100% + 2px);
   z-index: 30;
   max-height: 320px;
   overflow-y: auto;
-  background: var(--henira-card-bg);
-  border: 1px solid color-mix(in srgb, var(--henira-text) 10%, transparent);
+  /* 主题底色（§3.8）：融入页面暖底，分层靠边框 + 影，不吃纯白 */
+  background: var(--henira-bg);
+  border: 1px solid var(--henira-border-strong);
   border-radius: 12px;
   box-shadow: var(--henira-shadow-composer);
   padding: 4px;
+}
+
+.henira-app .henira-command-menu-footer {
+  margin: 6px 8px 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--henira-border);
+  font-size: 11px;
+  color: var(--henira-text-subtlest);
+  text-align: center;
 }
 
 .henira-app .henira-command-menu-heading {
@@ -50,22 +60,25 @@
 }
 
 .henira-app .henira-command-menu-row:hover {
-  background: color-mix(in srgb, var(--henira-text) 6%, transparent);
+  background: var(--henira-surface-hover);
 }
 
 .henira-app .henira-command-menu-row.is-highlighted {
-  /* 选中强于 hover：肉眼可辨（§3.7——原 6% 和 hover 同款 = 「上下键没反应」体感） */
-  background: color-mix(in srgb, var(--henira-text) 12%, transparent);
+  /* 选中 = 主题选中档（token 表既有的 selected 实感填充档，§3.8） */
+  background: var(--henira-selected);
 }
 
 .henira-app .henira-command-menu-row.is-highlighted:hover {
-  background: color-mix(in srgb, var(--henira-text) 12%, transparent);
+  background: var(--henira-selected);
 }
 
 .henira-app .henira-command-menu-name {
   font-family: var(--henira-mono, monospace);
   font-size: 12px;
   white-space: nowrap;
+  /* `/名` 名字用主题强调色与灰描述拉开（§3.8：变色以示区别，不做图标） */
+  color: var(--henira-accent);
+  font-weight: 600;
 }
 
 .henira-app .henira-command-menu-desc {

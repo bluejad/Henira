@@ -6915,7 +6915,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     expect(commands).toHaveBeenCalledWith("s-1");
   });
 
-  it("选中 prompt 命令 → 回填 /deploy + 空格（不直发）；技能 → 回填提示句（判据 7）", async () => {
+  it("选中 prompt 命令 → 回填 /deploy + 空格；技能 → 回填 /名（§3.4 三次修订）", async () => {
     const commands = vi.fn(async () => COMMAND_CATALOG);
     const { ctx } = commandCtx({ commands });
     const view = renderComposer(ctx);
@@ -6927,7 +6927,67 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await typeInto(area, "/");
     await waitFor(() => expect(screen.getByText("/git-commit-helper")).not.toBeNull());
     fireEvent.mouseDown(screen.getByText("/git-commit-helper"));
-    expect(area.value).toBe("请使用技能 `git-commit-helper` 处理以下任务：");
+    expect(area.value).toBe("/git-commit-helper "); // §3.4 三次修订：技能统一 `/名 ` 回填
+  });
+
+  it("中间位置输 /：词段触发弹菜单、回填只替换词段保留两侧文字（§3.1/§3.4）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const openSettings = vi.fn(); // 无门面 = action 行被能力协商过滤，须有门 /plugin 才在列
+    const { ctx } = commandCtx({ commands, openSettings });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "帮我 /dep");
+    await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull()); // 光标处词段触发 + 前缀过滤
+    fireEvent.mouseDown(screen.getByText("部署服务"));
+    expect(area.value).toBe("帮我 /deploy "); // 两侧保留：「帮我 」在前
+  });
+
+  it("中间命令提交：token 内联展开、用户文字保留（§3 提交三次修订）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const expandCommand = vi.fn(async (_sessionId: string, name: string, args?: string) => ({
+      text: `展开(${name};${args ?? ""})`,
+    }));
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ commands, expandCommand, prompt });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "帮我 /deploy staging 好的");
+    fireEvent.keyDown(area, { key: "Enter" });
+    // args（token 后到行尾整段）进展开文本；合成首尾 trim（§3 提交 0/2）
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith("s-1", "帮我 展开(deploy;staging 好的)", expect.anything()),
+    );
+    expect(area.value).toBe("");
+  });
+
+  it("中间技能 token 提交：客户端转提示句内联替换（§3 提交 2′）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const expandCommand = vi.fn();
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ commands, expandCommand, prompt });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "先 /git-commit-helper 看看");
+    fireEvent.keyDown(area, { key: "Enter" });
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith(
+        "s-1",
+        "先 请使用技能 `git-commit-helper` 处理以下任务：\n\n看看",
+        expect.anything(),
+      ),
+    );
+    expect(expandCommand).not.toHaveBeenCalled();
+  });
+
+  it("未识别 token：整条照常当消息发（/etc/hosts 不误伤）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const prompt = vi.fn(async () => ({ queued: false, id: null }));
+    const { ctx } = commandCtx({ commands, prompt });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "看 /etc/hosts 配置");
+    fireEvent.keyDown(area, { key: "Enter" });
+    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "看 /etc/hosts 配置", expect.anything()));
   });
 
   it("选中 action 命令 → 回填 `/plugin ` 不立即执行；完整名提交才执行（§3.7 修订）", async () => {
