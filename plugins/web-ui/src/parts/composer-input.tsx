@@ -257,6 +257,10 @@ export interface ComposerInputProps {
   readonly draft: string;
   /** 占位文案（三态由调用方算好；:empty::before 渲染） */
   readonly placeholder: string;
+  /** 测试锚点（缺省 composer-input；复用方换自己的锚点） */
+  readonly testId?: string;
+  /** 追加类名（复用方挂自己的锚点/字号档——子会话续聊框等） */
+  readonly className?: string;
   /** 读写面登记（composer-state 持有——提交/回填的 DOM 真源口） */
   readonly registerInput: (face: ComposerInputFace | null) => void;
   /** DOM 输入 → 草稿/光标同步（input 与组合结束都走它；调用方 = api.setDraft + api.setCaret） */
@@ -270,6 +274,8 @@ export interface ComposerInputProps {
 export function ComposerInput({
   draft,
   placeholder,
+  testId,
+  className,
   registerInput,
   onText,
   onCaret,
@@ -432,14 +438,14 @@ export function ComposerInput({
     // biome-ignore lint/a11y/useSemanticElements: 行内装饰无对应语义元素（textarea 做不到，正是换底座的原因）
     <div
       ref={elRef}
-      className="henira-composer-input"
+      className={className === undefined ? "henira-composer-input" : `henira-composer-input ${className}`}
       // contenteditable textbox：无 HTML 语义元素可替，WAI-ARIA 认可的编辑器例外；显式角色承载 aria-*
       contentEditable
       role="textbox"
       aria-multiline="true"
       aria-placeholder={placeholder}
       data-placeholder={placeholder}
-      data-testid="composer-input"
+      data-testid={testId ?? "composer-input"}
       tabIndex={0} // contenteditable 本就按 tab 序聚焦；显式 0 供 a11y 静态可判
       onInput={handleInput}
       onKeyDown={handleKeyDown}

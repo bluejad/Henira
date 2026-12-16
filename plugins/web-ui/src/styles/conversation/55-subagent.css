@@ -294,7 +294,8 @@
   padding-top: 8px;
 }
 
-.henira-app .henira-subagent-composer .henira-composer-card textarea {
+.henira-app .henira-subagent-composer .henira-composer-card textarea,
+.henira-app .henira-subagent-composer .henira-composer-card .henira-composer-input {
   font-size: 13px;
 }
 

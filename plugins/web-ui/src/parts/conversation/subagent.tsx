@@ -14,7 +14,8 @@ import type {
   SubagentStatus,
   TokenUsage,
 } from "@henira/protocol";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ComposerInput } from "../composer-input.js";
 import type { WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
 import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph } from "../icons.js";
@@ -212,6 +213,10 @@ export function SubagentSessionView({
   const [stopError, setStopError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true); // 贴底意图：用户在底部时新行到达自动跟随
+  // ComposerInput 复用面的稳定回调（无菜单/无座位运行时——输入面行为全量，状态机不接）
+  const noopRegister = useCallback((): void => {}, []);
+  const noopCaret = useCallback((): void => {}, []);
+  const onDraftText = useCallback((text: string): void => setDraft(text), []);
 
   useEffect(() => {
     if (parent === null || client.readSubagentSnapshot === undefined) return;
@@ -317,10 +322,6 @@ export function SubagentSessionView({
         setStopError(err instanceof Error ? err.message : String(err));
       });
   };
-  const autoGrow = (el: HTMLTextAreaElement): void => {
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  };
 
   if (client.readSubagentSnapshot === undefined) {
     return <div className="henira-right-empty">{ctx.t("subagent.viewUnavailable")}</div>;
@@ -377,16 +378,18 @@ export function SubagentSessionView({
             </p>
           ) : null}
           <div className="henira-composer-card">
-            <textarea
+            {/* 续聊输入面复用主输入栏同款 ComposerInput（§3 条 9 六次修订 + B 拍板）：token 染色 /
+                换行投影 / IME / 框选一套行为；草稿留子会话本地（不进主会话 uiState），提交链
+                保持 send_message（M5 批 2 语义不动）。斜杠菜单不接——子 harness 命令/技能目录
+                = 空表真话（commands.md §4），子会话发命令 = 独立协议决策。 */}
+            <ComposerInput
               className="henira-subagent-composer-input"
-              value={draft}
-              rows={1}
-              data-testid="subagent-composer-input"
+              testId="subagent-composer-input"
+              draft={draft}
               placeholder={ctx.t("subagent.composePlaceholder")}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                autoGrow(e.target);
-              }}
+              registerInput={noopRegister}
+              onText={onDraftText}
+              onCaret={noopCaret}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();

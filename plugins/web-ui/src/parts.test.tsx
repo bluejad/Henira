@@ -42,7 +42,7 @@ import { parseCompactCommand } from "./parts/composer-state.js";
 import { ContextUsageButton } from "./parts/context-usage.js";
 import { ReasoningView } from "./parts/conversation/reasoning.js";
 import { CompactionView } from "./parts/conversation/rows.js";
-import { SubagentCardView, SubagentsPanelView } from "./parts/conversation/subagent.js";
+import { SubagentCardView, SubagentSessionView, SubagentsPanelView } from "./parts/conversation/subagent.js";
 import { SubagentDispatchCard } from "./parts/conversation/subagent-dispatch.js";
 import { Conversation } from "./parts/conversation.js";
 import { HeniraSelect } from "./parts/dropdown.js";
@@ -7525,6 +7525,41 @@ describe("输入面 contenteditable（§3 条 9）", () => {
     const view = renderComposer(ctx);
     view.rerender(composerTree({ ...ctx, prefillRequest: { text: "/compact", ack: () => {} } }));
     await waitFor(() => expect(composerAreaOf(view.container).textContent).toBe("/compact"));
+  });
+
+  it("子会话续聊框复用主输入面（B 拍板）：token 染色 + 换行 + Enter 走 send_message（M5 批 2 链不动）", async () => {
+    const send = vi.fn(async () => {});
+    const snapshot = {
+      sessionId: "child-1",
+      seq: 0,
+      rows: [],
+      state: { busy: false },
+      hasOlder: false,
+      totalRows: 0,
+    };
+    const viewSnapshot = { rows: [], state: { busy: false } }; // 引用稳定（store 契约——getSnapshot 新对象会让 useSyncExternalStore 死循环）
+    const ctx = fixtureCtx({
+      store: {
+        getSession: () => viewSnapshot,
+        subscribe: () => () => {},
+      },
+      client: {
+        ...fixtureCtx().client,
+        sendSubagentMessage: send,
+        readSubagentSnapshot: async () => snapshot as never,
+      } as never,
+    });
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const area = container.querySelector(
+      "[data-testid='subagent-composer-input']",
+    ) as HTMLElement;
+    expect(area).not.toBeNull();
+    await typeComposer(area, "甲 /dep 乙\n丙");
+    expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/dep"); // 染色同款
+    expect(area.textContent).toBe("甲 /dep 乙\n丙"); // 换行投影同款
+    fireEvent.keyDown(area, { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalledWith("s-1", "child-1", "甲 /dep 乙\n丙"));
+    await waitFor(() => expect(area.textContent).toBe("")); // 发送成功清空（同款行为）
   });
 
   it("换行物化为 <br> 时投影不丢行：token 落在自己的行上，重建后换行保留（六次修订——「token 跳行」回归锁）", async () => {
