@@ -55,7 +55,9 @@ describe("goal UI 动作回执（v2.0）", () => {
       });
       expect(seen[0]?.url).toContain(`/goal/${method.slice(4).toLowerCase()}`);
     }
-    const { facade } = clientWith(() => json(409, { error: "no current goal", code: "GOAL_NOT_FOUND" }));
+    const { facade } = clientWith(() =>
+      json(409, { error: "no current goal", code: "GOAL_NOT_FOUND" }),
+    );
     expect(await facade.goalEdit("s-1", { text: "x" })).toEqual({
       ok: false,
       code: "GOAL_NOT_FOUND",

@@ -19,7 +19,11 @@ export interface ShellProbe {
 }
 
 /** Windows 系统目录里的 bash = WSL 启动器 / 商店存根，一律不认 */
-const WINDOWS_SYSTEM_BASH_MARKERS = ["\\windows\\system32\\", "\\windows\\syswow64\\", "\\windowsapps\\"];
+const WINDOWS_SYSTEM_BASH_MARKERS = [
+  "\\windows\\system32\\",
+  "\\windows\\syswow64\\",
+  "\\windowsapps\\",
+];
 
 export const defaultShellProbe: ShellProbe = {
   platform: process.platform,

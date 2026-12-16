@@ -23,14 +23,7 @@ export type GoalActivation = "armed" | "disarmed";
 export type GoalActor = "user" | "model" | "engine";
 
 /** 单事件操作词（dsh `GoalOperation` 同构：六快照 op + clear tombstone） */
-export type GoalOp =
-  | "create"
-  | "edit"
-  | "pause"
-  | "resume"
-  | "complete"
-  | "block"
-  | "clear";
+export type GoalOp = "create" | "edit" | "pause" | "resume" | "complete" | "block" | "clear";
 
 /** CAS 身份（dsh `GoalRef` 同构）：每次持久变更 revision 严格 +1，过期 ref 拒 */
 export interface GoalRef {
@@ -122,9 +115,7 @@ export interface GoalEditPatch {
 /** UI 目标动作回执（v2.0，goal.md §8）：失败带机读 code + 人读 error——GoalDock 面板内联
  *  展示（旧版 boolean 无错误详情）。code = GoalError.code 或 HTTP 形状码（GOAL_NOT_FOUND /
  *  GOAL_UNAVAILABLE / HTTP_<status> / NETWORK）。 */
-export type GoalActionResult =
-  | { ok: true }
-  | { ok: false; code: string; error: string };
+export type GoalActionResult = { ok: true } | { ok: false; code: string; error: string };
 
 /** goal 服务槽拒绝（结构化 code 供端点 409 / 工具 isError 转换） */
 export class GoalError extends Error {

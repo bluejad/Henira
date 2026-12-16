@@ -3,12 +3,7 @@
 // （dsh fold.ts:187-308）：revision 严格 +1、非 edit 变更不得改定义、计数与时间戳单调、
 // 相位迁移合法性。错账不抛穿调用方——由插件层 try/catch 告警停驻（账本损坏不崩会话）。
 
-import type {
-  GoalChangeEventData,
-  GoalOp,
-  GoalRef,
-  GoalSnapshot,
-} from "@henira/protocol";
+import type { GoalChangeEventData, GoalOp, GoalRef, GoalSnapshot } from "@henira/protocol";
 
 /** fold 累积态（插件私有；缓存即「最新快照 + 折算轮数」） */
 export interface GoalFoldState {
@@ -36,7 +31,10 @@ export function emptyGoalFoldState(): GoalFoldState {
 function changeRef(data: GoalChangeEventData): GoalRef {
   return data.op === "clear"
     ? (data.cleared as GoalRef)
-    : { goalId: (data.goal as GoalSnapshot).goalId, revision: (data.goal as GoalSnapshot).revision };
+    : {
+        goalId: (data.goal as GoalSnapshot).goalId,
+        revision: (data.goal as GoalSnapshot).revision,
+      };
 }
 
 /** 非编辑变更不得改目标定义（dsh requireSameDefinition 同构 fold.ts:188-192） */
@@ -67,7 +65,11 @@ function validateTransition(
     throw new Error(`goal ${data.op} does not preserve the timestamps`);
   }
   if (data.op === "edit") {
-    requireSameDefinition(current, { ...next, text: current.text, maxRounds: current.maxRounds }, data.op);
+    requireSameDefinition(
+      current,
+      { ...next, text: current.text, maxRounds: current.maxRounds },
+      data.op,
+    );
     if (next.phase !== current.phase) throw new Error("goal edit cannot change phase");
     // dsh fold.ts:217-221：edit 不得改 blockedReason（blocked 中 edit 必须保留同一原因）
     if (JSON.stringify(next.blockedReason) !== JSON.stringify(current.blockedReason)) {
@@ -142,7 +144,9 @@ export function applyGoalChange(state: GoalFoldState, data: GoalChangeEventData)
       throw new Error("goal create requires a fresh active revision-one goal with zero rounds");
     }
     if (state.goal !== undefined && state.goal.phase !== "complete") {
-      throw new Error(`goal "${state.goal.goalId}" already exists with phase "${state.goal.phase}"`);
+      throw new Error(
+        `goal "${state.goal.goalId}" already exists with phase "${state.goal.phase}"`,
+      );
     }
     if (state.seenGoalIds.has(goal.goalId)) {
       throw new Error(`goal id "${goal.goalId}" has already been used in this session`);

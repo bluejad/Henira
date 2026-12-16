@@ -3,7 +3,7 @@
 // builtin `/plugin`（action，commands.md §5）代码内置，压制同名包命令 + 告警（§2 保留名）。
 
 import type { CommandInfo, CommandService } from "@henira/protocol";
-import { scanCommands, type CommandRootSpec, type LoadedCommand } from "./discovery.js";
+import { type CommandRootSpec, type LoadedCommand, scanCommands } from "./discovery.js";
 
 /** 官方 builtin（commands.md §5）：action 命令的执行映射住 web-ui（name→门面硬表），
  *  服务侧只提供描述与 kind */
@@ -24,14 +24,13 @@ export class CommandsRegistry implements CommandService {
 
   list(): CommandInfo[] {
     const packCommands = this.scanned ?? [];
-    const packInfos: CommandInfo[] = packCommands
-      .map((command) => ({
-        name: command.name,
-        description: command.description,
-        ...(command.argumentHint !== undefined ? { argumentHint: command.argumentHint } : {}),
-        kind: "prompt" as const,
-        source: command.packId,
-      }));
+    const packInfos: CommandInfo[] = packCommands.map((command) => ({
+      name: command.name,
+      description: command.description,
+      ...(command.argumentHint !== undefined ? { argumentHint: command.argumentHint } : {}),
+      kind: "prompt" as const,
+      source: command.packId,
+    }));
     return [...BUILTIN_COMMANDS, ...packInfos]; // builtin 先 + 包命令码点序（扫描期已压制同名）
   }
 

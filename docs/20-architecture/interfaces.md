@@ -244,6 +244,9 @@ interface ToolContext {
   config: ConfigService;
   /** 工具输出超限落盘目录（截断 spill；loop 传会话目录 artifacts/——随会话同生共死，M4 批 A） */
   artifactsDir?: string;
+  /** 当前回合 id（loop 构造 ctx 时注入——M5 批 1 callId「管线按调用逐个注入」同款先例；
+   *  hooks 落账 turn 来源，hooks 批 2026-12-17 增补） */
+  turn?: string;
 }
 
 interface ToolResult {
@@ -279,6 +282,8 @@ interface GateVerdict {
   verdict: "allow" | "deny" | "ask";
   by?: string; // 谁表的态（排查用）
   reason?: string;
+  turn?: string;        // 管线从 ToolContext 填（hooks 落账 turn——hooks 批 2026-12-17 增补）
+  signal?: AbortSignal; // 管线从 ToolContext.signal 填（钩子进程随回合取消——hooks 批增补）
 }
 function mergeGateVerdict(
   prev: GateVerdict,
@@ -289,6 +294,8 @@ function mergeGateVerdict(
 interface PostExecuteValue {
   call: ToolCall;
   outcome: ToolOutcome;
+  turn?: string;        // 同 GateVerdict（hooks 批增补）
+  signal?: AbortSignal; // 同 GateVerdict（hooks 批增补）
 }
 
 type Decision = "allowed-once" | "rejected" | "cancelled" | "unavailable";
@@ -530,10 +537,10 @@ interface PluginEntry {
   definition?: ServiceDefinition;    // 引擎插件装配物；纯内容包省略（不占槽位，由读者扫目录）
   options?: Record<string, unknown>; // 插件参数（settings 与项目 options 合并后由 config-loader 填入）
 }
-// defaultPreset 共 24 条：当前官方 25 个插件包中除 web-ui 外的全部（web-ui 由 web 宿主装载
+// defaultPreset 共 25 条：当前官方 25 个插件包中除 web-ui 外的全部（web-ui 由 web 宿主装载
 //   界面件，D-043，不在 preset）；全部 id-only（definition 由宿主 / examples 装配时注入运行参数，D-016①）；
 //   已装内容包只以 id + options 出现在装配结果里，供读者按开关过滤。
-export const defaultPreset: PluginEntry[];   // 官方插件目标 25 个（当前已落码 24——skills / commands 已随 M6 落码，剩 hooks 1 个随 M6 hooks 批）；想基于默认改 = import 后 spread,
+export const defaultPreset: PluginEntry[];   // 官方插件目标 25 个（✅ 全部落码——skills / commands / hooks 已随 M6 hooks 批落码，2026-12-17）；想基于默认改 = import 后 spread,
                                              // 不设 add/remove 补丁语法（TS 代码即补丁机制）
 export const bundledSkillDirs: string[];     // 官方随包技能目录清单（D-026，读者按清单扫）
 
@@ -600,19 +607,19 @@ applyConfig(harness: Harness, cfg: HeniraConfig): void;   // 翻译成 .use() �
 - 替换两级粒度：换工具件或换服务件（全体工具件跟着换实现），同一套 D-048 确认卡与回落；
 - `SlotMap` 随各服务契约定稿扩项；服务清单开放不封顶。
 
-| 服务                                                   | 提供者                                                                                                                                                   | 契约定稿时点                                                                                                                                                     |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fs`（文件能力 + 路径围栏）                            | `plugin-fs`（服务件）                                                                                                                                    | ✓ 已定（D-065，批 B）                                                                                                                                            |
-| `shell`（命令执行能力）                                | `plugin-shell`（服务件）                                                                                                                                 | ✓ 已定（D-065，批 B）                                                                                                                                            |
-| `workingDirectory`（每会话 cwd）                       | **不设独立件（D-065）**——cwd 链路已通（SessionHeader → ConfigService → ToolContext），fs / shell 服务 inject config 取 cwd；shell cwd 持久化需求出现再立 | —                                                                                                                                                                |
-| `todo`——**不设服务**（todo 批落码实证：无跨包消费者，无名件先例同 breaker；清单消费方全走账本事件重放） | `plugin-todo`（D-099，已落码 2026-12-13）                                                                                                            | —（原「M5 落码前」随落码批撤销）                                                                                                                                 |
-| `goal`（长时目标生命周期服务——server 端点唯一跨包消费者）          | `plugin-goal`（D-099，契约见本文件 goal 段）                                                                                                         | ✓ 已定（2026-12-14，goal.md v1.1 同批——GoalService 槽位 + `goal/change` 事件 + queue v3 + `loop/idle` 缝 + UI 活态）                                             |
-| `subagents`（子智能体编排）                            | `plugin-subagent`（服务件；工具件 `plugin-subagent-tools`）                                                                                              | ✓ 批 1 已落码（2026-12-03；设计 [subagent.md](./subagent.md) v1.4 已批准——四家亲证复核 + 独立盲审 + 所有者拍板审批/提问一律不问 §3.9；契约见本文件 subagent 段） |
-| `agentHost`（子智能体运行时工厂）                      | 宿主（server / SDK runtime；非官方插件）                                                                                                                 | ✓ 批 1 已落码（2026-12-03，双形态同构；契约见本文件 subagent 段）                                                                                                |
-| `web`（搜索 / 抓取）                                   | `plugin-web`（服务件，内置 http 抓取 provider；搜索源在 web-search-deepseek / web-search-tavily / 第三方 provider）                                      | ✓ 已定（D-096，2026-11-28 提前批）                                                                                                                               |
-| `skills`（技能目录）                                   | `plugin-skills`                                                                                                                                          | M6 随设计文档                                                                                                                                                    |
-| `commands`                                             | `plugin-commands`（D-025 已是服务）                                                                                                                      | 已定                                                                                                                                                             |
-| `mcp`（MCP 连接与工具转接）                            | `plugin-mcp`（服务件，D-064）                                                                                                                            | 已定（C5 批）                                                                                                                                                    |
+| 服务                                                                                                    | 提供者                                                                                                                                                   | 契约定稿时点                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fs`（文件能力 + 路径围栏）                                                                             | `plugin-fs`（服务件）                                                                                                                                    | ✓ 已定（D-065，批 B）                                                                                                                                            |
+| `shell`（命令执行能力）                                                                                 | `plugin-shell`（服务件）                                                                                                                                 | ✓ 已定（D-065，批 B）                                                                                                                                            |
+| `workingDirectory`（每会话 cwd）                                                                        | **不设独立件（D-065）**——cwd 链路已通（SessionHeader → ConfigService → ToolContext），fs / shell 服务 inject config 取 cwd；shell cwd 持久化需求出现再立 | —                                                                                                                                                                |
+| `todo`——**不设服务**（todo 批落码实证：无跨包消费者，无名件先例同 breaker；清单消费方全走账本事件重放） | `plugin-todo`（D-099，已落码 2026-12-13）                                                                                                                | —（原「M5 落码前」随落码批撤销）                                                                                                                                 |
+| `goal`（长时目标生命周期服务——server 端点唯一跨包消费者）                                               | `plugin-goal`（D-099，契约见本文件 goal 段）                                                                                                             | ✓ 已定（2026-12-14，goal.md v1.1 同批——GoalService 槽位 + `goal/change` 事件 + queue v3 + `loop/idle` 缝 + UI 活态）                                             |
+| `subagents`（子智能体编排）                                                                             | `plugin-subagent`（服务件；工具件 `plugin-subagent-tools`）                                                                                              | ✓ 批 1 已落码（2026-12-03；设计 [subagent.md](./subagent.md) v1.4 已批准——四家亲证复核 + 独立盲审 + 所有者拍板审批/提问一律不问 §3.9；契约见本文件 subagent 段） |
+| `agentHost`（子智能体运行时工厂）                                                                       | 宿主（server / SDK runtime；非官方插件）                                                                                                                 | ✓ 批 1 已落码（2026-12-03，双形态同构；契约见本文件 subagent 段）                                                                                                |
+| `web`（搜索 / 抓取）                                                                                    | `plugin-web`（服务件，内置 http 抓取 provider；搜索源在 web-search-deepseek / web-search-tavily / 第三方 provider）                                      | ✓ 已定（D-096，2026-11-28 提前批）                                                                                                                               |
+| `skills`（技能目录）                                                                                    | `plugin-skills`                                                                                                                                          | M6 随设计文档                                                                                                                                                    |
+| `commands`                                                                                              | `plugin-commands`（D-025 已是服务）                                                                                                                      | 已定                                                                                                                                                             |
+| `mcp`（MCP 连接与工具转接）                                                                             | `plugin-mcp`（服务件，D-064）                                                                                                                            | 已定（C5 批）                                                                                                                                                    |
 
 ## mcp（官方插件；对外形状 = McpService，D-064）
 
@@ -692,6 +699,10 @@ interface ShellRunSpec {
   cwd?: string; // 缺省 = 会话 cwd；目录不存在 → 抛错
   timeout?: number; // ms；默认 120_000、上限 600_000（钳制）
   env?: Record<string, string>; // 显式覆盖（本地实现合并父环境之上；远程实现原样传递）
+  // ── hooks 批增补（2026-12-17，hooks.md §3/§13；随批落码）──
+  stdin?: string; // 写入子进程 stdin 后关闭（hooks 灌事件 JSON 用；缺省不接管道）
+  envMode?: "inherit" | "explicit"; // 缺省 inherit = 现状（合并父环境）；explicit = spec.env 即全量环境、不并父环境——hooks 传清洗后 env 用（mcp stdio 同款清洗面）
+  argv?: { file: string; args: string[] }; // argv 直启（与 command 互斥；不经 shell 词法——hooks process 型；远程实现同形纯数据）
 }
 interface ShellRunResult {
   exitCode: number | null; // null = 被信号杀死
@@ -711,7 +722,7 @@ interface ShellService {
 - **每次新 spawn**（无持久会话、无 cwd 持久化——挂账）；stdout / stderr 分开捕获（渲染分节归工具件）；
 - **超时 / 中断都杀进程树**：win32 `taskkill /T /F`；posix detached + 负 pid（TERM → 3s → KILL——吞 SIGTERM 的进程不会让调用挂死）；超时结果 `timedOut: true` + 已有输出照返；
 - **非零退出码不是 isError**：`[exit code: N]` 计入内容由模型判读；spawn 级失败（命令不存在等）→ isError；
-- **env**：父环境 + 输出净化覆盖（`NO_COLOR/TERM/PAGER/GIT_PAGER`）+ `HENIRA_PROJECT_DIR`，spec.env 显式项总赢；**不洗敏感名**——shell 以用户身份跑（审批链是闸），与 MCP stdio 的清洗（防外部 server 侧信道）是两个场景。
+- **env**：父环境 + 输出净化覆盖（`NO_COLOR/TERM/PAGER/GIT_PAGER`）+ `HENIRA_PROJECT_DIR`，spec.env 显式项总赢；**不洗敏感名**——shell 以用户身份跑（审批链是闸），与 MCP stdio 的清洗（防外部 server 侧信道）是两个场景。hooks 属 MCP 场景（事件上自动执行、无逐次审批）——读者件以 `envMode:"explicit"` 传清洗后 env（剔 `KEY|PASSWORD|SECRET|TOKEN` 与 `HENIRA_*` 后并入 `HENIRA_PROJECT_DIR`，mcp stdio 同款正则）；
 - **可执行文件解析（2026-12-13 Windows 修订）**：posix 走 PATH 的 `bash`；**win32 必须解析 Git Bash**——PATH 上的裸 `bash` 通常是 WSL 启动器（`C:\Windows\System32\bash.exe`，另一位是 `WindowsApps\bash.exe` 存根），它不认 Windows 盘符路径与会话 cwd，症状是 `node`/`npx` 全找不到。解析顺序：①`ProgramFiles` / `ProgramFiles(x86)` / `%LOCALAPPDATA%\Programs` 下的 `Git\bin\bash.exe`；②PATH 里每个 `git.exe` 反推安装根（`<root>\bin\bash.exe` 且 `<root>\git-bash.exe` 双证，防代理 shim）；③PATH 上的非 System32/WindowsApps `bash`（MSYS2 / Cygwin 兜底）；④都没有 → 可行动错误（装 Git for Windows 或改用 powershell）。参照 [zcode] `apps/zcode-cli/packages/adapters/src/exec/bash-shell-provider.ts:209-226` + `packages/shared/src/node/windowsGitBashDiscovery/discovery.ts:10-13,77-90`（固定路径 + git 反推 + 注册表，找不到回落 cmd）；[dsh] 直接 spawn `bash`（`packages/shell/bash-local/src/index.ts:188`）——Windows 上没做发现，我们比它多做一层。
 
 ## subagent（官方插件族；对外形状 = SubagentService + AgentHostService，M5 批 1 定稿、批 2 补齐）
@@ -854,16 +865,16 @@ interface ShellService {
 // 账本 user 行（content=原文展示、modelText=合成入模，与主问同口径）；已结算续聊经
 // launch → handle.run 透传；排队条目并入正文用合成文本、名册 anchor 存原文。
 
-| REST / SDK（批 1 四端点 + 批 2 续聊，双形态）                | 说明                                                                                      |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `GET /api/sessions/:id/subagents`                            | 列表 + 容量 + usage 累计（`facade.listSubagents`）                                        |
-| `GET /api/sessions/:id/subagents/:runId/snapshot`            | 子会话快照（在订取活态投影；历史从子账本重建）                                            |
-| `GET /api/sessions/:id/subagents/:runId/rows?before=&limit=` | 子会话行翻页（`sliceRowsPage` 同参语义）                                                  |
-| `POST /api/sessions/:id/subagents/:runId/interrupt`          | 停止（= interrupt_agent，stoppedBy=user；已结算 no-op）                                   |
-| `POST /api/sessions/:id/subagents/:runId/messages {text, modelText?}` | 续聊（`facade.sendSubagentMessage`）：运行中插话 / 已结算恢复新一轮；409 = 槽满或恢复失败；modelText = 斜杠合成文本（#35：子账本 user 行存原文、合成入模） |
-| `POST /api/sessions/:id/subagents/:runId/model {modelId, reasoningEffort?}` | 会话级改选模型+思考档（2026-12-16 续聊 chrome 批）：写子目录 meta + 名册，下一 activation 生效（运行中不打断）；旧服务件缺方法 = 404 |
-| `POST /api/sessions/:id/subagents/:runId/permission {permissionMode}` | 会话级改选权限模式：下一 activation 的放行快照宽严（审批永不问语义不变）；`SubagentInfo` 增 `effort?` / `permissionMode?` 投影 |
-| `POST /api/sessions/:id/subagents/:runId/compact {instructions?}` | 手动压缩子会话上下文：子会话不是独立挂载条目——注册表 `childEntry(runId)` 取子 harness 自带的 compaction 件，四态响应与主会话同形 |
+| REST / SDK（批 1 四端点 + 批 2 续聊，双形态）                               | 说明                                                                                                                                                       |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/sessions/:id/subagents`                                           | 列表 + 容量 + usage 累计（`facade.listSubagents`）                                                                                                         |
+| `GET /api/sessions/:id/subagents/:runId/snapshot`                           | 子会话快照（在订取活态投影；历史从子账本重建）                                                                                                             |
+| `GET /api/sessions/:id/subagents/:runId/rows?before=&limit=`                | 子会话行翻页（`sliceRowsPage` 同参语义）                                                                                                                   |
+| `POST /api/sessions/:id/subagents/:runId/interrupt`                         | 停止（= interrupt_agent，stoppedBy=user；已结算 no-op）                                                                                                    |
+| `POST /api/sessions/:id/subagents/:runId/messages {text, modelText?}`       | 续聊（`facade.sendSubagentMessage`）：运行中插话 / 已结算恢复新一轮；409 = 槽满或恢复失败；modelText = 斜杠合成文本（#35：子账本 user 行存原文、合成入模） |
+| `POST /api/sessions/:id/subagents/:runId/model {modelId, reasoningEffort?}` | 会话级改选模型+思考档（2026-12-16 续聊 chrome 批）：写子目录 meta + 名册，下一 activation 生效（运行中不打断）；旧服务件缺方法 = 404                       |
+| `POST /api/sessions/:id/subagents/:runId/permission {permissionMode}`       | 会话级改选权限模式：下一 activation 的放行快照宽严（审批永不问语义不变）；`SubagentInfo` 增 `effort?` / `permissionMode?` 投影                             |
+| `POST /api/sessions/:id/subagents/:runId/compact {instructions?}`           | 手动压缩子会话上下文：子会话不是独立挂载条目——注册表 `childEntry(runId)` 取子 harness 自带的 compaction 件，四态响应与主会话同形                           |
 
 ## goal（官方插件；对外形状 = GoalService，D-099；定稿 2026-12-14，goal.md v1.1 同批）
 
@@ -883,38 +894,50 @@ interface GoalService {
   /** 立目标 → active + armed（落账 op=create）；已有非 complete 目标 → GoalError */
   create(input: { text: string; maxRounds?: number }, by: GoalActor): GoalView;
   /** CAS 变更全家（revision 不匹配 → GoalError STALE_REVISION；非法迁移 → GoalError INVALID_TRANSITION） */
-  edit(ref: GoalRef, patch: GoalEditPatch, by: GoalActor): GoalView;   // 不改相位/activation；v2.0 UI 同端点可上调 maxRounds
-  pause(ref: GoalRef, by: GoalActor): GoalView;   // active→paused + disarm；v2.1 by="user" 落账后清过期 goal-round + 调 loop.cancelCurrentTurn 中止在跑回合；by="model"（自己在回合内 pause）不中止
-  resume(ref: GoalRef, by: GoalActor): GoalView;  // active(未武装)/paused/blocked→active + armed；预算耗尽拒；armed 态拒（dsh 同构，评审批 M-4）
-  complete(ref: GoalRef, summary: string, by: GoalActor): GoalView;  // 非 complete→complete + disarm
-  block(ref: GoalRef, reason: GoalBlockReason, by: GoalActor): GoalView;  // active→blocked + disarm
-  clear(ref: GoalRef, by: GoalActor): void;       // 终局 tombstone + disarm
+  edit(ref: GoalRef, patch: GoalEditPatch, by: GoalActor): GoalView; // 不改相位/activation；v2.0 UI 同端点可上调 maxRounds
+  pause(ref: GoalRef, by: GoalActor): GoalView; // active→paused + disarm；v2.1 by="user" 落账后清过期 goal-round + 调 loop.cancelCurrentTurn 中止在跑回合；by="model"（自己在回合内 pause）不中止
+  resume(ref: GoalRef, by: GoalActor): GoalView; // active(未武装)/paused/blocked→active + armed；预算耗尽拒；armed 态拒（dsh 同构，评审批 M-4）
+  complete(ref: GoalRef, summary: string, by: GoalActor): GoalView; // 非 complete→complete + disarm
+  block(ref: GoalRef, reason: GoalBlockReason, by: GoalActor): GoalView; // active→blocked + disarm
+  clear(ref: GoalRef, by: GoalActor): void; // 终局 tombstone + disarm
 }
 type GoalActor = "user" | "model" | "engine";
-interface GoalRef { goalId: string; revision: number }            // CAS 身份（dsh GoalRef 同构）
-interface GoalBlockReason { code: string; message: string }       // code = "model-reported" | "round-limit"
+interface GoalRef {
+  goalId: string;
+  revision: number;
+} // CAS 身份（dsh GoalRef 同构）
+interface GoalBlockReason {
+  code: string;
+  message: string;
+} // code = "model-reported" | "round-limit"
 interface GoalView extends GoalRef {
   phase: "active" | "paused" | "blocked" | "complete";
   text: string;
   maxRounds: number;
   blockedReason?: GoalBlockReason;
-  roundsStarted: number;          // 账本折算（goal-round user/message 计数）
-  activation: "armed" | "disarmed";  // 进程内易失——不落账，重启恒 disarmed
+  roundsStarted: number; // 账本折算（goal-round user/message 计数）
+  activation: "armed" | "disarmed"; // 进程内易失——不落账，重启恒 disarmed
 }
 
 /** UI 动作入参/回执（v2.0 缺口批，2026-12-15）：edit 至少给 text/maxRounds 一个；回执失败
  *  带机读 code（GoalError.code 或 GOAL_NOT_FOUND/GOAL_UNAVAILABLE/HTTP_<status>/NETWORK）+
  *  人读 error——GoalDock 面板内联展示（旧版 boolean 无错误详情）。 */
-interface GoalEditPatch { text?: string; maxRounds?: number }
+interface GoalEditPatch {
+  text?: string;
+  maxRounds?: number;
+}
 type GoalActionResult = { ok: true } | { ok: false; code: string; error: string };
 
 // ── 账本事件（protocol 注册 `goal/change`；session 包注册校验器，ignorable: true，I-11）──
 interface GoalChangeEventData {
-  turn: string; step: number;
+  turn: string;
+  step: number;
   op: "create" | "edit" | "pause" | "resume" | "complete" | "block" | "clear";
-  goal?: GoalSnapshot;            // clear 缺席（tombstone：cleared + clearedAt 替代）
-  roundsStarted: number; createdAt: number; updatedAt: number;
-  summary?: string;               // 仅 complete
+  goal?: GoalSnapshot; // clear 缺席（tombstone：cleared + clearedAt 替代）
+  roundsStarted: number;
+  createdAt: number;
+  updatedAt: number;
+  summary?: string; // 仅 complete
   by?: GoalActor;
 }
 // user/message 扩可选对账键：goalId / round（source:"goal-round" 时必带）——轮次折算即计数（dsh fold 同构）
@@ -944,12 +967,12 @@ interface GoalChangeEventData {
 - **宿主暂停即止轮（v2.1，goal.md §4）**：`GoalService.pause(ref, "user")` 落账后先清过期 goal-round 条目、再 `await loop.cancelCurrentTurn()`——中止在跑回合（目标落 `paused`+disarmed；普通人类回合同样被中止）；`by:"model"` 的 `update_goal action=pause` 不中止当前回合。**serialize 只包 CAS 校验 + commit；sweep/cancel 在链外**（评审 P1：防在跑 `update_goal` 工具也在等 serialize 时循环死锁；并发 resume 后不压回已点火目标，cancel 后若已 active+armed 且队列 pending/park 则补 `loop.resume()` 唤醒）。`cancelCurrentTurn` 不发 compaction/stop、不置 `queuePaused`：剩余条目 park（保留待唤醒）；UI 的 goal resume（user）若队列有 pending（含 park / 冻结待办）会调 `loop.resume()` 唤醒。`goal/changed` 也触发过期 goal-round 自查（与 `queue/changed` 双触发，goal.md §4 原口径补齐）；
 - **UI（web-ui，v1.5 胶囊 + 面板）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡）——**胶囊**（TodoDock 同构：靶心图标 + 相位标签 + 目标文本截断 + 展开箭头；**只读**，9999px 圆角自适应宽）点开**向上弹面板**（disclosure：`role="group"`、外点/Esc 收起）——目标全文 + 阻塞原因行（blocked，warn）+ 动作行（✎ 编辑 / 🗑 放弃 confirm / ⏯ 暂停恢复单钮）；**编辑态在面板内**（inline 输入，Enter 保存 / Esc 取消编辑）；相位标签语义色（进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn）；**complete 不渲染**、轮数不上胶囊、pendingRef 防连点、goalId 变化重置面板态（编辑草稿+展开态作废）；形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构（`GoalBar.tsx:43-173`）；goal-round 的 user 行投影 UserRow（「自动续跑」徽章）+ 标题派生合成来源；**损坏占位（M-9）**：`SessionState.goal = { broken: reason }` 时仍渲染胶囊（`data-phase="broken"`，warn 色；相位「已损坏」+ 文本「目标记录损坏，点开恢复」），面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm → `goalClear`），不渲染 edit / pause / resume；**v2.0**：编辑态多行 textarea + 同区「轮次预算」数字输入（正整数，初值 `maxRounds`）→ 保存调 `goalEdit(sessionId, {text, maxRounds})`（预算上调入口）；目标动作回执 `GoalActionResult`，失败把 `error（code）` 显示在面板内 `role="alert"` 行（开始动作先清旧错；编辑保存失败留编辑态 / 成功才退出；成功清空错误）；
 - **REST（server；sdk client 四方法同构，返回 `GoalActionResult`）**：
-  | 端点 | 说明 |
-  | --- | --- |
+  | 端点                                                   | 说明                                                                                                                                       |
+  | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
   | `POST /api/sessions/:id/goal/edit {text?, maxRounds?}` | 改目标文本 / 轮次预算（至少给一个；text 非空、maxRounds 正整数，非法 400 `{error, code}`）；v1.2 仅文本、v2.0 扩 maxRounds（预算上调入口） |
-  | `POST /api/sessions/:id/goal/pause` | 暂停自动续跑并中止在跑回合（服务内部取 current ref；v2.1 `by:"user"` → `loop.cancelCurrentTurn`，队列 park；200 {ok} / 409 {error}） |
-  | `POST /api/sessions/:id/goal/resume` | 人类点火（预算耗尽 409 round-limit） |
-  | `POST /api/sessions/:id/goal/clear` | 撤目标（终局，账本留档）；损坏态（`goal.get()` undefined 且 `broken()` 非空，M-9）等价「清除并重建」→ 服务 `reset("user")` |
+  | `POST /api/sessions/:id/goal/pause`                    | 暂停自动续跑并中止在跑回合（服务内部取 current ref；v2.1 `by:"user"` → `loop.cancelCurrentTurn`，队列 park；200 {ok} / 409 {error}）       |
+  | `POST /api/sessions/:id/goal/resume`                   | 人类点火（预算耗尽 409 round-limit）                                                                                                       |
+  | `POST /api/sessions/:id/goal/clear`                    | 撤目标（终局，账本留档）；损坏态（`goal.get()` undefined 且 `broken()` 非空，M-9）等价「清除并重建」→ 服务 `reset("user")`                 |
 - **settings**：`plugins."plugin-goal".options.{maxRounds=256, blockedThreshold=3}`（活体定标后回写 goal.md §5）。
 
 ## skills（官方插件；对外形状 = SkillsService，✓ 已落码（M6 skills 批）；skills.md v1.1 已批）
@@ -958,18 +981,19 @@ interface GoalChangeEventData {
 
 ```ts
 // 槽位接口（M6 落码进 SlotMap：skills: SkillsService）
-type SkillSource =
-  | "project-agents" | "project-plugin" | "user-agents" | "user-plugin" | "bundled"; // D-032 五级，rank 低者胜：100/200/300/400/500
+type SkillSource = "project-agents" | "project-plugin" | "user-agents" | "user-plugin" | "bundled"; // D-032 五级，rank 低者胜：100/200/300/400/500
 
 interface SkillSummary {
-  name: string;                 // kebab-case，与所在目录名一致（plugins.md §4 定稿校验）
-  description: string;          // 必填非空，≤1024（超限拒装载 + 告警）
-  whenToUse?: string;           // dsh 扩展字段，透传目录
+  name: string; // kebab-case，与所在目录名一致（plugins.md §4 定稿校验）
+  description: string; // 必填非空，≤1024（超限拒装载 + 告警）
+  whenToUse?: string; // dsh 扩展字段，透传目录
   source: SkillSource;
-  path: string;                 // SKILL.md / 扁平 md 绝对路径（资源基目录）
+  path: string; // SKILL.md / 扁平 md 绝对路径（资源基目录）
   metadata?: Readonly<Record<string, unknown>>; // 其余 frontmatter keys 透传不解释（agentskills.io 兼容）
 }
-interface SkillDefinition extends SkillSummary { content: string; } // 正文（frontmatter 剥除）
+interface SkillDefinition extends SkillSummary {
+  content: string;
+} // 正文（frontmatter 剥除）
 
 interface SkillsService {
   /** 赢家清单（同名高优先级整名顶替后），名字码点序；每会话装配期扫描一次后缓存；永不 reject（单根失败降级告警） */
@@ -988,7 +1012,6 @@ interface SkillsService {
 - **激活（工具件同包）**：`skill` 工具 `{ name }` → `<skill_content>` 壳（资源基目录提示 + instructions；名字/描述/资源提示转义，**正文 verbatim 信任嵌入**——dsh 同款）；未知名 / 装载失败 → 工具错误结果；**会话级去重与内容缓存**（重复激活 → 简短回执，**跨会话必取新**；压缩后失效重读——盲审 P1-1）。目录发布以 skill 工具在册为判据（dsh 同款）。
 - **容错**：单根失败 warn 跳过不拖垮；v1 无 watch / 无 `skills/changed`（新装技能下个会话生效，D-016 对齐）；无远程 provider；`get()` 无 signal 参数（无取消需求）。派生会话（`header.subagent` / `header.parentSession` 在场）：工具进子工具面、**不新增**目录注入（父块随前缀在场属继承）。**inject `["session", "tools"]`**（header 定 cwd / 子会话身份；扫描直用 node:fs，无围栏概念）。
 - **创建技能**：`skill-creator` 随包 `skills/`（第五级来源，D-026）——「AI 创建插件」的知识载体，创建入口三件见 skills.md §5。
-
 
 ## web（官方插件；对外形状 = WebService，D-096）
 
@@ -1889,7 +1912,8 @@ interface PluginInfo {
 // 管理面数据源 = GET /api/plugins → { plugins: PluginState[], fingerprint }
 //   （PluginState 形状见 packages/config-loader/src/discovery.ts 与 plugins.md §5：
 //    source / forms / enabled / state / reason / warnings / mcp…）。
-//   PluginDetail（versions / activeVersion / dataSize / hooks / mcp 详情）尚未落码——详情面随 M4 管理面收口。
+//   PluginDetail（versions / activeVersion / dataSize / hooks / mcp 详情）尚未落码——mcp 详情已随 C5 落码；
+//   hooks 摘要（event/matcher/type/command/statusMessage/诊断 → 详情明示区，D-030）随 hooks 批落码（2026-12-17）。
 
 interface DirEntry {
   name: string;
@@ -1915,8 +1939,50 @@ interface SessionRef {
 
 - **定稿形状全部在 protocol 段**（2026-11-16）：LoopService / LoopEvent / TurnEndReason / QueuedPrompt；
 - 中断纪律五条 + 16ms 合并 = 官方 loop 的实现纪律（P6，测试锁定；16ms = 一帧间隔，UI 工程通行做法）；
-- 三缝载荷（[loop.md](./loop.md) §4 定稿）：`loop/pre-step` → PreStepValue / `loop/request` → RequestValue / `loop/turn-stopping` → TurnStoppingValue；
+- 三缝载荷（[loop.md](./loop.md) §4 定稿）：`loop/pre-step` → PreStepValue（**hooks 批增 `reject?: { reason?: string }`**——监听者置位 = 本回合零模型请求收口，`turn/end.reason = "blocked"`；protocol/loop.ts:15-24 词表已有） / `loop/request` → RequestValue / `loop/turn-stopping` → **TurnStoppingValue（bail 缝；`{ turn, reason, signal? }`——hooks 批随批落型；派发点已落码 plugins/loop/src/turn.ts:197，仅 completed/max-tokens）**；
 - **queue v3 + `loop/idle` 缝（2026-12-14，goal 批；评审批 I-1/I-2/I-3 回写）**：QueuedKind 加 `"goal-round"`（goal 段；queue.json version=3，读侧 version≤3 兼容）；冲刷链死透 + 队列空 + 未冻结的边沿广播 `loop/idle`（总线路径事件，不落账本——`queue/changed` 同类投影态）；send() 入队路径保留条目 source（goal-round 恒带；prompt 条目 v3 起同样可带并冲刷透传）+ 冻结语义按 kind 分派（goal-round 只入队不解冻）；goal-round 条目不可删不可提升——remove 守卫（缺省用户通道拒）+ 唯一例外口 `remove(id, { by: "plugin-goal" })` 供 goal 插件自查/重启清队；**goal 槽缺席守卫（M-8）**：冲刷队头 goal-round 前查 `cx.get("goal")` 可得——goal 件停用 / 子 harness / 自定义清单（槽缺席）时该条摘除丢弃并继续（不发 user/message、不开回合，仿 compact worker 缺席守卫）。细节见本文件 goal 段与 [loop.md](./loop.md)。
+
+## hooks（官方插件；挂缝读者件——不占槽位、不注册工具，2026-12-17 定稿）
+
+> 契约定稿（[hooks.md](./hooks.md) v1.2，A/B 双路盲审收口；结构单主 [dsh] hook-protocol + hooks-claude-code 桥）。装载 = config-loader 扫 `hooks/` 槽（`readMcpSlots` 同款：坏文件拒该文件 + 告警，不挡启动）→ `PrepareResult.hooks` 馈送工厂（D-064 mcpServers 同款）；读者件内部 codec / runner / matcher / merge 四模块逐条同构 dsh；配置形状与校验矩阵见 hooks.md §2。
+
+```ts
+// 配置条目（hooks/<名>.json 扁平单钩子 + 聚合 hooks.json 兼容两形，plugins.md §4 / hooks.md §2）
+interface HookConfig {
+  event:
+    | "SessionStart"
+    | "UserPromptSubmit"
+    | "PreToolUse"
+    | "PostToolUse"
+    | "Stop"
+    | "SubagentStart"
+    | "SubagentStop"; // 白名单七名；白名单外跳过 + 告警
+  matcher?: string; // 三态（dsh HP-matcher.ts:13-65 同构）：缺省/''/'*' 全匹配；[A-Za-z0-9_|]+ 字面枚举精确；其余非锚定正则；坏正则拒整文件 + 告警
+  type: "shell" | "process"; // process = command + args argv 直启（ShellRunSpec.argv）
+  command: string;
+  args?: string[];
+  timeout?: number; // 秒；缺省 600（dsh HP-runner.ts:20）；非正数跳过 + 告警
+  statusMessage?: string;
+}
+// 落账词表新增（log-only 非 surface；session.md §2 词表随批 + session 包校验器随批，D-051）：
+//   hook/invoked { turn, point, handlerId, matcher? }                    // matcher 缺省省略；无 dialect 字段（v1 单方言）
+//   hook/result  { turn, point, handlerId, decision, exitCode?, stderrSummary?, durationMs }
+//     decision = 解析决策 ?? (continue:false ? "stop" : "pass")；stderrSummary ≤500 字符加省略号；回合外不落账
+```
+
+- **七缝接线（缝型 × 注册 API 严格对位——kernel 按模式过滤，错位永不调用且无报错，kernel/src/events.ts:38,58-63）**：
+  - PreToolUse → `tools/pre-execute`（`onWaterfall`）：折叠 deny→`GateVerdict{deny}` **不调 next()**（下游不见被拦调用，含 breaker 观测）；ask→`{ask}` 同短路（pipeline `floor:"ask"` 抬审批下限；**full 回合内 ask 不拦、deny 照拦**，approval service.ts:181,:201-202）；none→`next()` 透传。
+  - UserPromptSubmit → `loop/pre-step`（`onWaterfall`）：触发 = 本步派生历史末条为进站 user 行（prompt = 该行文本；工具轮后续步跳过）；deny→`PreStepValue.reject` 置位 + 短路（零模型请求收口 `turn/end{blocked}`）；context 注入进站步。
+  - PostToolUse → `tools/post-execute`（`onWaterfall`）：deny→`outcome` 替换为错误结果（`reason ?? "blocked by PostToolUse hook"`）+ 短路；context 并入结果。
+  - Stop → `loop/turn-stopping`（`onBail`）：deny→`Veto{by:"plugin-hooks", reason, resume:{prompt}}`——与 breaker 同机同回合内联续跑（turn.ts:198-210）；熔断先否决时 Stop 钩子不执行。
+  - SessionStart → `session/created`（**新缝**，`on`，detached）：载荷 `{ sessionId, source: "startup" | "resume" | "fork" }`；发射点 = server session-registry `#mount` 三路径（create→startup / 重挂→resume / fork→fork，session-registry.ts:891,:928,:1573,:1832）；additionalContext 注入会话开场；不落账。
+  - SubagentStart → `subagent/start`（`on`，detached）：plugin-subagent 在 `session.append` 处同点 `events.emit`（随批补——现仅账本 append，无总线事件）；matcher subject = 载荷 `agent` 工种（index.ts:586-604 载荷已带）。
+  - SubagentStop → `subagent/settled`（`on`，detached）：同上；stop 只观测。
+- **折叠**：多钩子单点串行全跑后 `deny > ask > allow` 最严者胜（block≡deny）、reason 只取胜方等级 `\n\n` 连接、stop sticky——dsh HP-merge.ts 同构；单点内串行使 invoked/result 对在账本相邻。
+- **执行协议**：stdin = snake_case JSON + `\n`（CC 方言位，HP-runner.ts:32-33）；env = **父环境清洗**（剔 `KEY|PASSWORD|SECRET|TOKEN` 与 `HENIRA_*`，mcp stdio 同款正则）+ `HENIRA_PROJECT_DIR`，经 `ShellRunSpec{ envMode:"explicit", env, stdin }` 进 shell 服务；模板替换 `${HENIRA_PLUGIN_ROOT}` / `${HENIRA_PROJECT_DIR}`（生态别名认读 D-047）装载期完成；exit 2 = block + stderr trimmed 作 reason；JSON 只在 exit 0 且 `{` 开头（坏 JSON 宽松）；顶层 `decision` 只认 approve/block、`hookSpecificOutput.permissionDecision` 覆盖、`hookEventName` 不符丢事件域字段（HP-codec.ts 同构）；fail-open（非 0 非 2 / 崩溃 / spawn 失败照走；`runHook` 永不抛）；默认超时 600s、条目秒覆盖。
+- **detached**：三个 emit 缝的钩子跑全链 track 进读者件内 DetachedRuns 同构物；dispose abort + 逐波 allSettled 排空（dsh HP-detached.ts:43-61 同构）。
+- **明示（D-030）**：`PluginState` 增 `hooks?: HookSlotInfo[]` 摘要（event / matcher / type / command / statusMessage / 装载诊断）→ 插件详情明示区（web-ui 随批）；`transcript_path` = `path.join(session.directory, "session.v1.jsonl")` 真实账本路径（plugins/session/src/store.ts:22）。
+- **判据**：hooks.md §11（覆盖点清单）。
 
 ---
 

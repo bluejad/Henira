@@ -10,11 +10,11 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `todos` | array | 是 | **完整清单**（每次调用整体替换上一次）；至少 1 条 |
-| `todos[].content` | string | 是 | 非空；同一次调用内不可重复 |
-| `todos[].status` | enum | 是 | `pending` · `in_progress` · `completed` · `cancelled` |
+| 参数              | 类型   | 必填 | 说明                                                  |
+| ----------------- | ------ | ---- | ----------------------------------------------------- |
+| `todos`           | array  | 是   | **完整清单**（每次调用整体替换上一次）；至少 1 条     |
+| `todos[].content` | string | 是   | 非空；同一次调用内不可重复                            |
+| `todos[].status`  | enum   | 是   | `pending` · `in_progress` · `completed` · `cancelled` |
 
 ## 输出样例
 
@@ -49,7 +49,7 @@ Todo list updated (3 item(s): 1 completed, 1 in progress, 1 pending, 0 cancelled
 
 - 空数组 / 缺 `todos` → `[input]` 提示（清桌面用全 `cancelled` 清单表达，不用空数组）；
 - 重复 content / 非法 status / 空 content → `[input]` 提示；
-- >1 个 `in_progress` → `[input]` 提示（一次只推进一件事）；
+- > 1 个 `in_progress` → `[input]` 提示（一次只推进一件事）；
 - 账本写入失败 → `[error]` 提示（含原因；重发即可重试）。
 
 ## 参考实现出处

@@ -85,9 +85,7 @@ export const TodoDock: WebPart = (ctx: WebPartContext) => {
   const todos = list.entries;
   const hidden = list.total - todos.length;
   const done = todos.filter((item) => item.status === "completed").length;
-  const allDone = todos.every(
-    (item) => item.status === "completed" || item.status === "cancelled",
-  );
+  const allDone = todos.every((item) => item.status === "completed" || item.status === "cancelled");
   const current = todos.find((item) => item.status === "in_progress");
   const count = ctx
     .t("composer.todo.count")
@@ -116,9 +114,7 @@ export const TodoDock: WebPart = (ctx: WebPartContext) => {
         >
           <TodoStatusGlyph status={headStatus} size={14} />
         </span>
-        <span className="henira-todo-pill-text">
-          {visibleText}
-        </span>
+        <span className="henira-todo-pill-text">{visibleText}</span>
         <span className="henira-todo-pill-count">{count}</span>
         {interrupted ? (
           <span className="henira-todo-pill-warn">{ctx.t("composer.todo.interrupted")}</span>

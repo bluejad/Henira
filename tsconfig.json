@@ -95,6 +95,9 @@
       "path": "plugins/commands"
     },
     {
+      "path": "plugins/hooks"
+    },
+    {
       "path": "plugins/web-ui"
     }
   ]

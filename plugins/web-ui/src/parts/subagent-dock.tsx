@@ -99,11 +99,7 @@ export const SubagentDock: WebPart = (ctx: WebPartContext) => {
                 </>
               );
               return (
-                <li
-                  key={row.rowId}
-                  className="henira-subagent-popup-row"
-                  data-status={row.status}
-                >
+                <li key={row.rowId} className="henira-subagent-popup-row" data-status={row.status}>
                   {openable ? (
                     <button
                       type="button"

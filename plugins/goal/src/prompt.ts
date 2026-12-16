@@ -29,7 +29,7 @@ export const GOAL_POLICY_KEY = "goal/policy";
 
 export const GOAL_POLICY =
   "Goal discipline: create_goal is for long-running objectives the direct human asks for, " +
-  "even if they did not say \"goal\" — anything that needs many rounds of work across " +
+  'even if they did not say "goal" — anything that needs many rounds of work across ' +
   "multiple tool calls. Not for single-turn work. After session restart or fork an active " +
   "goal is disarmed (automatic continuation never revives by itself): when a human asks to " +
   "continue or resume in any wording, rearm it with update_goal action resume. Mark complete " +

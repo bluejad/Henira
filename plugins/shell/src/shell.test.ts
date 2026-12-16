@@ -153,20 +153,74 @@ describe("shell 服务（真实 spawn）", () => {
     },
   );
 
-  it.skipIf(process.platform !== "win32")(
-    "powershell 组（win32 门控）：Write-Output 跑通 + UTF-8 中文不乱码",
-    { timeout: 20_000 }, // pwsh 冷启动在慢机可超 vitest 默认 5s
-    async () => {
-      const dir = await tmpWorkdir();
-      const shell = await serviceWithCwd(dir);
+  it("powershell 组（win32 门控）：Write-Output 跑通 + UTF-8 中文不乱码", {
+    timeout: 20_000,
+  }, async () => {
+    const dir = await tmpWorkdir();
+    const shell = await serviceWithCwd(dir);
+    const r = await shell.run(
+      { command: `Write-Output 'ps-ok'; Write-Output '中文'`, shell: "powershell" },
+      gate(),
+    );
+    expect(r.stdout).toContain("ps-ok");
+    expect(r.stdout).toContain("中文");
+  });
+
+  it("stdin（hooks 批）：payload 写入子进程 stdin，子进程读到全文", {
+    timeout: 20_000,
+  }, async () => {
+    const dir = await tmpWorkdir();
+    const shell = await serviceWithCwd(dir);
+    const r = await shell.run(
+      {
+        command: `node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log('got:'+d.trim()))"`,
+        shell: "bash",
+        stdin: '{"hook_event_name":"PreToolUse"}\n',
+      },
+      gate(),
+    );
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout.trim()).toBe('got:{"hook_event_name":"PreToolUse"}');
+  });
+
+  it("envMode explicit：不并父环境（父侧变量缺席）+ spec.env 显式项在场 + 净化覆盖仍在", {
+    timeout: 20_000,
+  }, async () => {
+    const dir = await tmpWorkdir();
+    const shell = await serviceWithCwd(dir);
+    process.env.HENIRA_SHELL_TEST_MARKER = "from-parent";
+    try {
       const r = await shell.run(
-        { command: `Write-Output 'ps-ok'; Write-Output '中文'`, shell: "powershell" },
+        {
+          command: `node -e "console.log(String(process.env.HENIRA_SHELL_TEST_MARKER === undefined), process.env.HENIRA_SPEC_ONLY, process.env.NO_COLOR)"`,
+          shell: "bash",
+          envMode: "explicit",
+          env: { HENIRA_SPEC_ONLY: "spec-value" },
+        },
         gate(),
       );
-      expect(r.stdout).toContain("ps-ok");
-      expect(r.stdout).toContain("中文");
-    },
-  );
+      expect(r.stdout.trim()).toBe("true spec-value 1");
+    } finally {
+      delete process.env.HENIRA_SHELL_TEST_MARKER;
+    }
+  });
+
+  it("argv 直启（hooks 批）：file + args 原样 spawn，不经 shell 词法", {
+    timeout: 20_000,
+  }, async () => {
+    const dir = await tmpWorkdir();
+    const shell = await serviceWithCwd(dir);
+    const r = await shell.run(
+      {
+        command: "node",
+        shell: "bash",
+        argv: { file: process.execPath, args: ["-e", "console.log('argv-ok')"] },
+      },
+      gate(),
+    );
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout.trim()).toBe("argv-ok");
+  });
 });
 
 describe("timeout 钳制", () => {

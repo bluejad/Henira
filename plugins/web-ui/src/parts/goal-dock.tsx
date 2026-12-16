@@ -9,19 +9,15 @@
 // 数据 = SessionState.goal（活态投影——plugin-goal 广播 goal/changed，宿主桥进
 // state.updated；armed=「进行中」、disarmed=「待点火」）。
 
+import type { GoalActionResult, GoalBanner as GoalBannerState, GoalState } from "@henira/protocol";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type {
-  GoalActionResult,
-  GoalBanner as GoalBannerState,
-  GoalState,
-} from "@henira/protocol";
 import type { WebPart, WebPartContext } from "../types.js";
 import { useDismiss } from "./dropdown.js";
 import {
   CaretDownGlyph,
   CheckGlyph,
-  PencilGlyph,
   PauseGlyph,
+  PencilGlyph,
   PlayGlyph,
   TargetGlyph,
   TrashGlyph,
@@ -30,7 +26,9 @@ import {
 
 function phaseLabel(goal: GoalBannerState, t: WebPartContext["t"]): string {
   if (goal.phase === "active") {
-    return goal.activation === "disarmed" ? t("goal.phase.active.disarmed") : t("goal.phase.active");
+    return goal.activation === "disarmed"
+      ? t("goal.phase.active.disarmed")
+      : t("goal.phase.active");
   }
   if (goal.phase === "paused") return t("goal.phase.paused");
   return t("goal.phase.blocked");
@@ -173,15 +171,16 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const canEdit = ctx.client.goalEdit !== undefined;
   const canClear = ctx.client.goalClear !== undefined;
   const resume = goal.phase !== "active" || goal.activation === "disarmed";
-  const canToggle = resume ? ctx.client.goalResume !== undefined : ctx.client.goalPause !== undefined;
+  const canToggle = resume
+    ? ctx.client.goalResume !== undefined
+    : ctx.client.goalPause !== undefined;
   const blockedReason = goal.phase === "blocked" ? goal.blockedReason?.message : undefined;
   const label = phaseLabel(goal, ctx.t);
   const pillText = blockedReason !== undefined ? `${goal.text} · ${blockedReason}` : goal.text;
   // aria-label 带可见上下文（todo 同款）：只写「展开/收起」会让屏读用户丢失全部信息
   const pillLabel = `${ctx.t(open ? "goal.pill.collapse" : "goal.pill.expand")}：${label} ${goal.text}`;
   const budget = Number(budgetDraft);
-  const budgetValid =
-    budgetDraft.trim() !== "" && Number.isSafeInteger(budget) && budget >= 1;
+  const budgetValid = budgetDraft.trim() !== "" && Number.isSafeInteger(budget) && budget >= 1;
 
   const saveEdit = (): void => {
     const text = draft.trim();
@@ -205,7 +204,11 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={pillLabel}
-        title={blockedReason !== undefined ? `${ctx.t("goal.phase.blocked")}：${blockedReason}` : goal.text}
+        title={
+          blockedReason !== undefined
+            ? `${ctx.t("goal.phase.blocked")}：${blockedReason}`
+            : goal.text
+        }
         onClick={toggleOpen}
       >
         <span className="henira-goal-glyph" aria-hidden={true}>

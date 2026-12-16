@@ -8,9 +8,9 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `name` | string | 是 | 目录里的精确技能名（kebab-case；大小写敏感） |
+| 参数   | 类型   | 必填 | 说明                                         |
+| ------ | ------ | ---- | -------------------------------------------- |
+| `name` | string | 是   | 目录里的精确技能名（kebab-case；大小写敏感） |
 
 ## 输出
 
@@ -27,12 +27,12 @@
 
 ## 错误情形
 
-| 情形 | 行为 |
-| --- | --- |
-| 名字缺失 / 空串 | `[input] name must be a non-empty skill name from the catalog` |
-| 未知名（不在消解后目录） | `[error] unknown skill "…" — use an exact name from the available skills list` |
-| 目录在册但装载失败（文件被删 / 无权限） | `[error] skill "…" failed to load — its files may have been removed or are unreadable; a warning was logged`（与未知名两态区分） |
-| 工种白名单外（子代理会话，`header.subagent.skills` 在场） | `[error] Skill "…" is not allowed for this agent kind — available skills: …`（skills.md §7 强制位；不依赖目录注入在场） |
+| 情形                                                      | 行为                                                                                                                             |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 名字缺失 / 空串                                           | `[input] name must be a non-empty skill name from the catalog`                                                                   |
+| 未知名（不在消解后目录）                                  | `[error] unknown skill "…" — use an exact name from the available skills list`                                                   |
+| 目录在册但装载失败（文件被删 / 无权限）                   | `[error] skill "…" failed to load — its files may have been removed or are unreadable; a warning was logged`（与未知名两态区分） |
+| 工种白名单外（子代理会话，`header.subagent.skills` 在场） | `[error] Skill "…" is not allowed for this agent kind — available skills: …`（skills.md §7 强制位；不依赖目录注入在场）          |
 
 ## 子代理
 

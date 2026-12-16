@@ -44,15 +44,30 @@ export function shellPlugin(): ServiceDefinition<ShellService> {
             throw new ShellError(`cwd does not exist or is not a directory: "${cwd}"`);
           }
           const timeoutMs = clampTimeout(spec.timeout);
-          const env = {
-            ...process.env,
-            ...baseEnvOverrides(cwd),
-            ...(spec.env ?? {}),
-          } as Record<string, string>;
+          // envMode explicit（hooks 批 2026-12-17）：不并父环境——baseEnvOverrides（净化
+          // 覆盖 + HENIRA_PROJECT_DIR）仍在，spec.env 即调用方的全量意图（hooks 传清洗后
+          // 父环境；mcp stdio 同款清洗面）
+          const env =
+            spec.envMode === "explicit"
+              ? ({ ...baseEnvOverrides(cwd), ...(spec.env ?? {}) } as Record<string, string>)
+              : ({
+                  ...process.env,
+                  ...baseEnvOverrides(cwd),
+                  ...(spec.env ?? {}),
+                } as Record<string, string>);
 
-          const executable = spec.shell === "powershell" ? resolvePowershell() : resolveBash();
-          const args =
-            spec.shell === "powershell"
+          // argv 直启（hooks process 型）：不经 shell 词法解析——file + args 原样 spawn；
+          // shell 解析路径（Git Bash / pwsh）只在 command 行模式走
+          const argv = spec.argv;
+          const usingArgv = argv !== undefined;
+          const executable = usingArgv
+            ? argv.file
+            : spec.shell === "powershell"
+              ? resolvePowershell()
+              : resolveBash();
+          const args = usingArgv
+            ? [...argv.args]
+            : spec.shell === "powershell"
               ? [
                   "-NoLogo",
                   "-NoProfile",
@@ -70,6 +85,7 @@ export function shellPlugin(): ServiceDefinition<ShellService> {
             env,
             timeoutMs,
             signal: gate.signal,
+            ...(spec.stdin !== undefined ? { stdin: spec.stdin } : {}),
           });
           if (result.signal === "spawn-enoent") {
             throw new ShellError(

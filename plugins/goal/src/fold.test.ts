@@ -1,9 +1,15 @@
 // goal fold 单测（goal.md §10 判据 1）：生命周期迁移矩阵 + 非法迁移拒绝 + 轮次折算。
 // 全量快照语义（dsh fold 同构）的严格校验面逐景钉死。
 
-import { describe, expect, it } from "vitest";
-import { applyGoalChange, applyGoalRound, classifyGoalRound, emptyGoalFoldState, type GoalFoldState } from "./fold.js";
 import type { GoalChangeEventData } from "@henira/protocol";
+import { describe, expect, it } from "vitest";
+import {
+  applyGoalChange,
+  applyGoalRound,
+  classifyGoalRound,
+  emptyGoalFoldState,
+  type GoalFoldState,
+} from "./fold.js";
 
 const BASE = 1_700_000_000_000;
 
@@ -82,7 +88,11 @@ describe("goal fold 生命周期矩阵（合法序列）", () => {
     const state = seededWithGoal(8);
     applyGoalChange(state, {
       op: "block",
-      goal: snapshot({ revision: 2, phase: "blocked", blockedReason: { code: "round-limit", message: "上限" } }),
+      goal: snapshot({
+        revision: 2,
+        phase: "blocked",
+        blockedReason: { code: "round-limit", message: "上限" },
+      }),
       roundsStarted: 0,
       createdAt: BASE,
       updatedAt: BASE + 1,
@@ -121,7 +131,12 @@ describe("goal fold 生命周期矩阵（合法序列）", () => {
     // complete 后原 id 也不可复用（seenGoalIds 全史保留——dsh 同构）
     applyGoalChange(state, {
       op: "complete",
-      goal: snapshot({ revision: 3, phase: "complete", text: "把 X 迁移完（含测试）", maxRounds: 16 }),
+      goal: snapshot({
+        revision: 3,
+        phase: "complete",
+        text: "把 X 迁移完（含测试）",
+        maxRounds: 16,
+      }),
       roundsStarted: 0,
       createdAt: BASE,
       updatedAt: BASE + 2,
@@ -275,12 +290,27 @@ describe("goal fold 非法迁移（逐景拒绝）", () => {
     expectThrow(empty, { ...createData(), goal: snapshot({ revision: 2 }) }, "revision-one");
     expectThrow(
       empty,
-      { op: "pause", goal: snapshot({ revision: 2, phase: "paused" }), roundsStarted: 0, createdAt: BASE, updatedAt: BASE, by: "user" },
+      {
+        op: "pause",
+        goal: snapshot({ revision: 2, phase: "paused" }),
+        roundsStarted: 0,
+        createdAt: BASE,
+        updatedAt: BASE,
+        by: "user",
+      },
       "requires a current goal",
     );
     expectThrow(
       empty,
-      { op: "clear", cleared: { goalId: "g-1", revision: 2 }, clearedAt: BASE, roundsStarted: 0, createdAt: BASE, updatedAt: BASE, by: "user" },
+      {
+        op: "clear",
+        cleared: { goalId: "g-1", revision: 2 },
+        clearedAt: BASE,
+        roundsStarted: 0,
+        createdAt: BASE,
+        updatedAt: BASE,
+        by: "user",
+      },
       "requires a current goal",
     );
   });
@@ -289,12 +319,28 @@ describe("goal fold 非法迁移（逐景拒绝）", () => {
     const state = seededWithGoal();
     expectThrow(
       state,
-      { op: "clear", cleared: { goalId: "g-1", revision: 1 }, clearedAt: BASE + 1, roundsStarted: 0, createdAt: BASE, updatedAt: BASE, by: "user" },
+      {
+        op: "clear",
+        cleared: { goalId: "g-1", revision: 1 },
+        clearedAt: BASE + 1,
+        roundsStarted: 0,
+        createdAt: BASE,
+        updatedAt: BASE,
+        by: "user",
+      },
       "advance the current goal by one revision",
     );
     expectThrow(
       state,
-      { op: "clear", cleared: { goalId: "g-1", revision: 2 }, clearedAt: BASE - 1, roundsStarted: 0, createdAt: BASE, updatedAt: BASE, by: "user" },
+      {
+        op: "clear",
+        cleared: { goalId: "g-1", revision: 2 },
+        clearedAt: BASE - 1,
+        roundsStarted: 0,
+        createdAt: BASE,
+        updatedAt: BASE,
+        by: "user",
+      },
       "cannot precede the current goal update",
     );
   });
@@ -336,7 +382,9 @@ describe("goal round 折算（dsh fold.ts:315-334 同构严格性）", () => {
 describe("goal round 进场分类（评审批 I-5②：过期 ≠ 损坏）", () => {
   it("admit：active + goalId 匹配 + 轮号接续 + 未超预算", () => {
     const state = seededWithGoal(8);
-    expect(classifyGoalRound(state, { source: "goal-round", goalId: "g-1", round: 1 })).toBe("admit");
+    expect(classifyGoalRound(state, { source: "goal-round", goalId: "g-1", round: 1 })).toBe(
+      "admit",
+    );
   });
 
   it("stale：目标已撤 / 换代 / 非 active（pause·block·complete 后在飞轮落地）/ 超预算——良性不折算", () => {
@@ -351,10 +399,14 @@ describe("goal round 进场分类（评审批 I-5②：过期 ≠ 损坏）", ()
       updatedAt: BASE,
       by: "user",
     });
-    expect(classifyGoalRound(cleared, { source: "goal-round", goalId: "g-1", round: 1 })).toBe("stale");
+    expect(classifyGoalRound(cleared, { source: "goal-round", goalId: "g-1", round: 1 })).toBe(
+      "stale",
+    );
     // 换代
     const other = seededWithGoal(8);
-    expect(classifyGoalRound(other, { source: "goal-round", goalId: "g-9", round: 1 })).toBe("stale");
+    expect(classifyGoalRound(other, { source: "goal-round", goalId: "g-9", round: 1 })).toBe(
+      "stale",
+    );
     // 非 active（pause 后在飞轮才落地——v1.4 前此景置 foldBroken 永久停驻）
     const paused = seededWithGoal(8);
     applyGoalChange(paused, {
@@ -365,10 +417,14 @@ describe("goal round 进场分类（评审批 I-5②：过期 ≠ 损坏）", ()
       updatedAt: BASE + 1,
       by: "user",
     });
-    expect(classifyGoalRound(paused, { source: "goal-round", goalId: "g-1", round: 1 })).toBe("stale");
+    expect(classifyGoalRound(paused, { source: "goal-round", goalId: "g-1", round: 1 })).toBe(
+      "stale",
+    );
     // 超预算
     const tight = seededWithGoal(1);
-    expect(classifyGoalRound(tight, { source: "goal-round", goalId: "g-1", round: 2 })).toBe("stale");
+    expect(classifyGoalRound(tight, { source: "goal-round", goalId: "g-1", round: 2 })).toBe(
+      "stale",
+    );
     // 非 goal-round 来源
     expect(classifyGoalRound(seededWithGoal(8), { source: "send" })).toBe("stale");
   });
@@ -377,8 +433,12 @@ describe("goal round 进场分类（评审批 I-5②：过期 ≠ 损坏）", ()
     const state = seededWithGoal(8);
     applyGoalRound(state, { source: "goal-round", goalId: "g-1", round: 1 });
     // 重复轮（round 1 再来）
-    expect(classifyGoalRound(state, { source: "goal-round", goalId: "g-1", round: 1 })).toBe("corrupt");
+    expect(classifyGoalRound(state, { source: "goal-round", goalId: "g-1", round: 1 })).toBe(
+      "corrupt",
+    );
     // 跳轮（round 3 应为 2）
-    expect(classifyGoalRound(state, { source: "goal-round", goalId: "g-1", round: 3 })).toBe("corrupt");
+    expect(classifyGoalRound(state, { source: "goal-round", goalId: "g-1", round: 3 })).toBe(
+      "corrupt",
+    );
   });
 });

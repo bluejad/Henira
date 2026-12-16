@@ -31,10 +31,13 @@ import { createHarness } from "@henira/kernel";
 import { approvalPlugin, sessionAllowance } from "@henira/plugin-approval";
 import { askUserPlugin } from "@henira/plugin-ask-user";
 import { breakerPlugin } from "@henira/plugin-breaker";
+import { commandsPlugin } from "@henira/plugin-commands";
 import { compactionPlugin } from "@henira/plugin-compaction";
 import { fsPlugin } from "@henira/plugin-fs";
 import { fsSearchPlugin } from "@henira/plugin-fs-search";
 import { fsToolsPlugin } from "@henira/plugin-fs-tools";
+import { bannerOf, goalPlugin } from "@henira/plugin-goal";
+import { hooksPlugin } from "@henira/plugin-hooks";
 import { llmPlugin } from "@henira/plugin-llm";
 import { loopPlugin } from "@henira/plugin-loop";
 import { mcpPlugin } from "@henira/plugin-mcp";
@@ -50,11 +53,9 @@ import {
 } from "@henira/plugin-session";
 import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
+import { skillsPlugin } from "@henira/plugin-skills";
 import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
 import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
-import { commandsPlugin } from "@henira/plugin-commands";
-import { bannerOf, goalPlugin } from "@henira/plugin-goal";
-import { skillsPlugin } from "@henira/plugin-skills";
 import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import { webPlugin } from "@henira/plugin-web";
@@ -63,6 +64,7 @@ import { tavilySearchPlugin } from "@henira/plugin-web-search-tavily";
 import { webToolsPlugin } from "@henira/plugin-web-tools";
 import type {
   AgentHostService,
+  HookFeed,
   LlmService,
   McpServerSpec,
   McpService,
@@ -395,6 +397,8 @@ export class SessionRegistry {
     onAppend: (event: SessionEvent) => void;
     /** 已确认且凭据已展开的 MCP server 声明（plugin-mcp 工厂入参；D-064） */
     mcpServers: McpServerSpec[];
+    /** hooks 馈送（plugin-hooks 工厂入参；command 原文——读者件装配期做模板替换） */
+    hookFeeds: HookFeed[];
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
     /** 子会话身份三字段（ctx 顶层，sdk runtime 同形；plugin-session 开档写进账本抬头） */
@@ -476,6 +480,7 @@ export class SessionRegistry {
       directory: string;
       onAppend: (event: SessionEvent) => void;
       mcpServers: McpServerSpec[];
+      hookFeeds: HookFeed[];
       child?: {
         registerAllow: readonly string[];
         maxTurns?: number;
@@ -562,6 +567,17 @@ export class SessionRegistry {
             servers: ctx.mcpServers,
             spawnEnv: scrubSpawnEnv(),
             warn: (message) => console.warn(`[server] MCP：${message}`),
+          })
+        );
+      case "plugin-hooks":
+        // 钩子读者件（hooks.md v1.2）：七缝接线——spawnEnv = mcp 同款父环境清洗面
+        // （KEY|PASSWORD|SECRET|TOKEN 与 HENIRA_* 剔除）；hooks 馈送 command 原文
+        return (
+          entry.definition ??
+          hooksPlugin({
+            hooks: ctx.hookFeeds,
+            spawnEnv: scrubSpawnEnv(),
+            warn: (message) => console.warn(`[server] 钩子：${message}`),
           })
         );
       case "plugin-subagent": {
@@ -888,7 +904,7 @@ export class SessionRegistry {
     const id = `s-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
     const directory = path.join(this.#opts.dataDir, "projects", projectKey(cwd), "sessions", id);
     await fs.mkdir(directory, { recursive: true });
-    const entry = await this.#mount({ id, cwd, directory });
+    const entry = await this.#mount({ id, cwd, directory, source: "startup" });
     this.#entries.set(id, entry);
     this.#announce(entry);
     return entry;
@@ -925,7 +941,7 @@ export class SessionRegistry {
     }
     if (header.id !== id || header.cwd === undefined) return undefined;
 
-    const entry = await this.#mount({ id, cwd: header.cwd, directory });
+    const entry = await this.#mount({ id, cwd: header.cwd, directory, source: "resume" });
     // 投影补账：openExisting 的装载与崩溃补写发生在宿主包装层建立之前、不走 onAppend——
     // 挂载后从账本重放（补读在 harness.start 之后，崩溃补写行已含在内）
     const events = await this.ledgerEvents(id);
@@ -958,6 +974,8 @@ export class SessionRegistry {
     id: string;
     cwd: string;
     directory: string;
+    /** session/created 源（hooks 批 2026-12-17）：create=startup / 重挂=resume / fork（含子代理）=fork */
+    source: "startup" | "resume" | "fork";
     child?: {
       parentSession: string;
       parentToolCallId: string;
@@ -1012,6 +1030,7 @@ export class SessionRegistry {
     // 装配三步（§5：①基础清单 ②目录件 ③enabled 由 prepare 过滤）+ 宿主两件
     const prepared = await this.#prepare();
     const mcpServers = await this.#mcpSpecs(prepared, cwd);
+    const hookFeeds = prepared.hooks;
     const settings = await readSettings(this.#opts.globalDir);
     const harness = createHarness();
     for (const definition of this.#baseDefinitions({
@@ -1020,6 +1039,7 @@ export class SessionRegistry {
       directory,
       onAppend,
       mcpServers,
+      hookFeeds,
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settings, entryId),
       ...(child !== undefined
         ? {
@@ -1161,6 +1181,10 @@ export class SessionRegistry {
     } catch {
       // goal 槽不在册（停用 / 子 harness / 自定义清单）——横幅不显示，不猜
     }
+
+    // session/created（hooks 批 2026-12-17，interfaces hooks 段）：会话开启 emit 缝——
+    // 无扩展点等待（detached 语义归读者件）；SessionStart 生态钩子在此触发，不落 hook/* 账
+    entry.ctx.events.emit("session/created", { sessionId: id, source: input.source });
 
     return entry;
   }
@@ -1574,6 +1598,7 @@ export class SessionRegistry {
               id: input.runId,
               cwd: input.cwd,
               directory,
+              source: "fork",
               child: {
                 parentSession: parent.id,
                 parentToolCallId: input.parentToolCallId,
@@ -1688,7 +1713,10 @@ export class SessionRegistry {
                 if (!loop.isBusy()) {
                   throw new Error("subagent is not running an activation; retry to resume it");
                 }
-                await loop.send(message, { steer: true, ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}) });
+                await loop.send(message, {
+                  steer: true,
+                  ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}),
+                });
               },
               async interrupt(reason) {
                 interruptReason = reason;
@@ -1782,7 +1810,10 @@ export class SessionRegistry {
    *  已挂载取最近装配**（createdAt 最新；命令表用户级同源，分歧只在技能区 cwd）。命令源 =
    *  用户级插件包目录（装配无关、表同源），键解析只为路由——**不走 attach**（子 id 误挂
    *  顶层 = 结构性污染）；无任何在册装配 → undefined（REST 直读兜底 / 空表，P1-1 口径不变） */
-  async entryForCommands(id: string, opts?: { parentHint?: string }): Promise<SessionEntry | undefined> {
+  async entryForCommands(
+    id: string,
+    opts?: { parentHint?: string },
+  ): Promise<SessionEntry | undefined> {
     const direct = this.get(id) ?? this.childEntry(id);
     if (direct !== undefined) return direct;
     if (opts?.parentHint !== undefined) {
@@ -1829,7 +1860,7 @@ export class SessionRegistry {
     const childId = store.header.id;
     const directory = store.directory;
     await store.close();
-    const child = await this.#mount({ id: childId, cwd: header.cwd, directory });
+    const child = await this.#mount({ id: childId, cwd: header.cwd, directory, source: "fork" });
     // 投影补账（#attach 同款）：装配后的装载不走 onAppend——从账本重放补前缀行
     const childEvents = await this.ledgerEvents(childId);
     if (childEvents !== undefined) {

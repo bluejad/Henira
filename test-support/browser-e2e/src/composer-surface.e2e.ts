@@ -35,8 +35,13 @@ async function startServer(): Promise<{ server: HeniraServer; stop: () => Promis
     llm: {
       name: "llm",
       start: () =>
-        mockLlm([[mockText("mock reply"), mockUsage({ inputTokens: 1, outputTokens: 1 }), mockFinish("stop")]])
-          .service,
+        mockLlm([
+          [
+            mockText("mock reply"),
+            mockUsage({ inputTokens: 1, outputTokens: 1 }),
+            mockFinish("stop"),
+          ],
+        ]).service,
     },
     port: 0,
   });
@@ -79,7 +84,12 @@ test("composer contenteditable single layer: token span tinted, selection native
     const plain = (await area.boundingBox())!;
     await page.screenshot({
       path: "artifacts/composer-contenteditable-token.png",
-      clip: { x: plain.x - 12, y: plain.y - 12, width: plain.width + 24, height: plain.height + 24 },
+      clip: {
+        x: plain.x - 12,
+        y: plain.y - 12,
+        width: plain.width + 24,
+        height: plain.height + 24,
+      },
     });
     const tokenColor = await token.evaluate((el) => getComputedStyle(el).color);
     const hostColor = await area.evaluate((el) => getComputedStyle(el).color);
@@ -99,9 +109,7 @@ test("composer contenteditable single layer: token span tinted, selection native
     await area.fill("首行文字\n/dep 第二行");
     const lineToken = area.locator("span.henira-user-token");
     await expect(lineToken).toHaveText("/dep");
-    await expect
-      .poll(async () => area.evaluate((el) => el.textContent ?? ""))
-      .toContain("\n"); // 重建物化回 \n 文本节点——textContent 即草稿
+    await expect.poll(async () => area.evaluate((el) => el.textContent ?? "")).toContain("\n"); // 重建物化回 \n 文本节点——textContent 即草稿
   } finally {
     await stop();
   }

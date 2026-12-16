@@ -3,7 +3,12 @@
 // 未识别原样）。判定 = 形状 + 查表两步；形状规则直译 [dsh] detect.ts boundaryOk。
 
 import { describe, expect, it, vi } from "vitest";
-import { activeSlashSegment, composeExpandedMessage, parseSlashTokens, tokenSpans } from "./slash-tokens.js";
+import {
+  activeSlashSegment,
+  composeExpandedMessage,
+  parseSlashTokens,
+  tokenSpans,
+} from "./slash-tokens.js";
 
 describe("activeSlashSegment（触发形状，§3.1）", () => {
   it("开头与空白后触发；挨着词字符不触发", () => {
@@ -14,7 +19,11 @@ describe("activeSlashSegment（触发形状，§3.1）", () => {
   });
 
   it("光标在词段中间 = 词段到光标；空白前后不触发", () => {
-    expect(activeSlashSegment("/deploy staging", 7)).toMatchObject({ start: 0, end: 7, query: "deploy" });
+    expect(activeSlashSegment("/deploy staging", 7)).toMatchObject({
+      start: 0,
+      end: 7,
+      query: "deploy",
+    });
     expect(activeSlashSegment("/deploy staging", 15)).toBeUndefined(); // 光标在 staging 尾
     expect(activeSlashSegment("", 0)).toBeUndefined();
     expect(activeSlashSegment("plain", 5)).toBeUndefined();
@@ -43,7 +52,9 @@ describe("parseSlashTokens（token 定位，§3 提交 0）", () => {
 
 describe("composeExpandedMessage（提交编排，§3 提交 0–2′）", () => {
   /** 每用例独立 spies（共享 spy 的调用计数会跨用例污染）。 */
-  function makeDeps(overrides?: Partial<Parameters<typeof composeExpandedMessage>[1]>): Parameters<typeof composeExpandedMessage>[1] {
+  function makeDeps(
+    overrides?: Partial<Parameters<typeof composeExpandedMessage>[1]>,
+  ): Parameters<typeof composeExpandedMessage>[1] {
     return {
       commands: [
         { name: "deploy", kind: "prompt" as const },
@@ -82,7 +93,10 @@ describe("composeExpandedMessage（提交编排，§3 提交 0–2′）", () =>
 
   it("技能 token → 提示句；带参拼 args", async () => {
     const skillSentence = vi.fn((name: string, args: string) => `技能句(${name};${args})`);
-    const r1 = await composeExpandedMessage("先 /design-taste-frontend 看看", makeDeps({ skillSentence }));
+    const r1 = await composeExpandedMessage(
+      "先 /design-taste-frontend 看看",
+      makeDeps({ skillSentence }),
+    );
     expect(r1?.text).toBe("先 技能句(design-taste-frontend;看看)");
     const r2 = await composeExpandedMessage("/design-taste-frontend", makeDeps({ skillSentence }));
     expect(r2?.text).toBe("技能句(design-taste-frontend;)");

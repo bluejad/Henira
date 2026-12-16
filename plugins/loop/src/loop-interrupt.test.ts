@@ -368,10 +368,13 @@ describe("宿主取消 cancelCurrentTurn（v2.1：中止当前回合、保留队
 
       const receipt = await loop.send("新消息");
       expect(receipt.kind).toBe("prompt");
-      await vi.waitFor(() => {
-        expect(loop.isBusy()).toBe(false);
-        expect(loop.pending()).toHaveLength(0);
-      }, { timeout: 4000 });
+      await vi.waitFor(
+        () => {
+          expect(loop.isBusy()).toBe(false);
+          expect(loop.pending()).toHaveLength(0);
+        },
+        { timeout: 4000 },
+      );
       expect(loop.parked()).toBe(false);
       const replies = session
         .events()
@@ -409,10 +412,13 @@ describe("宿主取消 cancelCurrentTurn（v2.1：中止当前回合、保留队
       expect(loop.isBusy()).toBe(false);
 
       expect(await loop.resume()).toBe(true);
-      await vi.waitFor(() => {
-        expect(loop.isBusy()).toBe(false);
-        expect(loop.pending()).toHaveLength(0);
-      }, { timeout: 4000 });
+      await vi.waitFor(
+        () => {
+          expect(loop.isBusy()).toBe(false);
+          expect(loop.pending()).toHaveLength(0);
+        },
+        { timeout: 4000 },
+      );
       expect(loop.parked()).toBe(false);
       const replies = session
         .events()

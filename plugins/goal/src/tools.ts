@@ -3,8 +3,8 @@
 // 经 GoalError → isError 结果回模型重发（todo 同款形状）。isConcurrencySafe：只追加自有
 // 事件、账本 append 自身串行化（todo 同款理由——不标则 ask 模式下每次更新都要人点审批卡）。
 
-import { GoalError } from "@henira/protocol";
 import type { GoalView, ToolDefinition, ToolResult, ToolsService } from "@henira/protocol";
+import { GoalError } from "@henira/protocol";
 import { isCurrentGoalRound, isHumanTurn } from "./authority.js";
 import type { GoalRuntimeDeps } from "./service.js";
 
@@ -50,7 +50,12 @@ function errorResult(err: unknown): ToolResult {
 function refFromArgs(args: Record<string, unknown>): { goalId: string; revision: number } {
   const goalId = typeof args["goal_id"] === "string" ? args["goal_id"] : "";
   const revision = typeof args["revision"] === "number" ? args["revision"] : Number.NaN;
-  if (goalId === "" || goalId !== goalId.trim() || !Number.isSafeInteger(revision) || revision < 1) {
+  if (
+    goalId === "" ||
+    goalId !== goalId.trim() ||
+    !Number.isSafeInteger(revision) ||
+    revision < 1
+  ) {
     throw new GoalError(
       "goal_id must be a non-empty string and revision must be a positive safe integer (both come from get_goal)",
       "GOAL_INVALID_INPUT",
@@ -80,7 +85,8 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
           objective: {
             type: "string",
             minLength: 1,
-            description: "The concrete completion objective inferred from the direct human request.",
+            description:
+              "The concrete completion objective inferred from the direct human request.",
           },
           max_goal_rounds: {
             type: "integer",
@@ -100,7 +106,8 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
             );
           }
           const objective = typeof args["objective"] === "string" ? args["objective"] : "";
-          const maxRounds = typeof args["max_goal_rounds"] === "number" ? args["max_goal_rounds"] : undefined;
+          const maxRounds =
+            typeof args["max_goal_rounds"] === "number" ? args["max_goal_rounds"] : undefined;
           const view = await deps.service.create(
             { text: objective, ...(maxRounds !== undefined ? { maxRounds } : {}) },
             "model",
@@ -119,7 +126,11 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
         additionalProperties: false,
         properties: {
           goal_id: { type: "string", minLength: 1, description: "Exact id returned by get_goal." },
-          revision: { type: "integer", minimum: 1, description: "Exact positive revision returned by get_goal." },
+          revision: {
+            type: "integer",
+            minimum: 1,
+            description: "Exact positive revision returned by get_goal.",
+          },
           action: {
             type: "string",
             enum: ["edit", "pause", "resume", "complete", "blocked"],
@@ -128,11 +139,15 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
               "allowed during an automatic continuation of this goal; blocked is rejected before the configured " +
               "minimum round count.",
           },
-          objective: { type: "string", description: "Replacement objective; valid only with action edit." },
+          objective: {
+            type: "string",
+            description: "Replacement objective; valid only with action edit.",
+          },
           max_goal_rounds: {
             type: "integer",
             minimum: 1,
-            description: "Replacement round cap; valid only with action edit (the only way to raise the budget).",
+            description:
+              "Replacement round cap; valid only with action edit (the only way to raise the budget).",
           },
           blocked_reason: {
             type: "string",
@@ -172,7 +187,14 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
               const text = typeof args["objective"] === "string" ? args["objective"] : undefined;
               const maxRounds =
                 typeof args["max_goal_rounds"] === "number" ? args["max_goal_rounds"] : undefined;
-              const view = await deps.service.edit(ref, { ...(text !== undefined ? { text } : {}), ...(maxRounds !== undefined ? { maxRounds } : {}) }, "model");
+              const view = await deps.service.edit(
+                ref,
+                {
+                  ...(text !== undefined ? { text } : {}),
+                  ...(maxRounds !== undefined ? { maxRounds } : {}),
+                },
+                "model",
+              );
               return { content: goalValue(view) };
             }
             const view = await (action === "pause"
@@ -195,12 +217,13 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
             const summary =
               typeof args["blocked_reason"] === "string" && args["blocked_reason"] !== ""
                 ? args["blocked_reason"]
-                : current?.text ?? "";
+                : (current?.text ?? "");
             const view = await deps.service.complete(ref, summary, actor);
             return { content: goalValue(view) };
           }
           if (action === "blocked") {
-            const reason = typeof args["blocked_reason"] === "string" ? args["blocked_reason"].trim() : "";
+            const reason =
+              typeof args["blocked_reason"] === "string" ? args["blocked_reason"].trim() : "";
             if (reason === "") {
               throw new GoalError(
                 "blocked_reason is required with action blocked: state the concrete condition",
@@ -209,13 +232,21 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
             }
             // 轮数下闸（goal.md §5 / dsh tool-goal:287-294 同构）：goal-round 内折算轮数
             // 未达阈值即拒——「连续 N 轮」的机制层兜底（人类回合不闸）
-            if (!human && current !== undefined && current.roundsStarted < deps.blockedThreshold()) {
+            if (
+              !human &&
+              current !== undefined &&
+              current.roundsStarted < deps.blockedThreshold()
+            ) {
               throw new GoalError(
                 `blocked requires at least ${deps.blockedThreshold()} consecutive goal rounds; current round is ${current.roundsStarted}`,
                 "GOAL_INVALID_TRANSITION",
               );
             }
-            const view = await deps.service.block(ref, { code: "model-reported", message: reason }, actor);
+            const view = await deps.service.block(
+              ref,
+              { code: "model-reported", message: reason },
+              actor,
+            );
             return { content: goalValue(view) };
           }
           throw new GoalError(`unknown action "${action}"`, "GOAL_INVALID_INPUT");

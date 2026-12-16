@@ -88,7 +88,8 @@ describe("基本派生", () => {
     ]);
   });
 
-  it("孤儿 tool/call（无 result）在派生时合成错误结果，紧跟 assistant（防 400）", () => {    reset();
+  it("孤儿 tool/call（无 result）在派生时合成错误结果，紧跟 assistant（防 400）", () => {
+    reset();
     const events = [userMsg("go"), asstMsg("calling"), call("c1", "bash", '{"cmd":"ls"}')];
     expect(deriveMessages(events)).toEqual([
       { role: "user", content: "go" },

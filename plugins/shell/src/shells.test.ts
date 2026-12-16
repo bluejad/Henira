@@ -91,7 +91,10 @@ describe("resolveBash（posix：行为不变）", () => {
 describe("resolvePowershell", () => {
   it("pwsh 7 优先于 5.1", () => {
     const probe = probeWith(
-      ["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"],
+      [
+        "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+        "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      ],
       { PATH: "C:\\Program Files\\PowerShell\\7;C:\\Windows\\System32\\WindowsPowerShell\\v1.0" },
     );
     expect(resolvePowershell(probe)).toBe("C:\\Program Files\\PowerShell\\7\\pwsh.exe");

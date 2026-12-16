@@ -5,8 +5,8 @@
 
 import type { HeniraContext } from "@henira/protocol";
 import { GOAL_ROUND_SOURCE } from "@henira/protocol";
-import type { GoalRuntimeDeps } from "./service.js";
 import { renderGoalRoundPrompt } from "./prompt.js";
+import type { GoalRuntimeDeps } from "./service.js";
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -110,8 +110,12 @@ export function installDriver(deps: GoalRuntimeDeps, events: HeniraContext["even
         round,
         goalRevision: view.revision,
         ...(snapshot?.modelId !== undefined ? { modelId: snapshot.modelId } : {}),
-        ...(snapshot?.reasoningEffort !== undefined ? { reasoningEffort: snapshot.reasoningEffort } : {}),
-        ...(snapshot?.permissionMode !== undefined ? { permissionMode: snapshot.permissionMode } : {}),
+        ...(snapshot?.reasoningEffort !== undefined
+          ? { reasoningEffort: snapshot.reasoningEffort }
+          : {}),
+        ...(snapshot?.permissionMode !== undefined
+          ? { permissionMode: snapshot.permissionMode }
+          : {}),
       });
     } catch (err) {
       deps.warn(`could not queue goal round ${round}: ${messageOf(err)}`);

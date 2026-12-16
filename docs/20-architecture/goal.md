@@ -12,20 +12,20 @@
 
 ## 1. 对照表（触碰面 × 各家做法 + 证据）
 
-| 触碰面 | dsh（唯一结构参照） | Claude Code（行为层） | OpenCode / ZCode |
-| --- | --- | --- | --- |
-| **创建** | 模型在**人类回合**调 `create_goal`（需 direct-human 鉴权）[dsh] `goal/tool-goal/src/authority.ts:99-102`、`index.ts:225` | headless 场景以 prompt 目标驱动（行为层） | **无此物** |
-| **持久状态机** | active / paused / blocked / complete（durable）[dsh] `goal/goal/src/types.ts:45-50`；迁移合法性 fold 校验 [dsh] `fold.ts:223-245` | — | 无此物 |
-| **续跑激活** | **armed 易失位（进程内、不持久）**：agent idle + armed + active → driver 注入 `<goal_round>` 提示自续一轮 [dsh] `goal/goal-round-driver/src/index.ts:146-221` | — | 无此物 |
-| **轮次记账** | 轮次由带 goal source 的 user/message 折算 [dsh] `goal/goal/src/fold.ts:323-333`；默认预算 256 轮 [dsh] `goal/goal/src/index.ts:241,252` | — | 无此物 |
-| **blocked 判定** | ≥3 连续轮 blocked 才成立（模型单轮自判不算）[dsh] `tool-goal/src/index.ts:39,287-294` | — | 无此物 |
-| **预算耗尽** | 自动 block `round-limit` [dsh] `goal-round-driver/src/index.ts:182-188` | — | 无此物 |
-| **重启语义** | durable 态由日志 fold 重建；**activation 一律回 disarmed**，须人类 resume 重新点火；模型不得 resume paused [dsh] `goal/goal/src/index.ts:259-261`、`driver index.ts:456-459`、`tool-goal index.ts:270-276` | — | 无此物 |
-| **每轮保险** | 轮前强制会话落盘检查点 [dsh] `driver index.ts:150-162`；max-tokens 结束即 disarm [dsh] `:349-351` | — | 无此物 |
-| **与 todo 关联** | **零数据关联**，独立投影 key [dsh]（todo/goal 各自独立） | — | 无此物 |
-| **工具形态** | **三工具**：`get_goal` / `create_goal` / `update_goal`（单工具 + `action` 枚举 edit / pause / resume / complete / blocked）[dsh] `tool-goal/src/index.ts:196-324`；**clear 无模型工具**（纯远程 / UI 面）[dsh] `goal/src/index.ts:435-450 @Remote('clear')` | — | 无此物 |
-| **变更持久化形状** | 单事件 `goal/change` 全量快照（op 区分 + 快照 + 计数 + 时间戳；clear 带 tombstone），fold 严格校验（revision 严格 +1、edit/pause/resume/complete/block 不得改 objective 与 maxGoalRounds、计数与时间戳单调）[dsh] `goal/src/fold.ts:188-308` | — | 无此物 |
-| **CAS 并发** | 每次变更带 `{id, revision}` 比对，过期 revision 拒（`GOAL_STALE_REVISION`）[dsh] `goal/src/index.ts:459-469` | — | 无此物 |
+| 触碰面             | dsh（唯一结构参照）                                                                                                                                                                                                                                         | Claude Code（行为层）                     | OpenCode / ZCode |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------------- |
+| **创建**           | 模型在**人类回合**调 `create_goal`（需 direct-human 鉴权）[dsh] `goal/tool-goal/src/authority.ts:99-102`、`index.ts:225`                                                                                                                                    | headless 场景以 prompt 目标驱动（行为层） | **无此物**       |
+| **持久状态机**     | active / paused / blocked / complete（durable）[dsh] `goal/goal/src/types.ts:45-50`；迁移合法性 fold 校验 [dsh] `fold.ts:223-245`                                                                                                                           | —                                         | 无此物           |
+| **续跑激活**       | **armed 易失位（进程内、不持久）**：agent idle + armed + active → driver 注入 `<goal_round>` 提示自续一轮 [dsh] `goal/goal-round-driver/src/index.ts:146-221`                                                                                               | —                                         | 无此物           |
+| **轮次记账**       | 轮次由带 goal source 的 user/message 折算 [dsh] `goal/goal/src/fold.ts:323-333`；默认预算 256 轮 [dsh] `goal/goal/src/index.ts:241,252`                                                                                                                     | —                                         | 无此物           |
+| **blocked 判定**   | ≥3 连续轮 blocked 才成立（模型单轮自判不算）[dsh] `tool-goal/src/index.ts:39,287-294`                                                                                                                                                                       | —                                         | 无此物           |
+| **预算耗尽**       | 自动 block `round-limit` [dsh] `goal-round-driver/src/index.ts:182-188`                                                                                                                                                                                     | —                                         | 无此物           |
+| **重启语义**       | durable 态由日志 fold 重建；**activation 一律回 disarmed**，须人类 resume 重新点火；模型不得 resume paused [dsh] `goal/goal/src/index.ts:259-261`、`driver index.ts:456-459`、`tool-goal index.ts:270-276`                                                  | —                                         | 无此物           |
+| **每轮保险**       | 轮前强制会话落盘检查点 [dsh] `driver index.ts:150-162`；max-tokens 结束即 disarm [dsh] `:349-351`                                                                                                                                                           | —                                         | 无此物           |
+| **与 todo 关联**   | **零数据关联**，独立投影 key [dsh]（todo/goal 各自独立）                                                                                                                                                                                                    | —                                         | 无此物           |
+| **工具形态**       | **三工具**：`get_goal` / `create_goal` / `update_goal`（单工具 + `action` 枚举 edit / pause / resume / complete / blocked）[dsh] `tool-goal/src/index.ts:196-324`；**clear 无模型工具**（纯远程 / UI 面）[dsh] `goal/src/index.ts:435-450 @Remote('clear')` | —                                         | 无此物           |
+| **变更持久化形状** | 单事件 `goal/change` 全量快照（op 区分 + 快照 + 计数 + 时间戳；clear 带 tombstone），fold 严格校验（revision 严格 +1、edit/pause/resume/complete/block 不得改 objective 与 maxGoalRounds、计数与时间戳单调）[dsh] `goal/src/fold.ts:188-308`                | —                                         | 无此物           |
+| **CAS 并发**       | 每次变更带 `{id, revision}` 比对，过期 revision 拒（`GOAL_STALE_REVISION`）[dsh] `goal/src/index.ts:459-469`                                                                                                                                                | —                                         | 无此物           |
 
 **结构来源判定**：全部结构进口自 dsh goal 包（唯一实现家，四件 = goal 服务件 / goal-round-driver 驱动件 / tool-goal 工具件 / command-goal 命令件——本仓归并为单件 `plugin-goal`，todo 同款单件先例）；**参数（预算轮数 / blocked 阈值）自研活体定标**；**参照系差异（自研，如实记录）**：①续跑注入通道不走 dsh 的进程内 followup，走本仓 `loop.send` 队列（source 标 `goal-round`）；②"每轮前强制检查点"在本仓**不需要独立机制**——账本 append 即 fsync（P1 写入半边），天然满足 dsh 检查点想要的安全性；③dsh 另有 command-goal（/goal 命令）与 edit 之外的远程编辑面，本仓 v1 不设命令件。
 
@@ -51,12 +51,12 @@ active ──pause──▶ paused ──resume──▶ active
 
 armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此表为本仓落实）：
 
-| reason | armed | 依据 |
-| --- | --- | --- |
-| `completed` | 保持 | 正常收尾——驱动器接续下一轮（dsh 主路径） |
-| `max-tokens` | disarm | dsh 同款 [dsh] `driver index.ts:349-351` |
-| `aborted`（用户停止） | disarm | 人类意志压过自动续跑；目标停驻当前相位，横幅「继续」钮 = 人类重新点火 |
-| `error` / `blocked` | disarm | dsh `agent/error → disarm` 同款从宽 [dsh] `driver index.ts:262-265` |
+| reason                   | armed  | 依据                                                                                                            |
+| ------------------------ | ------ | --------------------------------------------------------------------------------------------------------------- |
+| `completed`              | 保持   | 正常收尾——驱动器接续下一轮（dsh 主路径）                                                                        |
+| `max-tokens`             | disarm | dsh 同款 [dsh] `driver index.ts:349-351`                                                                        |
+| `aborted`（用户停止）    | disarm | 人类意志压过自动续跑；目标停驻当前相位，横幅「继续」钮 = 人类重新点火                                           |
+| `error` / `blocked`      | disarm | dsh `agent/error → disarm` 同款从宽 [dsh] `driver index.ts:262-265`                                             |
 | `interrupted` / `forked` | 不适用 | 只由 session 补写产生，loop 不发（protocol/loop.ts:14）；fork 子会话 armed 天然不继承（进程内字段不随账本复制） |
 
 - 本仓映射（v1.4 修正——代码一直如此实现且与 dsh 同构，本表原写「仅 send」是失真）：dsh 的"人类回合"判定 = 当前回合内出现过人类输入（`hasDirectHumanInput` [dsh] `authority.ts:79-83`；dsh 的 followup/steer 缺省解析为 user，源码注释 76-77 行）。本仓同构 = 回合内出现过 `source:"send"` **或 `source:"steer"`** 的 user/message（用户插话后模型在该回合获得 create/edit/pause/resume 授权——插话即人类意志）；notice / goal-round 不算。`create_goal` / `pause` / `resume` / `clear` 只在人类回合可调；`complete` / blocked 上报允许在 goal-round 回合内。
@@ -80,12 +80,12 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 ## 5. 预算与熔断
 
-| 参数 | 缺省 | 出处 |
-| --- | --- | --- |
-| `maxRounds`（单目标轮次预算） | 256（dsh 同值起步，活体定标后回写） | [dsh] `goal/src/index.ts:241,252` |
-| `blockedThreshold`（连续无进展轮数） | 3（dsh 同值） | [dsh] `tool-goal/index.ts:39,127` |
-| 预算耗尽 | 自动 `blocked{reason:"round-limit"}`，须人类 resume 且预算重置/上调后才续 | [dsh] `driver:182-188` |
-| settings 覆盖 | `plugins."plugin-goal".options.{maxRounds, blockedThreshold}` | 本仓 settings 惯例 |
+| 参数                                 | 缺省                                                                      | 出处                              |
+| ------------------------------------ | ------------------------------------------------------------------------- | --------------------------------- |
+| `maxRounds`（单目标轮次预算）        | 256（dsh 同值起步，活体定标后回写）                                       | [dsh] `goal/src/index.ts:241,252` |
+| `blockedThreshold`（连续无进展轮数） | 3（dsh 同值）                                                             | [dsh] `tool-goal/index.ts:39,127` |
+| 预算耗尽                             | 自动 `blocked{reason:"round-limit"}`，须人类 resume 且预算重置/上调后才续 | [dsh] `driver:182-188`            |
+| settings 覆盖                        | `plugins."plugin-goal".options.{maxRounds, blockedThreshold}`             | 本仓 settings 惯例                |
 
 **blocked 判定（v1.1 修正——dsh 判定细节已见全文，照抄机制层）**：
 
@@ -120,10 +120,10 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 **v1.1 修正：五工具 → 三工具（dsh 同形）**。单 `update_goal` + action 枚举让模型一次调用携带 CAS ref，工具面小、描述集中；`update_goal` 形状在训练数据海量存在、模型先验最强（todo 批改名 `todo_write` 同一判据）。
 
-| 工具 | 参数 | 可调回合 | 作用 |
-| --- | --- | --- | --- |
-| `get_goal` | — | 任意 | 读当前目标（id / revision / 相位 / 轮数 / activation）——`update_goal` 的 CAS ref 来源 |
-| `create_goal` | `objective`（必填）、`max_goal_rounds?` | 仅人类回合（回合内出现过 `source:"send"` 或 `"steer"` 的 user/message） | 立目标 → active + armed；已有非 complete 目标 → 拒（先 clear 或等 complete）[dsh] `goal/src/index.ts:310-311` |
+| 工具          | 参数                                                                                                                                               | 可调回合                                                                            | 作用                                                                                                                                                                                                                                                                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_goal`    | —                                                                                                                                                  | 任意                                                                                | 读当前目标（id / revision / 相位 / 轮数 / activation）——`update_goal` 的 CAS ref 来源                                                                                                                                                                                                                                                       |
+| `create_goal` | `objective`（必填）、`max_goal_rounds?`                                                                                                            | 仅人类回合（回合内出现过 `source:"send"` 或 `"steer"` 的 user/message）             | 立目标 → active + armed；已有非 complete 目标 → 拒（先 clear 或等 complete）[dsh] `goal/src/index.ts:310-311`                                                                                                                                                                                                                               |
 | `update_goal` | `goal_id` + `revision`（CAS，必填）、`action`（必填枚举）、`objective?` / `max_goal_rounds?`（仅 edit）、`blocked_reason?`（仅 blocked，必填非空） | edit / pause / resume 仅人类回合；complete / blocked 人类回合或当前 goal-round 回合 | edit = 改文本/预算（**上调预算的唯一通道**，resume 预算耗尽报错明示先 edit [dsh] `goal/src/index.ts:378-383`）；pause = active→paused + disarm；resume = paused/blocked→active + armed（**模型 resume paused 拒** [dsh] `tool-goal/index.ts:270-276`）；complete = 宣示完成（带 summary 自动取 objective）；blocked = 报阻（轮数下闸见 §5） |
 
 - **clear 不设模型工具**：撤目标是人类意志，走 UI 端点（§8）——dsh 同款（clear 只有 `@Remote('clear')` 远程面，模型工具面无此物 [dsh] `goal/src/index.ts:435-450`）；
@@ -171,21 +171,21 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 ## 9. 与 dsh 的差异登记
 
-| # | 差异 | 理由 |
-| --- | --- | --- |
-| 1 | 续跑注入走 `loop.send` 队列，非进程内 followup | D-045 唯一投递纪律；忙时入队语义免费获得（D-092 一条 FIFO） |
-| 2 | 不做独立"每轮前强制检查点"机制 | 账本 append 即 fsync，dsh 检查点的安全性本仓天然满足 |
-| 3 | blocked 判定照 dsh 机制层（工具闸轮数下限 + 提示词纪律），引擎不做输出语义解析 | dsh 判定细节已见全文（v1.1）；「连续」靠纪律句，预算兜底熔断 |
-| 4 | 参数缺省照抄 dsh（256 / 3）但标注活体定标 | 结构进口、数值本地化（D-066 分界） |
-| 5 | complete/blocked 上报允许 goal-round 回合内（dsh 同），create/pause/resume/clear 仅人类回合 | dsh authority 同构（authority.ts:110-116） |
-| 6 | clear 走 UI 端点不设模型工具；UI edit 改文本或 maxRounds（v2.0 起，编辑态一次提交 `{text, maxRounds}`；仍走人类 UI 端点，非模型工具） | 撤目标是人类意志（dsh 同款 clear 仅远程面）；dsh GoalBar onEdit 只改 objective（slots.ts:53）；maxRounds 人类上调入口是 v2.0 缺口补齐 |
-| 7 | goal-round 过期条目投递时丢弃（goal 插件监听 queue/changed 与 goal/changed 双触发自查 remove，v2.1 补齐），不做 dsh 式账本级 corrupt 标记 | 本仓投影无 failure 通道；队列校验拦截在前，账本层只存对账键 |
-| 8 | ~~pause 不中止在跑的 goal-round 回合~~ 已对齐（v2.1）：宿主（`by:"user"`）pause 中止当前回合、链收尾后 park 队列；模型自身 pause 不中止 | dsh `goal-round-driver/src/index.ts:305-311` host-pause `agent.cancel({kind:"user"},{keepInbox:true})`；本仓以 `LoopService.cancelCurrentTurn()` 落成——不置 `queuePaused`，pending 留到下一次唤醒 |
-| 9 | 无 wrapup 收尾注入、无 command-goal 命令件、无 queue-failed/prompt-rejected 引擎 block | 终局后无下一轮；命令与队列失败面属 dsh followup inbox 特有，本仓队列语义不同 |
-| 10 | 驱动单件化：goal 服务 / 工具 / 驱动器归并 `plugin-goal` 单件（dsh 四件） | D-049 按族分包判据——goal 无跨包消费者（server 端点经 goal 服务槽），单件先例 = todo |
-| 11 | 阻塞原因内联进目标全文 + 相位标签取告警色 | dsh 只把阻塞原因放 `title` 提示、条身不着色（`GoalBar.tsx:130,136`）；本仓条上直接可读（截图复盘时用户不必 hover），语义色只用相位标签一处 |
-| 12 | resume 对 active+armed 目标拒绝（GOAL_INVALID_TRANSITION） | dsh 同场景抛 "already active and armed"（`goal/src/index.ts:375-376`）；v1.3 实现曾放行白烧一个 revision，评审批 M-4 对齐 |
-| 13 | 收拢形态 = 胶囊 + 向上弹面板（v1.5 用户拍板），动作收进面板 | dsh GoalBar 是常驻条形、行级动作条上直达（`GoalBar.module.css`）；本仓 composer.dock 三件（Queue/Todo/Goal）形态统一成「胶囊 + disclosure 面板」族——输入区上方视觉减负；行为层（相位矩阵 / CAS / confirm / pendingRef / complete 不渲染）与 dsh 不变 |
+| #   | 差异                                                                                                                                      | 理由                                                                                                                                                                                                                                                 |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 续跑注入走 `loop.send` 队列，非进程内 followup                                                                                            | D-045 唯一投递纪律；忙时入队语义免费获得（D-092 一条 FIFO）                                                                                                                                                                                          |
+| 2   | 不做独立"每轮前强制检查点"机制                                                                                                            | 账本 append 即 fsync，dsh 检查点的安全性本仓天然满足                                                                                                                                                                                                 |
+| 3   | blocked 判定照 dsh 机制层（工具闸轮数下限 + 提示词纪律），引擎不做输出语义解析                                                            | dsh 判定细节已见全文（v1.1）；「连续」靠纪律句，预算兜底熔断                                                                                                                                                                                         |
+| 4   | 参数缺省照抄 dsh（256 / 3）但标注活体定标                                                                                                 | 结构进口、数值本地化（D-066 分界）                                                                                                                                                                                                                   |
+| 5   | complete/blocked 上报允许 goal-round 回合内（dsh 同），create/pause/resume/clear 仅人类回合                                               | dsh authority 同构（authority.ts:110-116）                                                                                                                                                                                                           |
+| 6   | clear 走 UI 端点不设模型工具；UI edit 改文本或 maxRounds（v2.0 起，编辑态一次提交 `{text, maxRounds}`；仍走人类 UI 端点，非模型工具）     | 撤目标是人类意志（dsh 同款 clear 仅远程面）；dsh GoalBar onEdit 只改 objective（slots.ts:53）；maxRounds 人类上调入口是 v2.0 缺口补齐                                                                                                                |
+| 7   | goal-round 过期条目投递时丢弃（goal 插件监听 queue/changed 与 goal/changed 双触发自查 remove，v2.1 补齐），不做 dsh 式账本级 corrupt 标记 | 本仓投影无 failure 通道；队列校验拦截在前，账本层只存对账键                                                                                                                                                                                          |
+| 8   | ~~pause 不中止在跑的 goal-round 回合~~ 已对齐（v2.1）：宿主（`by:"user"`）pause 中止当前回合、链收尾后 park 队列；模型自身 pause 不中止   | dsh `goal-round-driver/src/index.ts:305-311` host-pause `agent.cancel({kind:"user"},{keepInbox:true})`；本仓以 `LoopService.cancelCurrentTurn()` 落成——不置 `queuePaused`，pending 留到下一次唤醒                                                    |
+| 9   | 无 wrapup 收尾注入、无 command-goal 命令件、无 queue-failed/prompt-rejected 引擎 block                                                    | 终局后无下一轮；命令与队列失败面属 dsh followup inbox 特有，本仓队列语义不同                                                                                                                                                                         |
+| 10  | 驱动单件化：goal 服务 / 工具 / 驱动器归并 `plugin-goal` 单件（dsh 四件）                                                                  | D-049 按族分包判据——goal 无跨包消费者（server 端点经 goal 服务槽），单件先例 = todo                                                                                                                                                                  |
+| 11  | 阻塞原因内联进目标全文 + 相位标签取告警色                                                                                                 | dsh 只把阻塞原因放 `title` 提示、条身不着色（`GoalBar.tsx:130,136`）；本仓条上直接可读（截图复盘时用户不必 hover），语义色只用相位标签一处                                                                                                           |
+| 12  | resume 对 active+armed 目标拒绝（GOAL_INVALID_TRANSITION）                                                                                | dsh 同场景抛 "already active and armed"（`goal/src/index.ts:375-376`）；v1.3 实现曾放行白烧一个 revision，评审批 M-4 对齐                                                                                                                            |
+| 13  | 收拢形态 = 胶囊 + 向上弹面板（v1.5 用户拍板），动作收进面板                                                                               | dsh GoalBar 是常驻条形、行级动作条上直达（`GoalBar.module.css`）；本仓 composer.dock 三件（Queue/Todo/Goal）形态统一成「胶囊 + disclosure 面板」族——输入区上方视觉减负；行为层（相位矩阵 / CAS / confirm / pendingRef / complete 不渲染）与 dsh 不变 |
 
 ## 10. 测试判据（映射 roadmap M5）
 
@@ -217,6 +217,7 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 - 参数终值（256 / 3 / 24 步催更同批活体定标回写）。
 - 队列投递失败的引擎 block（queue-failed / prompt-rejected——本仓队列语义下的对应失败面待活体识别）；
 - 终局 wrapup 收尾注入（§7）；/goal 命令件（dsh GoalCommandInputView 同物）。
+
 ---
 
 > M-8 / M-9 / M-10（评审批挂账）已收口于 v1.9：见 §4 冲刷守卫、§6 损坏与重建、§8 损坏占位、§10 判据。
@@ -225,15 +226,15 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 单批交付（比 subagent 批 1 小——无续聊 / fork / 面板类二期件）。顺序先文档后代码（本文件 v1.1 + interfaces.md goal 段定稿 → 落码）：
 
-| 步 | 内容 |
-| --- | --- |
-| 1 | protocol：`goal.ts`（类型 + 常量 GOAL_ROUND_SOURCE / 缺省参数）、`loop.ts`（QueuedKind v3 + 条目字段）、`server-events.ts`（SessionState.goal）、session-title 合成来源 |
-| 2 | session：`goal/change` 校验器注册（ignorable）+ user/message 校验器扩 `goalId/round` 可选字段 |
-| 3 | loop：queue v3（goal-round 条目入队/守卫/冲刷带 source）+ `loop/idle` 边沿广播 + 冻结语义按 kind 分派 |
-| 4 | plugin-goal 包：fold + GoalService（CAS + armed）+ 三工具 + 人类/goal-round 回合鉴权 + goal/policy 块 + 驱动器（idle 点火 / 预算 block / 过期条目自查 / 重启清队）+ prompt 渲染 |
-| 5 | 接线：preset + server（工厂 case、goal/changed 桥、三端点、子 harness 拦截名单）+ sdk 同构 |
-| 6 | web-ui：GoalDock（composer.dock 条目，dsh GoalBar 同形）+ UserRow「自动续跑」徽章 + locale（zh）+ client 四方法 |
-| 7 | 文档收口：README（判据↔测试映射）、tools/{get_goal,create_goal,update_goal}.md、interfaces.md goal 段回写实装注记、五文档计数（packages/plugins/principles/50-open/INDEX/roadmap） |
+| 步  | 内容                                                                                                                                                                               |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | protocol：`goal.ts`（类型 + 常量 GOAL_ROUND_SOURCE / 缺省参数）、`loop.ts`（QueuedKind v3 + 条目字段）、`server-events.ts`（SessionState.goal）、session-title 合成来源            |
+| 2   | session：`goal/change` 校验器注册（ignorable）+ user/message 校验器扩 `goalId/round` 可选字段                                                                                      |
+| 3   | loop：queue v3（goal-round 条目入队/守卫/冲刷带 source）+ `loop/idle` 边沿广播 + 冻结语义按 kind 分派                                                                              |
+| 4   | plugin-goal 包：fold + GoalService（CAS + armed）+ 三工具 + 人类/goal-round 回合鉴权 + goal/policy 块 + 驱动器（idle 点火 / 预算 block / 过期条目自查 / 重启清队）+ prompt 渲染    |
+| 5   | 接线：preset + server（工厂 case、goal/changed 桥、三端点、子 harness 拦截名单）+ sdk 同构                                                                                         |
+| 6   | web-ui：GoalDock（composer.dock 条目，dsh GoalBar 同形）+ UserRow「自动续跑」徽章 + locale（zh）+ client 四方法                                                                    |
+| 7   | 文档收口：README（判据↔测试映射）、tools/{get_goal,create_goal,update_goal}.md、interfaces.md goal 段回写实装注记、五文档计数（packages/plugins/principles/50-open/INDEX/roadmap） |
 
 测试判据 = §10 全绿 + 全仓四闸（typecheck / test / check:docs / check:ui-locale / check:deps）。
 

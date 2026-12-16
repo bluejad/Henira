@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHarness, type ServiceDefinition } from "@henira/kernel";
-import { beforeEach, vi } from "vitest";
 import {
   asHeniraContext,
   type SessionEvent,
@@ -15,7 +14,7 @@ import {
   type SessionService,
   type ToolDefinition,
 } from "@henira/protocol";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SKILLS_CATALOG_KEY, SKILLS_CATALOG_SUBAGENT_KEY } from "./catalog.js";
 import { scanSkills } from "./discovery.js";
 import { skillsPlugin } from "./index.js";
@@ -116,13 +115,17 @@ async function mount(opts: {
       }),
     );
   await harness.start();
-  return { ctx: asHeniraContext(harness.context), appended, tool: captured.tool as ToolDefinition, root };
+  return {
+    ctx: asHeniraContext(harness.context),
+    appended,
+    tool: captured.tool as ToolDefinition,
+    root,
+  };
 }
 
 const catalogBlocks = (appended: SessionEvent[], key = SKILLS_CATALOG_KEY): SessionEvent[] =>
   appended.filter(
-    (event) =>
-      event.type === "system/message" && (event.data as { key?: unknown }).key === key,
+    (event) => event.type === "system/message" && (event.data as { key?: unknown }).key === key,
   );
 
 beforeEach(() => {
@@ -254,7 +257,10 @@ describe("skill 工具（skills.md §9 判据 5 / 7）", () => {
     const skills = await cx.get("skills").list();
     expect(skills.map((skill) => skill.name)).toEqual(["skill-creator"]);
     expect(skills[0]?.source).toBe("bundled");
-    const hit = (await (captured.tool as ToolDefinition).execute({ name: "skill-creator" }, FAKE_TOOL_CTX)) as {
+    const hit = (await (captured.tool as ToolDefinition).execute(
+      { name: "skill-creator" },
+      FAKE_TOOL_CTX,
+    )) as {
       content: string;
     };
     expect(hit.content).toContain("skill-creator");
@@ -291,9 +297,7 @@ describe("skill 工具（skills.md §9 判据 5 / 7）", () => {
     expect(content.match(/<available_skills>/g)).toHaveLength(1);
     expect(content.match(/<\/available_skills>/g)).toHaveLength(1);
     // 伪条目防的是行首结构：换行折断后注入文本与原文同行，不再是独立清单条目
-    const forgedAsEntry = content
-      .split("\n")
-      .some((line) => /^- `fake`/.test(line));
+    const forgedAsEntry = content.split("\n").some((line) => /^- `fake`/.test(line));
     expect(forgedAsEntry).toBe(false);
     expect(content).toContain("line one");
   });
@@ -376,9 +380,7 @@ describe("工种 skills 白名单（skills.md §9 判据 11，§7 定稿）", ()
     expect(content).not.toContain("`audit`");
     expect(content).toContain("only load the following skills");
     // 裁剪块用独立 key（盲审 P1-1）：与主目录 key 并存不互相压制
-    expect(
-      catalogBlocks(appended, SKILLS_CATALOG_KEY),
-    ).toHaveLength(0);
+    expect(catalogBlocks(appended, SKILLS_CATALOG_KEY)).toHaveLength(0);
   });
 
   it("白名单指向不存在的技能名 → 过滤后空清单不注入（空清单不注入同口径）", async () => {

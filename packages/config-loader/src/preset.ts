@@ -61,6 +61,9 @@ export const defaultPreset: PluginEntry[] = [
   // 命令读者件（M6 / commands.md v1.1 / D-102）：commands/ 槽发现 + expand + builtin
   // /plugin；外圈可停用（停用后输入框命令菜单回「无匹配」，/compact 特判不受影响）
   { id: "plugin-commands" },
+  // 钩子读者件（M6 / hooks.md v1.2）：hooks/ 槽发现 + 七缝接线（生态事件 → 本仓缝）；
+  // 外圈可停用（停用后带 hook/* 事件的账本照常打开，I-11 同款——session 包注册为基础事件）
+  { id: "plugin-hooks" },
 ];
 
 /** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），

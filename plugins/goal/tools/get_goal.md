@@ -17,13 +17,23 @@
 有目标：
 
 ```json
-{"goal":{"id":"g-1700000000-ab12cd","revision":3,"objective":"把 X 迁移完并全量过测","phase":"active","roundsStarted":5,"maxGoalRounds":256},"activation":"armed"}
+{
+  "goal": {
+    "id": "g-1700000000-ab12cd",
+    "revision": 3,
+    "objective": "把 X 迁移完并全量过测",
+    "phase": "active",
+    "roundsStarted": 5,
+    "maxGoalRounds": 256
+  },
+  "activation": "armed"
+}
 ```
 
 blocked 时带原因；无目标：
 
 ```json
-{"goal":null}
+{ "goal": null }
 ```
 
 ## 截断行为

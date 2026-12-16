@@ -379,7 +379,12 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             //（下一拍由 promote 自己开新链，不能抢跑）
             if (!queuePaused && !promoteArmed && !queueParked && queue.pending.length > 0) {
               startChainWith((signal) => drainQueue(signal));
-            } else if (!queuePaused && !promoteArmed && !queueParked && queue.pending.length === 0) {
+            } else if (
+              !queuePaused &&
+              !promoteArmed &&
+              !queueParked &&
+              queue.pending.length === 0
+            ) {
               // 全闲边沿（goal 批，loop.md §4）：链死 + 队空 + 未冻结——goal 驱动器唯一
               // 投轮触发点（此前链死无任何广播，闲边沿只能轮询）；不落账本（投影态纪律）
               cx.events.emit("loop/idle", {});
@@ -431,7 +436,11 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           // goal-round 语义（goal 批，interfaces goal 段）：自动续跑轮——忙时入队（回合级
           // FIFO，非插话）、闲时未冻结起链照常消费、冻结只入队不解冻（点火权归人类：
           // 用户中断后自动轮不得自己开跑，等 resume()/人类消息顺带冲出）
-          if (opts?.source === "goal-round" && opts.goalId !== undefined && opts.round !== undefined) {
+          if (
+            opts?.source === "goal-round" &&
+            opts.goalId !== undefined &&
+            opts.round !== undefined
+          ) {
             const entry = await queue.enqueueGoalRound(prompt, {
               goalId: opts.goalId,
               round: opts.round,

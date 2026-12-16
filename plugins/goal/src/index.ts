@@ -6,7 +6,7 @@
 // 装配：service.ts（goal 服务槽 + 状态与广播）/ driver.ts（续跑驱动）/ tools.ts（三工具）/
 // authority.ts（回合鉴权）/ fold.ts（纯重放）/ prompt.ts（提示与纪律块文本）。
 
-export { goalPlugin, bannerOf, type GoalPluginOptions, type GoalRuntimeDeps } from "./service.js";
-export { emptyGoalFoldState, applyGoalChange, applyGoalRound, type GoalFoldState } from "./fold.js";
-export { renderGoalRoundPrompt, GOAL_POLICY, GOAL_POLICY_KEY } from "./prompt.js";
-export { isHumanTurn, isCurrentGoalRound } from "./authority.js";
+export { isCurrentGoalRound, isHumanTurn } from "./authority.js";
+export { applyGoalChange, applyGoalRound, emptyGoalFoldState, type GoalFoldState } from "./fold.js";
+export { GOAL_POLICY, GOAL_POLICY_KEY, renderGoalRoundPrompt } from "./prompt.js";
+export { bannerOf, type GoalPluginOptions, type GoalRuntimeDeps, goalPlugin } from "./service.js";

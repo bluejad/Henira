@@ -8,17 +8,27 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `objective` | string | 是 | 从直接人类请求推断的具体完成目标（非空；一句话说清「做成什么样算完成」） |
-| `max_goal_rounds` | integer | 否 | 自动续跑轮数上限（正整数）；缺省 = 会话配置（256） |
+| 参数              | 类型    | 必填 | 说明                                                                     |
+| ----------------- | ------- | ---- | ------------------------------------------------------------------------ |
+| `objective`       | string  | 是   | 从直接人类请求推断的具体完成目标（非空；一句话说清「做成什么样算完成」） |
+| `max_goal_rounds` | integer | 否   | 自动续跑轮数上限（正整数）；缺省 = 会话配置（256）                       |
 
 ## 输出样例
 
 成功（模型可见回执；`goal_id` + `revision` 是后续 `update_goal` 的 CAS 凭据）：
 
 ```json
-{"goal":{"id":"g-1700000000-ab12cd","revision":1,"objective":"把 X 迁移完并全量过测","phase":"active","roundsStarted":0,"maxGoalRounds":256},"activation":"armed"}
+{
+  "goal": {
+    "id": "g-1700000000-ab12cd",
+    "revision": 1,
+    "objective": "把 X 迁移完并全量过测",
+    "phase": "active",
+    "roundsStarted": 0,
+    "maxGoalRounds": 256
+  },
+  "activation": "armed"
+}
 ```
 
 错误（结构化，改参数后重发）：

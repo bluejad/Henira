@@ -8,6 +8,7 @@ export * from "./context-meter.js";
 export * from "./envelope.js";
 export * from "./fs.js";
 export * from "./goal.js";
+export * from "./hooks.js";
 export * from "./interaction.js";
 export * from "./llm.js";
 export * from "./loop.js";

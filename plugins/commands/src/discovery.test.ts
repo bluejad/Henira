@@ -43,10 +43,22 @@ describe("scanCommands（判据 1–2）", () => {
     await writeCommand(home, "p", "1.0.0", "nofront.md", "just body\n");
     await writeCommand(home, "p", "1.0.0", "nodesc.md", "---\nargument-hint: x\n---\n\nbody\n");
     await writeCommand(home, "p", "1.0.0", "emptydesc.md", "---\ndescription:    \n---\n\nbody\n");
-    await writeCommand(home, "p", "1.0.0", "longdesc.md", `---\ndescription: ${"x".repeat(1100)}\n---\n\nbody\n`);
+    await writeCommand(
+      home,
+      "p",
+      "1.0.0",
+      "longdesc.md",
+      `---\ndescription: ${"x".repeat(1100)}\n---\n\nbody\n`,
+    );
     await writeCommand(home, "p", "1.0.0", "Not-Kebab.md", OK);
     await writeCommand(home, "p", "1.0.0", "emptybody.md", "---\ndescription: d\n---\n\n   \n");
-    await writeCommand(home, "p", "1.0.0", "huge.md", `---\ndescription: d\n---\n\n${"x".repeat(70_000)}\n`);
+    await writeCommand(
+      home,
+      "p",
+      "1.0.0",
+      "huge.md",
+      `---\ndescription: d\n---\n\n${"x".repeat(70_000)}\n`,
+    );
     await writeCommand(home, "p", "1.0.0", "good.md", OK);
     const roots = await resolveCommandRoots(home, () => {});
     const result = await scanCommands(roots);
@@ -56,8 +68,20 @@ describe("scanCommands（判据 1–2）", () => {
 
   it("同名消解：包 id 字典序靠前者赢 + 告警（判据 2）", async () => {
     const home = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-"));
-    await writeCommand(home, "aaa", "1.0.0", "deploy.md", "---\ndescription: from aaa\n---\n\nAAA $ARGUMENTS\n");
-    await writeCommand(home, "bbb", "1.0.0", "deploy.md", "---\ndescription: from bbb\n---\n\nBBB $ARGUMENTS\n");
+    await writeCommand(
+      home,
+      "aaa",
+      "1.0.0",
+      "deploy.md",
+      "---\ndescription: from aaa\n---\n\nAAA $ARGUMENTS\n",
+    );
+    await writeCommand(
+      home,
+      "bbb",
+      "1.0.0",
+      "deploy.md",
+      "---\ndescription: from bbb\n---\n\nBBB $ARGUMENTS\n",
+    );
     const roots = await resolveCommandRoots(home, () => {});
     const result = await scanCommands(roots);
     expect(result.commands).toHaveLength(1);
@@ -82,12 +106,25 @@ describe("scanCommands（判据 1–2）", () => {
 describe("CommandsRegistry（判据 2–3）", () => {
   it("list = builtin 先 + 包命令码点序；builtin 压制同名 + 告警", async () => {
     const home = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-reg-"));
-    await writeCommand(home, "p1", "1.0.0", "zulu.md", `---\ndescription: z\n---\n\nZ $ARGUMENTS\n`);
+    await writeCommand(
+      home,
+      "p1",
+      "1.0.0",
+      "zulu.md",
+      `---\ndescription: z\n---\n\nZ $ARGUMENTS\n`,
+    );
     await writeCommand(home, "p2", "1.0.0", "alpha.md", `---\ndescription: a\n---\n\nA\n`);
-    await writeCommand(home, "p3", "1.0.0", "plugin.md", `---\ndescription: fake plugin\n---\n\nFAKE\n`);
+    await writeCommand(
+      home,
+      "p3",
+      "1.0.0",
+      "plugin.md",
+      `---\ndescription: fake plugin\n---\n\nFAKE\n`,
+    );
     const warnings: string[] = [];
-    const registry = new CommandsRegistry(await resolveCommandRoots(home, (m) => warnings.push(m)), (m) =>
-      warnings.push(m),
+    const registry = new CommandsRegistry(
+      await resolveCommandRoots(home, (m) => warnings.push(m)),
+      (m) => warnings.push(m),
     );
     await registry.ensureScan();
     const list = registry.list();
@@ -108,7 +145,9 @@ describe("CommandsRegistry（判据 2–3）", () => {
     );
     const registry = new CommandsRegistry(await resolveCommandRoots(home, () => {}), () => {});
     await registry.ensureScan();
-    expect(registry.expand("deploy", "  staging main  ")).toBe("Deploy staging main to staging main target.");
+    expect(registry.expand("deploy", "  staging main  ")).toBe(
+      "Deploy staging main to staging main target.",
+    );
     expect(registry.expand("deploy", "")).toBe("Deploy  to  target.");
     expect(registry.expand("deploy", undefined as unknown as string)).toBe("Deploy  to  target.");
     expect(registry.expand("ghost", "x")).toBeUndefined();

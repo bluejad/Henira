@@ -1,4 +1,5 @@
 ---
+
 name: skill-creator
 description: Create a Henira plugin pack or skill from a user request — plan slots, author plugin.json and content, verify in a fresh session, and report what to say next. Use when the user wants a plugin, a skill, hooks, commands, MCP wiring, or a UI extension built for them.
 whenToUse: user asks to create/build a plugin or skill
@@ -44,15 +45,15 @@ display label.
 
 ## Content slots (any combination, none required)
 
-| Directory | Content | Notes |
-| --- | --- | --- |
-| `skills/<name>/SKILL.md` | skill instructions | frontmatter `name` **must equal** the directory name (kebab-case) and `description` non-empty ≤1024 chars; body non-empty; extra frontmatter keys are passed through. Flat `<name>.md` also allowed here |
-| `commands/<name>.md` | slash command | frontmatter `description`; body with optional `$ARGUMENTS` placeholder. **Reader not shipped yet** (plugin-commands is unbuilt) — the directory is inert until then; do not promise it works |
-| `hooks/` | hook files | `event` must be a known engine event, `matcher` a valid regex, `type` process/shell, `command` non-empty, `timeout` numeric. **Reader not shipped yet** (plugin-hooks is unbuilt) — inert until then; do not promise it works |
-| `mcp/*.json` | MCP server declaration | reference credentials by name — **never write API keys into pack files**; the reference syntax is `${credential:<name>}` in `env`/`url` values, resolved from the host `credentials.json` at load time (missing entry → that server is skipped, fail-closed) |
-| `agents/` | subagent kinds | markdown kind files with frontmatter |
-| `ui/` | interface module | built ESM; keep sources in `ui/src/` next to the build output so updates carry them |
-| `engine/` | engine code | ESM using the same public API as official plugins; may register tools/slots/events or replace an official pack |
+| Directory                | Content                | Notes                                                                                                                                                                                                                                                        |
+| ------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `skills/<name>/SKILL.md` | skill instructions     | frontmatter `name` **must equal** the directory name (kebab-case) and `description` non-empty ≤1024 chars; body non-empty; extra frontmatter keys are passed through. Flat `<name>.md` also allowed here                                                     |
+| `commands/<name>.md`     | slash command          | frontmatter `description`; body with optional `$ARGUMENTS` placeholder. **Reader not shipped yet** (plugin-commands is unbuilt) — the directory is inert until then; do not promise it works                                                                 |
+| `hooks/`                 | hook files             | `event` must be a known engine event, `matcher` a valid regex, `type` process/shell, `command` non-empty, `timeout` numeric. **Reader not shipped yet** (plugin-hooks is unbuilt) — inert until then; do not promise it works                                |
+| `mcp/*.json`             | MCP server declaration | reference credentials by name — **never write API keys into pack files**; the reference syntax is `${credential:<name>}` in `env`/`url` values, resolved from the host `credentials.json` at load time (missing entry → that server is skipped, fail-closed) |
+| `agents/`                | subagent kinds         | markdown kind files with frontmatter                                                                                                                                                                                                                         |
+| `ui/`                    | interface module       | built ESM; keep sources in `ui/src/` next to the build output so updates carry them                                                                                                                                                                          |
+| `engine/`                | engine code            | ESM using the same public API as official plugins; may register tools/slots/events or replace an official pack                                                                                                                                               |
 
 ## Before you create: the three clarification levels
 

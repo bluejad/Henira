@@ -4,8 +4,8 @@
 
 import type { PluginDataUsage } from "@henira/config-loader";
 import type {
-  CompactionResponse,
   CommandInfo,
+  CompactionResponse,
   DirBrowse,
   GlobalUiState,
   GoalActionResult,
@@ -218,7 +218,8 @@ export function createClient(opts: ClientOptions): HeniraFacade {
 
     async commands(sessionId, opts) {
       const hint = opts?.parentHint;
-      const query = hint !== undefined && hint !== "" ? `?subagent=${encodeURIComponent(hint)}` : "";
+      const query =
+        hint !== undefined && hint !== "" ? `?subagent=${encodeURIComponent(hint)}` : "";
       return requestJson<{
         commands: CommandInfo[];
         skills: SkillSummary[];
@@ -603,16 +604,19 @@ export function createClient(opts: ClientOptions): HeniraFacade {
         `/api/sessions/${sessionId}/subagents/${runId}/messages`,
         {
           method: "POST",
-          body: JSON.stringify({ text, ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}) }),
+          body: JSON.stringify({
+            text,
+            ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}),
+          }),
         },
       );
     },
 
     async selectSubagentModel(sessionId, runId, modelId, effort) {
-      return requestJson<{ ok: boolean }>(
-        `/api/sessions/${sessionId}/subagents/${runId}/model`,
-        { method: "POST", body: JSON.stringify({ modelId, reasoningEffort: effort }) },
-      );
+      return requestJson<{ ok: boolean }>(`/api/sessions/${sessionId}/subagents/${runId}/model`, {
+        method: "POST",
+        body: JSON.stringify({ modelId, reasoningEffort: effort }),
+      });
     },
 
     async selectSubagentPermission(sessionId, runId, mode) {

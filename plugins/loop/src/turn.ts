@@ -14,6 +14,7 @@ import type {
   TokenUsage,
   ToolsService,
   TurnEndReason,
+  TurnStoppingValue,
 } from "@henira/protocol";
 import { DeltaBatcher } from "./batcher.js";
 import type { ContextMeter } from "./meter.js";
@@ -194,7 +195,12 @@ export async function runTurnCore(
 
   // ── turn-stopping bail 缝（D-012①）：completed / max-tokens 可被否决并续跑一步 ──
   if (endReason === "completed" || endReason === "max-tokens") {
-    const veto = await ctx.events.bail("loop/turn-stopping", { turn, reason: endReason });
+    // TurnStoppingValue 类型化（hooks 批 2026-12-17）：signal 供钩子进程随回合取消
+    const veto = await ctx.events.bail<TurnStoppingValue>("loop/turn-stopping", {
+      turn,
+      reason: endReason,
+      signal,
+    });
     if (veto !== undefined) {
       await session.append({
         type: "user/message",

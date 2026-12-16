@@ -73,6 +73,8 @@ export interface ExecOptions {
   env: Record<string, string>;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** 写入子进程 stdin 后关闭（hooks 灌事件 JSON）；缺省不接管道（hooks 批 2026-12-17） */
+  stdin?: string;
 }
 
 export function execCommand(opts: ExecOptions): Promise<ShellRunResult> {
@@ -86,7 +88,7 @@ export function execCommand(opts: ExecOptions): Promise<ShellRunResult> {
         windowsHide: true,
         // posix 用独立进程组（setsid）——负 pid 杀整组；win32 靠 taskkill /T
         detached: process.platform !== "win32",
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: opts.stdin !== undefined ? ["pipe", "pipe", "pipe"] : ["ignore", "pipe", "pipe"],
       });
     } catch (err) {
       resolve({
@@ -101,6 +103,11 @@ export function execCommand(opts: ExecOptions): Promise<ShellRunResult> {
 
     const stdout = new StreamTail();
     const stderr = new StreamTail();
+    if (opts.stdin !== undefined && child.stdin) {
+      // EPIPE 容忍：钩子提前关 stdin 不另起失败——结果按进程退出码裁决（CC 行为层同构）
+      child.stdin.on("error", () => {});
+      child.stdin.end(opts.stdin, "utf8");
+    }
     child.stdout?.on("data", (c: Buffer) => stdout.push(c));
     child.stderr?.on("data", (c: Buffer) => stderr.push(c));
 

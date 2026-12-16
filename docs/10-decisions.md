@@ -1441,7 +1441,7 @@
 ## D-101 工种技能白名单裁剪语义：知情位（独立 key 裁剪目录）+ 强制位（skill 工具执行校验）
 
 - **状态**：已定 · 2026-12-15 · skills.md v1.2 批 3 落码后独立盲审（P1×2 / P2×6 / P3×5）揭示 fork 组合缺口，所有者追认 v1.2 语义并拍板修复方案后成稿。
-- **背景**：subagent.md 工种 frontmatter 预留的 \skills: []\ 字段批 1 只做了「字段识别」（known 集合收编不诊断，值被丢弃）；裁剪语义挂账 skills.md §7。skills.md v1.2 批 3 定稿落码：缺省不裁剪（子会话不新增注入目录，父目录块随 fork 复制语义随走）；声明（含空数组）= 子会话技能面 = 清单，两道独立强制——知情位 = 裁剪版目录注入（仅清单内技能 + 子代理引导句），强制位 = \skill\ 工具执行校验 \header.subagent.skills\ 清单外拒绝（不依赖注入在场）。流动链：\AgentKind.skills\ → \AgentHostCreateInput.skills\（解析终值，\	ools.allow\ 同哲学）→ 宿主写 \header.subagent.skills\（续聊沿用）→ plugin-skills 双消费。
+- **背景**：subagent.md 工种 frontmatter 预留的 \skills: []\ 字段批 1 只做了「字段识别」（known 集合收编不诊断，值被丢弃）；裁剪语义挂账 skills.md §7。skills.md v1.2 批 3 定稿落码：缺省不裁剪（子会话不新增注入目录，父目录块随 fork 复制语义随走）；声明（含空数组）= 子会话技能面 = 清单，两道独立强制——知情位 = 裁剪版目录注入（仅清单内技能 + 子代理引导句），强制位 = \skill\ 工具执行校验 \header.subagent.skills\ 清单外拒绝（不依赖注入在场）。流动链：\AgentKind.skills\ → \AgentHostCreateInput.skills\（解析终值，\ ools.allow\ 同哲学）→ 宿主写 \header.subagent.skills\（续聊沿用）→ plugin-skills 双消费。
 - **盲审实锚（P1-1，活体级缺口）**：fork 子代理（subagent_fork）的账本前缀带着父的全量目录块（\skills/catalog\，fork 剥离表只有 subagent/guidance / subagent/agents / subagents/state 三 key）；裁剪块若复用主 key，\hasCatalogBlock()\ 被父块满足 → 裁剪块永不写入 → 模型看父全量目录、调清单外技能被工具拒绝——知情位与强制位打架。原文档「子块在后更具体、模型按子块执行」的取舍前提（子块存在）在该路径不成立。
 - **决定**：
   1. 裁剪块用**独立 key** \skills/catalog.subagent\——与父全量块并存不互相压制，fork+白名单路径知情位真实生效；压缩吞裁剪块后按同 key 补写仍走裁剪清单。
@@ -1466,3 +1466,19 @@
 - **理由**：文本展开与 `commands/<名>.md` 内容包格式天然同构（[zcode]/CC 主流派），服务端 handler 模型适合 [dsh] 的内置六命令但不适合内容包模板；action kind 是 `/plugin` 的最小必要扩展（纯 prompt 模型装不下「打开管理面」）；回填不直发让用户看见命令名与参数提示（知情），展开直发让模型收到完整指令（[zcode] 语义）。
 - **非目标**：插件贡献 action、独立命令目录、别名/命名空间、allowed-tools、命令审计事件、watch、子智能体菜单区（commands.md §8 全条登记）。
 - **备注**：落点 = commands.md 全文、interfaces.md protocol 段 CommandService 小节（随批改写）、skills.md §7 菜单句修订、plugins.md §4 commands 行修订、50-open :15 销账；判据 = commands.md §9（1–11）。
+
+## D-10X 钩子读者件定稿：事件集七名单主 dsh + session/created 新缝 + 多监听者语义 + prompt 进站步判定 + Stop Veto 续跑 + config-loader 装载通路（plugin-hooks，M6）
+
+- **状态**：已定 · 2026-12-17 · 所有者拍板「结构单主 dsh」（「其他好多都是主要参考DSH的，这个要不要也主要参考DSH的……行不行」→「写吧」→「盲审有问题就修复文档。修复之后就开始编码，编码之后自己进行审查」全流程授权），hooks.md v1.2 经 A/B 双路独立盲审（A 路 P1×3/P2×8/P3×9 + B 路 P1×6/P2×7/P3×7，含三处现状断言打假）收口后落码。
+- **背景**：四家钩子源码取证（dsh hook-protocol 七件套 + 两桥 / CC 引擎与配置 / zcode 全系统 / opencode 模型对照）；plugins.md 钩子执行语义定稿（2026-11-12）多处与参照代码不符（超时 60s vs 参照 600s、4000 字封顶无参照对应、matcher 少字面量分支、SessionStart 生态名列了但缝面无「会话开启」缝、改写参数 dsh 系 parse-and-ignore）。
+- **决定**：
+  1. **结构单主 dsh**：codec / runner / matcher / merge / detached 五模块与 hook-protocol 逐条同构；事件集 v1 = dsh CC 桥七名（白名单外跳过 + 告警 = 对 dsh 静默的有意加强）；exit 2 语义单一（JSON 只在 exit 0 解析——dsh/[zcode] 同，CC「JSON 胜退出码」登记分歧）；`updatedInput` / `systemMessage` / `continue:false` 记录不兑现（dsh 上游 TODO 同步）。
+  2. **session/created 新缝**：SessionStart 生态名的本仓落点——emit（detached），载荷 `{ sessionId, source: "startup" | "resume" | "fork" }`，发射点 = server session-registry `#mount` 三路径；不落 hook/* 账（回合外，dsh HP-events.ts 同构）。
+  3. **多监听者语义**：waterfall deny/ask 短路下游（kernel 钉子④ + dsh 桥同构）——被钩子拦掉的调用不达 breaker 观测；bail 首个 Veto 获胜——熔断否决时 Stop 钩子不执行（钩子不能推翻熔断）。
+  4. **UserPromptSubmit 进站步判定**：本仓 pre-step 无 claimed 增量（dsh claim 空跳过实语义 = 每次进站才触发）→ 触发 = 末条派生历史为进站 user 行；`PreStepValue.reject` 协议加法 = 零模型请求收口 `turn/end{blocked}`。
+  5. **Stop 续跑 = bail `Veto.resume`**（breaker 同机、同回合内联续跑，turn.ts 既有通路）——不用 dsh 的 steer 机制名；不得同时 Veto + 入队（双续跑）。
+  6. **装载通路 = config-loader 扫描**（mcp `readMcpSlots` 同款：坏 matcher 拒整文件、PluginState.hooks 摘要供 D-030 明示详情区）+ `PrepareResult.hooks` 馈送工厂——区别于 skills/commands 读者自扫，理由 = 明示需要装载期解析进管理面。
+  7. **env = mcp stdio 同款清洗面**（`ShellRunSpec.envMode:"explicit"` 传清洗后父环境 + `HENIRA_PROJECT_DIR`；stdin/argv 两通道随批增补 shell 契约）——hooks 无逐次审批属 MCP 侧信道场景，与 shell 工具的「全量继承 + 审批链」双场景并存。
+- **理由**：单主消除四家搅动（结构分歧逐条消失）；七名与缝映射全部有 D-027 既有缝对位，唯一缺口 SessionStart 立缝补全结构；现状打假三处（tools 两缝已发射、hooks 详情区不存在、shell 无凭据擦洗）全部以码为准修正并落进批次工作项。
+- **非目标**：PermissionRequest / PostToolUseFailure 生态名、async / http / prompt / agent 钩子类型、信任审核流 / 内容级 digest 绑定、执行明细界面、续跑上限（hooks.md §9 十九条差异登记 + §10.5 十一条挂账）。
+- **备注**：落点 = hooks.md 全文、interfaces.md（protocol 段增补 + fs/shell 段三通道 + `## hooks` 小节）、plugins.md §4 hooks 行与执行语义段修订、session.md §2.2 词表 +23、40-roadmap M6 判据细化、50-open serial 复评销账 + 批 C hooks 详情更正 + 新挂账、INDEX.md 加行；判据 = hooks.md §11（1–11）。

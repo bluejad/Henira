@@ -68,7 +68,9 @@ export function wrapNotice(fields: NoticeFields): string {
       summary = `${subject} ended abnormally (${fields.status}).`;
   }
   const closing =
-    fields.report.trim() === "" ? "It left no closing message." : `Its closing message:\n${fields.report}`;
+    fields.report.trim() === ""
+      ? "It left no closing message."
+      : `Its closing message:\n${fields.report}`;
   const still =
     fields.stillRunning !== undefined && fields.stillRunning.length > 0
       ? `\n\nStill running in this session: ${fields.stillRunning

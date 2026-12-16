@@ -11,12 +11,12 @@
 import type { ServiceDefinition } from "@henira/kernel";
 import {
   asHeniraContext,
-  GoalError,
   GOAL_BLOCKED_THRESHOLD_DEFAULT,
   GOAL_MAX_ROUNDS_DEFAULT,
   type GoalActor,
   type GoalBanner,
   type GoalChangeEventData,
+  GoalError,
   type GoalRef,
   type GoalService,
   type GoalSettings,
@@ -28,10 +28,16 @@ import {
   type SessionService,
   type ToolsService,
 } from "@henira/protocol";
-import { applyGoalChange, applyGoalRound, classifyGoalRound, emptyGoalFoldState, type GoalFoldState } from "./fold.js";
 import { installDriver, sweepStaleGoalRounds } from "./driver.js";
-import { installTools } from "./tools.js";
+import {
+  applyGoalChange,
+  applyGoalRound,
+  classifyGoalRound,
+  emptyGoalFoldState,
+  type GoalFoldState,
+} from "./fold.js";
 import { GOAL_POLICY, GOAL_POLICY_KEY } from "./prompt.js";
+import { installTools } from "./tools.js";
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -250,7 +256,10 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         try {
           await session.append({ type: "goal/change", data, ignorable: true });
         } catch (err) {
-          throw new GoalError(`failed to record goal change: ${messageOf(err)}`, "GOAL_APPEND_FAILED");
+          throw new GoalError(
+            `failed to record goal change: ${messageOf(err)}`,
+            "GOAL_APPEND_FAILED",
+          );
         }
         try {
           applyGoalChange(fold, data);
@@ -306,7 +315,10 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
                 ignorable: true,
               });
             } catch (err) {
-              throw new GoalError(`failed to record goal reset: ${messageOf(err)}`, "GOAL_APPEND_FAILED");
+              throw new GoalError(
+                `failed to record goal reset: ${messageOf(err)}`,
+                "GOAL_APPEND_FAILED",
+              );
             }
             fold = emptyGoalFoldState();
             foldBroken = null;
@@ -362,7 +374,9 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
                   phase: current.phase,
                   text: patch.text !== undefined ? resolveText(patch.text) : current.text,
                   maxRounds:
-                    patch.maxRounds !== undefined ? resolveMaxRounds(patch.maxRounds) : current.maxRounds,
+                    patch.maxRounds !== undefined
+                      ? resolveMaxRounds(patch.maxRounds)
+                      : current.maxRounds,
                   ...(current.blockedReason !== undefined
                     ? { blockedReason: current.blockedReason }
                     : {}),
@@ -413,7 +427,11 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
             const stillPausedSameGoal = (): boolean => {
               if (foldBroken !== null) return false;
               const current = viewOf(fold, activation);
-              return current !== undefined && current.goalId === paused.goalId && current.phase === "paused";
+              return (
+                current !== undefined &&
+                current.goalId === paused.goalId &&
+                current.phase === "paused"
+              );
             };
             if (!stillPausedSameGoal()) return paused;
             await sweepStaleGoalRounds({
@@ -479,11 +497,7 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
             );
             // dsh 的 resume 即 wake：宿主暂停 park 的待办（或此前用户停止冻结的队列）要靠
             // 人类 resume 一并唤醒；等队列冲空后的 loop/idle 边沿再由驱动器投下一轮。
-            if (
-              by === "user" &&
-              !loop.isBusy() &&
-              (loop.pending().length > 0 || loop.parked())
-            ) {
+            if (by === "user" && !loop.isBusy() && (loop.pending().length > 0 || loop.parked())) {
               await loop.resume();
             }
             return resumed;
@@ -494,7 +508,10 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
           return serialize(async () => {
             const current = expectCurrent(ref);
             if (current.phase === "complete") {
-              throw new GoalError(`goal "${current.goalId}" is already complete`, "GOAL_INVALID_TRANSITION");
+              throw new GoalError(
+                `goal "${current.goalId}" is already complete`,
+                "GOAL_INVALID_TRANSITION",
+              );
             }
             const trimmed = summary.trim();
             if (trimmed === "") {
@@ -528,7 +545,10 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
             const code = reason.code.trim();
             const message = reason.message.trim();
             if (code === "" || message === "") {
-              throw new GoalError("block requires a code and a non-empty message", "GOAL_INVALID_INPUT");
+              throw new GoalError(
+                "block requires a code and a non-empty message",
+                "GOAL_INVALID_INPUT",
+              );
             }
             return commit(
               {
@@ -654,7 +674,9 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         if (entry.kind === "goal-round") {
           try {
             await loop.remove(entry.id, { by: "plugin-goal" });
-            warn(`discarded stale goal-round queue entry (goal "${entry.goalId ?? ""}") after restart`);
+            warn(
+              `discarded stale goal-round queue entry (goal "${entry.goalId ?? ""}") after restart`,
+            );
           } catch (err) {
             warn(`failed to discard stale goal-round entry: ${messageOf(err)}`);
           }

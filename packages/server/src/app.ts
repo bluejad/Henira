@@ -13,7 +13,6 @@ import {
 } from "@henira/config-loader";
 import { sessionAllowance } from "@henira/plugin-approval";
 import { commandsPlugin } from "@henira/plugin-commands";
-import type { CommandInfo, CommandService } from "@henira/protocol";
 import {
   browseDirectories,
   type DirRegistry,
@@ -21,6 +20,7 @@ import {
   SessionLockedError,
   sameCwd,
 } from "@henira/plugin-session";
+import type { CommandInfo, CommandService } from "@henira/protocol";
 import {
   APPROVAL_FEEDBACK_MAX,
   COMPACTION_INSTRUCTIONS_MAX,
@@ -30,9 +30,9 @@ import {
   decodeUtf8Prefix,
   deriveSessionTitle,
   fitsApprovalFeedback,
-  GoalError,
   type GoalBanner,
   type GoalChangeEventData,
+  GoalError,
   type GoalService,
   looksBinary,
   PERMISSION_MODES,
@@ -856,7 +856,8 @@ export function createApp(deps: AppDeps): Hono {
   // 允许区优雅降级）──
   app.get("/api/sessions/:id/permissions", async (c) => {
     const entry =
-      deps.registry.get(c.req.param("id")) ?? deps.registry.childEntry(c.req.param("id")) ??
+      deps.registry.get(c.req.param("id")) ??
+      deps.registry.childEntry(c.req.param("id")) ??
       (await requireEntry(c, deps));
     if (entry === undefined) return c.json({ error: "session not found" }, 404);
     const allowance = sessionAllowance(entry.ctx.get("session").events());
@@ -874,7 +875,8 @@ export function createApp(deps: AppDeps): Hono {
   app.post("/api/sessions/:id/permissions/session/revoke", async (c) => {
     // 键解析同 GET（子会话拍板「读子自己的账本」）：撤销落子账本
     const entry =
-      deps.registry.get(c.req.param("id")) ?? deps.registry.childEntry(c.req.param("id")) ??
+      deps.registry.get(c.req.param("id")) ??
+      deps.registry.childEntry(c.req.param("id")) ??
       (await requireEntry(c, deps));
     if (entry === undefined) return c.json({ error: "session not found" }, 404);
     const text = await c.req.text().catch(() => "");

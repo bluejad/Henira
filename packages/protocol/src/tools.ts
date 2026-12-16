@@ -37,6 +37,9 @@ export interface ToolContext {
   /** 本次调用的 tool/call id（M5 批 1：管线按调用逐个注入——批内各调用各拿各的；
    *  子代理派发用它回指 tool/call，落 subagent/start.callId 与通知 tool-use-id） */
   callId?: string;
+  /** 当前回合 id（loop 构造 ctx 时注入——callId 同款先例；hooks 落账 turn 来源，
+   *  hooks 批 2026-12-17 增补） */
+  turn?: string;
 }
 
 export interface ToolResult {
@@ -82,6 +85,11 @@ export interface GateVerdict {
   /** 谁表的态（排查用） */
   by?: string;
   reason?: string;
+  /** 管线从 ToolContext 填（hooks 落账 turn 与钩子进程取消——hooks 批增补） */
+  turn?: string;
+  signal?: AbortSignal;
+  /** 本次调用 id（hooks payload `tool_use_id` 来源；管线逐调用注入——hooks 批增补） */
+  callId?: string;
 }
 
 /** 单调合并：deny > ask > allow；后注册者不得放宽先注册者的表态（tools-approval §2.1） */
@@ -97,6 +105,10 @@ export function mergeGateVerdict(
     verdict,
     by: verdict === next.verdict ? (next.by ?? prev.by) : prev.by,
     reason: verdict === next.verdict ? (next.reason ?? prev.reason) : prev.reason,
+    // turn/signal 随值存活（hooks 批 2026-12-17）：合并新建对象——来源信息必须透传，
+    // 否则后位监听者（plugin-hooks）收不到落账 turn 与取消信号
+    ...(prev.turn !== undefined ? { turn: prev.turn } : {}),
+    ...(prev.signal !== undefined ? { signal: prev.signal } : {}),
   };
 }
 
@@ -104,4 +116,8 @@ export function mergeGateVerdict(
 export interface PostExecuteValue {
   call: ToolCall;
   outcome: ToolOutcome;
+  /** 同 GateVerdict（hooks 批增补） */
+  turn?: string;
+  signal?: AbortSignal;
+  callId?: string;
 }

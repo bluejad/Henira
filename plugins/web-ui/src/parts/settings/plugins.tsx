@@ -468,6 +468,24 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               <span className="henira-field-hint">{ctx.t("settings.plugins.mcpHint")}</span>
             </div>
           ) : null}
+          {row.hooks !== undefined && row.hooks.length > 0 ? (
+            <div className="henira-plugin-hooks" data-plugin-hooks={row.id}>
+              {row.hooks.map((hook, index) => (
+                <div
+                  key={`${hook.event}:${index}`}
+                  className="henira-plugin-hooks-row"
+                  data-event={hook.event}
+                >
+                  <code>{hook.event}</code>
+                  {hook.matcher !== undefined ? (
+                    <span className="henira-field-hint">{`/${hook.matcher}/`}</span>
+                  ) : null}
+                  <span className="henira-field-hint">{hook.command}</span>
+                </div>
+              ))}
+              <span className="henira-field-hint">{ctx.t("settings.plugins.hooksHint")}</span>
+            </div>
+          ) : null}
           {data?.exists === true ? (
             <div className="henira-plugin-data" data-plugin-data={row.id}>
               <span className="henira-plugin-data-usage">

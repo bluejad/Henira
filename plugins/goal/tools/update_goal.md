@@ -11,21 +11,31 @@
 
 ## 参数
 
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `goal_id` | string | 是 | 精确 id（来自 `get_goal`） |
-| `revision` | integer | 是 | 精确正整数 revision（来自 `get_goal`；CAS 凭据） |
-| `action` | enum | 是 | `edit` · `pause` · `resume` · `complete` · `blocked` |
-| `objective` | string | 否 | 替换文本；仅 action=edit |
-| `max_goal_rounds` | integer | 否 | 替换预算（上调预算的唯一通道）；仅 action=edit |
-| `blocked_reason` | string | 否 | 仅 action=blocked 且必填：跨轮持续、阻断推进的具体条件 |
+| 参数              | 类型    | 必填 | 说明                                                   |
+| ----------------- | ------- | ---- | ------------------------------------------------------ |
+| `goal_id`         | string  | 是   | 精确 id（来自 `get_goal`）                             |
+| `revision`        | integer | 是   | 精确正整数 revision（来自 `get_goal`；CAS 凭据）       |
+| `action`          | enum    | 是   | `edit` · `pause` · `resume` · `complete` · `blocked`   |
+| `objective`       | string  | 否   | 替换文本；仅 action=edit                               |
+| `max_goal_rounds` | integer | 否   | 替换预算（上调预算的唯一通道）；仅 action=edit         |
+| `blocked_reason`  | string  | 否   | 仅 action=blocked 且必填：跨轮持续、阻断推进的具体条件 |
 
 ## 输出样例
 
 成功（每次返回变更后的完整状态）：
 
 ```json
-{"goal":{"id":"g-1700000000-ab12cd","revision":4,"objective":"把 X 迁移完并全量过测","phase":"complete","roundsStarted":5,"maxGoalRounds":256},"activation":"disarmed"}
+{
+  "goal": {
+    "id": "g-1700000000-ab12cd",
+    "revision": 4,
+    "objective": "把 X 迁移完并全量过测",
+    "phase": "complete",
+    "roundsStarted": 5,
+    "maxGoalRounds": 256
+  },
+  "activation": "disarmed"
+}
 ```
 
 错误（结构化，改参数后重发）：

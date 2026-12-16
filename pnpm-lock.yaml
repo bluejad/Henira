@@ -286,6 +286,9 @@ importers:
       '@henira/plugin-goal':
         specifier: workspace:*
         version: link:../../plugins/goal
+      '@henira/plugin-hooks':
+        specifier: workspace:*
+        version: link:../../plugins/hooks
       '@henira/plugin-llm':
         specifier: workspace:*
         version: link:../../plugins/llm
@@ -546,6 +549,22 @@ importers:
       '@henira/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/hooks:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@henira/plugin-shell':
+        specifier: workspace:*
+        version: link:../shell
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2

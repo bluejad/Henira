@@ -21,7 +21,8 @@ describe("styles token", () => {
     const files = walk(stylesDir);
     const defined = new Set<string>();
     for (const f of files) {
-      for (const m of readFileSync(f, "utf8").matchAll(/(--henira-[a-z0-9-]+)\s*:/g)) defined.add(m[1] ?? "");
+      for (const m of readFileSync(f, "utf8").matchAll(/(--henira-[a-z0-9-]+)\s*:/g))
+        defined.add(m[1] ?? "");
     }
     const missing: string[] = [];
     // 存量旧 token（55-subagent.css 的旧账，多在 fallback 位）——白名单隔离，新增不得入表
@@ -29,7 +30,8 @@ describe("styles token", () => {
     for (const f of files) {
       for (const m of readFileSync(f, "utf8").matchAll(/var\(\s*(--henira-[a-z0-9-]+)\s*\)/g)) {
         const name = m[1] ?? "";
-        if (!defined.has(name) && !legacy.has(name)) missing.push(`${path.relative(stylesDir, f)}: ${name}`);
+        if (!defined.has(name) && !legacy.has(name))
+          missing.push(`${path.relative(stylesDir, f)}: ${name}`);
       }
     }
     expect(missing).toEqual([]);

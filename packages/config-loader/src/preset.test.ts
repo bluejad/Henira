@@ -3,7 +3,7 @@ import { SNAPSHOT } from "./dictionary.js";
 import { bundledSkillDirs, defaultPreset } from "./preset.js";
 
 describe("官方默认预设（D-016 / D-041）", () => {
-  it("出厂清单 = 引擎 5 + fs 族 3 + shell 族 2 + web 族 4（D-096）+ breaker（D-065 批 B）+ ask-user（R184）+ 压缩件（compaction.md）+ mcp 读者（D-064）+ 子代理族 2（M5 批 1）+ todo / goal（D-099）id-only（definition 由宿主装配注入）", () => {
+  it("出厂清单 = 引擎 5 + fs 族 3 + shell 族 2 + web 族 4（D-096）+ breaker（D-065 批 B）+ ask-user（R184）+ 压缩件（compaction.md）+ mcp 读者（D-064）+ 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks 读者（M6）id-only（definition 由宿主装配注入）", () => {
     expect(defaultPreset.map((e) => e.id)).toEqual([
       "plugin-session",
       "plugin-llm",
@@ -29,6 +29,7 @@ describe("官方默认预设（D-016 / D-041）", () => {
       "plugin-goal",
       "plugin-skills",
       "plugin-commands",
+      "plugin-hooks",
     ]);
     expect(defaultPreset.every((e) => !("definition" in e))).toBe(true);
   });

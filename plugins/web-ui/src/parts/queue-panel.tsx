@@ -19,8 +19,8 @@
 
 import type { QueuedPrompt } from "@henira/protocol";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
-import { useDismiss } from "./dropdown.js";
 import type { WebPartContext } from "../types.js";
+import { useDismiss } from "./dropdown.js";
 import { CaretDownGlyph, PencilGlyph, QueueGlyph, SendNowGlyph, XGlyph } from "./icons.js";
 
 const EMPTY_QUEUE: QueuedPrompt[] = [];
@@ -137,7 +137,10 @@ export function QueuePanel({
             {visible.map((entry) => (
               <li className="henira-queue-row" key={entry.id}>
                 {entry.kind === "goal-round" ? (
-                  <span className="henira-queue-badge" title={ctx.t("composer.queue.badgeGoalRound")}>
+                  <span
+                    className="henira-queue-badge"
+                    title={ctx.t("composer.queue.badgeGoalRound")}
+                  >
                     {ctx.t("composer.queue.badgeGoalRound")}
                   </span>
                 ) : entry.kind === "compact" ? (

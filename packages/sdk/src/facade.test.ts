@@ -207,10 +207,10 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
     const handle = await form.make([[mockText("好的"), mockFinish("stop")]]);
     const session = await handle.facade.createSession();
     await handle.facade.prompt(session.id, "列个清单");
-    const requests = await waitFor(() => {
+    const requests = (await waitFor(() => {
       const list = handle.mockRequests();
       return list.length >= 1 ? list : undefined;
-    }) as { tools: { name: string }[] }[];
+    })) as { tools: { name: string }[] }[];
     expect(requests[0].tools.some((t) => t.name === "todo_write")).toBe(true);
   });
 
@@ -1569,7 +1569,12 @@ describe.each(forms.map((f) => [f.name, f] as const))(
       await fs.mkdir(cmdDir, { recursive: true });
       await fs.writeFile(
         path.join(dataDir, "plugins", "demo", "1.0.0", "plugin.json"),
-        JSON.stringify({ id: "demo", version: "1.0.0", name: "demo", description: "demo commands" }),
+        JSON.stringify({
+          id: "demo",
+          version: "1.0.0",
+          name: "demo",
+          description: "demo commands",
+        }),
         "utf8",
       );
       await fs.writeFile(

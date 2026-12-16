@@ -67,13 +67,25 @@ function collectPieces(el: HTMLElement): { pieces: TextPiece[]; text: string } {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const child = node as Element;
     if (child.tagName === "BR") {
-      pieces.push({ node: child, text: "\n", start: text.length, isBoundary: true, childIndex: index });
+      pieces.push({
+        node: child,
+        text: "\n",
+        start: text.length,
+        isBoundary: true,
+        childIndex: index,
+      });
       text += "\n";
       return;
     }
     if (BLOCK_TAGS.has(child.tagName) && text.length > 0) {
       // 块级边界 = 虚拟换行（落位 = 父容器第 childIndex 个子节点处）
-      pieces.push({ node: parent, text: "\n", start: text.length, isBoundary: true, childIndex: index });
+      pieces.push({
+        node: parent,
+        text: "\n",
+        start: text.length,
+        isBoundary: true,
+        childIndex: index,
+      });
       text += "\n";
     }
     for (let i = 0; i < child.childNodes.length; i++) visitChild(child, i);
@@ -92,7 +104,12 @@ function projectedLength(node: Node): number {
   const kids = child.childNodes;
   for (let i = 0; i < kids.length; i++) {
     const kid = kids[i]!;
-    if (i > 0 && acc > 0 && kid.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has((kid as Element).tagName)) {
+    if (
+      i > 0 &&
+      acc > 0 &&
+      kid.nodeType === Node.ELEMENT_NODE &&
+      BLOCK_TAGS.has((kid as Element).tagName)
+    ) {
       acc += 1; // 块级边界
     }
     acc += projectedLength(kid);
@@ -127,7 +144,12 @@ function caretFromSelection(el: HTMLElement): number | null {
   const n = Math.min(sel.anchorOffset, kids.length);
   for (let i = 0; i < n; i++) {
     const kid = kids[i]!;
-    if (i > 0 && acc > 0 && kid.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has((kid as Element).tagName)) {
+    if (
+      i > 0 &&
+      acc > 0 &&
+      kid.nodeType === Node.ELEMENT_NODE &&
+      BLOCK_TAGS.has((kid as Element).tagName)
+    ) {
       acc += 1;
     }
     acc += projectedLength(kid);
@@ -438,7 +460,9 @@ export function ComposerInput({
     // biome-ignore lint/a11y/useSemanticElements: 行内装饰无对应语义元素（textarea 做不到，正是换底座的原因）
     <div
       ref={elRef}
-      className={className === undefined ? "henira-composer-input" : `henira-composer-input ${className}`}
+      className={
+        className === undefined ? "henira-composer-input" : `henira-composer-input ${className}`
+      }
       // contenteditable textbox：无 HTML 语义元素可替，WAI-ARIA 认可的编辑器例外；显式角色承载 aria-*
       contentEditable
       role="textbox"

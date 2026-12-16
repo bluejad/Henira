@@ -268,6 +268,14 @@ export interface HeniraClientLike {
       state: "loaded" | "disabled" | "failed" | "awaiting-confirm";
       reason?: string;
       mcp?: Array<{ name: string; target: string; confirmed: boolean }>;
+      /** hooks 槽摘要（D-030 明示：event+命令可见——hooks 批 2026-12-17） */
+      hooks?: Array<{
+        event: string;
+        matcher?: string;
+        type: "shell" | "process";
+        command: string;
+        statusMessage?: string;
+      }>;
       warnings: string[];
     }>;
     fingerprint: string;

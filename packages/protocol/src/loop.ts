@@ -101,6 +101,10 @@ export interface PreStepValue {
   context: ContextReading;
   /** 本次请求的预算（压缩插件选区/摘要预算用，与 loop 同一份公式） */
   budget: ContextBudget;
+  /** UserPromptSubmit 钩子的拒绝通道（hooks 批 2026-12-17，interfaces loop 段）：
+   *  plugin-hooks 在 `loop/pre-step` waterfall 内置位 = 本回合零模型请求收口，
+   *  `turn/end.reason = "blocked"`（词表既有值）。置位监听者应不调 next() 短路下游 */
+  reject?: { reason?: string };
   /** 回合中断信号（摘要请求随之取消） */
   signal: AbortSignal;
 }
@@ -128,6 +132,15 @@ export interface RequestFailedValue {
 
 export interface RequestFailedResult {
   retry?: boolean;
+}
+
+/** `loop/turn-stopping` bail 载荷（hooks 批 2026-12-17 类型化；派发点 plugins/loop/src/turn.ts，
+ *  仅 completed / max-tokens 触发——D-012①）。监听者返回 Veto = 同回合内联续跑一步
+ *  （breaker 同机）；signal 供钩子进程随回合取消 */
+export interface TurnStoppingValue {
+  turn: string;
+  reason: "completed" | "max-tokens";
+  signal?: AbortSignal;
 }
 
 // run() 产出的回合事件流（增量变体走 16ms 攒批；结构事件永不攒批——[opencode]

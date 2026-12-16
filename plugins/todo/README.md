@@ -19,21 +19,21 @@
 
 ## 文件 ↔ 设计映射（todo.md）
 
-| 文件 | 设计出处 |
-| --- | --- |
+| 文件                                                                      | 设计出处      |
+| ------------------------------------------------------------------------- | ------------- |
 | `src/index.ts`（todoPlugin / makeWriteTodo / renderAuthoritative / 催更） | todo.md §4-§7 |
-| `src/index.test.ts`（校验矩阵 / 往返 / 催更 / 重注入 / 不自动收口） | todo.md §11 |
+| `src/index.test.ts`（校验矩阵 / 往返 / 催更 / 重注入 / 不自动收口）       | todo.md §11   |
 
 ## 判据 ↔ 测试映射
 
-| 判据（roadmap M5） | 测试 |
-| --- | --- |
-| "一条主线"：全量重写覆盖旧清单 | `index.test.ts` 重写覆盖用例 |
-| 状态对不上时按日志重建 | `index.test.ts` 开档重放（清单 / 回合游标 / 催更计步三项从账本恢复）+ session 包 `todo-events.test.ts` 重放逐字复原 |
-| 变更落账本事件（无独立文件） | `index.test.ts` 落账用例 + session 包 `todo-events.test.ts` |
-| 回合打断不自动收口 | `index.test.ts` 不收口用例（重注入保持 in_progress、零自动改写落账） |
-| 注入可重建（P1）+ 不毒缓存 | `index.test.ts`「注入以尾部 user 消息进请求（非 system 角色）+ 原文逐字落 `todo/inject`」 |
-| 催更节奏跨重启 | `index.test.ts`「催更计步跨重启恢复」 |
+| 判据（roadmap M5）             | 测试                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| "一条主线"：全量重写覆盖旧清单 | `index.test.ts` 重写覆盖用例                                                                                        |
+| 状态对不上时按日志重建         | `index.test.ts` 开档重放（清单 / 回合游标 / 催更计步三项从账本恢复）+ session 包 `todo-events.test.ts` 重放逐字复原 |
+| 变更落账本事件（无独立文件）   | `index.test.ts` 落账用例 + session 包 `todo-events.test.ts`                                                         |
+| 回合打断不自动收口             | `index.test.ts` 不收口用例（重注入保持 in_progress、零自动改写落账）                                                |
+| 注入可重建（P1）+ 不毒缓存     | `index.test.ts`「注入以尾部 user 消息进请求（非 system 角色）+ 原文逐字落 `todo/inject`」                           |
+| 催更节奏跨重启                 | `index.test.ts`「催更计步跨重启恢复」                                                                               |
 
 ## 配置
 

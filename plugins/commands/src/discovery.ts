@@ -63,7 +63,10 @@ function splitCommandFile(raw: string): { data: RawFrontmatter | undefined; body
 function scalarHint(value: unknown): string | undefined {
   if (typeof value === "string" && value.trim() !== "") return value.trim();
   if (Array.isArray(value)) {
-    const joined = value.filter((item) => typeof item === "string").map((item) => item.trim()).join(" ");
+    const joined = value
+      .filter((item) => typeof item === "string")
+      .map((item) => item.trim())
+      .join(" ");
     return joined !== "" ? joined : undefined;
   }
   if (typeof value === "number" || typeof value === "boolean") return String(value);
@@ -82,7 +85,9 @@ async function pickLatestVersion(packDir: string): Promise<string | undefined> {
   }
   const numeric = names
     .map((name) => ({ name, segments: name.split(".").map((part) => Number(part)) }))
-    .filter(({ segments }) => segments.length > 0 && segments.every((n) => Number.isInteger(n) && n >= 0));
+    .filter(
+      ({ segments }) => segments.length > 0 && segments.every((n) => Number.isInteger(n) && n >= 0),
+    );
   if (numeric.length === 0) return undefined;
   numeric.sort((a, b) => {
     const len = Math.max(a.segments.length, b.segments.length);
@@ -127,10 +132,12 @@ export async function resolveCommandRoots(
 
 /** 扫一个根：`<名>.md` 单层不递归（commands.md §1）。校验矩阵逐条跳过 + 告警 */
 async function scanRoot(spec: CommandRootSpec, warnings: string[]): Promise<LoadedCommand[]> {
-  const dirents = await fs.readdir(spec.dir, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "ENOENT") return []; // 包无 commands/ 槽 = 无命令，不告警
-    throw err;
-  });
+  const dirents = await fs
+    .readdir(spec.dir, { withFileTypes: true })
+    .catch((err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT") return []; // 包无 commands/ 槽 = 无命令，不告警
+      throw err;
+    });
   const out: LoadedCommand[] = [];
   for (const dirent of dirents) {
     if (!dirent.isFile() || !dirent.name.toLowerCase().endsWith(".md")) continue;
@@ -139,23 +146,31 @@ async function scanRoot(spec: CommandRootSpec, warnings: string[]): Promise<Load
     try {
       const raw = await fs.readFile(file, "utf8");
       if (Buffer.byteLength(raw, "utf8") > MAX_COMMAND_BYTES) {
-        warnings.push(`command "${stem}" from ${spec.packId} skipped: file exceeds 64KB (utf8 bytes)`);
+        warnings.push(
+          `command "${stem}" from ${spec.packId} skipped: file exceeds 64KB (utf8 bytes)`,
+        );
         continue;
       }
       const { data, body } = splitCommandFile(raw);
       if (data === undefined) {
         // 两种成因分开说（盲审 P3-4：告警文案误导排查方向）——BOM 已剥，到这仍是
         // 无块 = 真没写；YAML 解析失败同样落到 data undefined，用 marker 区分
-        warnings.push(`command "${stem}" from ${spec.packId} skipped: missing or invalid frontmatter block (--- … --- with valid YAML)`);
+        warnings.push(
+          `command "${stem}" from ${spec.packId} skipped: missing or invalid frontmatter block (--- … --- with valid YAML)`,
+        );
         continue;
       }
       if (typeof data.description !== "string" || data.description.trim() === "") {
-        warnings.push(`command "${stem}" from ${spec.packId} skipped: missing required "description"`);
+        warnings.push(
+          `command "${stem}" from ${spec.packId} skipped: missing required "description"`,
+        );
         continue;
       }
       const description = data.description.trim();
       if ([...description].length > MAX_DESCRIPTION_LENGTH) {
-        warnings.push(`command "${stem}" from ${spec.packId} skipped: description exceeds ${MAX_DESCRIPTION_LENGTH} chars`);
+        warnings.push(
+          `command "${stem}" from ${spec.packId} skipped: description exceeds ${MAX_DESCRIPTION_LENGTH} chars`,
+        );
         continue;
       }
       if (!COMMAND_NAME.test(stem)) {

@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
+import { HOOK_EVENTS, type HookConfig, type HookFeed } from "@henira/protocol";
 import { createJiti } from "jiti";
 
 /** 安全段：插件 id / 版本目录名 / 入口路径段（data-directory 实测口径，ASCII 起步） */
@@ -355,6 +356,27 @@ export interface McpServerDecl {
   versionDir: string;
 }
 
+/** hooks 槽摘要（详情明示区数据源，D-030——hooks 批 2026-12-17）：command 展示原文
+ *  （明示口径：event + 命令可见；模板替换由读者件做，此处原样） */
+export interface HookSlotInfo {
+  event: string;
+  matcher?: string;
+  type: "shell" | "process";
+  command: string;
+  statusMessage?: string;
+}
+
+/** 装载期归一前的松散条目（聚合 hooks.json / 扁平单钩子共用） */
+interface RawHookEntry {
+  event: unknown;
+  matcher?: string;
+  type: unknown;
+  command: unknown;
+  args?: unknown;
+  timeout?: unknown;
+  statusMessage?: unknown;
+}
+
 /** 管理面 / GET /api/plugins 的每插件状态（plugins.md §5 状态模型） */
 export interface PluginState {
   id: string;
@@ -374,6 +396,8 @@ export interface PluginState {
   mcp?: McpSlotInfo[];
   /** 当前 mcp 槽指纹（confirm-mcp 端点写回 settings 用；无 mcp 槽 = 缺省） */
   mcpFingerprint?: string;
+  /** hooks 槽摘要（详情明示区数据源，D-030——hooks 批 2026-12-17） */
+  hooks?: HookSlotInfo[];
   inject: string[];
   warnings: string[];
 }
@@ -385,6 +409,8 @@ export interface PrepareResult {
   definitions: Array<{ id: string; definition: unknown; inject: string[] }>;
   /** 已确认且可连接的 MCP server 声明（宿主喂 plugin-mcp 工厂；D-064） */
   mcpServers: McpServerDecl[];
+  /** hooks 馈送（宿主喂 plugin-hooks 工厂；command 原文、模板替换由读者件做） */
+  hooks: HookFeed[];
   warnings: string[];
 }
 
@@ -507,6 +533,227 @@ async function readMcpSlots(input: {
 }
 
 /**
+ * hooks 槽扫描（hooks.md §2，hooks 批 2026-12-17）：读 `<versionDir>/hooks/*.json`。
+ * 三形状都收（dsh CC-c:81-84 同构）：扁平单钩子 / 聚合包裹 `{hooks:{事件:[{matcher,hooks:[…]}]}}`
+ * / 聚合裸事件表；归一 = matcher 逐条继承、多 hooks 拆条、type command↔shell 同义。
+ * 校验矩阵：白名单外事件 / 坏 type / 空 command / 非正数 timeout → 跳过该条 + 告警；
+ * 坏 matcher（三态判别下非法正则）→ **拒整份文件** + 告警（dsh CC-c:112-113 同构、粒度=文件）；
+ * 无 hooks 槽 = 静默（§3）。
+ */
+async function readHooksSlots(
+  manifest: PluginManifest,
+  warnings: string[],
+): Promise<{ infos: HookSlotInfo[]; hooks: HookConfig[] }> {
+  const hooksDir = path.join(manifest.versionDir, "hooks");
+  let files: string[] = [];
+  try {
+    files = (await fs.readdir(hooksDir)).filter((f) => f.endsWith(".json")).sort();
+  } catch {
+    return { infos: [], hooks: [] }; // 无 hooks 槽 = 没有该槽位，不告警（§3）
+  }
+  const prefix0 = `${manifest.id}@${manifest.version}`;
+  const infos: HookSlotInfo[] = [];
+  const hooks: HookConfig[] = [];
+  // matcher 三态判别（dsh HP-matcher.ts:37-44 matcherDiagnostic 同构）：字面集恒合法，
+  // 其余必须能编译为正则
+  const matcherError = (matcher: string | undefined): string | undefined => {
+    if (matcher === undefined || matcher === "" || matcher === "*") return undefined;
+    if (/^[A-Za-z0-9_|]+$/.test(matcher)) return undefined;
+    try {
+      new RegExp(matcher);
+      return undefined;
+    } catch {
+      return `非法 matcher 正则 ${JSON.stringify(matcher)}`;
+    }
+  };
+  for (const file of files) {
+    const prefix = `${prefix0}/${file}`;
+    let raw: string;
+    try {
+      raw = await fs.readFile(path.join(hooksDir, file), "utf8");
+    } catch {
+      warnings.push(`${prefix}: 读取失败——跳过该文件`);
+      continue;
+    }
+    let cfg: unknown;
+    try {
+      cfg = JSON.parse(raw);
+    } catch {
+      warnings.push(`${prefix}: JSON 损坏——跳过该文件`);
+      continue;
+    }
+    if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg)) {
+      warnings.push(`${prefix}: 不是对象——跳过该文件`);
+      continue;
+    }
+    const obj = cfg as Record<string, unknown>;
+    // 形状识别：{hooks:{…}} 包裹 → 聚合；有 event 键 → 扁平单钩子；否则按裸事件表试
+    const aggregate =
+      obj.hooks !== undefined &&
+      obj.hooks !== null &&
+      typeof obj.hooks === "object" &&
+      !Array.isArray(obj.hooks)
+        ? (obj.hooks as Record<string, unknown>)
+        : undefined;
+    const flat = typeof obj.event === "string";
+    const entries: Array<{ entry: RawHookEntry; where: string }> = [];
+    if (aggregate !== undefined) {
+      for (const [event, groupsRaw] of Object.entries(aggregate)) {
+        if (!Array.isArray(groupsRaw)) {
+          warnings.push(`${prefix}/${event}: 聚合组不是数组——跳过`);
+          continue;
+        }
+        for (const group of groupsRaw) {
+          if (group === null || typeof group !== "object" || Array.isArray(group)) {
+            warnings.push(`${prefix}/${event}: matcher 组不是对象——跳过`);
+            continue;
+          }
+          const g = group as { matcher?: unknown; hooks?: unknown };
+          if (!Array.isArray(g.hooks)) {
+            warnings.push(`${prefix}/${event}: 组无 hooks 数组——跳过`);
+            continue;
+          }
+          for (const hook of g.hooks) {
+            if (hook === null || typeof hook !== "object" || Array.isArray(hook)) {
+              warnings.push(`${prefix}/${event}: 钩子条目不是对象——跳过`);
+              continue;
+            }
+            const h = hook as Record<string, unknown>;
+            entries.push({
+              entry: {
+                event,
+                matcher: typeof g.matcher === "string" ? g.matcher : undefined,
+                type: h.type,
+                command: h.command,
+                args: h.args,
+                timeout: h.timeout,
+                statusMessage: h.statusMessage,
+              },
+              where: `${prefix}/${event}`,
+            });
+          }
+        }
+      }
+    } else if (flat) {
+      entries.push({
+        entry: {
+          event: obj.event,
+          matcher: typeof obj.matcher === "string" ? obj.matcher : undefined,
+          type: obj.type,
+          command: obj.command,
+          args: obj.args,
+          timeout: obj.timeout,
+          statusMessage: obj.statusMessage,
+        },
+        where: prefix,
+      });
+    } else {
+      for (const [event, groupsRaw] of Object.entries(obj)) {
+        if (!Array.isArray(groupsRaw)) {
+          warnings.push(`${prefix}: 既非扁平单钩子也非聚合形状——跳过该文件`);
+          break;
+        }
+        for (const group of groupsRaw) {
+          if (group === null || typeof group !== "object" || Array.isArray(group)) {
+            warnings.push(`${prefix}/${event}: matcher 组不是对象——跳过`);
+            continue;
+          }
+          const g = group as { matcher?: unknown; hooks?: unknown };
+          if (!Array.isArray(g.hooks)) {
+            warnings.push(`${prefix}/${event}: 组无 hooks 数组——跳过`);
+            continue;
+          }
+          for (const hook of g.hooks) {
+            if (hook === null || typeof hook !== "object" || Array.isArray(hook)) {
+              warnings.push(`${prefix}/${event}: 钩子条目不是对象——跳过`);
+              continue;
+            }
+            const h = hook as Record<string, unknown>;
+            entries.push({
+              entry: {
+                event,
+                matcher: typeof g.matcher === "string" ? g.matcher : undefined,
+                type: h.type,
+                command: h.command,
+                args: h.args,
+                timeout: h.timeout,
+                statusMessage: h.statusMessage,
+              },
+              where: `${prefix}/${event}`,
+            });
+          }
+        }
+      }
+    }
+    const hooksBefore = hooks.length;
+    const infosBefore = infos.length;
+    let fileRejected = false;
+    for (const { entry, where } of entries) {
+      if (fileRejected) break;
+      if (!HOOK_EVENTS.includes(entry.event as (typeof HOOK_EVENTS)[number])) {
+        warnings.push(`${where}: 事件 "${entry.event}" 不在白名单——跳过该条`);
+        continue;
+      }
+      const matcherFailure = matcherError(entry.matcher);
+      if (matcherFailure !== undefined) {
+        warnings.push(`${where}: ${matcherFailure}——拒整份文件`);
+        fileRejected = true;
+        break;
+      }
+      // 聚合兼容：type "command" ↔ "shell" 同义归一（dsh 两桥只跑 command）
+      const type = entry.type === "command" ? "shell" : entry.type;
+      if (type !== "shell" && type !== "process") {
+        warnings.push(`${where}: type "${String(entry.type)}" 不支持（v1 只跑命令型）——跳过该条`);
+        continue;
+      }
+      if (typeof entry.command !== "string" || entry.command.trim() === "") {
+        warnings.push(`${where}: command 缺失或空白——跳过该条`);
+        continue;
+      }
+      if (
+        entry.timeout !== undefined &&
+        (typeof entry.timeout !== "number" || !Number.isFinite(entry.timeout) || entry.timeout <= 0)
+      ) {
+        warnings.push(`${where}: timeout 必须是正数（秒）——跳过该条`);
+        continue;
+      }
+      const args = Array.isArray(entry.args)
+        ? entry.args.filter((a): a is string => typeof a === "string")
+        : undefined;
+      if (Array.isArray(entry.args) && args !== undefined && args.length !== entry.args.length) {
+        warnings.push(`${where}: args 含非字符串项——已忽略非法项`);
+      }
+      const matcher = entry.matcher;
+      const hook: HookConfig = {
+        event: entry.event as HookConfig["event"],
+        type,
+        command: entry.command,
+        ...(matcher !== undefined && matcher !== "" ? { matcher } : {}),
+        ...(args !== undefined && args.length > 0 ? { args } : {}),
+        ...(typeof entry.timeout === "number" ? { timeout: entry.timeout } : {}),
+        ...(typeof entry.statusMessage === "string" && entry.statusMessage !== ""
+          ? { statusMessage: entry.statusMessage }
+          : {}),
+      };
+      hooks.push(hook);
+      infos.push({
+        event: hook.event,
+        ...(hook.matcher !== undefined ? { matcher: hook.matcher } : {}),
+        type: hook.type,
+        command: hook.command,
+        ...(hook.statusMessage !== undefined ? { statusMessage: hook.statusMessage } : {}),
+      });
+    }
+    if (fileRejected) {
+      // 整文件拒绝：撤回本文件已收集条目（dsh 拒整配置零注册的文件粒度同构）
+      hooks.length = hooksBefore;
+      infos.length = infosBefore;
+    }
+  }
+  return { infos, hooks };
+}
+
+/**
  * 装配前置（§5 装配三步的②+③ + 确认门 + 预检；宿主每次会话装配调用）：
  * 扫描 → settings 过滤（缺省启用）→ engines 兼容门 → 确认门（fail-closed）→
  * 引擎装载 → inject 预检（缺提供者 = 不装载 + 告警）→ mcp 槽扫描（D-064）。
@@ -527,6 +774,7 @@ export async function preparePlugins(opts: {
   const states: PluginState[] = [];
   const loaded: Array<{ id: string; definition: unknown; inject: string[]; name?: string }> = [];
   const mcpPending: Array<{ pluginId: string; decls: McpServerDecl[] }> = [];
+  const hooksPending: HookFeed[] = [];
   for (const manifest of discovery.plugins) {
     const pref = opts.settings?.plugins?.[manifest.id];
     const enabled = pref?.enabled !== false;
@@ -560,7 +808,11 @@ export async function preparePlugins(opts: {
       state.mcp = mcp.infos;
       state.mcpFingerprint = mcp.fingerprint;
     }
-    let mcpAllowed = enabled;
+    // hooks 槽（读面与馈送；hooks.md §2）：馈送只在「启用且引擎语义通过」时收集——
+    // 插件 disabled / awaiting-confirm / failed 时钩子一不装载（fail-closed，mcp 同款）
+    const hookSlots = await readHooksSlots(manifest, warnings);
+    if (hookSlots.infos.length > 0) state.hooks = hookSlots.infos;
+    let slotsAllowed = enabled;
     if (!enabled) {
       state.state = "disabled";
       states.push(state);
@@ -571,11 +823,11 @@ export async function preparePlugins(opts: {
         state.state = "failed";
         state.reason = `引擎版本不兼容（requires ${String(manifest.engines)}，host ${opts.hostVersion}）`;
         warnings.push(`${manifest.id}: ${state.reason}——跳过`);
-        mcpAllowed = false;
+        slotsAllowed = false;
       } else if (pref?.confirmedVersion !== manifest.version) {
         state.state = "awaiting-confirm";
         state.reason = "待确认卡放行（引擎代码首次生效 / 版本升级）";
-        mcpAllowed = false;
+        slotsAllowed = false;
       } else {
         const load = await loadEngineModule({
           versionDir: manifest.versionDir,
@@ -586,7 +838,7 @@ export async function preparePlugins(opts: {
           state.state = "failed";
           state.reason = load.error ?? "装载失败";
           warnings.push(`${manifest.id}: ${state.reason}——跳过`);
-          mcpAllowed = false;
+          slotsAllowed = false;
         } else {
           state.inject = load.inject;
           loaded.push({
@@ -598,8 +850,14 @@ export async function preparePlugins(opts: {
         }
       }
     }
-    if (mcpAllowed && mcp.decls.length > 0)
+    if (slotsAllowed && mcp.decls.length > 0)
       mcpPending.push({ pluginId: manifest.id, decls: mcp.decls });
+    if (slotsAllowed && hookSlots.hooks.length > 0)
+      hooksPending.push({
+        pluginId: manifest.id,
+        pluginRoot: manifest.versionDir,
+        hooks: hookSlots.hooks,
+      });
     states.push(state);
   }
   // inject 预检（§4 :96）：提供者 = 内圈槽 + 本批装载件的槽名；缺提供者 = 不装载 + 告警
@@ -634,5 +892,5 @@ export async function preparePlugins(opts: {
       mcpServers.push(decl);
     }
   }
-  return { states, definitions, mcpServers, warnings };
+  return { states, definitions, mcpServers, hooks: hooksPending, warnings };
 }

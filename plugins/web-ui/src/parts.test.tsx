@@ -7352,9 +7352,7 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
     const area = await waitFor(() => areaOf(container));
     await typeComposer(area, "/compact");
     fireEvent.keyDown(area, { key: "Enter" });
-    await waitFor(() =>
-      expect(compactSubagent).toHaveBeenCalledWith("s-1", "child-1", undefined),
-    );
+    await waitFor(() => expect(compactSubagent).toHaveBeenCalledWith("s-1", "child-1", undefined));
     await waitFor(() => expect(area.textContent).toBe("")); // consumed 清草稿、不发送
     // 关键断言：consumed 后 sending 必须复位——再敲普通文本 Enter 仍能提交
     await typeComposer(area, "hello");
@@ -7400,13 +7398,17 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
     );
     const bar = container.querySelector(".henira-composer-bar");
     expect(bar).not.toBeNull();
-    const order = [".henira-permission", ".henira-model-trigger", ".henira-thinking-select", ".henira-context-entry", ".henira-subagent-composer-send"].map(
-      (sel) => {
-        const el = (container as HTMLElement).querySelector(sel);
-        expect(el, sel).not.toBeNull();
-        return el as Element;
-      },
-    );
+    const order = [
+      ".henira-permission",
+      ".henira-model-trigger",
+      ".henira-thinking-select",
+      ".henira-context-entry",
+      ".henira-subagent-composer-send",
+    ].map((sel) => {
+      const el = (container as HTMLElement).querySelector(sel);
+      expect(el, sel).not.toBeNull();
+      return el as Element;
+    });
     for (let i = 0; i < order.length - 1; i++) {
       // FOLLOWING 位 = 前者严格在后者之前（jsdom 支持compareDocumentPosition）
       expect(

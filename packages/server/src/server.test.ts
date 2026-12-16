@@ -3311,7 +3311,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(24); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands（M6）
+      expect(list.plugins).toHaveLength(25); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks（M6）
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",
@@ -3328,6 +3328,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
         "plugin-compaction",
         "plugin-skills",
         "plugin-commands",
+        "plugin-hooks",
       ]) {
         expect(ids).toContain(id);
       }
@@ -3340,14 +3341,16 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       await fs.mkdir(cmdDir, { recursive: true });
       await fs.writeFile(
         path.join(cmdDir, "deploy.md"),
-        "---\ndescription: Deploy the mock service\nargument-hint: \"[环境]\"\n---\n\nDeploy to $ARGUMENTS.\n",
+        '---\ndescription: Deploy the mock service\nargument-hint: "[环境]"\n---\n\nDeploy to $ARGUMENTS.\n',
         "utf8",
       );
-      const sessRes = (await (await fetch(`${base}/api/sessions`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ cwd }),
-      })).json()) as { id: string };
+      const sessRes = (await (
+        await fetch(`${base}/api/sessions`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ cwd }),
+        })
+      ).json()) as { id: string };
       const cat = (await (await fetch(`${base}/api/sessions/${sessRes.id}/commands`)).json()) as {
         commands: { name: string; kind: string; source: string }[];
         skills: unknown[];
@@ -4198,7 +4201,10 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
       });
       const snap = await waitFor(async () => {
         const s = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
-          state: { busy: boolean; goal?: { goalId: string; revision: number; text: string } | null };
+          state: {
+            busy: boolean;
+            goal?: { goalId: string; revision: number; text: string } | null;
+          };
         };
         return s.state.goal != null ? s : undefined;
       });
@@ -4210,9 +4216,9 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
         body: JSON.stringify({ text: "迁移（改）" }),
       });
       expect(edit.status, await edit.clone().text()).toBe(200);
-      const afterEdit = (await (
-        await fetch(`${base}/api/sessions/${id}/snapshot`)
-      ).json()) as { state: { goal?: { revision: number; text: string } } };
+      const afterEdit = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+        state: { goal?: { revision: number; text: string } };
+      };
       expect(afterEdit.state.goal).toMatchObject({ revision: 2, text: "迁移（改）" });
       // pause → 再 pause 拒（GOAL_INVALID_TRANSITION，409 带 code）
       const pause = await fetch(`${base}/api/sessions/${id}/goal/pause`, { method: "POST" });

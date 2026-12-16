@@ -10,16 +10,16 @@
 
 ## §0 参照系对照表（本批触碰面 × 各家做法，D-066）
 
-| 触碰面 | dsh（结构主参考） | ZCode（行为补盲） | OpenCode | 采认 |
-|---|---|---|---|---|
-| 技能注册表（多源合并/同名消解） | `packages/skill/skill/src/index.ts`：provider 注册表 + 分层（scope layer）合并，最近层整名顶替远层，层内 rank→注册序→局部序（:559-568, :810-814）；被顶替 warn（:578） | `packages/services/src/skills/`（skillsService 三文件） | 未取证到技能目录机制（其命令系统另批对照）——**参照系无此物** | 五级静态优先级替 dsh 动态 scope 层（我们分层是文件系统级且 D-032 已拍板）；整名顶替 + warn 同 dsh；**同级多包消解从 plugins.md §7.1 定稿（包 id 字典序 + 告警）** |
-| 来源优先级 | rank 低者胜：项目 dsh 专根 100 / 项目 .agents 200 / 自定义根 300 / 用户 dsh 根 400 / 用户 .agents 500 / bundled 600（`skill-filesystem/src/index.ts:36-41`） | 目录 walk 只认目录包 `SKILL.md`（`skillDiscoveryWalk.ts:26,62`），无扁平形态 | — | D-032 五级映射 rank 100–500（见 §2） |
-| 技能格式 | YAML frontmatter：name / description / whenToUse / invocation 双通道（`skill/src/index.ts:60-77`）；名字 kebab-case `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`（:24）；目录包与扁平 markdown 双形态（`skill-filesystem` 头注 :4-6） | frontmatter 解析；**名字回退目录名**（`skillsService.ts:88-94`）；描述上限 1024（`skillsService.ts:53`）；只发现目录包 | — | SKILL.md + frontmatter；**校验从 plugins.md §4 定稿**（name 必填 + 与目录名一致 + 非空正文，见 §1）；其余 frontmatter keys 进 metadata 不解释 |
-| 目录注入（模型可见清单） | `tool-skill/src/index.ts`：会话目录是一条**记账消息**（`SkillCatalogSource` kind='skill-catalog' form='catalog' 带 entries，:36-51），目录描述渲染截断 500（:29），目录与工具同生命周期（:78-83） | — | — | 同构：目录记账 + 500 截断；载体改 system/message（§3 差异登记①） |
-| 模型激活 | `skill` 工具按需加载全文（`tool-skill/src/index.ts:93-98`），输出 `<skill_content>` 壳（资源基目录提示 + instructions，`skill/src/index.ts:173-186`；**正文 verbatim 信任嵌入** :165-169），名字/描述/资源提示转义防破壳（:219-231） | — | — | 同构照搬（正文 verbatim 属信任边界内，§6） |
-| 容错 | provider.list 抛错 → warn skip 不拖垮其他源（`skill/src/index.ts:607-611`）；不完整发现不缓存（:613-614） | 同向 | — | 照搬（静态单次扫描版） |
-| 目录变更监听 | chokidar watch + provider.invalidate + `skills/change` 事件（`skill-filesystem/src/index.ts:16-17`、`skill/src/index.ts:291-300`） | — | — | **v1 不做**（差异登记②）：对齐「插件对新会话立即生效、运行中不变」纪律（D-016） |
-| 远程 provider | SkillProvider 接口支持远程源（`skill/src/index.ts:249-270`） | — | — | v1 不做（差异登记③；本地五级已覆盖） |
+| 触碰面                          | dsh（结构主参考）                                                                                                                                                                                                                    | ZCode（行为补盲）                                                                                                      | OpenCode                                                     | 采认                                                                                                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 技能注册表（多源合并/同名消解） | `packages/skill/skill/src/index.ts`：provider 注册表 + 分层（scope layer）合并，最近层整名顶替远层，层内 rank→注册序→局部序（:559-568, :810-814）；被顶替 warn（:578）                                                               | `packages/services/src/skills/`（skillsService 三文件）                                                                | 未取证到技能目录机制（其命令系统另批对照）——**参照系无此物** | 五级静态优先级替 dsh 动态 scope 层（我们分层是文件系统级且 D-032 已拍板）；整名顶替 + warn 同 dsh；**同级多包消解从 plugins.md §7.1 定稿（包 id 字典序 + 告警）** |
+| 来源优先级                      | rank 低者胜：项目 dsh 专根 100 / 项目 .agents 200 / 自定义根 300 / 用户 dsh 根 400 / 用户 .agents 500 / bundled 600（`skill-filesystem/src/index.ts:36-41`）                                                                         | 目录 walk 只认目录包 `SKILL.md`（`skillDiscoveryWalk.ts:26,62`），无扁平形态                                           | —                                                            | D-032 五级映射 rank 100–500（见 §2）                                                                                                                              |
+| 技能格式                        | YAML frontmatter：name / description / whenToUse / invocation 双通道（`skill/src/index.ts:60-77`）；名字 kebab-case `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`（:24）；目录包与扁平 markdown 双形态（`skill-filesystem` 头注 :4-6）              | frontmatter 解析；**名字回退目录名**（`skillsService.ts:88-94`）；描述上限 1024（`skillsService.ts:53`）；只发现目录包 | —                                                            | SKILL.md + frontmatter；**校验从 plugins.md §4 定稿**（name 必填 + 与目录名一致 + 非空正文，见 §1）；其余 frontmatter keys 进 metadata 不解释                     |
+| 目录注入（模型可见清单）        | `tool-skill/src/index.ts`：会话目录是一条**记账消息**（`SkillCatalogSource` kind='skill-catalog' form='catalog' 带 entries，:36-51），目录描述渲染截断 500（:29），目录与工具同生命周期（:78-83）                                    | —                                                                                                                      | —                                                            | 同构：目录记账 + 500 截断；载体改 system/message（§3 差异登记①）                                                                                                  |
+| 模型激活                        | `skill` 工具按需加载全文（`tool-skill/src/index.ts:93-98`），输出 `<skill_content>` 壳（资源基目录提示 + instructions，`skill/src/index.ts:173-186`；**正文 verbatim 信任嵌入** :165-169），名字/描述/资源提示转义防破壳（:219-231） | —                                                                                                                      | —                                                            | 同构照搬（正文 verbatim 属信任边界内，§6）                                                                                                                        |
+| 容错                            | provider.list 抛错 → warn skip 不拖垮其他源（`skill/src/index.ts:607-611`）；不完整发现不缓存（:613-614）                                                                                                                            | 同向                                                                                                                   | —                                                            | 照搬（静态单次扫描版）                                                                                                                                            |
+| 目录变更监听                    | chokidar watch + provider.invalidate + `skills/change` 事件（`skill-filesystem/src/index.ts:16-17`、`skill/src/index.ts:291-300`）                                                                                                   | —                                                                                                                      | —                                                            | **v1 不做**（差异登记②）：对齐「插件对新会话立即生效、运行中不变」纪律（D-016）                                                                                   |
+| 远程 provider                   | SkillProvider 接口支持远程源（`skill/src/index.ts:249-270`）                                                                                                                                                                         | —                                                                                                                      | —                                                            | v1 不做（差异登记③；本地五级已覆盖）                                                                                                                              |
 
 ---
 
@@ -41,13 +41,13 @@
 
 ## §2 来源与消解（D-032 / D-020 已拍板，本节落 rank）
 
-| 级 | 来源根 | rank（低者胜） | v1 生效 |
-|---|---|---|---|
-| 1 | 项目 `.agents/skills/` | 100 | ✅ |
-| 2 | 项目插件包 `skills/`（项目级 `.henira/plugins/`） | 200 | ⏸ 随项目级插件装配后置生效（data-directory「装配三步」：v1 只扫用户级，项目级随装配②）——来源位保留 |
-| 3 | 用户 `~/.agents/skills/` | 300 | ✅ |
-| 4 | 用户插件包 `~/.henira/plugins/<id>/<version>/skills/` | 400 | ✅ |
-| 5 | 官方随包 `skills/`（npm 包内，config-loader 导出清单，D-026） | 500 | ✅ |
+| 级  | 来源根                                                        | rank（低者胜） | v1 生效                                                                                            |
+| --- | ------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------- |
+| 1   | 项目 `.agents/skills/`                                        | 100            | ✅                                                                                                 |
+| 2   | 项目插件包 `skills/`（项目级 `.henira/plugins/`）             | 200            | ⏸ 随项目级插件装配后置生效（data-directory「装配三步」：v1 只扫用户级，项目级随装配②）——来源位保留 |
+| 3   | 用户 `~/.agents/skills/`                                      | 300            | ✅                                                                                                 |
+| 4   | 用户插件包 `~/.henira/plugins/<id>/<version>/skills/`         | 400            | ✅                                                                                                 |
+| 5   | 官方随包 `skills/`（npm 包内，config-loader 导出清单，D-026） | 500            | ✅                                                                                                 |
 
 - **跨级同名消解**：整名顶替——高优先级来源的同名技能直接覆盖低级，被顶替者 **warn 告警**（`skill "x" from <来源> ignored because a higher-priority skill already exists`，dsh 同款句形）。
 - **同级多包同名**（级 4 多个用户插件包；级 2 未来同）：**按包 id 字典序，靠前者赢，并告警**（plugins.md §7.1 定稿原文口径，D-032）。
@@ -69,14 +69,16 @@
 
 ```ts
 interface SkillSummary {
-  name: string;                 // kebab-case（消解后赢家名；与目录名一致——plugins.md §4 定稿）
-  description: string;          // frontmatter 原文（≤1024）
+  name: string; // kebab-case（消解后赢家名；与目录名一致——plugins.md §4 定稿）
+  description: string; // frontmatter 原文（≤1024）
   whenToUse?: string;
   source: "project-agents" | "project-plugin" | "user-agents" | "user-plugin" | "bundled";
-  path: string;                 // SKILL.md / 扁平 md 绝对路径（资源基目录）
+  path: string; // SKILL.md / 扁平 md 绝对路径（资源基目录）
   metadata?: Readonly<Record<string, unknown>>; // 其余 frontmatter keys 透传
 }
-interface SkillDefinition extends SkillSummary { content: string; }  // 正文（frontmatter 剥除）
+interface SkillDefinition extends SkillSummary {
+  content: string;
+} // 正文（frontmatter 剥除）
 
 interface SkillsService {
   /** 赢家清单（同名消解后），名字码点序。**永不 reject**——单根失败降级为告警 + 空缺。 */

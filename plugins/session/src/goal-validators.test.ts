@@ -64,9 +64,9 @@ describe("goal/change 校验器（op↔字段交叉，评审批 I-6①）", () =
   });
 
   it("block 必带 blockedReason；blocked 相位快照必带；blocked 中 edit 保留 blockedReason 合法", () => {
-    expect(
-      parseGoalChange({ ...base, op: "block", goal: { ...snapshot, revision: 2 } }).ok,
-    ).toBe(false);
+    expect(parseGoalChange({ ...base, op: "block", goal: { ...snapshot, revision: 2 } }).ok).toBe(
+      false,
+    );
     expect(
       parseGoalChange({
         ...base,
@@ -83,7 +83,12 @@ describe("goal/change 校验器（op↔字段交叉，评审批 I-6①）", () =
       parseGoalChange({
         ...base,
         op: "pause",
-        goal: { ...snapshot, revision: 2, phase: "paused", blockedReason: { code: "x", message: "y" } },
+        goal: {
+          ...snapshot,
+          revision: 2,
+          phase: "paused",
+          blockedReason: { code: "x", message: "y" },
+        },
       }).ok,
     ).toBe(false);
     const blocked = {
@@ -97,11 +102,16 @@ describe("goal/change 校验器（op↔字段交叉，评审批 I-6①）", () =
     expect(
       parseGoalChange({ ...base, op: "edit", goal: { ...blocked, revision: 3, maxRounds: 8 } }).ok,
     ).toBe(true);
-    expect(parseGoalChange({ ...base, op: "edit", goal: { ...snapshot, revision: 3, phase: "blocked" } }).ok).toBe(
-      false,
-    );
     expect(
-      parseGoalChange({ ...base, op: "edit", goal: { ...snapshot, revision: 3, blockedReason: { code: "x", message: "y" } } }).ok,
+      parseGoalChange({ ...base, op: "edit", goal: { ...snapshot, revision: 3, phase: "blocked" } })
+        .ok,
+    ).toBe(false);
+    expect(
+      parseGoalChange({
+        ...base,
+        op: "edit",
+        goal: { ...snapshot, revision: 3, blockedReason: { code: "x", message: "y" } },
+      }).ok,
     ).toBe(false);
   });
 
@@ -121,9 +131,9 @@ describe("goal/change 校验器（op↔字段交叉，评审批 I-6①）", () =
         roundsStarted: 1,
       }).ok,
     ).toBe(false);
-    expect(parseGoalChange({ ...base, createdAt: 9, updatedAt: 1, op: "create", goal: snapshot }).ok).toBe(
-      false,
-    );
+    expect(
+      parseGoalChange({ ...base, createdAt: 9, updatedAt: 1, op: "create", goal: snapshot }).ok,
+    ).toBe(false);
   });
 
   it("非 clear 变更缺 goal 快照拒；cleared 字段只许 clear 带", () => {

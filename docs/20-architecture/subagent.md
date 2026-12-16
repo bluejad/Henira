@@ -159,7 +159,7 @@
 | 2   | P1   | 合成通知走 `loop.send()` 闲路径会 `clearPause()`，击穿用户的中断冻结                                       | 合成投递**不解冻**：冻结态只入队不启链                                                                                   | A    |
 | 3   | P1   | 委托时的权限语义未定（活绑定 vs 快照）                                                                     | 每次 activation 起点同步快照（PromptOptions + 父会话级允许规则）落子账本，activation 内恒定                              | B    |
 | 4   | P1   | 通知无转义、无幂等 id；对账补发会双投递                                                                    | 全字段 XML 转义；`settleId` 贯穿 settled / 队列条目 / `user/message.queueId`；对账按 settleId 查重（账本 + 队列）        | B+A  |
-| 5   | P1   | 并发指引缺两段现成文案（上限数值 + 并行写冲突警告）                                                        | `user/message source=subagent-guidance` 动态段（§5.7）                                                                    | B    |
+| 5   | P1   | 并发指引缺两段现成文案（上限数值 + 并行写冲突警告）                                                        | `user/message source=subagent-guidance` 动态段（§5.7）                                                                   | B    |
 | 6   | P2   | 子智能体审批 / 提问卡在父 UI **没有数据源**（卡由父会话行驱动，子账本事件父投影器看不到）                  | 交互事件带 `origin` 转发进父会话 `InteractionService` 并落父账本 → 父投影器出带角标的卡；答案按 `requestId` 回路由（§8） | A    |
 | 7   | P2   | “继承父会话规则”无机制（会话级允许折叠自本 harness 账本）                                                  | 同 3：父会话级允许规则快照注入子审批状态                                                                                 | A    |
 | 8   | P2   | `approval: ask` 在父为 full 时不可表达                                                                     | 权威经 `PromptOptions.permissionMode` 按次携带（D-080），子智能体每次 run 取 min(父, 工种)                               | A    |
@@ -167,7 +167,7 @@
 | 10  | P2   | 通知条目污染排队卡（按纯文本渲染 XML、可删、可 promote）                                                   | `QUEUED_KINDS` 加 `notice`：不可删 / 不可 promote，排队卡只画一行状态                                                    | A    |
 | 11  | P2   | 通知开的回合没有 PromptOptions 权威（会兜底回 ask、模型回落默认）                                          | 通知条目携带父会话当前记忆（模型 / 思考档 / 权限档）                                                                     | A    |
 | 12  | P2   | 名字“空闲”集合未定义                                                                                       | 父会话**全史唯一、永不复用**（已结算子智能体仍可按名寻址）                                                               | A    |
-| 13  | P2   | 父压缩后模型对在跑子智能体失忆                                                                             | 只在父压缩后写一条 `user/message source=subagent-state` 快照；平时靠 `list_agents` + 结算通知 `stillRunning`（§7.5）        | B    |
+| 13  | P2   | 父压缩后模型对在跑子智能体失忆                                                                             | 只在父压缩后写一条 `user/message source=subagent-state` 快照；平时靠 `list_agents` + 结算通知 `stillRunning`（§7.5）     | B    |
 | 14  | P2   | 完成通知缺“仍在跑”清单                                                                                     | 尾部附 `still-running` 段（opencode 同款，§11）                                                                          | B    |
 | 15  | P2   | `wait_agent` 防自旋：队列里的 compact 意图 / 普通排队项会让它立即返回刷循环                                | 只认**下一 step 边界会进场**的条目；越界报错不钳（§5.5）                                                                 | B    |
 | 16  | P2   | `list_agents.activity` 无上限                                                                              | 在途工具 ≤5 条、summary / description ≤200 字符（ZCode 同款）                                                            | B    |
@@ -190,7 +190,7 @@
 | 1   | 确认 | 锁实现 `session/src/lock.ts`     | 命名管道 `\\.\pipe\henira-lock-<sha1(resolve(dir)) 前 24 hex>`（win32 先折小写）；`session.lock` 只是诊断文件、不参与判决；内核仲裁、无 pid 探活——「按目录取单写者锁」成立，子目录是天然独立锁域                                                                                  |
 | 2   | 确认 | 卡片数据源 `composer-dock.tsx`   | pending 卡从账本行（`ApprovalRow` / `QuestionRow`）算（:159-187）；`ServerInteraction.listPending()` 无呈现消费者——镜像事件进父账本即出卡，UI 零改动                                                                                                                              |
 | 3   | 确认 | 账本校验 `validators.ts:141/192` | 只要求 `turn` 非空、`step ≥ 0`，不校验回合存在；两类行的 rowId 按 `requestId`（`projection.ts:279/359`）——父空闲时可用合成锚                                                                                                                                                      |
-| 4   | 确认 | 派生去重 `derive.ts:31-45`       | 追加式 `user/message source=subagent-state` 快照成立：`source` 在投影白名单外 → 不产行、只进模型历史；append-only 让指令前缀只增不改（2026-12-13 缓存铁律，旧同名-key 覆盖口径作废；写入时机收敛为"只在压缩后"，平时不推）                                                                                                                          |
+| 4   | 确认 | 派生去重 `derive.ts:31-45`       | 追加式 `user/message source=subagent-state` 快照成立：`source` 在投影白名单外 → 不产行、只进模型历史；append-only 让指令前缀只增不改（2026-12-13 缓存铁律，旧同名-key 覆盖口径作废；写入时机收敛为"只在压缩后"，平时不推）                                                        |
 | 5   | 确认 | 执行侧 `registry.ts:51-64`       | `resolve(name)` 按名直取、不经过滤——§4.1 #8「补执行侧强制」确有必要（现只有声明式 `project(filter)`）                                                                                                                                                                             |
 | 6   | 确认 | 冲刷链先例 `loop/service.ts:328` | `enqueueCompact` 即 notice 的现成形状：入队后仅在 `!drainChainAlive && !queuePaused` 才开链——§12.3「冻结只入队」有既有实现可循                                                                                                                                                    |
 | 7   | 修订 | §8 父侧镜像的**写入者**          | 原文「父的 approval / ask-user 插件经带 `origin` 的请求落父账本」机制不成立：插件跑在子 harness、只写子账本。改为「转发 broker 经父 `SessionService` 写镜像事件」；补父空闲合成锚 `turn="subagent:<runId>"` / `step=0`（校验见 #3）；补子中断 / 父销毁时镜像行按 `cancelled` 收口 |
@@ -860,14 +860,14 @@ plugins/subagent-tools/  @henira/plugin-subagent-tools
 
 **已补齐（本批落码）**
 
-| 项                | 原状                                                         | 现状                                                                                                                       |
-| ----------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| 名词              | 「子代理」（自造）                                           | 「子智能体」（dsh 同词）；「子会话」不动（dsh 里子会话 = 会话本身）                                                        |
-| 结算通知正文      | `<subagent-result>` XML 壳（ZCode/opencode 形）              | dsh 句形：总结句 + `Its closing message:` / `It left no closing message.`                                                  |
-| 模型可见三句      | 缺                                                           | 「收齐结果再答复」（指引）、「用用户当前请求的语言」（description 参数）、「最终答复自动送达、父看不到完整过程」（子前导） |
-| fork 带走父域指引 | 三 key 原样抄进子账本                                        | 前缀剥 `subagent/guidance` / `subagent/agents` / `subagents/state` 三 key + `subagent-*` 三 source（2026-12-13 追加式迁移后补）                                                         |
-| 子账本抬头        | 服务端路缺 `parentSession` / `parentToolCallId` / `subagent` | 三字段透传（SDK 路本就正确）                                                                                               |
-| 建立时机          | 派发即建子 harness（撞车窗 + 快照拍早）                      | 建立推迟到 activation 时刻（dsh 名额同步预留的等价收严）                                                                   |
+| 项                | 原状                                                         | 现状                                                                                                                            |
+| ----------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| 名词              | 「子代理」（自造）                                           | 「子智能体」（dsh 同词）；「子会话」不动（dsh 里子会话 = 会话本身）                                                             |
+| 结算通知正文      | `<subagent-result>` XML 壳（ZCode/opencode 形）              | dsh 句形：总结句 + `Its closing message:` / `It left no closing message.`                                                       |
+| 模型可见三句      | 缺                                                           | 「收齐结果再答复」（指引）、「用用户当前请求的语言」（description 参数）、「最终答复自动送达、父看不到完整过程」（子前导）      |
+| fork 带走父域指引 | 三 key 原样抄进子账本                                        | 前缀剥 `subagent/guidance` / `subagent/agents` / `subagents/state` 三 key + `subagent-*` 三 source（2026-12-13 追加式迁移后补） |
+| 子账本抬头        | 服务端路缺 `parentSession` / `parentToolCallId` / `subagent` | 三字段透传（SDK 路本就正确）                                                                                                    |
+| 建立时机          | 派发即建子 harness（撞车窗 + 快照拍早）                      | 建立推迟到 activation 时刻（dsh 名额同步预留的等价收严）                                                                        |
 
 **保持差异（各有拍板依据，不再重审）**
 

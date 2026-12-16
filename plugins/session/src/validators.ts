@@ -1,4 +1,4 @@
-// 官方 15 个基础事件的 zod 校验器（session.md §2.2 事件表逐字落地）。
+// 官方基础事件的 zod 校验器（session.md §2.2 事件表逐字落地）。
 // zod 是本包的实现细节，不进协议词汇（D-051）；注册进 protocol 的开放注册表，
 // 插件经 registerPluginEvent 追加自有事件（前缀 = 包名，session.md §2.3）。
 
@@ -85,41 +85,43 @@ const schemas: Record<string, z.ZodType> = {
     toolNames: z.array(z.string()),
     systemPromptHash: z.string(),
   }),
-  "user/message": z.object({
-    turn: z.string().min(1),
-    step: z.number().int().nonnegative(),
-    content: z.string(),
-    // 展示/模型面分离（commands 三次修订 2026-12-16）：content = 用户原文（展示），modelText =
-    // 模型面合成文本（derive 组装优先）；缺席 = 用 content，老账本零破坏
-    modelText: z.string().min(1).optional(),
-    attachments: z.array(attachmentSchema).max(100).optional(),
-    source: z.string().min(1),
-    surfaceOp: surfaceOpSchema.optional(),
-    // D-086：队列冲刷产生的回合带排队条目 id（客户端把排队回执对回回合；直接发送/插话不带）
-    queueId: z.string().min(1).optional(),
-    // goal-round 轮对账键（goal 批，interfaces goal 段）：轮次折算的唯一凭据——
-    // source="goal-round" 时必带且必须配套，其余来源不得带（fold 据此校验轮序）
-    goalId: z.string().min(1).optional(),
-    round: z.number().int().positive().optional(),
-  }).check((ctx) => {
-    const { value } = ctx;
-    const isGoalRound = value.source === "goal-round";
-    const hasPair = value.goalId !== undefined && value.round !== undefined;
-    if (isGoalRound && !hasPair) {
-      ctx.issues.push({
-        code: "custom",
-        message: "goal-round user/message requires goalId and round",
-        input: ctx.value,
-      });
-    }
-    if (!isGoalRound && (value.goalId !== undefined || value.round !== undefined)) {
-      ctx.issues.push({
-        code: "custom",
-        message: "goalId/round are only valid with source goal-round",
-        input: ctx.value,
-      });
-    }
-  }),
+  "user/message": z
+    .object({
+      turn: z.string().min(1),
+      step: z.number().int().nonnegative(),
+      content: z.string(),
+      // 展示/模型面分离（commands 三次修订 2026-12-16）：content = 用户原文（展示），modelText =
+      // 模型面合成文本（derive 组装优先）；缺席 = 用 content，老账本零破坏
+      modelText: z.string().min(1).optional(),
+      attachments: z.array(attachmentSchema).max(100).optional(),
+      source: z.string().min(1),
+      surfaceOp: surfaceOpSchema.optional(),
+      // D-086：队列冲刷产生的回合带排队条目 id（客户端把排队回执对回回合；直接发送/插话不带）
+      queueId: z.string().min(1).optional(),
+      // goal-round 轮对账键（goal 批，interfaces goal 段）：轮次折算的唯一凭据——
+      // source="goal-round" 时必带且必须配套，其余来源不得带（fold 据此校验轮序）
+      goalId: z.string().min(1).optional(),
+      round: z.number().int().positive().optional(),
+    })
+    .check((ctx) => {
+      const { value } = ctx;
+      const isGoalRound = value.source === "goal-round";
+      const hasPair = value.goalId !== undefined && value.round !== undefined;
+      if (isGoalRound && !hasPair) {
+        ctx.issues.push({
+          code: "custom",
+          message: "goal-round user/message requires goalId and round",
+          input: ctx.value,
+        });
+      }
+      if (!isGoalRound && (value.goalId !== undefined || value.round !== undefined)) {
+        ctx.issues.push({
+          code: "custom",
+          message: "goalId/round are only valid with source goal-round",
+          input: ctx.value,
+        });
+      }
+    }),
   "system/message": z.object({
     turn: z.string().min(1),
     step: z.number().int().nonnegative(),
@@ -443,39 +445,78 @@ const schemas: Record<string, z.ZodType> = {
       const { value } = ctx;
       if (value.op === "clear") {
         if (value.goal !== undefined) {
-          ctx.issues.push({ code: "custom", message: "clear change must not carry goal", input: ctx.value });
+          ctx.issues.push({
+            code: "custom",
+            message: "clear change must not carry goal",
+            input: ctx.value,
+          });
         }
         if (value.cleared === undefined || value.clearedAt === undefined) {
-          ctx.issues.push({ code: "custom", message: "clear change requires cleared and clearedAt", input: ctx.value });
+          ctx.issues.push({
+            code: "custom",
+            message: "clear change requires cleared and clearedAt",
+            input: ctx.value,
+          });
         }
         return;
       }
       if (value.goal === undefined) {
-        ctx.issues.push({ code: "custom", message: `${value.op} change requires goal snapshot`, input: ctx.value });
+        ctx.issues.push({
+          code: "custom",
+          message: `${value.op} change requires goal snapshot`,
+          input: ctx.value,
+        });
         return;
       }
       if (value.cleared !== undefined || value.clearedAt !== undefined) {
-        ctx.issues.push({ code: "custom", message: "cleared fields are only valid with op clear", input: ctx.value });
+        ctx.issues.push({
+          code: "custom",
+          message: "cleared fields are only valid with op clear",
+          input: ctx.value,
+        });
       }
       // blockedReason 与 phase 配套（评审 P1，2026-12-15）：phase=blocked 的快照必须带原因；
       // 非 blocked 相位（含 pause/resume/complete 离开 blocked）不得带；op=block 必须带。
       // 这把「blocked 中 edit 上调 maxRounds」放行——此前 `op!==block 一律拒` 让预算耗尽后
       // /goal/edit 在真账本上被校验器拒（GOAL_APPEND_FAILED），预算无法上调/恢复；dsh
       // fold.ts:217-221 也是 edit 保留 blockedReason。fold 仍负责 op↔phase 迁移合法性。
-      if (value.goal.blockedReason === undefined && (value.op === "block" || value.goal.phase === "blocked")) {
-        ctx.issues.push({ code: "custom", message: "blocked snapshot requires goal.blockedReason", input: ctx.value });
+      if (
+        value.goal.blockedReason === undefined &&
+        (value.op === "block" || value.goal.phase === "blocked")
+      ) {
+        ctx.issues.push({
+          code: "custom",
+          message: "blocked snapshot requires goal.blockedReason",
+          input: ctx.value,
+        });
       }
       if (value.goal.blockedReason !== undefined && value.goal.phase !== "blocked") {
-        ctx.issues.push({ code: "custom", message: "blockedReason is only valid with phase blocked", input: ctx.value });
+        ctx.issues.push({
+          code: "custom",
+          message: "blockedReason is only valid with phase blocked",
+          input: ctx.value,
+        });
       }
       if (value.op === "complete" && value.summary === undefined) {
-        ctx.issues.push({ code: "custom", message: "complete change requires summary", input: ctx.value });
+        ctx.issues.push({
+          code: "custom",
+          message: "complete change requires summary",
+          input: ctx.value,
+        });
       }
       if (value.op === "create" && (value.goal.revision !== 1 || value.roundsStarted !== 0)) {
-        ctx.issues.push({ code: "custom", message: "create requires revision 1 and zero rounds", input: ctx.value });
+        ctx.issues.push({
+          code: "custom",
+          message: "create requires revision 1 and zero rounds",
+          input: ctx.value,
+        });
       }
       if (value.updatedAt < value.createdAt) {
-        ctx.issues.push({ code: "custom", message: "updatedAt cannot precede createdAt", input: ctx.value });
+        ctx.issues.push({
+          code: "custom",
+          message: "updatedAt cannot precede createdAt",
+          input: ctx.value,
+        });
       }
     }),
   // 长时目标重建点（M-9 / goal.md v1.9）：人类确认账本 goal 域损坏后追加的 goal/reset——
@@ -483,6 +524,26 @@ const schemas: Record<string, z.ZodType> = {
   "goal/reset": z.object({
     at: z.number().nonnegative(),
     by: z.enum(["user", "model", "engine"]).optional(),
+  }),
+  // 钩子运行审计对（hooks.md §5 / dsh HP-events.ts 同构）：plugin-hooks 写入方带
+  // ignorable: true（log-only 非 surface——对话流零痕迹）；session 包注册为基础事件
+  // （I-11 同款——停用 plugin-hooks 后带 hook/* 事件的账本照常打开）。成对键 handlerId；
+  // 回合内才落账（SessionStart / Subagent 三个 emit 点在回合外，不落）。decision 缺省
+  // 推导由写入方完成（解析决策 ?? (continue:false ? "stop" : "pass")，dsh HP-events.ts:99）。
+  "hook/invoked": z.object({
+    turn: z.string().min(1),
+    point: z.string().min(1),
+    handlerId: z.string().min(1),
+    matcher: z.string().min(1).optional(),
+  }),
+  "hook/result": z.object({
+    turn: z.string().min(1),
+    point: z.string().min(1),
+    handlerId: z.string().min(1),
+    decision: z.enum(["allow", "ask", "deny", "stop", "pass"]),
+    exitCode: z.number().int().optional(),
+    stderrSummary: z.string().min(1).max(501).optional(), // 500 字符 + 省略号（dsh HP-events.ts:64-68）
+    durationMs: z.number().nonnegative(),
   }),
 };
 

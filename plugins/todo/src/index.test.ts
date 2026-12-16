@@ -160,11 +160,19 @@ describe("plugin-todo 全量重写落账（todo.md §3）", () => {
       events: () => [],
     } as unknown as SessionService;
     const captured: { tool?: ToolDefinition } = {};
-    const fakeTools = { register: (def: ToolDefinition) => { captured.tool = def; return () => {}; } };
+    const fakeTools = {
+      register: (def: ToolDefinition) => {
+        captured.tool = def;
+        return () => {};
+      },
+    };
     const harness = createHarness()
       .use({ name: "session", start: () => failing } as ServiceDefinition)
       .use({ name: "tools", start: () => fakeTools } as ServiceDefinition)
-      .use({ name: "config", start: () => ({ get: async <T>() => undefined as T }) } as ServiceDefinition)
+      .use({
+        name: "config",
+        start: () => ({ get: async <T>() => undefined as T }),
+      } as ServiceDefinition)
       .use(todoPlugin());
     await harness.start();
     const ctx = asHeniraContext(harness.context);
@@ -197,7 +205,9 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
     await write(fixture, ONE_OPEN);
     fixture.ctx.events.emit("turn/start", { turn: "t-2" });
     const messages = await firePreStep(fixture);
-    const injected = messages.map(unwrapReminder).find((message) => message.startsWith("Current todo state"));
+    const injected = messages
+      .map(unwrapReminder)
+      .find((message) => message.startsWith("Current todo state"));
     expect(injected).toBeDefined();
     expect(injected).toContain("改 app.js");
     // 第二个 pre-step：无重注入、也无催更（刚归零）
@@ -210,7 +220,9 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
     await write(fixture, ONE_OPEN);
     fixture.ctx.events.emit("turn/start", { turn: "t-2" });
     const messages = await firePreStep(fixture);
-    const injected = messages.map(unwrapReminder).find((message) => message.startsWith("Current todo state"))!;
+    const injected = messages
+      .map(unwrapReminder)
+      .find((message) => message.startsWith("Current todo state"))!;
     expect(injected).toContain("[in_progress] 改 app.js");
     expect(injected).not.toContain("[cancelled]");
     const todoEvents = fixture.appended.filter((event) => event.type === "todo/write");
@@ -246,7 +258,9 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
     const fixture = await mount(undefined, seed);
     fixture.ctx.events.emit("turn/start", { turn: "t-8" });
     const messages = await firePreStep(fixture);
-    const injected = messages.map(unwrapReminder).find((message) => message.startsWith("Current todo state"))!;
+    const injected = messages
+      .map(unwrapReminder)
+      .find((message) => message.startsWith("Current todo state"))!;
     expect(injected).toContain("[completed] 重启前完成");
     expect(injected).toContain("[in_progress] 重启前在办");
     // 重放出的 turn 游标继续生效：写入落 t-8（不是伪造值）
@@ -283,8 +297,7 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
     const policyBlocks = () =>
       fixture.appended.filter(
         (event) =>
-          event.type === "system/message" &&
-          (event.data as { key?: string }).key === "todo/policy",
+          event.type === "system/message" && (event.data as { key?: string }).key === "todo/policy",
       );
     // append 由 turn/start 处理器 fire-and-forget，轮询到落地为止（CI 纪律：不固定睡眠）
     for (let i = 0; i < 50 && policyBlocks().length === 0; i += 1) {
@@ -378,6 +391,8 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
     await write(fixture, ONE_OPEN);
     fixture.ctx.events.emit("turn/start", { turn: "t-9" });
     const messages = await firePreStepMessages(fixture);
-    expect(messages.some((message) => unwrapReminder(message.content).startsWith("Current todo state"))).toBe(true);
+    expect(
+      messages.some((message) => unwrapReminder(message.content).startsWith("Current todo state")),
+    ).toBe(true);
   });
 });

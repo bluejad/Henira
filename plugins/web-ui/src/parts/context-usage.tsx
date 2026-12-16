@@ -98,8 +98,7 @@ export function ContextUsageButton(props: {
   // D-092：压缩是队列意图——已排队（尚未轮到时）也算「已提交」，入口不再收第二次
   const compactQueued = useSyncExternalStore(
     ctx.store.subscribe,
-    () =>
-      (ctx.store.getSession(sid).state.queue ?? []).some((entry) => entry.kind === "compact"),
+    () => (ctx.store.getSession(sid).state.queue ?? []).some((entry) => entry.kind === "compact"),
     () => false,
   );
   const [open, setOpen] = useState(false);

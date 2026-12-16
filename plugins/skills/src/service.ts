@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { SkillDefinition, SkillSummary, SkillsService } from "@henira/protocol";
-import { scanSkills, type ScanResult, type SkillRootSpec } from "./discovery.js";
+import { type ScanResult, type SkillRootSpec, scanSkills } from "./discovery.js";
 import { splitSkillFile } from "./frontmatter.js";
 
 export class SkillsRegistry implements SkillsService {

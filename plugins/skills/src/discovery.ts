@@ -73,7 +73,9 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
   } catch (err) {
     // 目录不存在 = 没有插件包，不告警；其他错误（权限等）≠ 没有——静默等于撒谎（盲审 P3-2）
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-      console.warn(`[skills] plugins root "${packsDir}" unreadable, treated as empty: ${String(err)}`);
+      console.warn(
+        `[skills] plugins root "${packsDir}" unreadable, treated as empty: ${String(err)}`,
+      );
     }
     packIds = [];
   }
@@ -112,7 +114,9 @@ async function pickLatestVersion(packDir: string): Promise<string | undefined> {
   }
   const numeric = names
     .map((name) => ({ name, segments: name.split(".").map((part) => Number(part)) }))
-    .filter(({ segments }) => segments.length > 0 && segments.every((n) => Number.isInteger(n) && n >= 0));
+    .filter(
+      ({ segments }) => segments.length > 0 && segments.every((n) => Number.isInteger(n) && n >= 0),
+    );
   if (numeric.length === 0) return undefined;
   numeric.sort((a, b) => {
     const len = Math.max(a.segments.length, b.segments.length);
@@ -125,7 +129,6 @@ async function pickLatestVersion(packDir: string): Promise<string | undefined> {
   });
   return numeric[numeric.length - 1]?.name;
 }
-
 
 /** 目录包 / 扁平共用的一个已装载技能（含正文——扫描即读，清单按需从 winners 投影） */
 export interface LoadedSkill extends SkillSummary {
@@ -187,10 +190,12 @@ export async function scanSkills(roots: readonly SkillRootSpec[]): Promise<ScanR
 
 /** 扫一个根：目录包 `<名>/SKILL.md`（全根可用）+ 扁平 `<名>.md`（allowFlat 时，包 / 随包根） */
 async function scanRoot(spec: SkillRootSpec, warnings: string[]): Promise<LoadedSkill[]> {
-  const dirents = await fs.readdir(spec.dir, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
-    if (err.code === "ENOENT") return []; // 目录不存在 = 没有该来源，不告警（plugins.md 槽位口径）
-    throw err;
-  });
+  const dirents = await fs
+    .readdir(spec.dir, { withFileTypes: true })
+    .catch((err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT") return []; // 目录不存在 = 没有该来源，不告警（plugins.md 槽位口径）
+      throw err;
+    });
   const out: LoadedSkill[] = [];
   for (const dirent of dirents) {
     if (dirent.isDirectory()) {

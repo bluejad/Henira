@@ -115,6 +115,11 @@ export async function runStep(args: StepArgs): Promise<StepResult> {
     signal,
   };
   const effective = await deps.ctx.events.waterfall<PreStepValue>("loop/pre-step", preStep);
+  // UserPromptSubmit 钩子拒绝（hooks 批 2026-12-17）：零模型请求收口——step/start 已落
+  // （turn.ts:137），step/end 由回合骨架照常补（零 usage）+ turn/end{blocked}（词表既有值）
+  if (effective.reject !== undefined) {
+    return { outcome: "blocked", usage: emptyUsage() };
+  }
   const effectiveModel = effective.model;
   const effectiveModelId = `${effectiveModel.provider}/${effectiveModel.model}`;
 
@@ -401,6 +406,8 @@ export async function runStep(args: StepArgs): Promise<StepResult> {
     config,
     // 截断 spill：会话目录 artifacts/——随会话同生共死（M4 批 A 接线，此前全库无人传参）
     artifactsDir: path.join(session.directory, "artifacts"),
+    // hooks 落账 turn 来源（hooks 批 2026-12-17；callId 同款注入先例）
+    turn,
   };
   for (const call of calls) {
     await session.append({

@@ -9,8 +9,8 @@ import { mockFinish, mockLlm, mockText } from "@henira/llm-mock";
 import { sessionPlugin } from "@henira/plugin-session";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
-  asHeniraContext,
   type ApprovalService,
+  asHeniraContext,
   type ConfigService,
   type LlmService,
   type LoopEvent,

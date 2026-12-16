@@ -4,8 +4,8 @@
 
 import type { PluginDataUsage, PluginState, UiAssets } from "@henira/config-loader";
 import type {
-  CompactionResponse,
   CommandInfo,
+  CompactionResponse,
   Decision,
   DirBrowse,
   GlobalUiState,

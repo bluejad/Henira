@@ -6,14 +6,14 @@
 
 ## §0 参照系对照表（本批触碰面 × 各家做法 + 证据出处，D-066）
 
-| 触碰面 | [dsh]（含证据） | [zcode]（含证据） | 本仓采认 |
-|---|---|---|---|
-| 命令模型 | **服务端 handler**：`CommandDescriptor{definitionId,name,description,input{hint,attachments}}`（`packages/interaction/commands/src/types.ts:57-66`）；执行 = 服务端处理器，会话事件 `command/run`/`command/done` Log-only 对、`args` 由 parseCommand 切分（`types.ts:93-118`）；`commands/change` registry 事件 → 客户端软失效重拉（`types.ts:81-91`、`client/ui-commands/src/client/directory.ts:61-64`） | **文本展开**：`commands/<名>.md` frontmatter（description / argument-hint / allowed-tools / model / skills 安全键集）+ `$ARGUMENTS` 占位（`apps/zcode-cli/packages/adapters/src/commands/index.ts:22-33`）；提交时首词识别 `/^\/([^\s]+)(?:\s+([\s\S]*))?$/` → 展开 → **展开文本直接发送**（`bootstrap/src/custom-command-prompt.ts:6,37-46`） | **文本展开**（D-025 既定）：`expand(name, args) → 待发送文本`，宿主直发——命令 = 人发起的提示词模板，与 `commands/<名>.md` 内容包格式同构。差异登记 §8① |
-| 命令种类 | 两 kind：服务端 handler + **客户端贡献**（`client/ui-commands/src/client/contract.ts:61-127`：action = 裸调用跑客户端回调不提交 / popupSelect = 弹面板选择回填提交；decoration 装饰宿主命令裸调用 :120-127） | 单一（全文本展开）；内置保留名 goal/compact/init/compress/plan，自定义命令不可接管（`bootstrap/src/slash-command-surface.ts:8-31`） | 两 kind：**prompt**（展开直发）/ **action**（客户端动作立即执行不发送）——`/plugin` 需要 action；[dsh] action kind 同构。登记 §8② |
-| 目录/来源 | 服务端 registry（内置六命令 `builtin.ts:4-11` + 插件贡献），会话级目录缓存：cold/pending/ready/failed 四态、单飞、epoch 守卫、软硬失效、**会话出生 warm**（`directory.ts:19-147`，:95-98） | 多根扫描（优先级排序），同名**先到先得** + `custom_command_duplicate_name` 诊断（`adapters/src/commands/index.ts:61-90`）；名字 `[a-z0-9][a-z0-9_:-]{0,63}`、描述 ≤1024、文件 ≤100KB（:22-24） | v1 两源：**用户级插件包 `commands/` 槽** + **官方 builtin**（`/plugin`）。同名消解 = 包 id 字典序靠前者赢 + 告警、builtin 压制 + 告警（D-032 / skills.md §2 同款）。独立 `~/.henira/commands/` 目录不设（§8④） |
-| 输入主张 | 裸回车 = decoration/popup 本地行为，space / 带参回车 = 服务端执行（`contract.ts:113`「argument claim (space / argued enter)」）；input hint + attachments 主张（`types.ts:20-31`） | 提交时展开直发；argument-hint 展示 | **菜单选中 = 回填替换整草稿为 `/名 + 空格` 不直发**（CC 同款）；**点发送 = 首词识别 → REST expand → 展开文本直发**（[zcode] 提交语义 + D-092 同一提交终点替换模式）。§3 |
-| 菜单形态 | `/` 起手弹候选面板（宿主目录 + 客户端贡献合并，同名 fail loud 不遮蔽 `contract.ts:90-95`）；键盘导航 | App `/` 面板按白名单序展示（`slash-command-surface.ts:3-7`） | `/` 起手弹菜单两区：**命令区** + **技能区**（skills.md §7 既定「菜单技能区随本批」；子智能体区不做，登记 §8⑨）；过滤/键盘 §3 |
-| 命名 | 小写无斜杠；内置中英文别名（`/压缩`=`/compact`，alias 只选第一方 definition，`builtin.ts:32-49`） | 提交识别 lowercase（`custom-command-prompt.ts:44`） | kebab-case（与 skills 同款）；查表与过滤大小写折叠；v1 无别名/命名空间（§8⑤） |
+| 触碰面    | [dsh]（含证据）                                                                                                                                                                                                                                                                                                                                                                                            | [zcode]（含证据）                                                                                                                                                                                                                                                                                                                              | 本仓采认                                                                                                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 命令模型  | **服务端 handler**：`CommandDescriptor{definitionId,name,description,input{hint,attachments}}`（`packages/interaction/commands/src/types.ts:57-66`）；执行 = 服务端处理器，会话事件 `command/run`/`command/done` Log-only 对、`args` 由 parseCommand 切分（`types.ts:93-118`）；`commands/change` registry 事件 → 客户端软失效重拉（`types.ts:81-91`、`client/ui-commands/src/client/directory.ts:61-64`） | **文本展开**：`commands/<名>.md` frontmatter（description / argument-hint / allowed-tools / model / skills 安全键集）+ `$ARGUMENTS` 占位（`apps/zcode-cli/packages/adapters/src/commands/index.ts:22-33`）；提交时首词识别 `/^\/([^\s]+)(?:\s+([\s\S]*))?$/` → 展开 → **展开文本直接发送**（`bootstrap/src/custom-command-prompt.ts:6,37-46`） | **文本展开**（D-025 既定）：`expand(name, args) → 待发送文本`，宿主直发——命令 = 人发起的提示词模板，与 `commands/<名>.md` 内容包格式同构。差异登记 §8①                                                         |
+| 命令种类  | 两 kind：服务端 handler + **客户端贡献**（`client/ui-commands/src/client/contract.ts:61-127`：action = 裸调用跑客户端回调不提交 / popupSelect = 弹面板选择回填提交；decoration 装饰宿主命令裸调用 :120-127）                                                                                                                                                                                               | 单一（全文本展开）；内置保留名 goal/compact/init/compress/plan，自定义命令不可接管（`bootstrap/src/slash-command-surface.ts:8-31`）                                                                                                                                                                                                            | 两 kind：**prompt**（展开直发）/ **action**（客户端动作立即执行不发送）——`/plugin` 需要 action；[dsh] action kind 同构。登记 §8②                                                                               |
+| 目录/来源 | 服务端 registry（内置六命令 `builtin.ts:4-11` + 插件贡献），会话级目录缓存：cold/pending/ready/failed 四态、单飞、epoch 守卫、软硬失效、**会话出生 warm**（`directory.ts:19-147`，:95-98）                                                                                                                                                                                                                 | 多根扫描（优先级排序），同名**先到先得** + `custom_command_duplicate_name` 诊断（`adapters/src/commands/index.ts:61-90`）；名字 `[a-z0-9][a-z0-9_:-]{0,63}`、描述 ≤1024、文件 ≤100KB（:22-24）                                                                                                                                                 | v1 两源：**用户级插件包 `commands/` 槽** + **官方 builtin**（`/plugin`）。同名消解 = 包 id 字典序靠前者赢 + 告警、builtin 压制 + 告警（D-032 / skills.md §2 同款）。独立 `~/.henira/commands/` 目录不设（§8④） |
+| 输入主张  | 裸回车 = decoration/popup 本地行为，space / 带参回车 = 服务端执行（`contract.ts:113`「argument claim (space / argued enter)」）；input hint + attachments 主张（`types.ts:20-31`）                                                                                                                                                                                                                         | 提交时展开直发；argument-hint 展示                                                                                                                                                                                                                                                                                                             | **菜单选中 = 回填替换整草稿为 `/名 + 空格` 不直发**（CC 同款）；**点发送 = 首词识别 → REST expand → 展开文本直发**（[zcode] 提交语义 + D-092 同一提交终点替换模式）。§3                                        |
+| 菜单形态  | `/` 起手弹候选面板（宿主目录 + 客户端贡献合并，同名 fail loud 不遮蔽 `contract.ts:90-95`）；键盘导航                                                                                                                                                                                                                                                                                                       | App `/` 面板按白名单序展示（`slash-command-surface.ts:3-7`）                                                                                                                                                                                                                                                                                   | `/` 起手弹菜单两区：**命令区** + **技能区**（skills.md §7 既定「菜单技能区随本批」；子智能体区不做，登记 §8⑨）；过滤/键盘 §3                                                                                   |
+| 命名      | 小写无斜杠；内置中英文别名（`/压缩`=`/compact`，alias 只选第一方 definition，`builtin.ts:32-49`）                                                                                                                                                                                                                                                                                                          | 提交识别 lowercase（`custom-command-prompt.ts:44`）                                                                                                                                                                                                                                                                                            | kebab-case（与 skills 同款）；查表与过滤大小写折叠；v1 无别名/命名空间（§8⑤）                                                                                                                                  |
 
 ## §1 命令文件格式
 
@@ -21,6 +21,7 @@
 
 ```markdown
 ---
+
 description: 部署当前服务到 staging # 必填，非空 ≤1024（模型可见的菜单描述）
 argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流式序列 `[环境]` 会被 YAML 解析成数组（宽容 join 回展示串），带尾随文本则是非法 YAML 整条解析失败
 ---
@@ -34,10 +35,10 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 
 ## §2 来源与消解
 
-| 源 | 位置 | 说明 |
-|---|---|---|
+| 源           | 位置                                              | 说明                                                                                                                                                                                  |
+| ------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 用户级插件包 | `~/.henira/plugins/<id>/<最高版本>/commands/*.md` | v1 唯一内容来源（`$HENIRA_HOME` 可覆盖）；项目级插件装配 ⏸ 挂起（skills 级 2 同款）；**官方随包命令不扫**——v1 官方包无 commands 内容物，重开 = 第一个官方包要带 commands/（登记 §8⑩） |
-| 官方 builtin | plugin-commands 代码内置 | v1 仅 `/plugin`（action）；代码注册非文件扫描 |
+| 官方 builtin | plugin-commands 代码内置                          | v1 仅 `/plugin`（action）；代码注册非文件扫描                                                                                                                                         |
 
 - **同名消解**：不同插件包同名命令 → 包 id 字典序靠前者赢 + 告警（skills.md §2 同款，D-032 口径）；builtin 与包命令同名 → **builtin 赢 + 告警**（保留名语义，[zcode] 同方向）。
 - **发现时机**：会话装配期扫描一次（与 skills 同口径——新装命令下个会话生效，D-016；无 watch，登记 §8③）；服务件常驻内存表，`list()` 不读盘。
@@ -49,6 +50,7 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 **数据源**：`GET /api/sessions/:id/commands` → `{ commands, skills }` 两区一次给齐（命令 = CommandService.list()；技能 = SkillsService.list()，skills.md §7「菜单技能区随本批」）。**命令面是会话级的**：`:id` 是哪个会话就查哪个会话装配的命令件——子会话（agentHost 子 harness）与主问同表（§4，2026-12-16 七次修订）。**拉取时机 = 会话激活即预热**（composer 挂载拉一次缓存——盲审 P1-3：提交路径需要表就绪，不能等菜单第一次打开）；**缓存空结果不缓存、拉取失败不缓存**（盲审 P2-2：未装配会话回空表是「浏览不付装配成本」的真话，但空表缓存会造成挂载后永久死路——每次需要时重拉）；拉取失败 → 两区缺席、菜单显示「无匹配命令」兜底（盲审 P2-3 转正，fetch 失败不弹错）。
 
 **菜单（`/` 起手）**：
+
 1. **触发（2026-12-16 三次修订：光标处词段触发，任意位置）**：光标所在词段以 `/` 开头且词首（行首，或前一字符为空白）→ 弹菜单；草稿开头只是词段特例。**词边界规则照抄 [dsh] `ui-input-trigger/src/core/detect.ts` `boundaryOk`**：`/` 只在行首 / 空白后 / 标点后打开，词字符后不开（不挨着字）；`//` 双斜杠不开、`:/`（URL scheme）不开——URL 里 `/` 保持普通字符。**对参照系的显式偏离（唯一一处，项目所有者两次拍板）**：[dsh] `parseCommand`（interaction/commands/src/index.ts:126 `^\/`）与 `matchEnter`（ui-commands service `startsWith("/")`）、[zcode] `custom-command-prompt.ts:8`、[opencode] `client-slash-command.ts:5` 的**提交执行均只认消息开头**，[dsh] 行内 `/` 触发仅作插入辅助不执行——本仓按所有者拍板**提交解析随入口一起放宽**（见下方「提交」token 扫描），触发面与提交面保持一致（一致性原则不破）；[dsh] `detect.ts` 的 `leading`/`inline` position 分级随之合并为统一词段触发。词段内继续打字 → 按名**前缀大小写折叠**过滤（名字与 description 都参与匹配）。
 2. **两区**：命令区（`/name` — description；action 命令带「回车执行」标记）在上、技能区（`/名` — 描述截断 500，skills 同款）在下；各区空则不渲染该区；两区全空（无匹配）显示「无匹配命令」。**子智能体区不做**（skills.md §7 原句已修订，登记 §8⑨）。
 3. **键盘**：↑↓ / Ctrl+N·P 移动高亮（跨区连续）；Enter 选中；Esc / 点外部关闭（草稿不动）；Tab 补全名。
@@ -66,13 +68,14 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 
 **提交（点发送 / Enter 无菜单在开或草稿为完整命令名）**：与消息同一个提交函数（D-092 模式延伸）。**2026-12-16 三次修订：首词识别放宽为全草稿 token 扫描**（触发面 §3.1 同批放宽，一致性原则保持；**判定 = 形状 + 查表两步**：形状 = 独立 `/词` token，查表 = 名字在命令表/技能表——[dsh] 提交端 `directory.resolve` 查表同构，只是 dsh 仅在首词查，本仓随入口放宽为逐 token 查）：
 0. **token 定义与判定**：token = `(?<=^|\s)\/([a-z0-9-]+)`（前边界 = 行首或空白，名字小写折叠）。**在表 = 命令/技能（展开替换）；不在表 = 普通文字（原样保留，`/etc/hosts` 不误伤）**。**每个 token 的参数 = 该 token 之后、到下一个识别 token 或行尾的文本**；**同一命令名多次出现只展开第一个**（参数归属防打架）。首词 token 参数 = 余下整段，与旧首词语义逐字节兼容。
+
 1. `/compact` 特判**先于**命令表（现状保持，D-092——它是 client.compact 专用调用不是文本展开，登记 §8⑥）。
 2. 查命令表（大小写折叠匹配，[zcode] 同款；**缓存冷且草稿含 `/` 词段 → await 强等待拉取后裁决**——[dsh] ensureReady「directory must be reached」同构，盲审 P1-3；拉取失败按未命中处理）：
    - **prompt 命令** → REST `expand(name, args)` → **展开文本内联替换原 token+参数段，整条消息直发**（三次修订：原「展开文本直接发送」放宽——所有者拍板中间可识别后用户文字需保留语境，[cc] `@文件` 内联替换同构。首词无前缀场景发出的文本与旧语义逐字节一致，向后兼容。`client.prompt`，与普通消息同一条队列/审批链；草稿清空；**发送失败恢复原始命令草稿**而非展开文本，盲审 P3-5；busy 时同消息排队——排队卡显示合成后的整条文本，盲审 P3-6 口径随批）。命令不落独立事件，§8① 差异登记更新为「内联替换」口径。
    - **action 命令** → 立即执行客户端动作并**从消息中剔除该 token 本身**（action 无参数语义，token 后的文字是用户句子的一部分，保留；剔除后剩余文本为空 → 不发送仅执行，盲审 P2-5 排队口径不变；宿主无对应门面 → 该 token 按未命中处理——原样保留当文字）。
    - **action 能力协商**：web-ui 内 name→门面硬表（v1 仅 `plugin → openSettings("plugins")`）；表中无门的 action 命令在菜单与查表两处都过滤不渲染（盲审 P2-5）。
-2′. **技能 token** → 客户端展开为提示句「请使用技能 `<名>` 处理以下任务：\n\n<args>」（args 同参数归属规则）内联替换后随整条直发——模型侧激活通路不变（skills.md §7），提示句组装从「菜单回填时」移到「提交时」，菜单回填统一 `/名 `。
-2″. **展示面 / 模型面分离（三次修订补充，2026-12-16 项目所有者实测拍板「对话中显示原文而非提示句」）**：账本 `user/message.content` = **用户原文**（投影行原样渲染，独立 `/名` token 高亮主题色）；新增 optional `modelText` = 合成文本（derive 模型组装优先生效，缺席 = 用 content，老账本零破坏）。[dsh] 同构：`command/run` Log-only + 原样用户行（ui-commands service），模型面收 handler 注入——展示与模型面分离是 [dsh] 既有形态，本仓以 `modelText` 字段等价实现。server prompt 端点 / sdk client prompt opts 同步加 `modelText` 透传。
+     2′. **技能 token** → 客户端展开为提示句「请使用技能 `<名>` 处理以下任务：\n\n<args>」（args 同参数归属规则）内联替换后随整条直发——模型侧激活通路不变（skills.md §7），提示句组装从「菜单回填时」移到「提交时」，菜单回填统一 `/名 `。
+     2″. **展示面 / 模型面分离（三次修订补充，2026-12-16 项目所有者实测拍板「对话中显示原文而非提示句」）**：账本 `user/message.content` = **用户原文**（投影行原样渲染，独立 `/名` token 高亮主题色）；新增 optional `modelText` = 合成文本（derive 模型组装优先生效，缺席 = 用 content，老账本零破坏）。[dsh] 同构：`command/run` Log-only + 原样用户行（ui-commands service），模型面收 handler 注入——展示与模型面分离是 [dsh] 既有形态，本仓以 `modelText` 字段等价实现。server prompt 端点 / sdk client prompt opts 同步加 `modelText` 透传。
 3. 无任何识别 token → 照常当消息发（D-092「正文里的 /compact 不是命令」同款语义）。
 
 **子会话输入面同链（2026-12-16 七次修订，项目所有者拍板「子智能体就是一个主问的，两者几乎就是复用」）**：右栏子会话续聊输入面（SubagentSessionView）与主输入框**共用同一命令面实现**（单实现双消费）——同一套词段触发 / 菜单 / 键盘 / 回填 / 提交 token 扫描 / 展示-模型面分离，查表与展开键 = **子会话 id**（runId）。`/compact` 特判同款先于命令表，终点 = 子会话压缩通路（compactSubagent；D-092「压缩只从输入框出去」的子会话形）。合成文本经 `sendSubagentMessage` 第 4 参 `modelText` 透传：运行中插话 → 子 loop `send` 入队；已结算续聊 → 子 activation 开场 user 行——**子账本 user/message.content 同样存原文、modelText 存合成**（子 tab 时间线显示用户原文，与主问同口径）。action 能力协商同表（`plugin → openSettings` 全局门面，子会话不特判）。**排队例外（2026-12-16 整体审查批，拍板修法 A）**：queued 分支并进任务正文的是**原文**（子账本显示面正确——此前误并合成文，子 tab 显示的是展开提示词）；`modelText` 仅在「干净配对」时随 activation 透传——无派发正文且排队首条即命令时；派发正文 / 多条排队叠加的合并场景模型面不替换（token 原样进正文——真实降级，登记于此），显示面不受影响。
@@ -83,11 +86,11 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 
 ```ts
 interface CommandInfo {
-  name: string;              // kebab-case（消解后赢家名；不含斜杠）
-  description: string;       // frontmatter 原文（≤1024）
-  argumentHint?: string;     // frontmatter argument-hint 透传
+  name: string; // kebab-case（消解后赢家名；不含斜杠）
+  description: string; // frontmatter 原文（≤1024）
+  argumentHint?: string; // frontmatter argument-hint 透传
   kind: "prompt" | "action"; // prompt = 文本展开直发；action = 客户端动作
-  source: string;            // 来源：builtin 或 插件包 id（消解赢家所在包）
+  source: string; // 来源：builtin 或 插件包 id（消解赢家所在包）
 }
 interface CommandService {
   /** 消解后清单（builtin 先、包命令名字码点序）；装配期扫描一次后内存缓存；永不 reject */

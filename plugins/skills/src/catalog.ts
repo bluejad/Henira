@@ -3,8 +3,8 @@
 // 压缩覆盖目录块 → compaction/applied 后补写恰一次；旧会话 resume 缺席补写一次
 // （D-100 例外允许位，goal/policy「缺席补写一次」同款）。清单为空 → 不注入（空目录无意义）。
 
-import { CATALOG_DESCRIPTION_MAX_LENGTH } from "./discovery.js";
 import type { SessionService, SkillSummary } from "@henira/protocol";
+import { CATALOG_DESCRIPTION_MAX_LENGTH } from "./discovery.js";
 
 export const SKILLS_CATALOG_KEY = "skills/catalog";
 
@@ -101,8 +101,7 @@ export function catalogSinkFor(
     session
       .events()
       .some(
-        (event) =>
-          event.type === "system/message" && (event.data as { key?: unknown }).key === key,
+        (event) => event.type === "system/message" && (event.data as { key?: unknown }).key === key,
       );
   return {
     async appendSystemBlock(turn, content) {

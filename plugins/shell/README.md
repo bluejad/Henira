@@ -31,10 +31,10 @@ const r = await ctx
 
 ## 文件 ↔ 设计
 
-| 文件      | 职责                                                             | 设计出处                     |
-| --------- | ---------------------------------------------------------------- | ---------------------------- |
-| index.ts  | 工厂（占 shell 槽、inject config）+ run 装配（cwd / env / 探测） | D-065 / interfaces.md §shell |
-| exec.ts   | spawn / 每流尾 20KB / timeout 竞速 / 进程树杀 / env 净化覆盖     | D-065 决定 4                 |
+| 文件      | 职责                                                                                             | 设计出处                       |
+| --------- | ------------------------------------------------------------------------------------------------ | ------------------------------ |
+| index.ts  | 工厂（占 shell 槽、inject config）+ run 装配（cwd / env / 探测）                                 | D-065 / interfaces.md §shell   |
+| exec.ts   | spawn / 每流尾 20KB / timeout 竞速 / 进程树杀 / env 净化覆盖                                     | D-065 决定 4                   |
 | shells.ts | 可执行探测：win32 解析 Git Bash（非裸 bash）/ posix 走 PATH；powershell pwsh 7 → 5.1；UTF-8 包装 | D-065 决定 5 + 2026-12-13 修订 |
 
 判据 ↔ 测试：`shell.test.ts`（真实 spawn：跑通 / 非零退出与 stderr 分流 / 超时杀树 / env / cwd / abort 杀树；另有时长钳位与非法命令/shell 值校验）；`shells.test.ts`（探测矩阵：WSL 启动器必须被拒 / 固定安装位 / git 反推 / MSYS 兜底 / 全缺席报错）。

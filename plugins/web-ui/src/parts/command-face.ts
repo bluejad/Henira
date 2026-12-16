@@ -191,7 +191,11 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     //（硬刷新进已有会话，GET 只读在册 → 未装配空表是真话）后，空表态若无出口则
     // 「无匹配命令」永久死路——2026-12-16 活体实锤；提交路径已有对称补拉（composeForSubmit）
     // 词段触发（三次修订）下任意位置的 `/词段` 也要补拉——旧判据只认整稿 `/` 起手
-    if (activeSlashSegment(draft, caret) !== undefined && sessionId !== null && cacheRef.current.data === null) {
+    if (
+      activeSlashSegment(draft, caret) !== undefined &&
+      sessionId !== null &&
+      cacheRef.current.data === null
+    ) {
       void ensureCatalog();
     }
   }, [draft, caret, ensureCatalog, sessionId, client]);

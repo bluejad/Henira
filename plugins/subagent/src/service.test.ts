@@ -8,11 +8,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHarness, type ServiceDefinition } from "@henira/kernel";
 import {
+  type AgentHostCreateInput,
+  type AgentKindSources,
   asHeniraContext,
   type ChildAgentHandle,
   type ChildSettlement,
-  type AgentHostCreateInput,
-  type AgentKindSources,
   type SubagentSnapshot,
 } from "@henira/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -349,9 +349,7 @@ describe("subagent 服务件（M5 批 1）", () => {
     await harness.start();
     const cx = asHeniraContext(harness.context);
     const service = cx.get("subagents");
-    await Promise.all(
-      Array.from({ length: 5 }, () => service.dispatch(dispatchInput())),
-    );
+    await Promise.all(Array.from({ length: 5 }, () => service.dispatch(dispatchInput())));
     const entries = service.list();
     const running = entries.filter((entry) => entry.status === "running");
     const queued = entries.filter((entry) => entry.status === "queued");
@@ -578,7 +576,9 @@ describe("subagent 服务件（M5 批 1）", () => {
     // 子账本 user 行能落原文展示 + 模型面合成文两面
     const queuedPair = await service.dispatch(dispatchInput({ prompt: "" }));
     expect(queuedPair.status).toBe("queued");
-    await service.message(queuedPair.name, "请 /deploy staging", { modelText: "Deploy to staging." });
+    await service.message(queuedPair.name, "请 /deploy staging", {
+      modelText: "Deploy to staging.",
+    });
     await service.interrupt("agent-2", "model"); // agent-2 已占槽（agent-1 已收口）
     await waitUntil(() => runs.length === 3);
     expect(runs[2]).toContain("请 /deploy staging"); // run prompt 含原文

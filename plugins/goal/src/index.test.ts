@@ -15,7 +15,7 @@ import {
   type ToolResult,
 } from "@henira/protocol";
 import { describe, expect, it, vi } from "vitest";
-import { goalPlugin, type GoalPluginOptions } from "./index.js";
+import { type GoalPluginOptions, goalPlugin } from "./index.js";
 
 interface Fixture {
   ctx: ReturnType<typeof asHeniraContext>;
@@ -119,7 +119,7 @@ async function mount(opts?: {
     restoreContext: async () => {},
   } as unknown as LoopService;
 
-  const fakeConfig = { get: async <T,>() => opts?.settings as T };
+  const fakeConfig = { get: async <T>() => opts?.settings as T };
   const tools = new Map<string, ToolDefinition>();
   const fakeTools = {
     register: (def: ToolDefinition) => {
@@ -163,7 +163,7 @@ const FAKE_TOOL_CTX = {
   cwd: ".",
   signal: new AbortController().signal,
   requestPermission: async () => ({ decision: "allowed-once" }),
-  config: { get: async <T,>() => undefined as T },
+  config: { get: async <T>() => undefined as T },
 } as never;
 
 /** 人类回合开场（回合内出现 source=send 的 user/message 才是人类回合——goal.md §7；
@@ -203,7 +203,14 @@ async function beginGoalRound(
   const session = fixture.ctx.get("session");
   await session.append({
     type: "user/message",
-    data: { turn, step: 0, content: `<goal_round> round ${round}`, source: "goal-round", goalId, round },
+    data: {
+      turn,
+      step: 0,
+      content: `<goal_round> round ${round}`,
+      source: "goal-round",
+      goalId,
+      round,
+    },
   });
   await session.append({ type: "turn/start", data: { turn } });
   fixture.ctx.events.emit("turn/start", { turn });
@@ -311,7 +318,11 @@ describe("plugin-goal 鉴权矩阵（goal.md §10 判据 4）", () => {
     const created = await call(fixture, "create_goal", { objective: "迁移" });
     const goalId = (JSON.parse(created.content) as { goal: { id: string } }).goal.id;
     await call(fixture, "update_goal", { goal_id: goalId, revision: 1, action: "pause" });
-    const resumed = await call(fixture, "update_goal", { goal_id: goalId, revision: 2, action: "resume" });
+    const resumed = await call(fixture, "update_goal", {
+      goal_id: goalId,
+      revision: 2,
+      action: "resume",
+    });
     expect(resumed.isError).toBe(true);
     expect(resumed.content).toContain("cannot resume a paused goal");
   });
@@ -321,7 +332,11 @@ describe("plugin-goal 鉴权矩阵（goal.md §10 判据 4）", () => {
     await beginHumanTurn(fixture);
     const created = await call(fixture, "create_goal", { objective: "迁移" });
     const goalId = (JSON.parse(created.content) as { goal: { id: string } }).goal.id;
-    const noReason = await call(fixture, "update_goal", { goal_id: goalId, revision: 1, action: "blocked" });
+    const noReason = await call(fixture, "update_goal", {
+      goal_id: goalId,
+      revision: 1,
+      action: "blocked",
+    });
     expect(noReason.isError).toBe(true);
     expect(noReason.content).toContain("blocked_reason is required");
     await beginGoalRound(fixture, goalId, 1);
@@ -341,7 +356,11 @@ describe("plugin-goal 鉴权矩阵（goal.md §10 判据 4）", () => {
     const created = await call(fixture, "create_goal", { objective: "迁移" });
     const goalId = (JSON.parse(created.content) as { goal: { id: string } }).goal.id;
     await call(fixture, "update_goal", { goal_id: goalId, revision: 1, action: "pause" });
-    const stale = await call(fixture, "update_goal", { goal_id: goalId, revision: 1, action: "resume" });
+    const stale = await call(fixture, "update_goal", {
+      goal_id: goalId,
+      revision: 1,
+      action: "resume",
+    });
     expect(stale.isError).toBe(true);
     expect(stale.content).toContain("stale goal ref");
   });
@@ -369,7 +388,11 @@ describe("plugin-goal 预算熔断（goal.md §10 判据 2）", () => {
     expect(blockData?.goal?.blockedReason?.code).toBe("round-limit");
     // resume 被预算闸拦（人类回合内）
     await beginHumanTurn(fixture, "t-h2");
-    const resumed = await call(fixture, "update_goal", { goal_id: goalId, revision: 2, action: "resume" });
+    const resumed = await call(fixture, "update_goal", {
+      goal_id: goalId,
+      revision: 2,
+      action: "resume",
+    });
     expect(resumed.isError).toBe(true);
     expect(resumed.content).toContain("raise maxRounds via edit");
     // edit 上调 → resume 成功 + armed
@@ -380,7 +403,11 @@ describe("plugin-goal 预算熔断（goal.md §10 判据 2）", () => {
       max_goal_rounds: 5,
     });
     expect(edited.isError).toBeFalsy();
-    const resumed2 = await call(fixture, "update_goal", { goal_id: goalId, revision: 3, action: "resume" });
+    const resumed2 = await call(fixture, "update_goal", {
+      goal_id: goalId,
+      revision: 3,
+      action: "resume",
+    });
     expect(resumed2.isError).toBeFalsy();
     expect(fixture.service.get()?.activation).toBe("armed");
   });
@@ -630,7 +657,9 @@ describe("plugin-goal 并发纪律（评审批 C-1 / I-5 / M-4）", () => {
     const rejected = a.status === "rejected" ? a : b;
     expect(fulfilled.status).toBe("fulfilled");
     expect(rejected.status).toBe("rejected");
-    expect((rejected as PromiseRejectedResult).reason).toMatchObject({ code: "GOAL_STALE_REVISION" });
+    expect((rejected as PromiseRejectedResult).reason).toMatchObject({
+      code: "GOAL_STALE_REVISION",
+    });
     // 账本恰一条 op=pause（无重复 revision）；fold 未损坏（get 正常、变更可用）
     const pauses = fixture.appended.filter(
       (e) => e.type === "goal/change" && (e.data as { op?: string }).op === "pause",
@@ -785,7 +814,9 @@ describe("宿主暂停即止轮（v2.1，dsh goal-round-driver pause cancel 对�
       { text: "迁移（改）" },
       "user",
     );
-    await vi.waitFor(() => expect(fixture.queue.some((e) => e.id === "q-old-revision")).toBe(false));
+    await vi.waitFor(() =>
+      expect(fixture.queue.some((e) => e.id === "q-old-revision")).toBe(false),
+    );
   });
 
   it("评审 P1：pause 等 cancelCurrentTurn 时不占 serialize 链——在跑模型工具（旧 CAS ref）立即 stale 返回、并发 resume 可完成，不互锁", async () => {
@@ -840,12 +871,10 @@ describe("宿主暂停即止轮（v2.1，dsh goal-round-driver pause cancel 对�
       }
       // 并发的 resume 也要能进链（dsh 测试：pause 后立即 resume 不被 pause 收敛挡住）
       const resumed: Settled = await Promise.race([
-        fixture.service
-          .resume({ goalId: view.goalId, revision: view.revision + 1 }, "user")
-          .then(
-            (value) => ({ kind: "ok" as const, value }),
-            (err: unknown) => ({ kind: "error" as const, err }),
-          ),
+        fixture.service.resume({ goalId: view.goalId, revision: view.revision + 1 }, "user").then(
+          (value) => ({ kind: "ok" as const, value }),
+          (err: unknown) => ({ kind: "error" as const, err }),
+        ),
         timeout(),
       ]);
       expect(resumed.kind).toBe("ok");

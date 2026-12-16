@@ -17,7 +17,9 @@ export interface CommandsPluginOptions {
 }
 
 /** 官方命令读者件（commands.md §4）：占 commands 槽 */
-export function commandsPlugin(options: CommandsPluginOptions = {}): ServiceDefinition<CommandService> {
+export function commandsPlugin(
+  options: CommandsPluginOptions = {},
+): ServiceDefinition<CommandService> {
   return {
     name: "commands",
     async start() {

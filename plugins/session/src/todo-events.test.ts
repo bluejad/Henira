@@ -1,8 +1,8 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { validatorFor } from "@henira/protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "./validators.js"; // 事件注册随包导入生效（store 追加需要 validator，service.test.ts 同款）
 import { deriveMessages } from "./derive.js";
 import { SessionStore } from "./store.js";
@@ -127,8 +127,8 @@ describe("todo/write 账本往返（todo.md §3：重启重放 / 无独立文件
 
     const reopened = await SessionStore.create({ dir: sessionDir, cwd: root });
     expect(reopened.synthesizedInterrupted).toBe(true); // 补了 interrupted 收尾
-    const todoEvents = reopened
-      .store.events()
+    const todoEvents = reopened.store
+      .events()
       .filter((event) => event.type === "todo/write")
       .map((event) => (event.data as { todos: Array<{ status: string }> }).todos);
     expect(todoEvents).toHaveLength(1);

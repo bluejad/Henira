@@ -40,7 +40,17 @@ async function startServerWithCommands(): Promise<{
   const server = await createServer({
     dataDir,
     globalDir,
-    llm: { name: "llm", start: () => mockLlm([[mockText("mock reply"), mockUsage({ inputTokens: 10, outputTokens: 5 }), mockFinish("stop")]]).service },
+    llm: {
+      name: "llm",
+      start: () =>
+        mockLlm([
+          [
+            mockText("mock reply"),
+            mockUsage({ inputTokens: 10, outputTokens: 5 }),
+            mockFinish("stop"),
+          ],
+        ]).service,
+    },
     port: 0,
   });
   return {
@@ -67,9 +77,7 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     await expect(page.locator(MENU)).toBeVisible();
     await expect(page.locator(MENU).getByText("/plugin")).toBeVisible();
     await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
-    await expect(
-      page.locator(MENU).getByText(zh["commandMenu.commands"] ?? "命令"),
-    ).toBeVisible();
+    await expect(page.locator(MENU).getByText(zh["commandMenu.commands"] ?? "命令")).toBeVisible();
     await page.screenshot({ path: "artifacts/commands-menu-open.png" });
 
     // 前缀过滤收窄：/dep → deploy 在、plugin 不在
@@ -80,9 +88,7 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     // 部分名 Enter = 选中回填（/deploy + 空格），不开回合
     await area.press("Enter");
     // toHaveText 会 trim 尾空格——「/名 + 空格」回填的尾空格走 textContent 轮询（§3.4 修订断言面）
-    await expect
-      .poll(async () => area.evaluate((el) => el.textContent ?? ""))
-      .toBe("/deploy ");
+    await expect.poll(async () => area.evaluate((el) => el.textContent ?? "")).toBe("/deploy ");
 
     // 补参提交 → REST expand → 展开文本直发（prompt 收展开文本，草稿清空）
     const posts: string[] = [];
@@ -94,9 +100,7 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     await area.fill("/deploy staging");
     await area.press("Enter");
     await expect(area).toHaveText("");
-    await expect
-      .poll(() => posts.join(" "))
-      .toContain("Deploy the demo service to staging.");
+    await expect.poll(() => posts.join(" ")).toContain("Deploy the demo service to staging.");
     // 展示/模型面分离（整体审查批锁）：text = 用户原文、modelText = 合成文——两字段分别断言
     const bodies = posts.map((p) => JSON.parse(p) as { text?: string; modelText?: string });
     const lastBody = bodies[bodies.length - 1];

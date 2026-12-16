@@ -8,8 +8,7 @@ import type { ToolDefinition, ToolResult } from "@henira/protocol";
 import { escapeText } from "./catalog.js";
 import type { SkillsRegistry } from "./service.js";
 
-const escapeAttr = (value: string): string =>
-  escapeText(value).replaceAll('"', "&quot;");
+const escapeAttr = (value: string): string => escapeText(value).replaceAll('"', "&quot;");
 
 /** 模型可见输出壳（dsh renderSkillContent 同形：resources 提示 + instructions） */
 export function renderSkillContent(name: string, baseDir: string, content: string): string {
@@ -71,7 +70,8 @@ export function makeSkillTool(
       }
       if (registry.loadedHash(name) !== undefined) {
         return {
-          content: `Skill "${name}" is already loaded in this session — its instructions ` +
+          content:
+            `Skill "${name}" is already loaded in this session — its instructions ` +
             "appear earlier in this conversation; follow them from there.",
         };
       }

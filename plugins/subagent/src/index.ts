@@ -18,6 +18,8 @@ import {
   asHeniraContext,
   type ChildAgentHandle,
   type ChildSettlement,
+  type PermissionMode,
+  type ReasoningEffort,
   SUBAGENT_AGENTS_SOURCE,
   SUBAGENT_GUIDANCE_SOURCE,
   SUBAGENT_LIST_MAX,
@@ -39,8 +41,6 @@ import {
   type SubagentSnapshot,
   type SubagentStatus,
   type TokenUsage,
-  type PermissionMode,
-  type ReasoningEffort,
 } from "@henira/protocol";
 import { collapseKinds, discoverKinds } from "./agents.js";
 import { childOutcomeFromLedger, readChildLedger, truncateReport, wrapNotice } from "./report.js";
@@ -583,27 +583,28 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           error?: string;
         },
       ): Promise<void> => {
-        await session.append({
-          type: "subagent/settled",
-          data: {
-            turn: entry.turn || currentTurn || "settle",
-            step: entry.step,
-            settleId,
-            name: entry.name,
-            childSessionId: entry.runId,
-            runId: entry.runId,
-            agent: entry.agent,
-            callId: entry.callId,
-            status: settlement.status,
-            ...(settlement.stoppedBy !== undefined ? { stoppedBy: settlement.stoppedBy } : {}),
-            report: settlement.report,
-            ...(settlement.truncated === true ? { truncated: true } : {}),
-            usage: settlement.usage,
-            toolUseCount: settlement.toolUseCount,
-            durationMs: settlement.durationMs,
-            ...(settlement.error !== undefined ? { error: settlement.error } : {}),
-          },
-        });
+        const settledData = {
+          turn: entry.turn || currentTurn || "settle",
+          step: entry.step,
+          settleId,
+          name: entry.name,
+          childSessionId: entry.runId,
+          runId: entry.runId,
+          agent: entry.agent,
+          callId: entry.callId,
+          status: settlement.status,
+          ...(settlement.stoppedBy !== undefined ? { stoppedBy: settlement.stoppedBy } : {}),
+          report: settlement.report,
+          ...(settlement.truncated === true ? { truncated: true } : {}),
+          usage: settlement.usage,
+          toolUseCount: settlement.toolUseCount,
+          durationMs: settlement.durationMs,
+          ...(settlement.error !== undefined ? { error: settlement.error } : {}),
+        };
+        // 账本 append + 总线 emit 同点（hooks 批 2026-12-17）：SubagentStop 生态钩子
+        // 监听总线（此前仅账本 append 无总线事件——读者件七缝无缝可挂）
+        await session.append({ type: "subagent/settled", data: settledData });
+        cx.events.emit("subagent/settled", settledData);
       };
 
       /** 结算落账保险（⑧，2026-12-05 审查）：写账失败不阻断收尾——登记簿已终态，重启对账
@@ -927,7 +928,9 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         // 不会留下 start{running} 无下文的孤儿行
         if (entry.status === "queued") {
           entry.status = "running";
-          await session.append({ type: "subagent/start", data: startPayload(entry, "running") });
+          const startData = startPayload(entry, "running");
+          await session.append({ type: "subagent/start", data: startData });
+          cx.events.emit("subagent/start", startData);
         }
         if (entry.handle === undefined) {
           const fresh = await createChildHandle(entry, { forkAtSeq: entry.forkAtSeq });
@@ -1075,7 +1078,9 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               childSessionId: entry.runId,
               ...(entry.model !== "" ? { model: entry.model } : {}),
               ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
-              ...(entry.permissionMode !== undefined ? { permissionMode: entry.permissionMode } : {}),
+              ...(entry.permissionMode !== undefined
+                ? { permissionMode: entry.permissionMode }
+                : {}),
               ...(entry.usage !== undefined ? { usage: entry.usage } : {}),
               startedAt: entry.startedAt,
               ...(entry.endedAt !== undefined ? { endedAt: entry.endedAt } : {}),
@@ -1193,6 +1198,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
               type: "subagent/start",
               data: startPayload(entry, entry.status),
             });
+            cx.events.emit("subagent/start", startPayload(entry, entry.status));
             await writeMeta(entry);
             if (entry.status === "running") {
               try {
@@ -1387,7 +1393,9 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             entry.error = undefined;
             entry.stallLevel = 0;
             entry.stallBase = Date.now();
-            await session.append({ type: "subagent/start", data: startPayload(entry, "running") });
+            const startData = startPayload(entry, "running");
+            await session.append({ type: "subagent/start", data: startData });
+            cx.events.emit("subagent/start", startData);
             await session.append({ type: "subagent/message", data: anchor });
             await writeMeta(entry);
             // 续聊不带 spawn 前导；modelText 经 activation 选项进子账本（原文展示/合成入模）

@@ -86,8 +86,16 @@
       "path": "plugins/todo"
     },
     {
-      "path": "plugins/goal",
+      "path": "plugins/goal"
+    },
+    {
       "path": "plugins/skills"
+    },
+    {
+      "path": "plugins/commands"
+    },
+    {
+      "path": "plugins/hooks"
     },
     {
       "path": "plugins/web-ui"

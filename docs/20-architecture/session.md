@@ -47,7 +47,7 @@ interface SessionHeader {
 - `turn` / `step` 放在 `data` 里、**每条事件都带**：一行即一个自足的事实，派生不必维护游标；`error` 可以不带（会话级错误）。
 - `user`：云端部署写入的归属字段（D-036），本地会话缺省；属会话级身份，放 header 不放事件（归属不变，事件不必每条背）。
 
-### 2.2 事件表（21 个）
+### 2.2 事件表（23 个）
 
 | 事件                   | `data` 载荷                                                                                                                                                                               | 进派生       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
@@ -72,6 +72,8 @@ interface SessionHeader {
 | `compaction/start`     | `id`, `trigger`（auto/manual）, `turn`, `step`, `before`, `plan{startSeq,endSeq,units,maskedTokens}`, `omittedTurns?`, `digestUnits?`, `cause?`（溢出路径的原始错误；compaction.md §4.7） | 跳过         |
 | `compaction/summary`   | `id`, `turn`, `step`, `model`, `usage`, `summary`, `maskedTokens`                                                                                                                         | 跳过         |
 | `compaction/end`       | `id`, `turn`, `step`, `state`（completed/failed/interrupted）, `after?`, `omittedTurns?`, `error?`                                                                                        | 跳过         |
+| `hook/invoked`         | `turn`, `point`, `handlerId`, `matcher?`（hooks 批 2026-12-17；写入方带 ignorable——log-only 对，对话流零痕迹，hooks.md §5）                                                               | 跳过         |
+| `hook/result`          | `turn`, `point`, `handlerId`, `decision`（allow/ask/deny/stop/pass）, `exitCode?`, `stderrSummary?`（≤500 字符+省略号）, `durationMs`                                                     | 跳过         |
 
 - **`request/header`** 是**每次模型请求**的快照：`model`（实际能力字段取值）、`params`（温度 / maxTokens 等）、`toolNames`（这次投影给模型的工具名）、`systemPromptHash`（系统消息内容的哈希）。它让 P1 的"任何请求都可重建"成为字面事实；**不含任何凭据**；
 - `assistant/attempt` 记**每次失败 / 中断的流残余**（`content` 是已收到的部分），重试各留一条；永不进模型历史；

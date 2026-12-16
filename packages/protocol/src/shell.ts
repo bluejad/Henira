@@ -13,6 +13,14 @@ export interface ShellRunSpec {
   timeout?: number;
   /** 显式覆盖（本地实现合并父环境之上；远程实现原样传递）；spec.env 显式项总赢 */
   env?: Record<string, string>;
+  // ── hooks 批增补（2026-12-17，interfaces fs/shell 段；随批落码）──
+  /** 写入子进程 stdin 后关闭（hooks 灌事件 JSON 用）；缺省不接管道 */
+  stdin?: string;
+  /** 缺省 inherit = 现状（合并父环境）；explicit = spec.env 即全量环境、不并父环境
+   *  ——hooks 传清洗后 env 用（mcp stdio 同款清洗面） */
+  envMode?: "inherit" | "explicit";
+  /** argv 直启（与 command 互斥；不经 shell 词法——hooks process 型）；远程实现同形纯数据 */
+  argv?: { file: string; args: string[] };
 }
 
 export interface ShellRunResult {

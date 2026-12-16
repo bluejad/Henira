@@ -5,8 +5,8 @@
 // todo-status.tsx 共享映射）；清单用 <ul>——任务清单不是序列，序号是假信息。
 import { ToolRow } from "../row-chrome.js";
 import { parseTodoMeta } from "../todo-meta.js";
-import { toolGlyph } from "../tool-icons.js";
 import { TodoStatusGlyph, todoStatusLabel } from "../todo-status.js";
+import { toolGlyph } from "../tool-icons.js";
 import { asMeta, type CardProps, failureTitle, toolFailure } from "./shell.js";
 
 function TodoCard({ row, ctx }: CardProps): React.ReactNode {
@@ -30,33 +30,28 @@ function TodoCard({ row, ctx }: CardProps): React.ReactNode {
   const badge = valid
     ? `${ctx.t("tool.todo.inProgress")}: ${inProgress} · ${ctx.t("tool.todo.pending")}: ${pending}`
     : undefined;
-  const body =
-    !valid
-      ? undefined
-      : (
-        <div className="henira-row-detail">
-          <ul className="henira-todo-list">
-            {todos.map((item, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: 清单无状态纯呈现（重写序即渲染序）
-              <li key={index} className={`henira-todo-item is-${item.status}`}>
-                <span
-                  className={`henira-todo-mark is-${item.status}`}
-                  data-status={item.status}
-                  title={todoStatusLabel(item.status, ctx.t)}
-                >
-                  <TodoStatusGlyph status={item.status} />
-                </span>
-                <span className="henira-todo-content">{item.content}</span>
-              </li>
-            ))}
-          </ul>
-          {hidden > 0 ? (
-            <div className="henira-todo-more">
-              {ctx.t("todo.more").replace("{n}", String(hidden))}
-            </div>
-          ) : null}
-        </div>
-      );
+  const body = !valid ? undefined : (
+    <div className="henira-row-detail">
+      <ul className="henira-todo-list">
+        {todos.map((item, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 清单无状态纯呈现（重写序即渲染序）
+          <li key={index} className={`henira-todo-item is-${item.status}`}>
+            <span
+              className={`henira-todo-mark is-${item.status}`}
+              data-status={item.status}
+              title={todoStatusLabel(item.status, ctx.t)}
+            >
+              <TodoStatusGlyph status={item.status} />
+            </span>
+            <span className="henira-todo-content">{item.content}</span>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 ? (
+        <div className="henira-todo-more">{ctx.t("todo.more").replace("{n}", String(hidden))}</div>
+      ) : null}
+    </div>
+  );
   return (
     <ToolRow
       icon={toolGlyph(row.name)}

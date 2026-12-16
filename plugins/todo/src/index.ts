@@ -9,8 +9,8 @@ import {
   asHeniraContext,
   type PreStepValue,
   TODO_REMINDER_STEP_INTERVAL,
-  type TodoInjectReason,
   type TodoInjectEventData,
+  type TodoInjectReason,
   type TodoItem,
   type TodoSettings,
   type TodoWriteEventData,
@@ -18,12 +18,7 @@ import {
   type ToolResult,
 } from "@henira/protocol";
 
-const STATUSES: ReadonlySet<string> = new Set([
-  "pending",
-  "in_progress",
-  "completed",
-  "cancelled",
-]);
+const STATUSES: ReadonlySet<string> = new Set(["pending", "in_progress", "completed", "cancelled"]);
 
 /** 常驻系统块的账本 key（session.md §4：同名最新者胜；本件只在缺席时补一次） */
 const TODO_POLICY_KEY = "todo/policy";
@@ -47,9 +42,7 @@ const wrapReminder = (text: string): string => `<system-reminder>\n${text}\n</sy
 
 /** todo_write 工具定义（todo.md §4）：schema 校验（枚举 / min(1)）由 registry 的 ajv
  *  免费提供；语义校验（去重 / ≤1 in_progress）在 execute 内、结构化错误回模型重发 */
-function makeWriteTodo(
-  execute: (todos: TodoItem[]) => Promise<ToolResult>,
-): ToolDefinition {
+function makeWriteTodo(execute: (todos: TodoItem[]) => Promise<ToolResult>): ToolDefinition {
   return {
     name: "todo_write",
     description:
@@ -191,9 +184,7 @@ export function todoPlugin(options: TodoPluginOptions = {}): ServiceDefinition {
           });
         } catch (err) {
           warn(
-            `failed to record planning policy: ${
-              err instanceof Error ? err.message : String(err)
-            }`,
+            `failed to record planning policy: ${err instanceof Error ? err.message : String(err)}`,
           );
         }
       };
@@ -254,7 +245,8 @@ export function todoPlugin(options: TodoPluginOptions = {}): ServiceDefinition {
               type: "todo/inject",
               data: {
                 // 自定义 loop 可能不带 turn/step：回落本件跟踪的游标（恒有值，见上）
-                turn: typeof value.turn === "string" && value.turn !== "" ? value.turn : currentTurn,
+                turn:
+                  typeof value.turn === "string" && value.turn !== "" ? value.turn : currentTurn,
                 step: typeof value.step === "number" ? value.step : 0,
                 reason,
                 text,

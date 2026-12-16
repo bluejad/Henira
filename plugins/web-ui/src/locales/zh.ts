@@ -569,6 +569,8 @@ export const zh = {
   "settings.plugins.mcpConfirm": "确认连接",
   "settings.plugins.mcpHint":
     "MCP 首次连接或 mcp/*.json 变更后需确认（新会话自动连接，确认前工具不进注册表）。",
+  "settings.plugins.hooksHint":
+    "钩子在事件上自动执行外部命令（无逐次审批）——明示口径：事件与命令在此可见；停用插件即全停。",
   "common.retry": "重试",
   "common.copy": "复制",
   "common.copied": "已复制",

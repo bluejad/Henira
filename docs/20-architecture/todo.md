@@ -12,19 +12,19 @@
 
 ## 1. 对照表（本批触碰面 × 各家做法 + 证据）
 
-| 触碰面 | dsh | OpenCode | ZCode | Claude Code（行为层） | Cyrene（行为层） |
-| --- | --- | --- | --- | --- | --- |
-| **工具** | `todo_write` [dsh] `todo/tool-todo/src/reminder.ts:14` | `todowrite`（实验开关默认关）[opencode] `packages/core/src/tool/plugin/todo.ts:47,51` | `TodoRead` / `TodoWrite` [zcode] `apps/zcode-cli/packages/core/src/tool/handlers/todo.ts:74,131` | TodoWrite | `update_todo` |
-| **重写方式** | 全量重写、last-write-wins [dsh] `todo/tool-todo/src/index.ts:177-194` | 全量重写（提示词原文 "Send the full list on every call; it replaces the previous one"）[opencode] `packages/core/src/tool/todowrite.txt:5` | 全量替换（事务先删后插）[zcode] `.../repositories/todos.ts:30-47` | 全量重写 | 全量 |
-| **条目形状** | `{content, status}`，**无 id**、故意极简 [dsh] `todo/tool-todo/src/types.ts:23-28` | `{content, status}`，无 id [opencode] `todo.ts:12-17` | `{content, status, priority}`，position 为键 [zcode] `contracts/src/tools/todo.ts:26-30` | content + status | `TodoItem{id, content, status}` |
-| **状态枚举** | pending / in_progress / completed | pending / in_progress / completed / **cancelled** [opencode] `todo.ts:12-17` | pending / in_progress / completed | pending / in_progress / completed | pending / in_progress / completed / skipped |
-| **≤1 in_progress 校验** | 有（非并行模式硬校验）[dsh] `index.ts:120-140` | — | 曾有、已注释移除 [zcode] `contracts/src/tools/todo.ts:60-70` | 有 | — |
-| **存储** | **会话事件日志投影**：append `todo/write` 事件 [dsh] `index.ts:237`，投影 fold 取最新 [dsh] `:161-172` | **服务端零状态**——输出随消息入库，客户端 `findLast` 派生 [opencode] `app/src/session/composer/todos.ts:12-20` | **SQLite `todo` 表**（session_id + position 主键）[zcode] `adapters/src/storage/session-store/migrations.ts:73-82` | 会话旁挂存储（行为层） | AgentState 字段 + checkpoint |
-| **跨回合语义** | **`turn/start` 清空**（回合内清单）[dsh] `index.ts:161-172` | 跟消息历史走（跨回合） | **持久 + resume 重注入** "authoritative" [zcode] `core/src/runtime/methods/resume.ts:454-463` | 持久 | 持久 |
-| **防忘催更** | `agent/pre-step` 注入 `<system-reminder>`，默认 64 步 [dsh] `reminder.ts:16-18,147-177` | —（提示词纪律句） | 10 个 assistant 轮未用即提醒 [zcode] `core/tests/runtime-reminders.test.ts:474` | — | — |
-| **重启恢复** | 投影从日志 replay（checkpoint + 尾部）[dsh] `session/session-projection/src/index.ts:688-733` | 消息历史重放 [opencode] `todos.ts:14-20` | resume 读表回注 [zcode] `resume.ts:454-463` | 会话文件 | checkpoint |
-| **UI 通道** | projection wire 视图 [dsh] `client.ts:10` | 各端自行派生（TUI / Web pill）[opencode] `region.tsx:499-511` | 工具卡 + 产品侧仅投影展示（不作权威）[zcode] `zcode-task-service-adapter.ts:4797-4841` | 清单卡 | AG-UI 事件 |
-| **plan / goal 关联** | 无数据关联，独立投影 key；plan 是独立服务（`plan/mode` 事件 + `exit_plan_mode` 审批工具）[dsh] `plan/plan-mode/src/index.ts:140-169` | plan = 权限模式 agent（只读 + `~/.opencode/plan/` 白名单）[opencode] `plugin/plan.ts:11-47`；无 goal | 产品侧 task-facts / task-groups 是另一套（会话账本，非模型清单）[zcode] `task-facts/CONTRACT.md` | Task = 子代理 | — |
+| 触碰面                  | dsh                                                                                                                                  | OpenCode                                                                                                                                   | ZCode                                                                                                              | Claude Code（行为层）             | Cyrene（行为层）                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------- |
+| **工具**                | `todo_write` [dsh] `todo/tool-todo/src/reminder.ts:14`                                                                               | `todowrite`（实验开关默认关）[opencode] `packages/core/src/tool/plugin/todo.ts:47,51`                                                      | `TodoRead` / `TodoWrite` [zcode] `apps/zcode-cli/packages/core/src/tool/handlers/todo.ts:74,131`                   | TodoWrite                         | `update_todo`                               |
+| **重写方式**            | 全量重写、last-write-wins [dsh] `todo/tool-todo/src/index.ts:177-194`                                                                | 全量重写（提示词原文 "Send the full list on every call; it replaces the previous one"）[opencode] `packages/core/src/tool/todowrite.txt:5` | 全量替换（事务先删后插）[zcode] `.../repositories/todos.ts:30-47`                                                  | 全量重写                          | 全量                                        |
+| **条目形状**            | `{content, status}`，**无 id**、故意极简 [dsh] `todo/tool-todo/src/types.ts:23-28`                                                   | `{content, status}`，无 id [opencode] `todo.ts:12-17`                                                                                      | `{content, status, priority}`，position 为键 [zcode] `contracts/src/tools/todo.ts:26-30`                           | content + status                  | `TodoItem{id, content, status}`             |
+| **状态枚举**            | pending / in_progress / completed                                                                                                    | pending / in_progress / completed / **cancelled** [opencode] `todo.ts:12-17`                                                               | pending / in_progress / completed                                                                                  | pending / in_progress / completed | pending / in_progress / completed / skipped |
+| **≤1 in_progress 校验** | 有（非并行模式硬校验）[dsh] `index.ts:120-140`                                                                                       | —                                                                                                                                          | 曾有、已注释移除 [zcode] `contracts/src/tools/todo.ts:60-70`                                                       | 有                                | —                                           |
+| **存储**                | **会话事件日志投影**：append `todo/write` 事件 [dsh] `index.ts:237`，投影 fold 取最新 [dsh] `:161-172`                               | **服务端零状态**——输出随消息入库，客户端 `findLast` 派生 [opencode] `app/src/session/composer/todos.ts:12-20`                              | **SQLite `todo` 表**（session_id + position 主键）[zcode] `adapters/src/storage/session-store/migrations.ts:73-82` | 会话旁挂存储（行为层）            | AgentState 字段 + checkpoint                |
+| **跨回合语义**          | **`turn/start` 清空**（回合内清单）[dsh] `index.ts:161-172`                                                                          | 跟消息历史走（跨回合）                                                                                                                     | **持久 + resume 重注入** "authoritative" [zcode] `core/src/runtime/methods/resume.ts:454-463`                      | 持久                              | 持久                                        |
+| **防忘催更**            | `agent/pre-step` 注入 `<system-reminder>`，默认 64 步 [dsh] `reminder.ts:16-18,147-177`                                              | —（提示词纪律句）                                                                                                                          | 10 个 assistant 轮未用即提醒 [zcode] `core/tests/runtime-reminders.test.ts:474`                                    | —                                 | —                                           |
+| **重启恢复**            | 投影从日志 replay（checkpoint + 尾部）[dsh] `session/session-projection/src/index.ts:688-733`                                        | 消息历史重放 [opencode] `todos.ts:14-20`                                                                                                   | resume 读表回注 [zcode] `resume.ts:454-463`                                                                        | 会话文件                          | checkpoint                                  |
+| **UI 通道**             | projection wire 视图 [dsh] `client.ts:10`                                                                                            | 各端自行派生（TUI / Web pill）[opencode] `region.tsx:499-511`                                                                              | 工具卡 + 产品侧仅投影展示（不作权威）[zcode] `zcode-task-service-adapter.ts:4797-4841`                             | 清单卡                            | AG-UI 事件                                  |
+| **plan / goal 关联**    | 无数据关联，独立投影 key；plan 是独立服务（`plan/mode` 事件 + `exit_plan_mode` 审批工具）[dsh] `plan/plan-mode/src/index.ts:140-169` | plan = 权限模式 agent（只读 + `~/.opencode/plan/` 白名单）[opencode] `plugin/plan.ts:11-47`；无 goal                                       | 产品侧 task-facts / task-groups 是另一套（会话账本，非模型清单）[zcode] `task-facts/CONTRACT.md`                   | Task = 子代理                     | —                                           |
 
 **结构来源判定**：本件**主参照 = dsh**（事件投影 / 全量重写 / 校验 / 催更 cadence 四件机制全对齐）；**唯一显式偏离 = 不做 `turn/start` 清空、清单跨回合持久**（多数派：OpenCode / ZCode / Claude Code；且持久是原 tasks 半边合并进 todo 的原语义——D-099）；**ZCode 补一处**：新回合重注入权威态（持久路线防"模型失明"的配套件）。**参照系无此物（自研，如实记录）**：「一条主线」规则、回合打断不自动收口（新回合见面自行收口）、账本事件（非旁挂文件）的存储裁决策。
 
@@ -71,9 +71,12 @@
           "type": "object",
           "properties": {
             "content": { "type": "string" },
-            "status": { "type": "string", "enum": ["pending","in_progress","completed","cancelled"] }
+            "status": {
+              "type": "string",
+              "enum": ["pending", "in_progress", "completed", "cancelled"]
+            }
           },
-          "required": ["content","status"]
+          "required": ["content", "status"]
         }
       }
     },
@@ -83,6 +86,7 @@
 ```
 
 **校验**（execute 前，仿 dsh `index.ts:120-140`）：
+
 1. 数组非空（清空清单 = 全 `cancelled` 表达，不允许空数组——保留"清桌面"的审计痕迹）；
 2. 去重（同 content 重复条目拒）；
 3. **恰好 ≤1 个 `in_progress`**（采纳 dsh 硬校验；本仓无并行执行模式，多个 in_progress 没有意义——ZCode 移除此校验的并行场景我们不存在）；
@@ -153,13 +157,13 @@ Current todo state (authoritative; rewrite via todo_write when the mainline chan
 
 ## 10. 与 dsh 的差异登记
 
-| # | 差异 | 理由 |
-| --- | --- | --- |
-| 1 | **不随 `turn/start` 清空**，清单跨回合持久（dsh 为回合内清单） | 持久是多数派（OpenCode / ZCode / CC）且是原 tasks 半边合并进来的原语义；大项目跨回合主线是本仓显式需求（D-099） |
-| 2 | 四态枚举含 `cancelled`（dsh 三态） | 收口语义（§6）需要显式"作废"表达；OpenCode 同形 |
-| 3 | 催更间隔缺省 24 步（dsh 64 / ZCode 10） | 折中值，活体定标后回写本文 |
-| 4 | 新回合重注入权威态（dsh 无——其回合内清单不需要） | 持久路线的配套件，ZCode 同款 |
-| 5 | 不做 sessionProjections 式独立投影注册——投影走账本重放 + keyed 工具卡 | 本仓投影体系（derive / ServerEvent 行）与 dsh sessionProjections 是两套，照 D-066 分域归属 |
+| #   | 差异                                                                  | 理由                                                                                                            |
+| --- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1   | **不随 `turn/start` 清空**，清单跨回合持久（dsh 为回合内清单）        | 持久是多数派（OpenCode / ZCode / CC）且是原 tasks 半边合并进来的原语义；大项目跨回合主线是本仓显式需求（D-099） |
+| 2   | 四态枚举含 `cancelled`（dsh 三态）                                    | 收口语义（§6）需要显式"作废"表达；OpenCode 同形                                                                 |
+| 3   | 催更间隔缺省 24 步（dsh 64 / ZCode 10）                               | 折中值，活体定标后回写本文                                                                                      |
+| 4   | 新回合重注入权威态（dsh 无——其回合内清单不需要）                      | 持久路线的配套件，ZCode 同款                                                                                    |
+| 5   | 不做 sessionProjections 式独立投影注册——投影走账本重放 + keyed 工具卡 | 本仓投影体系（derive / ServerEvent 行）与 dsh sessionProjections 是两套，照 D-066 分域归属                      |
 
 ## 11. 测试判据（映射 roadmap M5）
 

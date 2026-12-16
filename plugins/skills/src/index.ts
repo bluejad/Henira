@@ -67,9 +67,7 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
       // 工种白名单在场 → 工具执行校验清单外拒绝（skills.md §7 强制位）。
       // header.subagent.skills 非数组（手改账本畸形数据）静默按无白名单处理——契约内不可达
       // （宿主唯一写入点恒写数组），fail-open 取舍：宁可多给知情也不因脏数据瘫痪工具 ──
-      const whitelist = Array.isArray(header.subagent?.skills)
-        ? header.subagent.skills
-        : undefined;
+      const whitelist = Array.isArray(header.subagent?.skills) ? header.subagent.skills : undefined;
       tools.register(makeSkillTool(registry, whitelist));
 
       // 压缩失效内容缓存（盲审整体审查 P1-1）：**所有会话形态**——技能正文以 tool/result
@@ -106,9 +104,7 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
           } catch (err) {
             // 目录块缺席不阻断回合（todo/policy 同款软机制；缺口由警告暴露）
             warn(
-              `failed to record skill catalog: ${
-                err instanceof Error ? err.message : String(err)
-              }`,
+              `failed to record skill catalog: ${err instanceof Error ? err.message : String(err)}`,
             );
           }
         };

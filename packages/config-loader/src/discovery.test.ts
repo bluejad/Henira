@@ -4,6 +4,7 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { HookFeed } from "@henira/protocol";
 import { describe, expect, it } from "vitest";
 import {
   compareVersions,
@@ -451,5 +452,171 @@ describe("mcp 槽扫描（D-064：校验 / 指纹确认门 / D-032 去重）", (
     });
     expect(result.mcpServers.map((s) => `${s.pluginId}/${s.server}`)).toEqual(["aaa-pack/weather"]);
     expect(result.warnings.some((w) => w.includes("已被其他插件占用"))).toBe(true);
+  });
+});
+
+describe("hooks 槽装载（hooks.md §2 校验矩阵，hooks 批 2026-12-17）", () => {
+  const ALIAS = {
+    "@henira/kernel": "/dev/null/kernel.js",
+    "@henira/protocol": "/dev/null/protocol.js",
+  };
+
+  async function prepareWithHooks(files: Record<string, string>): Promise<{
+    infos: Record<string, unknown[] | undefined>;
+    feeds: HookFeed[];
+    warnings: string[];
+  }> {
+    const root = await makeRoot();
+    await writePlugin(root, "hook-pack", "1.0.0", { name: "hook-pack", version: "1.0.0" }, files);
+    const result = await preparePlugins({
+      pluginRoot: root,
+      engineAlias: ALIAS,
+      hostVersion: "0.1.0",
+    });
+    const state = result.states.find((p) => p.id === "hook-pack");
+    return {
+      infos: { "hook-pack": state?.hooks },
+      feeds: result.hooks,
+      warnings: result.warnings,
+    };
+  }
+
+  it("扁平单钩子：合法条目进摘要与馈送（含 matcher/type/statusMessage）", async () => {
+    const { infos, feeds } = await prepareWithHooks({
+      "hooks/pre.json": JSON.stringify({
+        event: "PreToolUse",
+        matcher: "Bash|Write",
+        type: "shell",
+        command: "guard.js",
+        statusMessage: "守卫",
+      }),
+    });
+    expect(infos["hook-pack"]).toEqual([
+      {
+        event: "PreToolUse",
+        matcher: "Bash|Write",
+        type: "shell",
+        command: "guard.js",
+        statusMessage: "守卫",
+      },
+    ]);
+    expect(feeds).toEqual([
+      {
+        pluginId: "hook-pack",
+        pluginRoot: expect.stringContaining("hook-pack"),
+        hooks: [
+          {
+            event: "PreToolUse",
+            matcher: "Bash|Write",
+            type: "shell",
+            command: "guard.js",
+            statusMessage: "守卫",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("聚合包裹形状归一：matcher 逐条继承、多 hooks 拆条、command↔shell 同义", async () => {
+    const { feeds } = await prepareWithHooks({
+      "hooks/agg.json": JSON.stringify({
+        hooks: {
+          PostToolUse: [
+            {
+              matcher: "Edit",
+              hooks: [
+                { type: "command", command: "a.sh" },
+                { type: "shell", command: "b.sh", timeout: 30 },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    expect(feeds[0]?.hooks).toEqual([
+      { event: "PostToolUse", matcher: "Edit", type: "shell", command: "a.sh" },
+      { event: "PostToolUse", matcher: "Edit", type: "shell", command: "b.sh", timeout: 30 },
+    ]);
+  });
+
+  it("聚合裸事件表形状收；白名单外事件跳过 + 告警", async () => {
+    const { feeds, warnings } = await prepareWithHooks({
+      "hooks/bare.json": JSON.stringify({
+        SessionStart: [{ hooks: [{ type: "command", command: "s.sh" }] }],
+        Notification: [{ hooks: [{ type: "command", command: "n.sh" }] }],
+      }),
+    });
+    expect(feeds[0]?.hooks.map((h) => (h as { event: string }).event)).toEqual(["SessionStart"]);
+    expect(warnings.some((w) => w.includes("Notification") && w.includes("白名单"))).toBe(true);
+  });
+
+  it("坏 matcher → 拒整份文件（同文件合法条目一并撤回）+ 告警；其余文件照常", async () => {
+    const { feeds, warnings } = await prepareWithHooks({
+      "hooks/bad-matcher.json": JSON.stringify({
+        event: "PreToolUse",
+        matcher: "(",
+        type: "shell",
+        command: "a.sh",
+      }),
+      "hooks/good.json": JSON.stringify({
+        event: "PreToolUse",
+        type: "shell",
+        command: "b.sh",
+      }),
+    });
+    expect(feeds[0]?.hooks.map((h) => (h as { command: string }).command)).toEqual(["b.sh"]);
+    expect(warnings.some((w) => w.includes("非法 matcher 正则"))).toBe(true);
+  });
+
+  it("逐条校验：非 command 类型 / 空 command / 非正数 timeout / 坏 JSON → 跳过 + 告警", async () => {
+    const { feeds, warnings } = await prepareWithHooks({
+      "hooks/mixed.json": JSON.stringify({
+        hooks: {
+          PreToolUse: [
+            {
+              hooks: [
+                { type: "prompt", command: "p" },
+                { type: "shell", command: "" },
+                { type: "shell", command: "t", timeout: -5 },
+                { type: "shell", command: "ok.sh", timeout: 10 },
+              ],
+            },
+          ],
+        },
+      }),
+      "hooks/broken.json": "{ nope",
+    });
+    expect(feeds[0]?.hooks.map((h) => (h as { command: string }).command)).toEqual(["ok.sh"]);
+    expect(warnings.some((w) => w.includes("不支持"))).toBe(true);
+    expect(warnings.some((w) => w.includes("command 缺失"))).toBe(true);
+    expect(warnings.some((w) => w.includes("timeout 必须是正数"))).toBe(true);
+    expect(warnings.some((w) => w.includes("JSON 损坏"))).toBe(true);
+  });
+
+  it("停用插件：摘要可见、馈送不收集（fail-closed，mcp 同款）", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "hook-pack",
+      "1.0.0",
+      { name: "hook-pack", version: "1.0.0" },
+      {
+        "hooks/pre.json": JSON.stringify({
+          event: "PreToolUse",
+          type: "shell",
+          command: "a.sh",
+        }),
+      },
+    );
+    const result = await preparePlugins({
+      pluginRoot: root,
+      settings: { plugins: { "hook-pack": { enabled: false } } },
+      engineAlias: ALIAS,
+      hostVersion: "0.1.0",
+    });
+    const state = result.states.find((p) => p.id === "hook-pack");
+    expect(state?.state).toBe("disabled");
+    expect(state?.hooks).toHaveLength(1); // 读面可见
+    expect(result.hooks).toEqual([]); // 馈送不收集
   });
 });

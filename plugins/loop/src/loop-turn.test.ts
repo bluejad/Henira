@@ -494,9 +494,7 @@ describe("turn/step 状态机（loop.md §1）", () => {
     const promotedUserRow = session
       .events()
       .find(
-        (e) =>
-          e.type === "user/message" &&
-          (e.data as { content: string }).content === "中间条目",
+        (e) => e.type === "user/message" && (e.data as { content: string }).content === "中间条目",
       );
     expect(
       promotedUserRow === undefined

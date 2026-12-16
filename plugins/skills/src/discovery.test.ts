@@ -6,7 +6,7 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { resolveRoots, scanSkills, type SkillRootSpec } from "./discovery.js";
+import { resolveRoots, type SkillRootSpec, scanSkills } from "./discovery.js";
 
 let root: string;
 
@@ -138,13 +138,10 @@ describe("格式校验矩阵（skills.md §9 判据 2，plugins.md §4 定稿逐
     // 扁平形态仅插件包根生效（.agents 根限目录包）——坏样本用扁平写进包根
     const skills = path.join(root, "home-henira", "plugins", "val-pack", "1.0.0", "skills");
     await fs.mkdir(skills, { recursive: true });
-    await fs.writeFile(
-      path.join(skills, "no-desc.md"),
-      "---\nname: no-desc\n---\n\nbody\n",
-    );
+    await fs.writeFile(path.join(skills, "no-desc.md"), "---\nname: no-desc\n---\n\nbody\n");
     await fs.writeFile(
       path.join(skills, "blank-desc.md"),
-      "---\nname: blank-desc\ndescription: \"   \"\n---\n\nbody\n",
+      '---\nname: blank-desc\ndescription: "   "\n---\n\nbody\n',
     );
     await fs.writeFile(
       path.join(skills, "long-desc.md"),
@@ -226,9 +223,7 @@ describe("两态发现与适用范围（skills.md §9 判据 3）", () => {
       }),
     );
     expect(result.winners.map((skill) => skill.name).sort()).toEqual(["both", "only-flat"]);
-    expect(result.winners.find((skill) => skill.name === "both")?.description).toBe(
-      "bundle wins",
-    );
+    expect(result.winners.find((skill) => skill.name === "both")?.description).toBe("bundle wins");
   });
 });
 

@@ -4,16 +4,16 @@
 > 状态：**已定稿**（2026-11-12；2026-12-01 v0.1.0 定稿审——补手动安装章、版本与兼容语义、状态模型对齐代码）——同名覆盖（D-032）与宿主槽位词表（D-033）已收口；实现中发现形状问题按 [interfaces.md](./interfaces.md) 的流程改。
 > 依据：D-015（配置面）、D-016（启用与装配）、D-017（格式与来源）、D-018（排期）、D-019（生态兼容）、D-020（技能来源）、D-021（界面 UI 形态）、D-022（替换粒度）、D-024（更新语义）、D-025（命令槽位）、D-026（官方随包技能）、D-027（缝命名）、D-028（UI 宿主门面）、D-029（插件管理面）、D-030（安全基线）、D-031（UI 位置静态申报）、D-032（同名覆盖）、D-033（宿主槽位词表）、D-042（双向事件流）、D-043（官方界面件出口）、D-048（engine 槽位与同 id 替换）、D-049（能力服务化）、D-057（行级挂载点）、D-058（熔断件）、D-059（语言 / 主题资产槽）、D-062（结构性槽与右栏 tab 框架）、D-064（MCP 读者与 useResource）、D-074（提问件）、D-085 / D-086（门面实装）、D-092（压缩入口）、D-096（web 族）。
 > 设计参照：公开实现的插件机制（dsh / Claude Code / ZCode）——只借鉴机制，零代码复用（D-004）。**格式采用行业标准**（MCP 协议、agentskills.io、生态常见写法），市面上现成的直接可用；**不做导入 / 同步管线**（界面无入口、后台不扫描，D-019 修订 D-017）。
-> 包结构（官方插件目标 25 个——D-099 裁剪后，按族分包：服务件 + 工具件，D-049 / D-058 / D-074 / D-096 / D-099；**当前已落码 24 个**——skills / commands 已随 M6 落码，剩 hooks 1 个随 M6 hooks 批；另有 7 个宿主 / 基础包，全仓 npm 包共 27 个）见 [packages.md](./packages.md)；数据落盘位置见 [data-directory.md](./data-directory.md) §2。
+> 包结构（官方插件目标 25 个——D-099 裁剪后，按族分包：服务件 + 工具件，D-049 / D-058 / D-074 / D-096 / D-099；**当前已落码 25 个**——skills / commands / hooks 已随 M6 落码；另有 7 个宿主 / 基础包，全仓 npm 包共 28 个）见 [packages.md](./packages.md)；数据落盘位置见 [data-directory.md](./data-directory.md) §2。
 
 ---
 
 ## 1. 插件的两种形态
 
-| 形态                | 分发方式                         | 谁写                                                                          | 能造引擎工具 / 替换官方插件吗                                                 | 例子                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------- | -------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 形态                | 分发方式                         | 谁写                                                                          | 能造引擎工具 / 替换官方插件吗                                                 | 例子                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------- | -------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **引擎 / 界面插件** | npm 包，随宿主发布               | 官方 26 个（社区可整包替换）                                                  | **能**（ToolDefinition 直写；替换官方 = `henira.config.ts` 显式清单，D-016④） | session / llm / tools / approval / loop / breaker（熔断，D-058）/ ask-user（提问，R184 / D-074）/ fs 族（fs / fs-tools / fs-search）/ shell 族（shell / shell-tools）/ web 族（web / web-tools / web-search-deepseek / web-search-tavily，D-096）/ compaction / subagent / 任务族（todo / goal，D-099）/ skills / mcp / hooks / commands / **web-ui**（官方默认界面套件，D-043） |
-| **内容包**          | 版本目录（`~/.henira/plugins/`） | **AI 创建或用户手动放入**——安装 = 版本目录在盘上（D-017；技能文件另见 D-020） | **带 `engine/` 槽能**（同 id 经确认卡替换官方，D-048）；纯素材包不能          | 一组技能、一个 MCP server、几条钩子、带界面或引擎代码的工具件                                                                                                                                                                                                                                                                                                                       |
+| **内容包**          | 版本目录（`~/.henira/plugins/`） | **AI 创建或用户手动放入**——安装 = 版本目录在盘上（D-017；技能文件另见 D-020） | **带 `engine/` 槽能**（同 id 经确认卡替换官方，D-048）；纯素材包不能          | 一组技能、一个 MCP server、几条钩子、带界面或引擎代码的工具件                                                                                                                                                                                                                                                                                                                    |
 
 **四个词（盒 / 货 / 通道 / 清单，D-049）**：
 
@@ -89,7 +89,7 @@
 | -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | skills   | `skills/<名>/SKILL.md`                       | YAML frontmatter（`name` / `description`）+ 正文；对齐 Agent Skills 规范（agentskills.io）                                                                                                                                                                                                                                                      | plugin-skills（另只读扫描 `.agents/skills` 与官方随包，见下）      |
 | commands | `commands/<名>.md`                           | frontmatter（`description` / `argument-hint`）+ 正文模板，`$ARGUMENTS` 为参数占位                                                                                                                                                                                                                                                               | plugin-commands（占 `commands` 槽位，D-025）                       |
-| hooks    | `hooks/<名>.json`                            | `{ event, matcher?, type: process\|shell, command, args?, timeout?, statusMessage? }`                                                                                                                                                                                                                                                           | plugin-hooks                                                       |
+| hooks    | `hooks/<名>.json`                            | `{ event, matcher?, type: process\|shell, command, args?, timeout?, statusMessage? }`（timeout 单位秒；兼认生态聚合 `hooks.json` 写法——包裹 / 裸事件表两形归一，D-019）。**已落码（hooks 批，2026-12-17）**——设计文档 [hooks.md](./hooks.md)                                                                                                    | plugin-hooks                                                       |
 | mcp      | `mcp/<名>.json`                              | 本地：`{ command, args?, env? }`；远程：`{ url, headers?, type? }`（type 只认 streamable-http，缺省即它；"sse" 跳过 + 告警）。env / headers 值支持 `${credential:名}` 引用——宿主从 credentials.json 注入，文件里零密钥。**已落码（D-064）**                                                                                                     | plugin-mcp                                                         |
 | locales  | `locales/<lang>.json`                        | 语言字典：顶层 `string → string` 映射，键集 = 官方 zh 词表同键；**缺 key 回落官方 zh**（语言包是内容不是逻辑，不 fail-loud，D-059）                                                                                                                                                                                                             | 官方界面件（web 宿主装配时扫已装插件，D-059；**已落码，M4 批 A**） |
 | themes   | `themes/<名>.css`                            | 主题变量组：`.henira-app[data-theme="<名>"]` 一组 CSS 变量（结构同官方 tokens.css）；官方 light / dark 两档永在不可覆盖，第三方方案追加进下拉（D-059）                                                                                                                                                                                          | 官方界面件（同上，D-059；**已落码，M4 批 A**）                     |
@@ -102,8 +102,8 @@
 | 槽位     | 校验                                                                                                                                                               | 坏了怎么办                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | skills   | `<名>/SKILL.md` 有 YAML frontmatter 的 `name` / `description` + 非空正文；`name` 与目录名一致                                                                      | 跳过该技能 + 告警；其他技能照常                                                                                                                                     |
-| commands | `<名>.md` frontmatter 有 `description`（非空 ≤1024）；stem kebab-case；正文非空；`$ARGUMENTS` 可选；文件 ≤64KB                                                                                                                                | 跳过该命令 + 告警（`CommandInfo.description` 必填，D-025；收紧三处随 plugin-commands 批回写——定稿原仅「description / 正文 / $ARGUMENTS」，commands.md §1）                                                                               |
-| hooks    | `event` 在事件表内；`matcher` 是合法正则；`type` ∈ process / shell；`command` 非空；`timeout` 为数字                                                               | 跳过该钩子 + 告警；**不执行**                                                                                                                                       |
+| commands | `<名>.md` frontmatter 有 `description`（非空 ≤1024）；stem kebab-case；正文非空；`$ARGUMENTS` 可选；文件 ≤64KB                                                     | 跳过该命令 + 告警（`CommandInfo.description` 必填，D-025；收紧三处随 plugin-commands 批回写——定稿原仅「description / 正文 / $ARGUMENTS」，commands.md §1）          |
+| hooks    | `event` 在事件白名单七名内；`matcher` 三态（缺省 / `''` / `'*'` 全匹配；纯 `[A-Za-z0-9_                                                                            | ]+` 字面枚举精确；其余非锚定正则）；`type` ∈ process / shell；`command` 非空；`timeout` 为正数（秒）                                                                | **坏 matcher 拒整份文件 + 告警**；其余坏条目跳过该钩子 + 告警；**不执行**（hooks.md §2） |
 | mcp      | JSON 合法；`command` 或 `url` 至少一个；env / headers 只写非敏感配置（密钥引用宿主注入，D-030）                                                                    | 跳过该 server + 告警；**不 spawn**                                                                                                                                  |
 | locales  | JSON 合法；顶层为 string → string 映射                                                                                                                             | 不采用该字典 + 告警（其他已装语言不受影响）；其他槽位照常                                                                                                           |
 | themes   | 文件存在且可读                                                                                                                                                     | 不采用该主题 + 告警；其他槽位照常                                                                                                                                   |
@@ -127,20 +127,21 @@
 - **第三方同权**：AI 创建的插件既可注入官方 / 第三方服务，也可用 ServiceDefinition 提供自己的服务给别人注入（P8 字面）；
 - **东西不是服务，通道才是**：工具、UI 组件、技能 / 命令等内容永远不是服务——它们分别经由 tools 注册表、槽位、读者共享。
 
-**钩子执行语义（定稿）**：`event` 用**生态标准名**（Claude Code 那套是事实标准：`SessionStart` / `UserPromptSubmit` / `PreToolUse` / `PermissionRequest` / `PostToolUse` / `PostToolUseFailure` / `Stop`）；Henira 独有的时刻用 `henira/` 前缀扩展，不占用生态名。**名字是 hook 层的公共词表，触发时机是我们的内部缝**——映射由 plugin-hooks 内部完成，不暴露给插件作者：
+**钩子执行语义（定稿 · hooks 批 2026-12-17 随 [hooks.md](./hooks.md) v1.2 修订——结构单主 [dsh] hook-protocol，逐条语义见该文档 §0/§3/§4）**：`event` 用**生态标准名**（Claude Code 那套是事实标准；v1 白名单七名 = dsh CC 桥同款：`SessionStart` / `UserPromptSubmit` / `PreToolUse` / `PostToolUse` / `Stop` / `SubagentStart` / `SubagentStop`）；Henira 独有的时刻用 `henira/` 前缀扩展，不占用生态名。**名字是 hook 层的公共词表，触发时机是我们的内部缝**——映射由 plugin-hooks 内部完成，不暴露给插件作者：
 
-| `event`              | 触发时机（内部缝）                              |
-| -------------------- | ----------------------------------------------- |
-| `SessionStart`       | 会话 / agent 创建                               |
-| `UserPromptSubmit`   | `loop/pre-step` 的 enter 决策                   |
-| `PreToolUse`         | `tools/pre-execute`（waterfall）                |
-| `PermissionRequest`  | `approval/request`（规则未命中、弹卡前，D-027） |
-| `PostToolUse`        | `tools/post-execute`（成功分支）                |
-| `PostToolUseFailure` | `tools/post-execute`（isError 分支）            |
-| `Stop`               | `loop/turn-stopping`（bail）                    |
-| `henira/…`           | 将来 Henira 独有的时刻（清单随实现加）          |
+| `event`                                    | 触发时机（内部缝）                                        |
+| ------------------------------------------ | --------------------------------------------------------- |
+| `SessionStart`                             | `session/created`（新缝，emit / detached）                |
+| `UserPromptSubmit`                         | `loop/pre-step`（进站步判定 + reject 通道）               |
+| `PreToolUse`                               | `tools/pre-execute`（waterfall）                          |
+| `PostToolUse`                              | `tools/post-execute`（waterfall）                         |
+| `Stop`                                     | `loop/turn-stopping`（bail；Veto 内联续跑）               |
+| `SubagentStart`                            | `subagent/start`（emit / detached）                       |
+| `SubagentStop`                             | `subagent/settled`（emit / detached）                     |
+| `PermissionRequest` / `PostToolUseFailure` | **v1 不接**（dsh CC 桥未接；缝保留 D-027，50-open 挂账④） |
+| `henira/…`                                 | 将来 Henira 独有的时刻（清单随实现加）                    |
 
-`PreCompact` / `SubagentStart` / `SubagentStop` 等生态名随后按需加入（名字不变）。stdio 灌事件 JSON；退出码 0 放行、**2 = 拦截**、其他非零一律放行；stdout 为 JSON 时支持 deny / ask / allow / 改写参数 / 改写提问 / 附加上下文（封顶 4000 字）；**fail-open**——钩子崩溃 / 超时 / 输出非法 → 目标动作照走；顺序执行，首个拦截短路剩余；超时缺省 60 秒。
+`PreCompact` 等其余生态名随后按需加入（名字不变）。stdio 灌事件 JSON + 尾换行（CC 方言位）；退出码 0 放行、**2 = 拦截**（stderr 即 reason；stdout 无视——JSON 只在 exit 0 解析，dsh / [zcode] 同）、其他非零一律放行；stdout JSON 双通道决策：顶层 `decision` 只认 approve / block，`hookSpecificOutput.permissionDecision`（allow / deny / ask）覆盖；`hookEventName` 不符丢事件域字段；多钩子**顺序执行、全部跑完后折叠**（最严者胜 deny > ask > allow——dsh 同构，取代旧「首个拦截短路剩余」口径）；**fail-open**——钩子崩溃 / 超时 / 输出非法 → 目标动作照走；`updatedInput` / `continue:false` 记录不兑现（v1）；超时缺省 **600 秒**（条目秒覆盖）；additionalContext 协议层不封顶（注入预算挂账 hooks.md §10.5③）。
 
 **技能披露语义（定稿）**：两级披露——会话初始化只注入目录（名字 + 描述），模型要用时才"激活"、此时才注入全文（带去重与内容缓存）。
 
@@ -337,6 +338,6 @@
 
 ## 8. 与官方插件的关系
 
-- 官方插件目标 25 个（**当前已落码 24 个**——skills / commands 已随 M6 落码，剩 hooks 1 个随 M6 hooks 批，D-099）是 npm 包（按族分包：服务件 + 工具件，D-049 / D-058 / D-074 / D-096；清单见 [packages.md](./packages.md)），不经版本目录分发，不进 `plugins/` 目录；官方包内的 `skills/` / `commands/` / `agents/` 作为**随包内容**被对应读者扫到（最低优先级，D-026 / D-032）；
+- 官方插件目标 25 个（**当前已落码 25 个**——skills / commands / hooks 已随 M6 落码，D-099）是 npm 包（按族分包：服务件 + 工具件，D-049 / D-058 / D-074 / D-096；清单见 [packages.md](./packages.md)），不经版本目录分发，不进 `plugins/` 目录；官方包内的 `skills/` / `commands/` / `agents/` 作为**随包内容**被对应读者扫到（最低优先级，D-026 / D-032）；
 - 读者插件（skills / mcp / hooks / commands）按本规范认领槽位目录；将来替换某个读者，也按同一规范认领——**格式稳定，读者可换**（P8）；
 - 读者互相独立：一个包可以同时带四类槽位，也可以只带一类（"有啥放啥、各放任意多个"）。

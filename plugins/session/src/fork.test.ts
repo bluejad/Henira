@@ -1,8 +1,8 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SessionEvent } from "@henira/protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSession, type SessionHandle, seedForkLedger } from "./index.js";
 
 // fork / replay 语义（session.md §6）：前缀复制、半回合补 forked 收尾、整目录随走、

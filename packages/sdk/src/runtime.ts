@@ -34,10 +34,12 @@ import { createHarness } from "@henira/kernel";
 import { approvalPlugin, sessionAllowance } from "@henira/plugin-approval";
 import { askUserPlugin } from "@henira/plugin-ask-user";
 import { breakerPlugin } from "@henira/plugin-breaker";
+import { commandsPlugin } from "@henira/plugin-commands";
 import { compactionPlugin } from "@henira/plugin-compaction";
 import { fsPlugin } from "@henira/plugin-fs";
 import { fsSearchPlugin } from "@henira/plugin-fs-search";
 import { fsToolsPlugin } from "@henira/plugin-fs-tools";
+import { bannerOf, goalPlugin } from "@henira/plugin-goal";
 import { llmPlugin } from "@henira/plugin-llm";
 import { loopPlugin } from "@henira/plugin-loop";
 import { mcpPlugin } from "@henira/plugin-mcp";
@@ -56,11 +58,9 @@ import {
 } from "@henira/plugin-session";
 import { shellPlugin } from "@henira/plugin-shell";
 import { shellToolsPlugin } from "@henira/plugin-shell-tools";
+import { skillsPlugin } from "@henira/plugin-skills";
 import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
 import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
-import { bannerOf, goalPlugin } from "@henira/plugin-goal";
-import { skillsPlugin } from "@henira/plugin-skills";
-import { commandsPlugin } from "@henira/plugin-commands";
 import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
@@ -71,12 +71,12 @@ import {
   type CompactionResponse,
   type CompactionService,
   type Delta,
-  GoalError,
   decodeUtf8Prefix,
   deriveSessionTitle,
   type GlobalUiState,
   type GoalActionResult,
   type GoalEditPatch,
+  GoalError,
   type GoalService,
   type InteractionAnswer,
   type InteractionRequest,
@@ -315,9 +315,7 @@ function builtinDefinition(
             const ui = await readSessionUiState(ctx.directory);
             return {
               ...(ui.model !== undefined ? { modelId: ui.model } : {}),
-              ...(ui.reasoningEffort !== undefined
-                ? { reasoningEffort: ui.reasoningEffort }
-                : {}),
+              ...(ui.reasoningEffort !== undefined ? { reasoningEffort: ui.reasoningEffort } : {}),
               ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
             };
           },

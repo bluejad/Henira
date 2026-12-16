@@ -70,12 +70,13 @@ export const defaultComposerSeats: Record<string, WebPart> = {
  *  TodoDock 任务进度条 order −10 排 QueueDock 排队面板上方（排队卡仍贴输入卡）；
  *  GoalDock 会话目标条 order 5 排队面板之下、最贴输入卡（dsh ui-goal GoalBar 同位——
  *  conversation.input.dock order 10 行为层）。插件通道与安全模式同灌。 */
-export const defaultComposerDockExtras: readonly { name: string; part: WebPart; order: number }[] = [
-  { name: "composer.dock", part: TodoDock, order: -10 },
-  { name: "composer.dock", part: GoalDock, order: 5 },
-  // 子智能体入口胶囊（2026-12-14 用户拍板）：goal 之后；只读入口，点击开右栏子智能体面板
-  { name: "composer.dock", part: SubagentDock, order: 10 },
-];
+export const defaultComposerDockExtras: readonly { name: string; part: WebPart; order: number }[] =
+  [
+    { name: "composer.dock", part: TodoDock, order: -10 },
+    { name: "composer.dock", part: GoalDock, order: 5 },
+    // 子智能体入口胶囊（2026-12-14 用户拍板）：goal 之后；只读入口，点击开右栏子智能体面板
+    { name: "composer.dock", part: SubagentDock, order: 10 },
+  ];
 
 /** chain 槽官方条目（R182）：composer.takeover = 接管选举；审批与提问（R184）两个官方条目 */
 export const defaultChainEntries: Record<string, ChainEntry[]> = {

@@ -1,0 +1,42 @@
+{
+  "name": "@henira/plugin-hooks",
+  "version": "0.1.0",
+  "description": "钩子读者件：插件包 hooks/ 槽 → 七缝接线（生态事件 → 本仓缝，外部命令钩子）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/hooks"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@henira/plugin-shell": "workspace:*",
+    "@types/node": "^24.0.0"
+  }
+}

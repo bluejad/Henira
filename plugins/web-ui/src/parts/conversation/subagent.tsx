@@ -16,8 +16,8 @@ import type {
   SubagentStatus,
   TokenUsage,
 } from "@henira/protocol";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { COMPACTION_INSTRUCTIONS_MAX } from "@henira/protocol";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComposerInputFace, ModelCatalog, WebPartContext } from "../../types.js";
 import { actionCommandFace, useCommandFace } from "../command-face.js";
 import { CommandMenu } from "../command-menu.js";

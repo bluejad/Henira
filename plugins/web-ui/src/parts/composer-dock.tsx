@@ -232,7 +232,9 @@ export const ComposerDock: WebPart = (ctx: WebPartContext) => {
     apply(el.clientWidth);
     const cs = getComputedStyle(el);
     apply(
-      el.clientWidth - (Number.parseFloat(cs.paddingLeft) || 0) - (Number.parseFloat(cs.paddingRight) || 0),
+      el.clientWidth -
+        (Number.parseFloat(cs.paddingLeft) || 0) -
+        (Number.parseFloat(cs.paddingRight) || 0),
     );
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) => {

@@ -19,7 +19,7 @@ import {
 import { projectKey, SESSION_LOG_FILE } from "@henira/plugin-session";
 import type { LlmRequest, LlmService, StreamEvent } from "@henira/protocol";
 import { LlmError } from "@henira/protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type HeniraServer } from "./server.js";
 
 let root: string;
@@ -996,7 +996,7 @@ describe("subagent server integration（M5 批 1）", () => {
     await fs.mkdir(cmdDir, { recursive: true });
     await fs.writeFile(
       path.join(cmdDir, "deploy.md"),
-      "---\ndescription: Deploy the mock service\nargument-hint: \"[环境]\"\n---\n\nDeploy to $ARGUMENTS.\n",
+      '---\ndescription: Deploy the mock service\nargument-hint: "[环境]"\n---\n\nDeploy to $ARGUMENTS.\n',
       "utf8",
     );
     const { server, base, close } = await makeServerAt(dataDir, [
@@ -1164,7 +1164,11 @@ describe("subagent server integration（M5 批 1）", () => {
         async () => (await listSubagents(base, parentSessionId))[0]?.status === "running",
       );
       const runId = (await listSubagents(base, parentSessionId))[0]?.childSessionId as string;
-      expect(server.registry.childEntry(runId)).toBeDefined(); // 在订确认（J 景同款活态源）
+      // 并行满载下 mount（全套插件装配）滞后于 start 事件投影——轮询等在订（2026-12-17
+      // hooks 批加固：此断言曾三跑两红，非产物缺陷而是竞速）
+      await vi.waitFor(() => {
+        expect(server.registry.childEntry(runId)).toBeDefined(); // 在订确认（J 景同款活态源）
+      });
 
       type PermSnapshot = {
         session: {

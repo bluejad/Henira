@@ -37,6 +37,7 @@ export {
   useComposerRuntime,
 } from "./parts/composer-state.js";
 export { Conversation, CopyButton } from "./parts/conversation.js";
+export { GoalDock } from "./parts/goal-dock.js";
 export { CodeGlyph } from "./parts/icons.js";
 export { LayoutFrame } from "./parts/layout-frame.js";
 export { ModelSeat } from "./parts/model-seat.js";
@@ -48,7 +49,6 @@ export {
 } from "./parts/preview-slot.js";
 export { QuestionAnswers, QuestionCard } from "./parts/question-card.js";
 export { QueueDock } from "./parts/queue-dock.js";
-export { GoalDock } from "./parts/goal-dock.js";
 export { RightPanel } from "./parts/right-panel.js";
 export { DetailPane, DisclosureRow, type DisclosureRowProps, Pill } from "./parts/row-chrome.js";
 export { SessionList } from "./parts/session-list.js";
