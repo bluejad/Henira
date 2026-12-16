@@ -16,7 +16,7 @@
   max-height: 320px;
   overflow-y: auto;
   background: var(--henira-card-bg);
-  border: 1px solid color-mix(in srgb, var(--henira-fg) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--henira-text) 10%, transparent);
   border-radius: 12px;
   box-shadow: var(--henira-shadow-composer);
   padding: 4px;
@@ -25,13 +25,13 @@
 .henira-app .henira-command-menu-heading {
   margin: 6px 8px 2px;
   font-size: 11px;
-  color: color-mix(in srgb, var(--henira-fg) 45%, transparent);
+  color: color-mix(in srgb, var(--henira-text) 45%, transparent);
 }
 
 .henira-app .henira-command-menu-empty {
   margin: 10px 8px;
   font-size: 13px;
-  color: color-mix(in srgb, var(--henira-fg) 45%, transparent);
+  color: color-mix(in srgb, var(--henira-text) 45%, transparent);
 }
 
 .henira-app .henira-command-menu-row {
@@ -46,20 +46,20 @@
   border-radius: 8px;
   cursor: pointer;
   font-size: 13px;
-  color: var(--henira-fg);
+  color: var(--henira-text);
 }
 
 .henira-app .henira-command-menu-row:hover {
-  background: color-mix(in srgb, var(--henira-fg) 6%, transparent);
+  background: color-mix(in srgb, var(--henira-text) 6%, transparent);
 }
 
 .henira-app .henira-command-menu-row.is-highlighted {
   /* 选中强于 hover：肉眼可辨（§3.7——原 6% 和 hover 同款 = 「上下键没反应」体感） */
-  background: color-mix(in srgb, var(--henira-fg) 12%, transparent);
+  background: color-mix(in srgb, var(--henira-text) 12%, transparent);
 }
 
 .henira-app .henira-command-menu-row.is-highlighted:hover {
-  background: color-mix(in srgb, var(--henira-fg) 12%, transparent);
+  background: color-mix(in srgb, var(--henira-text) 12%, transparent);
 }
 
 .henira-app .henira-command-menu-name {
@@ -73,19 +73,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--henira-fg) 60%, transparent);
+  color: color-mix(in srgb, var(--henira-text) 60%, transparent);
 }
 
 .henira-app .henira-command-menu-args {
-  color: color-mix(in srgb, var(--henira-fg) 40%, transparent);
+  color: color-mix(in srgb, var(--henira-text) 40%, transparent);
 }
 
 .henira-app .henira-command-menu-badge {
   margin-left: 6px;
   font-size: 10px;
   font-family: inherit;
-  color: color-mix(in srgb, var(--henira-fg) 45%, transparent);
-  border: 1px solid color-mix(in srgb, var(--henira-fg) 15%, transparent);
+  color: color-mix(in srgb, var(--henira-text) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--henira-text) 15%, transparent);
   border-radius: 6px;
   padding: 0 4px;
 }

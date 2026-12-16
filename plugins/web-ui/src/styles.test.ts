@@ -1,0 +1,37 @@
+// 样式 token 引用回归锁（2026-12-16）：commands 菜单高亮用了不存在的 --henira-fg（真名
+// --henira-text）→ color-mix 计算期非法 → background 回退透明 → 选中态肉眼不可见
+// （用户实测「上下键没生效」；class/aria 都在动 = 假绿活体）。此后：CSS 中不带 fallback 的
+// var(--henira-*) 引用必须能在样式表里找到定义；运行时设置/遗留带兜底的引用不受此锁约束。
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const stylesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "styles");
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = path.join(dir, name);
+    return statSync(p).isDirectory() ? walk(p) : p.endsWith(".css") ? [p] : [];
+  });
+}
+
+describe("styles token", () => {
+  it("无 fallback 的 var(--henira-*) 引用都有定义（幽灵 token 回归锁）", () => {
+    const files = walk(stylesDir);
+    const defined = new Set<string>();
+    for (const f of files) {
+      for (const m of readFileSync(f, "utf8").matchAll(/(--henira-[a-z0-9-]+)\s*:/g)) defined.add(m[1] ?? "");
+    }
+    const missing: string[] = [];
+    // 存量旧 token（55-subagent.css 的旧账，多在 fallback 位）——白名单隔离，新增不得入表
+    const legacy = new Set(["--henira-text-dim", "--henira-danger"]);
+    for (const f of files) {
+      for (const m of readFileSync(f, "utf8").matchAll(/var\(\s*(--henira-[a-z0-9-]+)\s*\)/g)) {
+        const name = m[1] ?? "";
+        if (!defined.has(name) && !legacy.has(name)) missing.push(`${path.relative(stylesDir, f)}: ${name}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});
