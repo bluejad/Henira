@@ -216,10 +216,14 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       );
     },
 
-    async commands(sessionId) {
-      return requestJson<{ commands: CommandInfo[]; skills: SkillSummary[] }>(
-        `/api/sessions/${encodeURIComponent(sessionId)}/commands`,
-      );
+    async commands(sessionId, opts) {
+      const hint = opts?.parentHint;
+      const query = hint !== undefined && hint !== "" ? `?subagent=${encodeURIComponent(hint)}` : "";
+      return requestJson<{
+        commands: CommandInfo[];
+        skills: SkillSummary[];
+        partial?: boolean;
+      }>(`/api/sessions/${encodeURIComponent(sessionId)}/commands${query}`);
     },
 
     async expandCommand(sessionId, name, args) {

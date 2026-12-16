@@ -7307,7 +7307,8 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
     await typeComposer(area, "/");
     await waitFor(() => expect(container.querySelector(".henira-command-menu")).not.toBeNull());
     expect(screen.getByText("部署服务")).not.toBeNull();
-    expect(commands).toHaveBeenCalledWith("child-1"); // runId 断言：不拉主会话目录
+    // runId + 父 hint 断言：目录按子会话作用域拉、fork 各是各（commands.md §4 整体审查批）
+    expect(commands).toHaveBeenCalledWith("child-1", { parentHint: "s-1" });
   });
 
   it("子会话提交 /deploy staging：走 expandCommand(runId,…) 且 sendSubagentMessage 收到 modelText", async () => {

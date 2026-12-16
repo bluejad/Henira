@@ -1742,47 +1742,66 @@ export class SessionRegistry {
 
   /** 子账本定位（有界扫描，与顶层 ledgerEvents 的嵌套兜底同形）——commands 键解析用
    *  （interfaces #35）：只在「顶层与 #children 都未中」时才走，正常路径零成本。返回
-   *  父会话 id（= 账本路径里的父目录名——活体实锚：旧子账本 header 无 parentSession 字段，
-   *  路径是新旧账本都成立的钥匙）与文件路径 */
-  async #findChildLedger(id: string): Promise<{ parentSession: string } | undefined> {
+   *  全部持有此 runId 的父会话 id（= 账本路径里的父目录名——活体实锚：旧子账本 header 无
+   *  parentSession 字段，路径是新旧账本都成立的钥匙）。**收集全部而非首个**：fork 会把
+   *  同 runId 子账本复制到新父（interfaces #11）——取首个 = readdir 顺序决定结果，不确定 */
+  async #findChildLedgerParents(id: string): Promise<string[]> {
     const projectsDir = path.join(this.#opts.dataDir, "projects");
     let keys: string[] = [];
     try {
       keys = await fs.readdir(projectsDir);
     } catch {
-      return undefined;
+      return [];
     }
+    const parents: string[] = [];
     for (const key of keys) {
       const sessionsDir = path.join(projectsDir, key, "sessions");
-      let parents: string[] = [];
+      let dirs: string[] = [];
       try {
-        parents = await fs.readdir(sessionsDir);
+        dirs = await fs.readdir(sessionsDir);
       } catch {
         continue;
       }
-      for (const parent of parents) {
+      for (const parent of dirs) {
         const file = path.join(sessionsDir, parent, "subagents", id, SESSION_LOG_FILE);
         try {
           const stat = await fs.stat(file);
-          if (stat.size > 0) return { parentSession: parent };
+          if (stat.size > 0 && !parents.includes(parent)) parents.push(parent);
         } catch {
           // 该父目录无此子账本——继续扫
         }
       }
     }
-    return undefined;
+    return parents;
   }
 
-  /** 命令面装配解析（commands.md §4 七次修订 / interfaces #35）：顶层在册 → 子会话在订
-   *  → 已结算子会话按子账本路径（sessions/<父id>/subagents/<runId>/）回落父条目。命令源 = 用户级插件包目录
-   *  （装配无关、表同源），键解析只为路由——**不走 attach**（子 id 误挂顶层 = 结构性污染）；
-   *  无任何在册装配 → undefined（REST 回空表，P1-1「浏览不付装配成本」口径不变） */
-  async entryForCommands(id: string): Promise<SessionEntry | undefined> {
+  /** 命令面装配解析（commands.md §4 七次修订 + 同日整体审查补两刀 / interfaces #35）：
+   *  ① 父 hint 优先——客户端把父 id 经 `?subagent=<runId>` 捎上时，先验「该父名下确有此子
+   *  账本」（stat 一次）再取父装配：fork 复制同 runId 到多父时各是各，歧义从请求形状上消失；
+   *  ② 通用链：顶层在册 → 子会话在订 → 子账本路径找父，同 runId 多父时**已挂载者赢、多个
+   *  已挂载取最近装配**（createdAt 最新；命令表用户级同源，分歧只在技能区 cwd）。命令源 =
+   *  用户级插件包目录（装配无关、表同源），键解析只为路由——**不走 attach**（子 id 误挂
+   *  顶层 = 结构性污染）；无任何在册装配 → undefined（REST 直读兜底 / 空表，P1-1 口径不变） */
+  async entryForCommands(id: string, opts?: { parentHint?: string }): Promise<SessionEntry | undefined> {
     const direct = this.get(id) ?? this.childEntry(id);
     if (direct !== undefined) return direct;
-    const found = await this.#findChildLedger(id);
-    if (found === undefined) return undefined;
-    return this.get(found.parentSession) ?? undefined;
+    if (opts?.parentHint !== undefined) {
+      const hinted = this.get(opts.parentHint);
+      if (hinted !== undefined) {
+        const file = path.join(hinted.directory, "subagents", id, SESSION_LOG_FILE);
+        try {
+          if ((await fs.stat(file)).size > 0) return hinted; // hint 命中：各是各，不扫盘
+        } catch {
+          // hint 名下无此子账本（传错 / 非子 id）→ 落通用链
+        }
+      }
+    }
+    const candidateParents = await this.#findChildLedgerParents(id);
+    const mounted = candidateParents
+      .map((parent) => this.get(parent))
+      .filter((entry): entry is SessionEntry => entry !== undefined);
+    if (mounted.length === 0) return undefined;
+    return mounted.reduce((newest, entry) => (entry.createdAt > newest.createdAt ? entry : newest));
   }
 
   /** 新会话上线：向全部在订者推快照帧（新会话投影尚空——快照即"已出现"信号）；

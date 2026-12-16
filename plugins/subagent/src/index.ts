@@ -104,6 +104,11 @@ interface BookEntry {
   error?: string;
   /** 排队中的任务正文（拿到槽位时交给 handle.run） */
   prompt?: string;
+  /** 排队续聊的干净配对合成文（整体审查批修法 A，commands.md §3 排队例外）：仅当
+   *  「无派发正文、本条是唯一排队内容」时暂存——launch 随 activation 透传（子账本
+   *  user 行存原文展示、合成入模）；任务正文 / 多条排队合并时清空（模型面不替换，
+   *  token 原样进正文——真实降级，commands.md §3 登记） */
+  pendingModelText?: string;
   /** fork 切点（派发时刻冻结的父账本最后一个 turn/end seq——建立推迟到启动后，
    *  cut 点不能再取启动时的实时账本，否则切点漂移） */
   forkAtSeq?: number;
@@ -934,12 +939,19 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           entry.handle = fresh;
         }
         const snapshot = await options.promptOptions();
+        // 排队续聊的干净配对合成文（修法 A）：launch 消费即清——settled 显式参优先
+        const queuedModelText = entry.pendingModelText;
+        entry.pendingModelText = undefined;
         entry.snapshot = {
           ...snapshot,
           modelId: entry.model,
           ...(entry.effort !== undefined ? { reasoningEffort: entry.effort } : {}),
           ...(entry.permissionMode !== undefined ? { permissionMode: entry.permissionMode } : {}),
-          ...(launchOpts?.modelText !== undefined ? { modelText: launchOpts.modelText } : {}),
+          ...(launchOpts?.modelText !== undefined
+            ? { modelText: launchOpts.modelText }
+            : queuedModelText !== undefined
+              ? { modelText: queuedModelText }
+              : {}),
         };
         const prompt = promptOverride ?? entry.prompt ?? "";
         entry.prompt = undefined;
@@ -1286,12 +1298,20 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             return { ok: true };
           }
           if (entry.status === "queued") {
-            // 尚未开跑：并入任务正文（启动时一并交付），不抢占启动顺序；正文是模型面——
-            // 有合成文本用合成（anchor 名册存原文，interfaces #35）
+            // 尚未开跑：并入任务正文的是**原文**（子账本显示面正确——子 tab 显示用户
+            // 敲的字，修法 A 拍板）；合成文走干净配对暂存（见 pendingModelText 注）
+            const cleanPair =
+              (entry.prompt === undefined || entry.prompt === "") &&
+              entry.pendingModelText === undefined;
             entry.prompt =
               entry.prompt === undefined || entry.prompt === ""
-                ? opts?.modelText ?? text
-                : `${entry.prompt}\n\n${opts?.modelText ?? text}`;
+                ? text
+                : `${entry.prompt}\n\n${text}`;
+            if (cleanPair && opts?.modelText !== undefined) {
+              entry.pendingModelText = opts.modelText;
+            } else if (!cleanPair) {
+              entry.pendingModelText = undefined; // 合并场景：模型面不替换（降级登记）
+            }
             await session.append({ type: "subagent/message", data: anchor });
             return { ok: true };
           }

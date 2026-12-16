@@ -1242,8 +1242,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return { queued: receipt.id !== "", id: receipt.id === "" ? null : receipt.id };
     },
 
-    async commands(sessionId) {
-      const session = requireSession(sessions, sessionId);
+    async commands(sessionId, opts) {
+      // 子会话键（commands.md §4 整体审查批）：runId 直查 children——runtime 形态无顶层
+      // 注册表；parentHint 形参收下但进程内形态 children 即唯一父，无歧义不需 hint
+      const childSession = children.get(sessionId)?.session;
+      const session = childSession ?? requireSession(sessions, sessionId);
       let commands: CommandInfo[] = [];
       try {
         commands = session.ctx.get("commands").list();

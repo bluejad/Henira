@@ -83,7 +83,10 @@ export interface HeniraClientLike {
   ): Promise<{ state: "accepted" | "queued" | "skipped" | "rejected"; reason?: string }>;
   /** 命令 + 技能两区（可选，commands.md §4 / D-102）：composer 菜单数据源。旧宿主缺席 =
    *  菜单不渲染、`/xxx` 照常当消息发（两区独立降级不存在——一次拉取两区一体） */
-  commands?(sessionId: string): Promise<{
+  commands?(
+    sessionId: string,
+    opts?: { parentHint?: string },
+  ): Promise<{
     commands: CommandInfo[];
     skills: SkillSummary[];
     /** 直读兜底残表（commands.md §4 七次修订）：技能区待会话装配后补齐——客户端不得当

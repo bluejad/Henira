@@ -139,7 +139,10 @@ export interface HeniraFacade {
   compact(sessionId: string, instructions?: string): Promise<CompactionResponse>;
   /** 命令 + 技能两区（commands.md §4，D-102）：composer 菜单数据源；未装配 /
    *  子代理会话命令区空表（服务件自查真话） */
-  commands(sessionId: string): Promise<{
+  commands(
+    sessionId: string,
+    opts?: { parentHint?: string },
+  ): Promise<{
     commands: CommandInfo[];
     skills: SkillSummary[];
     /** 直读兜底残表（技能区待装配）——客户端不得当完整快照缓存死 */

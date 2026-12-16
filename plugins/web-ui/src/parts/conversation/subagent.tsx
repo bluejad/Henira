@@ -325,6 +325,7 @@ export function SubagentSessionView({
   const commandFace = useCommandFace({
     ctx,
     sessionId: runId,
+    parentSessionId: parent, // fork 各是各：commands 请求捎父 id（commands.md §4 整体审查批）
     inputRef,
     draft,
     setDraftState: setDraft,

@@ -57,6 +57,9 @@ export interface CommandFaceInput {
   /** 菜单/目录/展开的会话作用域：主会话 = ctx.sessionId；子会话视图传 runId——各自一张
    *  目录表（缓存键含它，切键重置）；client.commands / expandCommand 照传同一作用域 */
   sessionId: string | null;
+  /** 父会话 id（子会话视图传 ctx.sessionId；主会话不传）：commands 请求经 `?subagent=`
+   *  把父捎上——fork 复制同 runId 到多父时各是各（commands.md §4 整体审查批） */
+  parentSessionId?: string | null;
   /** 输入面读写面（composer-state inputRef 同款形状）：回填与「完整名回车」判定的 DOM 真源 */
   inputRef: RefObject<ComposerInputFace | null>;
   /** 草稿（调用方状态真源；face 缺席窗内的兜底回填走 setDraftState） */
@@ -99,6 +102,9 @@ export interface CommandFace {
 
 export function useCommandFace(input: CommandFaceInput): CommandFace {
   const { ctx, sessionId, inputRef, draft, actionFace, setDraftState } = input;
+  // 依赖稳定键（整体审查 P3-2）：宿主每次 render 重建 ctx 对象，整对象进 deps =
+  // 每键重拉目录；client 引用是宿主外层闭包（稳定身份）——用它当「宿主能力面」的键
+  const client = ctx.client;
   // 回调体取最新输入（dropdown.useDismiss closeRef 同款）：身份稳定、闭包不陈旧
   const latest = useRef(input);
   latest.current = input;
@@ -120,7 +126,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
   // 请求代次（整体审查 P3-1）：同键回切/重拉时旧请求晚到不得覆盖新快照
   const generationRef = useRef(0);
   const ensureCatalog = useCallback((): Promise<void> => {
-    const { ctx: current, sessionId: sid } = latest.current;
+    const { ctx: current, sessionId: sid, parentSessionId: parent } = latest.current;
     if (current.client.commands === undefined || sid === null) {
       return Promise.resolve(); // 旧宿主：能力缺席；无作用域：无可拉
     }
@@ -132,7 +138,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     cacheRef.current = { key: sid, data: null };
     const generation = ++generationRef.current;
     const promise = current.client
-      .commands(sid)
+      .commands(sid, ...(parent !== undefined && parent !== null ? [{ parentHint: parent }] : []))
       .then((data) => {
         // 途中切作用域 / 已有更新代次：丢弃，新键自有重拉
         if (cacheRef.current.key !== sid || generationRef.current !== generation) return;
@@ -165,7 +171,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     inFlightRef.current = { key: sid, promise };
     return promise;
   }, []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ctx 进 deps 是原 composer-state 行为（ctx 身份变化 = 宿主上下文刷新 → 目录重置重拉；体内经 latest ref 读取）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: client 进 deps = 宿主能力面变化（换宿主实例）才重置；体内经 latest ref 读取
   useEffect(() => {
     // 预热（盲审 P1-3）：作用域挂载/切换即拉——提交 `/deploy x` 不等菜单开过；切键重置
     generationRef.current += 1; // 旧代次请求作废（整体审查 P3-1）
@@ -173,9 +179,9 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     inFlightRef.current = undefined;
     setCommandCatalog(null);
     if (sessionId !== null) void ensureCatalog();
-  }, [sessionId, ensureCatalog, ctx]);
+  }, [sessionId, ensureCatalog, client]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ctx 进 deps 是原 composer-state 行为（ctx 身份变化即重估补拉条件；体内经 latest ref 读取）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: client 进 deps 同上（体内经 latest ref 读取）
   useEffect(() => {
     // `/` 起手时表仍空 → 补拉（commands.md §3「每次需要时重拉」）：预热撞上装配窗口
     //（硬刷新进已有会话，GET 只读在册 → 未装配空表是真话）后，空表态若无出口则
@@ -184,7 +190,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     if (activeSlashSegment(draft, caret) !== undefined && sessionId !== null && cacheRef.current.data === null) {
       void ensureCatalog();
     }
-  }, [draft, caret, ensureCatalog, sessionId, ctx]);
+  }, [draft, caret, ensureCatalog, sessionId, client]);
 
   // 菜单态：draft 以 / 开头即候选开启（触发面 = 提交面，盲审 P1-6 收紧）；过滤大小写折叠
   // 匹配 name + description（commands.md §3）。action 过滤（无门面宿主不渲染，P2-5）。

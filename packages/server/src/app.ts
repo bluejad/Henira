@@ -412,9 +412,13 @@ export function createApp(deps: AppDeps): Hono {
   // 缺 plugin-commands 件 = commands 区缺席（skills 照常）——客户端按区降级。
   app.get("/api/sessions/:id/commands", async (c) => {
     const id = c.req.param("id");
-    // 键解析含子会话（commands.md §4 七次修订 / interfaces #35）：顶层在册 → 子会话在订 →
-    // 已结算子会话回落父装配；全不中 → 用户级读者直读（表同源零装配）。不触发装配（P1-1 不变）
-    const entry = await deps.registry.entryForCommands(id);
+    // 键解析含子会话（commands.md §4 七次修订 + 同日整体审查补两刀 / interfaces #35）：
+    // ?subagent=<runId> = 父 hint（fork 各是各）；顶层在册 → 子会话在订 → 路径找父
+    // （已挂载赢/最近装配赢）；全不中 → 直读兜底（存在性闸）。不触发装配（P1-1 不变）
+    const subagentHint = c.req.query("subagent");
+    const entry = await deps.registry.entryForCommands(id, {
+      ...(subagentHint !== undefined && subagentHint !== "" ? { parentHint: subagentHint } : {}),
+    });
     if (entry === undefined) {
       // 存在性闸（整体审查 P2-1）：直读兜底只给「真实存在但未装配」的会话（历史 / 已结算
       // 子会话）——未知 id 维持旧契约空表，不得把全局表发给任意 id
@@ -450,7 +454,17 @@ export function createApp(deps: AppDeps): Hono {
     // 键解析同 GET（commands.md §4 七次修订 / interfaces #35）：子会话 id 可展开——**不走
     // attach**（子 id 误挂顶层是结构性污染）；展开后随即发送，发送侧才付子 harness 重装配成本
     const id = c.req.param("id");
-    const entry = id === undefined ? undefined : await deps.registry.entryForCommands(id);
+    // 父 hint（commands.md §4 整体审查批）：?subagent=<runId> 捎上父 id——fork 复制同
+    // runId 到多父时各是各（服务端验「该父名下确有此子账本」再取父装配）
+    const subagentHint = c.req.query("subagent");
+    const entry =
+      id === undefined
+        ? undefined
+        : await deps.registry.entryForCommands(id, {
+            ...(subagentHint !== undefined && subagentHint !== ""
+              ? { parentHint: subagentHint }
+              : {}),
+          });
     const parsed = z
       .object({ name: z.string().min(1), args: z.string().optional() })
       .safeParse(await c.req.json().catch(() => null));
@@ -462,7 +476,13 @@ export function createApp(deps: AppDeps): Hono {
       if (!known) return c.json({ error: "session not found" }, 404);
       const reader = await standaloneCommandsReader();
       const text = reader?.expand(parsed.data.name, parsed.data.args ?? "");
-      if (text === undefined) return c.json({ error: "unknown command" }, 404);
+      if (text === undefined) {
+        // 缺件分型（整体审查 P3-2）：reader 缺席（件停用/启动失败）≠ 命令未命中
+        return c.json(
+          { error: reader === undefined ? "commands unavailable" : "unknown command" },
+          404,
+        );
+      }
       return c.json({ text });
     }
     let service: CommandService;
