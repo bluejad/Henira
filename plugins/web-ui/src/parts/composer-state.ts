@@ -359,6 +359,15 @@ export function useComposerRuntime(
     if (ctx.sessionId !== null) void ensureCatalog();
   }, [ctx.sessionId, ensureCatalog, ctx]);
 
+  useEffect(() => {
+    // `/` 起手时表仍空 → 补拉（commands.md §3「每次需要时重拉」）：预热撞上装配窗口
+    //（硬刷新进已有会话，GET 只读在册 → 未装配空表是真话）后，空表态若无出口则
+    // 「无匹配命令」永久死路——2026-12-16 活体实锤；提交路径已有对称补拉（submit 段）
+    if (draft.startsWith("/") && ctx.sessionId !== null && commandCatalogRef.current === null) {
+      void ensureCatalog();
+    }
+  }, [draft, ensureCatalog, ctx]);
+
   // 菜单态：draft 以 / 开头即候选开启（触发面 = 提交面，盲审 P1-6 收紧）；过滤大小写折叠
   // 匹配 name + description（commands.md §3）。action 过滤（无门面宿主不渲染，P2-5）。
   const actionFace = actionCommandFace(ctx);

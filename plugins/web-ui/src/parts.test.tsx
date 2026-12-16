@@ -7045,6 +7045,24 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
     await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "/", expect.anything()));
   });
+
+  it("预热空表（装配窗口）→ 重开菜单补拉出真表（commands.md §3 每次需要时重拉）", async () => {
+    // 活体实锤（2026-12-16）：硬刷新进已有会话，预热 GET 只读在册 → 未装配空表是真话；
+    // 空表态唯一出口 = `/` 起手补拉，否则「无匹配命令」永久死路（提交路径已有对称补拉）
+    const empty = { commands: [], skills: [] };
+    const commands = vi
+      .fn()
+      .mockResolvedValueOnce(empty) // 预热：会话未装配完成
+      .mockResolvedValue(COMMAND_CATALOG); // 补拉：装配已落
+    const { ctx } = commandCtx({ commands });
+    const view = renderComposer(ctx);
+    await typeInto(areaOf(view.container), "/");
+    await waitFor(() => expect(screen.getByText("无匹配命令")).not.toBeNull()); // 空表态兜底
+    await typeInto(areaOf(view.container), ""); // 收起草稿
+    await typeInto(areaOf(view.container), "/"); // 重开菜单 = 需要目录 → 补拉
+    await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull());
+    expect(commands).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("手动压缩经输入框提交（D-092）", () => {
