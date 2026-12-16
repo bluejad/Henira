@@ -94,6 +94,14 @@ test("composer contenteditable single layer: token span tinted, selection native
     });
     const selectionText = await page.evaluate(() => window.getSelection()?.toString() ?? "");
     expect(selectionText).toBe("/deploy staging 好的"); // 原生选区即文本本身（一层）
+
+    // 多行草稿：换行后第二行起 token——换行投影不丢行、token 不跳行（§3 条 9 六次修订）
+    await area.fill("首行文字\n/dep 第二行");
+    const lineToken = area.locator("span.henira-user-token");
+    await expect(lineToken).toHaveText("/dep");
+    await expect
+      .poll(async () => area.evaluate((el) => el.textContent ?? ""))
+      .toContain("\n"); // 重建物化回 \n 文本节点——textContent 即草稿
   } finally {
     await stop();
   }

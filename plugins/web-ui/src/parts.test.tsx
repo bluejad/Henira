@@ -7526,6 +7526,35 @@ describe("输入面 contenteditable（§3 条 9）", () => {
     view.rerender(composerTree({ ...ctx, prefillRequest: { text: "/compact", ack: () => {} } }));
     await waitFor(() => expect(composerAreaOf(view.container).textContent).toBe("/compact"));
   });
+
+  it("换行物化为 <br> 时投影不丢行：token 落在自己的行上，重建后换行保留（六次修订——「token 跳行」回归锁）", async () => {
+    const updateUiState = vi.fn();
+    const { container } = renderComposer(fixtureCtx({ updateUiState }));
+    const area = composerAreaOf(container);
+    await typeComposer(area, "撒扩大拉萨的");
+    // 复刻浏览器物化路径：execCommand insertText 的 \n 在 Chrome 落成 <br> 元素
+    area.appendChild(document.createElement("br"));
+    area.append("/diagnosing-superpowers");
+    fireEvent.input(area);
+    // 投影 = 草稿带换行；token 停在自己行（textContent 读不到 br，但投影/草稿读得到）
+    await waitFor(() =>
+      expect(updateUiState).toHaveBeenCalledWith({
+        draft: "撒扩大拉萨的\n/diagnosing-superpowers",
+      }),
+    );
+    expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/diagnosing-superpowers");
+    // （重建已把 br 物化回 \n 文本节点——textContent 此时即草稿，行为由下方断言锁）
+    // 继续打字触发重建：换行保留，行不再被合并
+    area.append(" 后续");
+    fireEvent.input(area);
+    await waitFor(() =>
+      expect(updateUiState).toHaveBeenCalledWith({
+        draft: "撒扩大拉萨的\n/diagnosing-superpowers 后续",
+      }),
+    );
+    expect(area.textContent).toBe("撒扩大拉萨的\n/diagnosing-superpowers 后续");
+    expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/diagnosing-superpowers");
+  });
 });
 
 // ── TodoDock（任务进度条：composer.dock 第二官方条目，todo.md §9 / D-099 方案 A）──

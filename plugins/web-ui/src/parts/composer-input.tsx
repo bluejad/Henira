@@ -11,7 +11,9 @@
 // 手拼 + 派发 input）；③ 粘贴只收 text/plain 并剥 U+FFFC / 私用区占位（runtime.ts:41-47
 // 同构——占位符伪造会错位 token 坐标）；④ 等值回填短路（runtime.ts:220 同构——外部草稿
 // 与 DOM 等值时零 DOM 写入）；⑤ 装饰重建只在 token 布局变化时发生且按偏移恢复光标
-// （DecoratorPortals「文本增删不整体重挂」的单层简化版）。
+// （DecoratorPortals「文本增删不整体重挂」的单层简化版）；⑥ 换行投影（六次修订）：浏览器
+// 把换行物化为 <br>/块级包裹，纯 textContent 读不到 → 草稿静默丢行 → 重建物理合并（「token
+// 跳行」）——投影层按 DOM 计换行（br=1、块级边界=1），重建统一物化回 \n 文本节点。
 // 挂账（50-open）：图片/文件上传、批注、命令 chip 化任一进场时评估整迁 Lexical。
 
 import {
@@ -30,77 +32,142 @@ const INPUT_MAX_HEIGHT = 160; // ZCode max-h-40（CSS 同值；autoGrow 上限�
 /** 粘贴剥除（[dsh] runtime.ts:41-47 同构）：对象替换符 U+FFFC 与私用区——伪造 token 坐标用 */
 const PLACEHOLDER_RE = /[\uFFFC\uE000-\uF8FF]/gu;
 
-/** DOM 真源纯文本（结构只有文本节点与扁平 token span，textContent 即草稿字符串） */
-function nodeText(el: HTMLElement): string {
-  return el.textContent ?? "";
+/** 块级元素标签——投影为换行边界（浏览器编辑 / 富文本拖放会把行物化为 div/p 包裹） */
+const BLOCK_TAGS = new Set(["DIV", "P"]);
+
+/** 投影片段：文本节点 / `<br>`（=1 个 `\n`）/ 块级边界（虚拟 `\n`）。
+ *  浏览器编辑引擎把换行物化为 `<br>`（execCommand `insertText` 的 `\n` 同）、拖放物化为
+ *  块级包裹——纯 textContent 读不到它们 → 换行从草稿里静默丢失 → 下一次装饰重建把行
+ *  物理合并、token 按合并后坐标落位（「token 跳行」，六次修订动因）。投影是偏移换算
+ *  的唯一底座（[dsh] projection.ts 折算 LineBreakNode/段落 gap 为 `\n` 的单层同构）。 */
+interface TextPiece {
+  /** 文本节点 / br 元素 / 虚拟边界宿主（= 容器自身） */
+  node: Node;
+  text: string;
+  /** 在投影文本中的起点 */
+  start: number;
+  isBoundary: boolean;
+  /** piece 在 parent.childNodes 的序号（光标落位用） */
+  childIndex: number;
 }
 
-/** 元素锚点（span / 根）→ 字符串偏移：锚点之前所有文本长 */
-function textLengthBefore(el: HTMLElement, node: Node, offset: number): number {
-  if (node === el) {
-    let acc = 0;
-    for (let i = 0; i < offset; i++) {
-      acc += el.childNodes[i]?.textContent?.length ?? 0;
+/** 按投影顺序收集片段 */
+function collectPieces(el: HTMLElement): { pieces: TextPiece[]; text: string } {
+  const pieces: TextPiece[] = [];
+  let text = "";
+  const visitChild = (parent: Element, index: number): void => {
+    const node = parent.childNodes[index];
+    if (node === null) return;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const t = node.textContent ?? "";
+      pieces.push({ node, text: t, start: text.length, isBoundary: false, childIndex: index });
+      text += t;
+      return;
     }
-    return acc;
-  }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const child = node as Element;
+    if (child.tagName === "BR") {
+      pieces.push({ node: child, text: "\n", start: text.length, isBoundary: true, childIndex: index });
+      text += "\n";
+      return;
+    }
+    if (BLOCK_TAGS.has(child.tagName) && text.length > 0) {
+      // 块级边界 = 虚拟换行（落位 = 父容器第 childIndex 个子节点处）
+      pieces.push({ node: parent, text: "\n", start: text.length, isBoundary: true, childIndex: index });
+      text += "\n";
+    }
+    for (let i = 0; i < child.childNodes.length; i++) visitChild(child, i);
+  };
+  for (let i = 0; i < el.childNodes.length; i++) visitChild(el, i);
+  return { pieces, text };
+}
+
+/** 节点投影长（元素锚偏移累加用） */
+function projectedLength(node: Node): number {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent?.length ?? 0;
+  if (node.nodeType !== Node.ELEMENT_NODE) return 0;
+  const child = node as Element;
+  if (child.tagName === "BR") return 1;
   let acc = 0;
-  let cur: Node | null = node;
-  while (cur !== null && cur !== el) {
-    let sib = cur.previousSibling;
-    while (sib !== null) {
-      acc += sib.textContent?.length ?? 0;
-      sib = sib.previousSibling;
+  const kids = child.childNodes;
+  for (let i = 0; i < kids.length; i++) {
+    const kid = kids[i]!;
+    if (i > 0 && acc > 0 && kid.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has((kid as Element).tagName)) {
+      acc += 1; // 块级边界
     }
-    cur = cur.parentNode;
+    acc += projectedLength(kid);
   }
   return acc;
 }
 
+/** DOM 真源纯文本（换行投影：br / 块级边界都计 1 个 \n——草稿字符串与显示逐字对应） */
+function nodeText(el: HTMLElement): string {
+  return collectPieces(el).text;
+}
+
 /** 选区锚点 → 字符串偏移（选区不在场/不在本件内 → null，调用方自行兜底）。
- *  根元素锚点 = 无精确文本光标（空文档占位 / selectNodeContents 折叠态）→ 折算文末：
- *  真浏览器用户选区恒锚在文本节点或行内元素上，根锚只出自程序化落位——空文档时
- *  text.length = 0 与实际一致 */
+ *  根元素锚点 = 无精确文本光标（空文档占位 / selectNodeContents 折叠态 / jsdom 陈旧锚）
+ *  → 折算文末：真浏览器用户选区恒锚在文本节点或行内元素上 */
 function caretFromSelection(el: HTMLElement): number | null {
   const sel = window.getSelection();
   if (sel === null || sel.rangeCount === 0 || sel.anchorNode === null) return null;
   if (!el.contains(sel.anchorNode)) return null;
   const text = nodeText(el);
   if (sel.anchorNode === el) return text.length;
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let total = 0;
-  let node = walker.nextNode();
-  while (node !== null) {
-    if (node === sel.anchorNode) return total + sel.anchorOffset;
-    total += node.textContent?.length ?? 0;
-    node = walker.nextNode();
+  if (sel.anchorNode.nodeType === Node.TEXT_NODE) {
+    const { pieces } = collectPieces(el);
+    for (const p of pieces) {
+      if (!p.isBoundary && p.node === sel.anchorNode) return p.start + sel.anchorOffset;
+    }
+    return text.length;
   }
-  return textLengthBefore(el, sel.anchorNode, sel.anchorOffset);
+  // 元素锚（br / span / 块的父，offset = 子序）：累加前序兄弟投影长
+  let acc = 0;
+  const kids = (sel.anchorNode as Element).childNodes;
+  const n = Math.min(sel.anchorOffset, kids.length);
+  for (let i = 0; i < n; i++) {
+    const kid = kids[i]!;
+    if (i > 0 && acc > 0 && kid.nodeType === Node.ELEMENT_NODE && BLOCK_TAGS.has((kid as Element).tagName)) {
+      acc += 1;
+    }
+    acc += projectedLength(kid);
+  }
+  return acc;
 }
 
-/** 字符串偏移 → 光标落位（越界折叠到文末） */
+/** 字符串偏移 → 光标落位（越界折叠到文末；落在换行边界上 = 行尾/行首） */
 function placeCaret(el: HTMLElement, pos: number): void {
   const sel = window.getSelection();
   if (sel === null) return;
-  const text = nodeText(el);
+  const { pieces, text } = collectPieces(el);
   const target = Math.max(0, Math.min(pos, text.length));
   const range = document.createRange();
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let total = 0;
-  let node = walker.nextNode();
   let placed = false;
-  while (node !== null) {
-    const len = node.textContent?.length ?? 0;
-    if (total + len >= target) {
-      range.setStart(node, target - total);
-      range.collapse(true);
-      placed = true;
-      break;
+  if (pieces.length === 0) {
+    range.selectNodeContents(el);
+  } else {
+    for (const p of pieces) {
+      const end = p.start + p.text.length;
+      if (p.isBoundary) {
+        if (target === p.start) {
+          range.setStart(p.node, p.childIndex); // 边界前 = 上一行尾
+          placed = true;
+          break;
+        }
+        continue; // 边界后 = 下一 piece 的 start，交给它
+      }
+      if (target >= p.start && target <= end) {
+        range.setStart(p.node, target - p.start);
+        placed = true;
+        break;
+      }
     }
-    total += len;
-    node = walker.nextNode();
+    if (!placed) {
+      const lastText = [...pieces].reverse().find((p) => !p.isBoundary);
+      if (lastText !== undefined) range.setStart(lastText.node, lastText.text.length);
+      else range.selectNodeContents(el);
+    }
   }
-  if (!placed) range.selectNodeContents(el); // 空文档：折叠到根
   range.collapse(true);
   sel.removeAllRanges();
   sel.addRange(range);
@@ -110,31 +177,56 @@ function placeCaret(el: HTMLElement, pos: number): void {
 function selectSpan(el: HTMLElement, start: number, end: number): boolean {
   const sel = window.getSelection();
   if (sel === null) return false;
-  const text = nodeText(el);
+  const { pieces, text } = collectPieces(el);
   const from = Math.max(0, Math.min(start, text.length));
   const to = Math.max(from, Math.min(end, text.length));
-  const range = document.createRange();
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let total = 0;
-  let node = walker.nextNode();
-  let placedFrom = from === to && to === 0; // 空区间在文首：直接落根
-  range.setStart(el, 0);
-  while (node !== null) {
-    const len = node.textContent?.length ?? 0;
-    if (!placedFrom && total + len >= from) {
-      range.setStart(node, from - total);
-      placedFrom = true;
-    }
-    if (total + len >= to) {
-      range.setEnd(node, to - total);
-      sel.removeAllRanges();
-      sel.addRange(range);
-      return true;
-    }
-    total += len;
-    node = walker.nextNode();
+  if (pieces.length === 0) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return true;
   }
-  return false;
+  const range = document.createRange();
+  let placedFrom = false;
+  let placedTo = false;
+  for (const p of pieces) {
+    const pEnd = p.start + p.text.length;
+    if (!placedFrom) {
+      if (p.isBoundary) {
+        if (from === p.start) {
+          range.setStart(p.node, p.childIndex);
+          placedFrom = true;
+        } else if (from === pEnd) {
+          range.setStart(p.node, p.childIndex + 1);
+          placedFrom = true;
+        }
+      } else if (from >= p.start && from <= pEnd) {
+        range.setStart(p.node, from - p.start);
+        placedFrom = true;
+      }
+    }
+    if (placedFrom && !placedTo) {
+      if (p.isBoundary) {
+        if (to === p.start) {
+          range.setEnd(p.node, p.childIndex);
+          placedTo = true;
+        } else if (to === pEnd) {
+          range.setEnd(p.node, p.childIndex + 1);
+          placedTo = true;
+        }
+      } else if (to >= p.start && to <= pEnd) {
+        range.setEnd(p.node, to - p.start);
+        placedTo = true;
+      }
+    }
+    if (placedFrom && placedTo) break;
+  }
+  if (!placedFrom) return false;
+  if (!placedTo) range.setEnd(el, el.childNodes.length); // 尾边界兜底：根末尾
+  sel.removeAllRanges();
+  sel.addRange(range);
+  return true;
 }
 
 /** 装饰重建：交替 文本节点 / .henira-user-token span（形状源 tokenSpans，与气泡同款） */
