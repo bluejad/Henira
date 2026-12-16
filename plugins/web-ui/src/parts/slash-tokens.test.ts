@@ -3,7 +3,7 @@
 // 未识别原样）。判定 = 形状 + 查表两步；形状规则直译 [dsh] detect.ts boundaryOk。
 
 import { describe, expect, it, vi } from "vitest";
-import { activeSlashSegment, composeExpandedMessage, parseSlashTokens } from "./slash-tokens.js";
+import { activeSlashSegment, composeExpandedMessage, parseSlashTokens, tokenSpans } from "./slash-tokens.js";
 
 describe("activeSlashSegment（触发形状，§3.1）", () => {
   it("开头与空白后触发；挨着词字符不触发", () => {
@@ -110,5 +110,24 @@ describe("composeExpandedMessage（提交编排，§3 提交 0–2′）", () =>
     const r = await composeExpandedMessage("/deploy a /deploy b", makeDeps({ expand }));
     expect(expand).toHaveBeenCalledTimes(1);
     expect(r?.text).toBe("X /deploy b");
+  });
+});
+
+describe("词段边界 dsh 对齐（boundaryOk，2026-12-16 对齐批）", () => {
+  it("标点后触发：「你好，/dep」开——/ 前是标点（非词字符）即活段", () => {
+    const seg = activeSlashSegment("你好，/dep", 7);
+    expect(seg).toMatchObject({ start: 3, query: "dep" });
+  });
+  it("词字符前不开：挨着中文字符仍是死的（你/好 后直接 / 不开）", () => {
+    expect(activeSlashSegment("你好/dep", 7)).toBeUndefined();
+  });
+  it("URL 两刀进提交 token 扫描：https://x 与 //x 不产 token；标点内（/deploy）产 token", () => {
+    expect(tokenSpans("https://x")).toEqual([]);
+    expect(tokenSpans("//x")).toEqual([]);
+    const spans = tokenSpans("（/deploy）");
+    expect(spans).toHaveLength(1);
+    const tokens = parseSlashTokens("（/deploy）");
+    expect(tokens).toHaveLength(1);
+    expect(tokens[0]).toMatchObject({ name: "deploy", start: 1 });
   });
 });

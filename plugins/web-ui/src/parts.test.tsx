@@ -31,7 +31,7 @@ import { defineChainEntry } from "./chain.js";
 import { zh } from "./locales/zh.js";
 import { defaultPreviewViews, defaultToolViews, webUiModule } from "./module.js";
 import { ApprovalCard, ApprovalQueueCard, ApprovalSettledRow } from "./parts/approval-card.js";
-import { parseCompactCommand } from "./parts/command-face.js";
+import { parseCompactCommand, useCommandFace } from "./parts/command-face.js";
 import { Composer } from "./parts/composer.js";
 import {
   approvalTakeover,
@@ -7464,6 +7464,30 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
     await typeComposer(area, "/");
     await waitFor(() => expect(container.querySelector(".henira-command-menu")).not.toBeNull());
     await waitFor(() => expect(screen.getByText("/code-review")).not.toBeNull());
+  });
+
+  it("face 缺席窗兜底回填不写父 uiState（persistDraft 缝，整体审查 P3-5）", async () => {
+    const base = fixtureCtx();
+    const updateUiState = vi.fn();
+    const ctx = { ...base, updateUiState } as unknown as WebPartContext;
+    const inputRef = { current: null } as { current: null };
+    const setDraftState = vi.fn();
+    let face: ReturnType<typeof useCommandFace> | undefined;
+    function Harness(): null {
+      face = useCommandFace({
+        ctx,
+        sessionId: "child-1", // 子会话作用域：不传 persistDraft = 兜底只落本地
+        inputRef,
+        draft: "",
+        setDraftState,
+        actionFace: () => undefined,
+      });
+      return null;
+    }
+    render(<Harness />);
+    face?.acceptItem({ kind: "command", name: "deploy", description: "", isAction: false });
+    await waitFor(() => expect(setDraftState).toHaveBeenCalled()); // 本地回填照常
+    expect(updateUiState).not.toHaveBeenCalled(); // 子草稿绝不写进父 uiState
   });
 });
 

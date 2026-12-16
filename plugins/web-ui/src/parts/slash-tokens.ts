@@ -13,23 +13,43 @@ export interface SlashSegment {
 
 const WHITESPACE = /\s/u;
 
+/** 词字符（[dsh] detect.ts:10 WORD_CHAR 同款）：字母/数字/下划线。 */
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
 /**
- * 光标处的活 `/` 词段（commands.md §3.1）。词段 = 光标向前到最近空白之间的连续非空白段，
- * 以 `/` 开头；词首边界 = 行首或空白（[dsh] boundaryOk：词字符后不开）。URL 豁免同
- * [dsh]：`//` 双斜杠不开、`:/`（scheme 分隔，`https:/…`）不开——`/` 保持普通字符。
+ * 词首边界（[dsh] detect.ts:20-30 boundaryOk 逐行同构，2026-12-16 对齐批——此前回退到
+ * 空白 + 整词判 `/` 开头，标点后不开（「你好，/dep」死）与文档 §3.1「标点后打开」相悖）：
+ * 行首 / 空白后 / **标点后**（前字符非词字符即开）；URL 两刀 = `//` 双斜杠、`:/`（scheme
+ * 分隔且 `:` 前非空白，`https:/…`）不开——`/` 保持普通字符。
+ */
+function boundaryOk(draft: string, index: number): boolean {
+  if (index === 0) return true;
+  const prev = draft[index - 1]!;
+  if (WHITESPACE.test(prev)) return true;
+  if (WORD_CHAR.test(prev)) return false;
+  if (prev === "/") return false;
+  if (prev === ":" && index >= 2 && !WHITESPACE.test(draft[index - 2]!)) return false;
+  return true;
+}
+
+/**
+ * 光标处的活 `/` 词段（commands.md §3.1）：从光标向左**逐字符**扫描（[dsh] detect.ts:61-74
+ * 同构）——普通字符跳过继续找 `/`，空白即词段断；`/` 过 boundaryOk 即命中，query = `/` 后
+ * 到光标。**只找第一个 `/` 后即判边界，不要求整个空格词以 `/` 开头**（标点后触发：「你好，
+ * /dep」开）。
  * @param draft - 整条草稿。
  * @param caret - 光标偏移。
  */
 export function activeSlashSegment(draft: string, caret: number): SlashSegment | undefined {
   if (caret <= 0 || caret > draft.length) return undefined;
-  let i = caret - 1;
-  while (i >= 0 && !WHITESPACE.test(draft[i]!)) i--;
-  const start = i + 1;
-  const word = draft.slice(start, caret);
-  if (!word.startsWith("/")) return undefined;
-  if (word.startsWith("//")) return undefined;
-  if (i >= 0 && draft[i] === ":" && i - 1 >= 0 && !WHITESPACE.test(draft[i - 1]!)) return undefined;
-  return { start, end: caret, query: word.slice(1) };
+  for (let i = caret - 1; i >= 0; i--) {
+    const ch = draft[i]!;
+    if (WHITESPACE.test(ch)) return undefined; // 空白 = 词段断（不跨空白找 `/`）
+    if (ch !== "/") continue;
+    if (!boundaryOk(draft, i)) continue;
+    return { start: i, end: caret, query: draft.slice(i + 1, caret) };
+  }
+  return undefined;
 }
 
 export interface SlashToken {
@@ -59,28 +79,31 @@ export interface TokenSpanRange {
 export function tokenSpans(text: string): TokenSpanRange[] {
   const spans: TokenSpanRange[] = [];
   for (const m of text.matchAll(TOKEN_PATTERN)) {
-    const slash = (m.index ?? 0) + m[1]!.length;
-    spans.push({ start: slash, end: slash + m[2]!.length });
+    const slash = m.index ?? 0; // 无前导组——token 自身即 m[1]，起点 = match index
+    if (!boundaryOk(text, slash)) continue; // URL 两刀（// 与 :/）——boundaryOk 单一裁决
+    spans.push({ start: slash, end: slash + m[1]!.length });
   }
   return spans;
 }
 
-const TOKEN_PATTERN = /(^|[\s])(\/[A-Za-z0-9][A-Za-z0-9-]*)/gu;
+const TOKEN_PATTERN = /(?<![\p{L}\p{N}_])(\/[A-Za-z0-9][A-Za-z0-9-]*)/gu;
 
 /**
- * 全草稿命令 token 扫描（commands.md §3 提交 0）：独立 `/名` token——前边界 = 行首或空白，
- * 名字 = `/` 后字母/数字开头、字母数字连字符（`/etc/hosts` 的 `/hosts` 前是词字符，不产生
- * 第二个 token）。只定位形状，**查表判定住调用方**；args 段先统一置为「到串尾」，
+ * 全草稿命令 token 扫描（commands.md §3 提交 0）：独立 `/名` token——前边界 = 行首 / 空白 /
+ * 标点或符号（\p{P}\p{S}，与 activeSlashSegment 的 boundaryOk 同规——2026-12-16 对齐批），
+ * 词字符（字母/数字/下划线）前不开；名字 = `/` 后字母/数字开头、字母数字连字符
+ * （`/etc/hosts` 的 `/hosts` 前是词字符，不产生第二个 token）。只定位形状，**查表判定住调用方**；args 段先统一置为「到串尾」，
  * composeExpandedMessage 按命中序列收紧到「下一个命中 token 起点」（链式参数归属）。
  */
 export function parseSlashTokens(text: string): SlashToken[] {
   const tokens: SlashToken[] = [];
   for (const m of text.matchAll(TOKEN_PATTERN)) {
-    const slash = (m.index ?? 0) + m[1]!.length;
+    const slash = m.index ?? 0; // 无前导组——token 自身即 m[1]，起点 = match index
+    if (!boundaryOk(text, slash)) continue; // URL 两刀（// 与 :/）——boundaryOk 单一裁决
     tokens.push({
       start: slash,
-      nameEnd: slash + m[2]!.length,
-      name: m[2]!.slice(1).toLowerCase(),
+      nameEnd: slash + m[1]!.length,
+      name: m[1]!.slice(1).toLowerCase(),
       argsEnd: text.length,
     });
   }

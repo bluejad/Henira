@@ -338,6 +338,7 @@ export function useComposerRuntime(
     inputRef,
     draft,
     setDraftState,
+    persistDraft: setDraft, // 兜底回填含 uiState 持久化（D-063；子会话视图不传——P3-5 缝）
     actionFace,
     onCompact,
   });

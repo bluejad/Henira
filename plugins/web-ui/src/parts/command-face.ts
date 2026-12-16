@@ -65,8 +65,12 @@ export interface CommandFaceInput {
   /** 草稿（调用方状态真源；face 缺席窗内的兜底回填走 setDraftState） */
   draft: string;
   /** face 缺席兜底路径（composer-state 同款）：纯 state 落草稿（不经 DOM、不经 updateUiState
-   *  以外通道——updateUiState 由本 hook 在兜底路径自己补发） */
+   *  以外通道——持久化由 persistDraft 显式缝决定，见下） */
   setDraftState(text: string): void;
+  /** 兜底回填后的持久化缝（整体审查 P3-5 修法）：主会话传「写 uiState」（行为不变）；
+   *  **子会话不传**——子草稿留视图本地，绝不写进父 uiState（face 缺席窄窗的兜底路径
+   *  此前顺手 updateUiState 会把子草稿漏进父会话）。缺席 = 只落本地。 */
+  persistDraft?(text: string): void;
   /** action 门面。**身份必须稳定（调用方 useMemo）**：内联闭包每渲染新身份 → menuItems
    *  memo 每渲染重算 → 高亮重置 effect 每渲染触发 = 箭头键死锁（2026-12-16 活体实锚，§3.7） */
   actionFace(name: string): (() => void) | undefined;
@@ -285,7 +289,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
       const next = source.slice(0, start) + replacement + source.slice(end);
       const caretNext = start + replacement.length;
       setDraftState(next);
-      ctx.updateUiState?.({ draft: next });
+      latest.current.persistDraft?.(next); // 显式缝：主会话写 uiState；子会话缺席不持久
       setCaretState(caretNext);
     },
     [draft, caret, slashSegment, ctx, inputRef, setDraftState],
