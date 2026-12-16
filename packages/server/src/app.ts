@@ -416,8 +416,17 @@ export function createApp(deps: AppDeps): Hono {
     // 已结算子会话回落父装配；全不中 → 用户级读者直读（表同源零装配）。不触发装配（P1-1 不变）
     const entry = await deps.registry.entryForCommands(id);
     if (entry === undefined) {
+      // 存在性闸（整体审查 P2-1）：直读兜底只给「真实存在但未装配」的会话（历史 / 已结算
+      // 子会话）——未知 id 维持旧契约空表，不得把全局表发给任意 id
+      const known = (await deps.registry.ledgerEvents(id)) !== undefined;
+      if (!known) return c.json({ commands: [], skills: [] });
       const reader = await standaloneCommandsReader();
-      return c.json({ commands: reader?.list() ?? [], skills: [] });
+      // partial = 直读残表（技能区待装配补齐）——客户端见 partial 不当完整快照缓存
+      return c.json({
+        commands: reader?.list() ?? [],
+        skills: [],
+        ...(reader !== undefined ? { partial: true } : {}),
+      });
     }
     let commands: CommandInfo[] = [];
     try {
@@ -435,8 +444,8 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   // POST 展开（commands.md §4 展开通路——盲审 P1-2）：模板正文不出服务端，浏览器经
-  // 此往返；未知命令 / action 命令 → 404（客户端按未命中当消息发）。**保留 attach**
-  // （展开后随即发消息，装配合理）；plugin-commands 缺件 = 404。
+  // 此往返；未知命令 / action 命令 → 404（客户端按未命中当消息发）；plugin-commands 缺件 = 404。
+  // 键解析同 GET（子会话同链；顶层历史会话亦不再 attach——展开只需用户级表，直读同源）。
   app.post("/api/sessions/:id/commands/expand", async (c) => {
     // 键解析同 GET（commands.md §4 七次修订 / interfaces #35）：子会话 id 可展开——**不走
     // attach**（子 id 误挂顶层是结构性污染）；展开后随即发送，发送侧才付子 harness 重装配成本
@@ -447,7 +456,10 @@ export function createApp(deps: AppDeps): Hono {
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "name required" }, 400);
     if (entry === undefined) {
-      // 直读兜底（同 GET）：已结算子会话无在册装配也能展开——用户级表同源
+      // 直读兜底（同 GET）：已结算子会话/未装配历史会话也能展开——用户级表同源；
+      // 存在性闸同 GET（未知 id → 404，不得 200 展开）
+      const known = (await deps.registry.ledgerEvents(id)) !== undefined;
+      if (!known) return c.json({ error: "session not found" }, 404);
       const reader = await standaloneCommandsReader();
       const text = reader?.expand(parsed.data.name, parsed.data.args ?? "");
       if (text === undefined) return c.json({ error: "unknown command" }, 404);

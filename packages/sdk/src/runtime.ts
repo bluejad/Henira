@@ -60,6 +60,7 @@ import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subage
 import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
 import { bannerOf, goalPlugin } from "@henira/plugin-goal";
 import { skillsPlugin } from "@henira/plugin-skills";
+import { commandsPlugin } from "@henira/plugin-commands";
 import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
@@ -193,6 +194,8 @@ function builtinDefinition(
     id: string;
     cwd: string;
     directory: string;
+    /** 运行数据目录（plugin-commands heniraHome 用——整体审查 P1-1：runtime 缺 case 致命令面恒空） */
+    dataDir?: string;
     onAppend: (event: SessionEvent) => void;
     mcpServers: import("@henira/protocol").McpServerSpec[];
     /** 子 harness 形态（M5 批 1，subagent.md §7.1） */
@@ -324,6 +327,15 @@ function builtinDefinition(
     case "plugin-skills":
       // 技能读者件（M6 / skills.md §4）：与 server 同构——skills 服务槽 + 目录注入 + skill 工具
       return entry.definition ?? skillsPlugin();
+    case "plugin-commands":
+      // 命令读者件（M6 / commands.md §4）：与 server 同构——commands 服务槽（缺 case 曾静默跳过：
+      // runtime 形态命令面恒空，整体审查 P1-1）
+      return (
+        entry.definition ??
+        commandsPlugin({
+          ...(ctx.dataDir !== undefined ? { heniraHome: ctx.dataDir } : {}),
+        })
+      );
     default:
       if (entry.definition !== undefined) return entry.definition;
       console.warn(`[sdk] 插件：清单条目 "${entry.id}" 无 definition——跳过`);
@@ -641,7 +653,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       ) {
         continue;
       }
-      const built = builtinDefinition(entry, ctx, opts.llm);
+      const built = builtinDefinition(entry, { ...ctx, dataDir }, opts.llm);
       if (built !== undefined) out.push({ id: entry.id, def: built });
     }
     // D-049 装配层预检（官方 preset 条目同规，目录件已在 preparePlugins 做过）：
@@ -1113,6 +1125,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 try {
                   const stream = session.ctx.get("loop").run(prompt, activation.signal, {
                     source: "subagent-task",
+                    ...(options?.modelText !== undefined ? { modelText: options.modelText } : {}),
                     ...(options?.modelId !== undefined ? { modelId: options.modelId } : {}),
                     ...(options?.reasoningEffort !== undefined
                       ? { reasoningEffort: options.reasoningEffort }
@@ -1132,14 +1145,17 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                   interruptReason,
                 );
               },
-              async send(message) {
+              async send(message, opts) {
                 // 与 server 同构：空闲 loop 的 send 会开账外回合（无 run() 收结算）——拒绝，
                 // 让调用方重试走续聊重装配
                 const loop = session.ctx.get("loop");
                 if (!loop.isBusy()) {
                   throw new Error("subagent is not running an activation; retry to resume it");
                 }
-                await loop.send(message, { steer: true });
+                await loop.send(message, {
+                  steer: true,
+                  ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}),
+                });
               },
               async interrupt(reason) {
                 interruptReason = reason;

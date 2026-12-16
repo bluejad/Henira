@@ -139,7 +139,12 @@ export interface HeniraFacade {
   compact(sessionId: string, instructions?: string): Promise<CompactionResponse>;
   /** 命令 + 技能两区（commands.md §4，D-102）：composer 菜单数据源；未装配 /
    *  子代理会话命令区空表（服务件自查真话） */
-  commands(sessionId: string): Promise<{ commands: CommandInfo[]; skills: SkillSummary[] }>;
+  commands(sessionId: string): Promise<{
+    commands: CommandInfo[];
+    skills: SkillSummary[];
+    /** 直读兜底残表（技能区待装配）——客户端不得当完整快照缓存死 */
+    partial?: boolean;
+  }>;
   /** 命令展开（commands.md §4 展开通路）：未知 / action 命令 → HttpError 404 */
   expandCommand(sessionId: string, name: string, args?: string): Promise<{ text: string }>;
   /** 长时目标 UI 操作（goal 批，interfaces goal 段）：edit（改文本 / maxRounds，v2.0 patch）/

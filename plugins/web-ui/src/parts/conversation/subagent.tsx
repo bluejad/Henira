@@ -17,6 +17,7 @@ import type {
   TokenUsage,
 } from "@henira/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { COMPACTION_INSTRUCTIONS_MAX } from "@henira/protocol";
 import type { ComposerInputFace, ModelCatalog, WebPartContext } from "../../types.js";
 import { actionCommandFace, useCommandFace } from "../command-face.js";
 import { CommandMenu } from "../command-menu.js";
@@ -293,6 +294,12 @@ export function SubagentSessionView({
   const compactNow = useCallback(
     (instructions?: string, submitted?: string): void => {
       if (parent === null) return;
+      // 超长说明本地预检（主问同口径，整体审查 P3-3）：不发请求，本地化文案 + 回填原文
+      if (instructions !== undefined && instructions.length > COMPACTION_INSTRUCTIONS_MAX) {
+        if (submitted !== undefined) setDraft(submitted);
+        setSendError(ctx.t("context.compactTooLong"));
+        return;
+      }
       if (submitted !== undefined) setDraft(""); // /compact 文本命令（D-092）：先清草稿，被拒回填
       void ctx.client
         .compactSubagent?.(parent, runId, instructions)
@@ -322,7 +329,8 @@ export function SubagentSessionView({
     draft,
     setDraftState: setDraft,
     actionFace,
-    onCompact: compactNow,
+    // 旧宿主无 compactSubagent：不给 onCompact → /compact 按未命中当文本发（主问同能力协商口径）
+    ...(ctx.client.compactSubagent !== undefined ? { onCompact: compactNow } : {}),
   });
   const wrapRef = useRef<HTMLFormElement>(null); // 命令菜单外点判定的容器（含菜单 + 输入卡）
   useDismiss(commandFace.menuOpen, wrapRef, commandFace.closeMenu);
@@ -448,6 +456,7 @@ export function SubagentSessionView({
     commandFace.settleCompose(submitted, (result) => {
       if (result.kind === "consumed") {
         if (result.draftSettled !== true) setDraft("");
+        setSending(false); // 纯 action / compact 不发送——发送态必须复位（整体审查 P1-1）
         return;
       }
       deliver(

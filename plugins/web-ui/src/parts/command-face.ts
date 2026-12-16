@@ -117,6 +117,8 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     data: null,
   });
   const inFlightRef = useRef<{ key: string; promise: Promise<void> } | undefined>(undefined);
+  // 请求代次（整体审查 P3-1）：同键回切/重拉时旧请求晚到不得覆盖新快照
+  const generationRef = useRef(0);
   const ensureCatalog = useCallback((): Promise<void> => {
     const { ctx: current, sessionId: sid } = latest.current;
     if (current.client.commands === undefined || sid === null) {
@@ -128,10 +130,20 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     const pending = inFlightRef.current;
     if (pending !== undefined && pending.key === sid) return pending.promise;
     cacheRef.current = { key: sid, data: null };
+    const generation = ++generationRef.current;
     const promise = current.client
       .commands(sid)
       .then((data) => {
-        if (cacheRef.current.key !== sid) return; // 途中切作用域：丢弃，新键自有重拉
+        // 途中切作用域 / 已有更新代次：丢弃，新键自有重拉
+        if (cacheRef.current.key !== sid || generationRef.current !== generation) return;
+        if (data.partial === true) {
+          // 直读兜底残表（技能区待会话装配补齐——整体审查 P1-2）：展示但**不缓存** →
+          // 下次 ensure（/ 词段起手或提交）重拉；装配完成后即得两区完整表
+          cacheRef.current = { key: sid, data: null };
+          setCommandCatalog({ commands: data.commands, skills: data.skills });
+          inFlightRef.current = undefined;
+          return;
+        }
         if (data.commands.length > 0 || data.skills.length > 0) {
           cacheRef.current = { key: sid, data }; // 非空成功快照：缓存
           setCommandCatalog(data);
@@ -144,7 +156,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
         inFlightRef.current = undefined;
       })
       .catch(() => {
-        if (cacheRef.current.key !== sid) return;
+        if (cacheRef.current.key !== sid || generationRef.current !== generation) return;
         // 拉取失败同空表口径（盲审 P2-3 转正）：置回 null 允许重拉
         cacheRef.current = { key: sid, data: null };
         setCommandCatalog({ commands: [], skills: [] });
@@ -156,6 +168,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
   // biome-ignore lint/correctness/useExhaustiveDependencies: ctx 进 deps 是原 composer-state 行为（ctx 身份变化 = 宿主上下文刷新 → 目录重置重拉；体内经 latest ref 读取）
   useEffect(() => {
     // 预热（盲审 P1-3）：作用域挂载/切换即拉——提交 `/deploy x` 不等菜单开过；切键重置
+    generationRef.current += 1; // 旧代次请求作废（整体审查 P3-1）
     cacheRef.current = { key: sessionId, data: null };
     inFlightRef.current = undefined;
     setCommandCatalog(null);
@@ -167,10 +180,11 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     // `/` 起手时表仍空 → 补拉（commands.md §3「每次需要时重拉」）：预热撞上装配窗口
     //（硬刷新进已有会话，GET 只读在册 → 未装配空表是真话）后，空表态若无出口则
     // 「无匹配命令」永久死路——2026-12-16 活体实锤；提交路径已有对称补拉（composeForSubmit）
-    if (draft.startsWith("/") && sessionId !== null && cacheRef.current.data === null) {
+    // 词段触发（三次修订）下任意位置的 `/词段` 也要补拉——旧判据只认整稿 `/` 起手
+    if (activeSlashSegment(draft, caret) !== undefined && sessionId !== null && cacheRef.current.data === null) {
       void ensureCatalog();
     }
-  }, [draft, ensureCatalog, sessionId, ctx]);
+  }, [draft, caret, ensureCatalog, sessionId, ctx]);
 
   // 菜单态：draft 以 / 开头即候选开启（触发面 = 提交面，盲审 P1-6 收紧）；过滤大小写折叠
   // 匹配 name + description（commands.md §3）。action 过滤（无门面宿主不渲染，P2-5）。

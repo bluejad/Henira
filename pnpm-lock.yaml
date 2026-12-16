@@ -186,6 +186,9 @@ importers:
       '@henira/plugin-breaker':
         specifier: workspace:*
         version: link:../../plugins/breaker
+      '@henira/plugin-commands':
+        specifier: workspace:*
+        version: link:../../plugins/commands
       '@henira/plugin-compaction':
         specifier: workspace:*
         version: link:../../plugins/compaction

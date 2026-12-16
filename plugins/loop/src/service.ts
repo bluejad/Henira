@@ -586,6 +586,8 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             modelId: entry.modelId,
             reasoningEffort: entry.reasoningEffort,
             permissionMode: entry.permissionMode,
+            // 展示/模型面分离（整体审查 P1-3）：promote 与正常冲刷同款透传 modelText
+            ...(entry.modelText !== undefined ? { modelText: entry.modelText } : {}),
           });
           return true;
         },

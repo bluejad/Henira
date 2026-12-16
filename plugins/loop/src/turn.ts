@@ -152,6 +152,9 @@ export async function runTurnCore(
             turn,
             step,
             content: s.text,
+            // 展示/模型面分离（整体审查 P1-2）：插话进场与直跑同款——合成文本必须落账，
+            // 否则模型仍吃原文 `/deploy`（derive 优先 modelText）
+            ...(s.modelText !== undefined ? { modelText: s.modelText } : {}),
             // notice 条目带自己的来源词（M5 批 1：subagent-settled）；普通插话恒 steer
             source: s.kind === "notice" ? (s.source ?? "subagent-settled") : "steer",
             // notice 进场一律落 queueId（无论冲刷还是插话进场——对账键，subagent.md §12.3；

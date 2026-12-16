@@ -7325,6 +7325,25 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
     );
     await waitFor(() => expect(area.textContent).toBe("")); // 发送成功清空（同款行为）
   });
+
+  it("consumed（/compact 已受理）后发送态复位、输入面不被锁死（整体审查 P1-1）", async () => {
+    const { ctx, send } = childCtx();
+    const compactSubagent = vi.fn(async () => ({ state: "accepted" as const }));
+    // 旧宿主无此方法要另测；本用例给一个能受理的实现
+    (ctx.client as { compactSubagent?: unknown }).compactSubagent = compactSubagent;
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const area = await waitFor(() => areaOf(container));
+    await typeComposer(area, "/compact");
+    fireEvent.keyDown(area, { key: "Enter" });
+    await waitFor(() =>
+      expect(compactSubagent).toHaveBeenCalledWith("s-1", "child-1", undefined),
+    );
+    await waitFor(() => expect(area.textContent).toBe("")); // consumed 清草稿、不发送
+    // 关键断言：consumed 后 sending 必须复位——再敲普通文本 Enter 仍能提交
+    await typeComposer(area, "hello");
+    fireEvent.keyDown(area, { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalledWith("s-1", "child-1", "hello"));
+  });
 });
 
 describe("手动压缩经输入框提交（D-092）", () => {

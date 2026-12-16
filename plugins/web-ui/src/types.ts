@@ -86,6 +86,9 @@ export interface HeniraClientLike {
   commands?(sessionId: string): Promise<{
     commands: CommandInfo[];
     skills: SkillSummary[];
+    /** 直读兜底残表（commands.md §4 七次修订）：技能区待会话装配后补齐——客户端不得当
+     *  完整快照缓存死（command-face 下次 ensure 重拉） */
+    partial?: boolean;
   }>;
   /** 命令展开（可选，commands.md §4 展开通路）：未知 / action → 404（调用方按未命中当消息发）；
    *  旧宿主缺席 = prompt 命令提交按消息发 */
