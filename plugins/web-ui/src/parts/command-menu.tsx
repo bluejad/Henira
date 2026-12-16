@@ -3,6 +3,7 @@
 // 键盘路由在 composer.tsx 的 textarea onKeyDown。DOM 一律文本节点（React 默认转义，
 // commands.md §6——命令名/描述不进 dangerouslySetInnerHTML）。
 
+import { useEffect, useRef } from "react";
 import type React from "react";
 import type { CommandMenuItem, WebPartContext } from "../types.js";
 
@@ -14,6 +15,16 @@ export function CommandMenu(props: {
 }): React.ReactElement {
   const commands = props.items.filter((item) => item.kind === "command");
   const skills = props.items.filter((item) => item.kind === "skill");
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    // 键盘移动高亮 → 滚动跟随（commands.md §3.7）：技能区长列表高亮行落在折叠区不可见 =
+    // 「上下键不能选」体感；nearest 只把高亮行带进可见区，不动用户视口。
+    // jsdom 无 scrollIntoView——存在性守卫，测试环境静默跳过
+    const target = listRef.current?.querySelector(".is-highlighted") ?? null;
+    if (target !== null && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest" });
+    }
+  }, [props.highlight]);
   if (props.items.length === 0) {
     return (
       <div className="henira-command-menu" role="listbox" aria-label={props.ctx.t("commandMenu.label")}>
@@ -56,7 +67,12 @@ export function CommandMenu(props: {
     );
   };
   return (
-    <div className="henira-command-menu" role="listbox" aria-label={props.ctx.t("commandMenu.label")}>
+    <div
+      ref={listRef}
+      className="henira-command-menu"
+      role="listbox"
+      aria-label={props.ctx.t("commandMenu.label")}
+    >
       {commands.length > 0 ? (
         <div className="henira-command-menu-group">
           <p className="henira-command-menu-heading">{props.ctx.t("commandMenu.commands")}</p>

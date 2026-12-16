@@ -370,7 +370,9 @@ export function useComposerRuntime(
 
   // 菜单态：draft 以 / 开头即候选开启（触发面 = 提交面，盲审 P1-6 收紧）；过滤大小写折叠
   // 匹配 name + description（commands.md §3）。action 过滤（无门面宿主不渲染，P2-5）。
-  const actionFace = actionCommandFace(ctx);
+  // actionFace 身份必须稳定（useMemo）：内联调用每渲染新闭包 → menuItems memo 每渲染重算
+  // → 高亮重置 effect 每渲染触发 = 箭头键死锁在第 0 行（2026-12-16 活体实锚，§3.7）
+  const actionFace = useMemo(() => actionCommandFace(ctx), [ctx]);
   const menuItems = useMemo<CommandMenuItem[]>(() => {
     const data = commandCatalog;
     if (data === null) return [];
@@ -443,14 +445,13 @@ export function useComposerRuntime(
         const draft = ctx.t("commandMenu.skillDraft").replace("{name}", item.name);
         setDraftState(draft);
         ctx.updateUiState?.({ draft });
-      } else if (item.isAction === true) {
-        const face = actionFace(item.name);
-        if (face !== undefined) {
-          face();
-          setDraftState("");
-          ctx.updateUiState?.({ draft: "" });
-        }
-      } else {
+    } else if (item.isAction === true) {
+      // action 与 prompt 同口径回填 `/名 `（commands.md §3.7 修订：菜单选中不直发无例外——
+      // 原实现选中即执行 = Enter 落空直接开设置窗，2026-12-16 项目所有者实测拍板撤销）；
+      // 执行住提交路径单点：草稿完整名再按 Enter / 点发送 → submit 的 action 分支 face()
+      setDraftState(`/${item.name} `);
+      ctx.updateUiState?.({ draft: `/${item.name} ` });
+    } else {
         setDraftState(`/${item.name} `);
         ctx.updateUiState?.({ draft: `/${item.name} ` });
       }

@@ -6930,7 +6930,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     expect(area.value).toBe("请使用技能 `git-commit-helper` 处理以下任务：");
   });
 
-  it("选中 action 命令 → openSettings 立即执行不回填（判据 7 / §5）", async () => {
+  it("选中 action 命令 → 回填 `/plugin ` 不立即执行；完整名提交才执行（§3.7 修订）", async () => {
     const commands = vi.fn(async () => COMMAND_CATALOG);
     const openSettings = vi.fn();
     const { ctx } = commandCtx({ commands, openSettings });
@@ -6938,8 +6938,44 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await typeInto(areaOf(view.container), "/");
     await waitFor(() => expect(screen.getByText("/plugin")).not.toBeNull());
     fireEvent.mouseDown(screen.getByText("/plugin"));
-    expect(openSettings).toHaveBeenCalledWith("plugins");
+    expect(areaOf(view.container).value).toBe("/plugin "); // 选中不直发：统一回填
+    expect(openSettings).not.toHaveBeenCalled();
+    fireEvent.keyDown(areaOf(view.container), { key: "Enter" }); // 草稿完整名 → 提交路径单点执行
+    await waitFor(() => expect(openSettings).toHaveBeenCalledWith("plugins"));
     expect(areaOf(view.container).value).toBe("");
+  });
+
+  it("↑↓ 移动高亮且不被渲染重置（箭头死锁回归锁：actionFace memo 身份稳定，§3.7）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const openSettings = vi.fn();
+    const { ctx } = commandCtx({ commands, openSettings }); // 无门面 = action 行被过滤，/plugin 不在
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "/");
+    await waitFor(() => expect(screen.getByText("/plugin")).not.toBeNull());
+    const rows = () => [...view.container.querySelectorAll(".henira-command-menu-row")];
+    expect(rows()[0].classList.contains("is-highlighted")).toBe(true); // 初始第 0 行
+    fireEvent.keyDown(area, { key: "ArrowDown" });
+    await waitFor(() => expect(rows()[1].classList.contains("is-highlighted")).toBe(true));
+    fireEvent.keyDown(area, { key: "ArrowDown" });
+    await waitFor(() => expect(rows()[2].classList.contains("is-highlighted")).toBe(true));
+    fireEvent.keyDown(area, { key: "ArrowUp" });
+    await waitFor(() => expect(rows()[1].classList.contains("is-highlighted")).toBe(true));
+  });
+
+  it("↓ 到 deploy 后 Enter → 回填 `/deploy `（所有者实测口径：选中填回输入框）", async () => {
+    const commands = vi.fn(async () => COMMAND_CATALOG);
+    const openSettings = vi.fn();
+    const expandCommand = vi.fn();
+    const { ctx } = commandCtx({ commands, openSettings, expandCommand });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    await typeInto(area, "/");
+    await waitFor(() => expect(screen.getByText("/plugin")).not.toBeNull());
+    fireEvent.keyDown(area, { key: "ArrowDown" }); // 0 → 1 = /deploy
+    fireEvent.keyDown(area, { key: "Enter" });
+    expect(area.value).toBe("/deploy ");
+    expect(expandCommand).not.toHaveBeenCalled();
   });
 
   it("提交 prompt 命令 → REST expand → 展开文本直发，草稿清空（判据 6）", async () => {

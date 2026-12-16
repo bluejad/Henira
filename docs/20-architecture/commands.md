@@ -54,10 +54,11 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 3. **键盘**：↑↓ / Ctrl+N·P 移动高亮（跨区连续）；Enter 选中；Esc / 点外部关闭（草稿不动）；Tab 补全名。
 4. **选中行为**（回填 = **以完整词替换整草稿**——草稿 `/par` 选中 deploy → 草稿变 `/deploy `；盲审 P1-6 补通用口径）：
    - prompt 命令 → 回填 `/名 + 空格`（argumentHint 显示在菜单行 detail，不进文本）；
-   - action 命令（`/plugin`）→ **立即执行**（回车即动作，无文本回填；菜单行标「回车执行」）；
+   - action 命令（`/plugin`）→ **回填 `/名 + 空格`**（与 prompt 同口径——「菜单选中不直发」无例外，修订见下）；执行走提交路径：草稿为完整名时再按 Enter / 点发送 → 动作执行（§3 提交 action 分支）；菜单行标「动作」；
    - 技能 → 回填提示句「请使用技能 `<名>` 处理以下任务：」（发送后模型经目录 + skill 工具走激活正道——菜单不直接调工具，保持「模型侧激活」单一通路）。
-5. **鼠标**：点击条目 = 选中该行（prompt 回填 / action 执行 / 技能回填句——与键盘 Enter 的「完整名提交」细化相独立，盲审整体审查 P3-6 措辞对齐实现）。
+5. **鼠标**：点击条目 = 选中该行（prompt 回填 / action 回填 / 技能回填句——与键盘 Enter 的「完整名提交」细化相独立，盲审整体审查 P3-6 措辞对齐实现）。
 6. **Enter 语义细化（真浏览器活体实锚）**：草稿已是**完整命令名**（裸名或带参）→ Enter 走提交（prompt 展开直发 / action 立即执行——[dsh] argued-enter 与 D-092 `/compact` 同款）；草稿为**部分名**（如 `/dep`）→ Enter = 选中高亮行回填补全。
+7. **面板几何与键盘选中（2026-12-16 项目所有者实测拍板的批后修订，D-102 action 例外撤销）**：菜单面板与输入框**同宽**（左右缘对齐 textarea 盒）；高亮行必须**肉眼可辨**（选中底色强于 hover），长列表键盘移动高亮时**滚动跟随**（scrollIntoView nearest）；action 原定「选中即执行」撤销——项目所有者实测「上下键选择后 Enter 应把 `/xxxx` 填回输入框」，统一回填，执行收敛到提交路径单点。修订原委：箭头键自落码起失效（actionFace 每渲染新身份 → menuItems memo 每渲染重算 → 高亮每渲染重置到第 0 行），e2e 未覆盖箭头路径故全绿假象。
 
 **提交（点发送 / Enter 无菜单在开或草稿为完整命令名）**：与消息同一个提交函数（D-092 模式延伸）——草稿首词匹配 `/^\/([^\s]+)(?:\s+([\s\S]*))?$/`（args trim）：
 1. `/compact` 特判**先于**命令表（现状保持，D-092——它是 client.compact 专用调用不是文本展开，登记 §8⑥）。
@@ -95,7 +96,7 @@ interface CommandService {
 
 - 注册：plugin-commands 代码内置 `CommandInfo { name: "plugin", kind: "action", description: 打开插件管理, source: "builtin" }`。
 - 执行映射：**web-ui 内 name→门面硬表**（v1 仅 `plugin → host.openSettings("plugins")`，types.ts :479 / :532——跨包约定住 web-ui，将来 action 插件贡献（§8②）扩展时升级为协议面）；其他宿主无 openSettings 门面 → 该 action 命令在菜单与查表两处过滤不渲染；直敲 `/plugin` 而无门面 → 按未命中当消息发（盲审 P2-5）。
-- 菜单行带「回车执行」标记；发送路径首词 `/plugin` 同样立即执行（两条路同一动作）。
+- 菜单行带「动作」标记；执行住提交路径单点：草稿完整名 `/plugin` + Enter / 点发送 → 动作执行（菜单选中只回填，§3.4/§3.7）。
 
 ## §6 安全口径
 
@@ -129,7 +130,7 @@ interface CommandService {
 4. REST：`GET .../commands` 返回 commands + skills 两区；未装配会话回空表；子代理会话（header.subagent）回空表；`POST .../expand` 未知 / action → 404（测试）。
 5. 菜单：`/` 起手弹出、前缀大小写折叠过滤（名 + description）、↑↓/Enter/Esc/Tab 键盘、两区呈现、空区不渲染、**真浏览器 e2e + 截图**（凡交付界面的里程碑必须有真浏览器 e2e + 截图留档——长效规矩）。
 6. 提交语义：prompt 命令 REST expand → 展开文本直发（`client.prompt` 收展开文本，草稿清空；发送失败恢复原始命令草稿）；action 立即执行不发送（`openSettings("plugins")`）；`/compact` 特判先于命令表；正文 `/xxx` 不是命令照常发；忙时 prompt 同消息排队（测试）。
-7. 菜单选中：prompt 回填 `/名 + 空格`（整草稿替换）、action 立即执行、技能回填提示句（测试）。
+7. 菜单选中：prompt / action 回填 `/名 + 空格`（整草稿替换）、技能回填提示句；action 执行只走提交路径（完整名 + Enter / 点发送）；↑↓ 移动高亮且高亮可辨、面板与输入框同宽（§3.7 修订，测试）。
 8. 子 harness：plugin-commands 自查 `header.subagent` → list 空表（测试；§4 机制——服务件自查，无宿主特例）。
 9. mock 包冒烟（M6 判据）：mock 插件包带 `commands/` 槽 → 装配 → REST 可见 → 展开直发全链（测试 + 活体）。
 10. 拉取失败降级：fetch 失败 → 菜单两区缺席、显示「无匹配命令」，提交按未命中当消息发（盲审 P2-3 转正，测试）。

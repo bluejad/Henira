@@ -8,7 +8,9 @@
 
 .henira-command-menu {
   position: absolute;
-  inset-inline: 16px;
+  /* 与输入框同宽（commands.md §3.7）：锚在 composer 包装层 = 卡外盒，
+   * 内缩 = 卡边框 1px + 卡 padding（--henira-space-3）= textarea 盒左右缘 */
+  inset-inline: calc(1px + var(--henira-space-3));
   bottom: calc(100% + 8px);
   z-index: 30;
   max-height: 320px;
@@ -47,9 +49,17 @@
   color: var(--henira-fg);
 }
 
-.henira-app .henira-command-menu-row.is-highlighted,
 .henira-app .henira-command-menu-row:hover {
   background: color-mix(in srgb, var(--henira-fg) 6%, transparent);
+}
+
+.henira-app .henira-command-menu-row.is-highlighted {
+  /* 选中强于 hover：肉眼可辨（§3.7——原 6% 和 hover 同款 = 「上下键没反应」体感） */
+  background: color-mix(in srgb, var(--henira-fg) 12%, transparent);
+}
+
+.henira-app .henira-command-menu-row.is-highlighted:hover {
+  background: color-mix(in srgb, var(--henira-fg) 12%, transparent);
 }
 
 .henira-app .henira-command-menu-name {
