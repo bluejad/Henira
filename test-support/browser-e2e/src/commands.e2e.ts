@@ -111,10 +111,11 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
   }
 });
 
-// fixme（50-open ②余项，2026-12-16 e2e 立案）：中段词段触发在真浏览器不开菜单
-// （fill/insertText/type 三种输入光标均在尾仍不弹——jsdom 直喂 caret 的锁全绿 =
-// 假绿实锤）。排查面 = ComposerInput onText 的 caret 派发链 / selectionchange 监听。
-// 修复后去 fixme 转正式用例（断言已备好）。
+// fixme（e2e 环境缺口，非产物缺陷——2026-12-16 所有者活体验证中段词段触发与展开全部
+// 正常）：合成键盘打不出「真人 CJK 输入 + 光标移动」路径——fill/insertText/type(+delay)
+// 三种合成输入菜单均不弹（疑与合成输入在 contenteditable 装饰层的光标/组合语义差异有
+// 关）；jsdom 锁（activeSlashSegment 直喂 caret）全绿。断言已备好，待找到能复现真人输
+// 入的合成方式后去 fixme 转正。
 test.fixme("inline slash segment mid-text: menu opens, expands in place, faces split (criteria 5/6)", async ({
   page,
 }) => {
@@ -132,7 +133,7 @@ test.fixme("inline slash segment mid-text: menu opens, expands in place, faces s
     // 词段触发（三次修订）：命令不在草稿开头也弹菜单——insertText 逐字入（fill 后光标
     // 不在词段尾，词段探测依光标——活体差异）
     await area.click();
-    await page.keyboard.type("帮我 /deploy staging");
+    await page.keyboard.type("帮我 /deploy staging", { delay: 120 });
     await expect(page.locator(MENU)).toBeVisible();
     await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
     await area.press("Enter"); // 完整名+参数 = 放行提交
