@@ -112,7 +112,7 @@ absent / `''` / `'*'` = 全匹配；纯 `[A-Za-z0-9_|]+` = 竖线枚举精确匹
 
 **与同缝其他监听者的交互（kernel 语义为准）**：
 
-- **waterfall 缝（pre-execute / post-execute / pre-step）**：kernel 语义 = 「不调 `next()` 直接返回 = 否决下游，返回值成为最终结果」（kernel/src/events.ts:93 钉子④）。读者件映射：折叠 **deny / ask → 返回折叠结果、不调 `next()`**（下游监听者不见被拦调用——dsh 桥 deny/ask 不调 next 同构，CC-i:247-253）；**无表态 → `await next()` 原值透传**。后果登记 §9⑭：钩子拦截的调用**不达下游监听者**（含 breaker 的 pre-execute 观测——被钩子拦掉的调用不计入熔断观测，与 dsh 同构）。
+- **waterfall 缝（pre-execute / post-execute / pre-step）**：kernel 语义 = 「不调 `next()` 直接返回 = 否决下游，返回值成为最终结果」（kernel/src/events.ts:93 钉子④）。读者件映射：折叠 **deny / ask → 返回折叠结果、不调 `next()`**（下游监听者不见被拦调用——dsh 桥 deny/ask 不调 next 同构，CC-i:247-253）；**无表态 → `await next()` 原值透传**。后果登记 §9⑭（装配序事实修正，自审 2026-12-17）：preset 中 breaker 先于 hooks 注册（preset.ts:36 vs :65）——**pre-execute 链序 = breaker → hooks**：breaker 先观测、钩子后表态，钩子拦截的调用**已计入熔断观测**（v1.1 原句「不计入」作废）；钩子 deny 短路的是 hooks 之后的下游（当前装配无）。
 - **bail 缝（turn-stopping）**：kernel 语义 = 首个 Veto 获胜即短路剩余（kernel/src/events.ts:101-108）。监听次序 = 装配序——**熔断否决时 Stop 钩子不执行**（钩子不能推翻熔断，熔断是死循环兜底）；hooks 只在无前置 Veto 时表态。登记 §9⑭。
 
 ### 4.2 PreToolUse → `tools/pre-execute`
@@ -144,13 +144,13 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 `hook/invoked` / `hook/result` 加入 session 事件词表（**log-only，非 surface 事件**——dsh HP-types.ts:8-41 同构；session 包校验器随批实现，D-051）：
 
 - `hook/invoked { turn, point, handlerId, matcher? }`（**无 dsh 的 `dialect` 字段**——v1 单方言，词表偏离登记 §9⑮；方言位由 §0 预留，重开多方言时回填）
-- `hook/result { turn, point, handlerId, decision, exitCode?, stderrSummary?, durationMs }`——decision = 解析决策 ?? (`continue:false` ? `"stop"` : `"pass"`)；stderrSummary trimmed、500 字符封顶加省略号（dsh HP-events.ts:53-68）；durationMs 墙钟。
+- `hook/result { turn, point, handlerId, decision, exitCode?, stderrSummary?, durationMs }`——decision 记**解析原值七值**（approve / allow / block / deny / ask / stop / pass；解析决策 ?? (`continue:false` ? `"stop"` : `"pass"`)——折叠 deny 在缝决策层完成，落账不改名，dsh HP-events.ts:99 同构）；stderrSummary trimmed、500 字符封顶加省略号（dsh HP-events.ts:53-68）；durationMs 墙钟。
 - 配对键 `handlerId`；**回合内才落账**（session/created、subagent 两 emit 点不落）；投影缺省不渲染（与审批痕迹不同流纪律——对话流零痕迹；投影现状已忽略未知 log 事件，projection.ts:594-598，无需动投影/REST/sdk）。
 - `turn` 来源：tools 两缝与 turn-stopping 的载荷现无 turn——随 interfaces 定稿给 `GateVerdict` / `PostExecuteValue` / `TurnStoppingValue` 增补可选 `turn`（与 §13.8 signal 同一增补批；dsh 经 `lastTurn(ctx, exec.agent)`，CC-i:248-249）。
 
 ## §6 生命周期与资源
 
-- **detached 跟踪**：三条 emit 缝（session/created、subagent ×2）的钩子跑全链（运行 + 续体）注册进读者件内 DetachedRuns 同构物；dispose 时 abort signal（杀进程不等满超时）+ 逐波 `allSettled` 排空到观测为空（dsh HP-detached.ts:43-61 逐行同构）。
+- **detached 跟踪**：三条 emit 缝（session/created、subagent ×2）的钩子跑全链（运行 + 续体）注册进读者件内 DetachedRuns 同构物；dispose 时 abort signal（杀进程不等满超时）+ 逐波 `allSettled` 排空到观测为空（dsh HP-detached.ts:43-61 逐行同构）。**与 dsh 的一处内核差**：本仓 kernel unwind 同步撤销 disposer、不 await 异步收尾（harness.ts:168 `d()` 无 await；dsh 的 cordis 会 await）——drain 收尾 fire-and-forget，杀灭由 abort 同步触发、taskkill 毫秒级落地（测试以 vi.waitFor 等进程死透，hooks.test detached 用例）。
 - **进程治理**：全部钩子经 shell 服务执行机器（进程组取消 / 超时——treeKill Windows taskkill /T /F，plugins/shell/src/exec.ts:48-57）；`runHook` 永不抛——坏钩子拖不垮回合（fail-open + 非阻断错误）。env 继承现状见 §3.2 / §9⑱。
 - **装配期**：装载即按缝型注册监听器（`onWaterfall` ×3 / `onBail` ×1 / `on` ×3——对位表 §1）；读者件停用 = 监听器随 effect 卸载（kernel 注册撤销幂等，kernel/src/events.ts:47-55）。
 
@@ -182,7 +182,7 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 11. **async / http / prompt / agent 钩子类型不设**（dsh 两桥都只跑 command；CC 后台注册表复杂度不进口）——重开条件：长时守卫真需求。
 12. **Stop 续跑机制**：本仓 bail `Veto.resume` 内联续跑（breaker 同机，turn.ts:198-210）vs dsh `agent.steer`——机制名不同、同回合续跑语义等价；`updatedInput` / `systemMessage` / `continue:false` 记录不兑现（dsh 上游 TODO 同步；改写 + 权限重判整套 = [zcode] 独有，挂账 §10.5⑧）。
 13. **诊断加严**：白名单外事件跳过+告警、matcher 配置丢弃+告警（dsh 两处均静默——CC-c:86-88 不遍历、:109-111 置 undefined）——装配诊断面要真话。
-14. **多监听者语义**：waterfall deny/ask 短路下游（kernel 钉子④ + dsh 同构）——被钩子拦掉的调用不达 breaker 观测；bail 首个 Veto 获胜——熔断否决时 Stop 钩子不执行。
+14. **多监听者语义**：waterfall deny/ask 短路下游（kernel 钉子④ + dsh 同构）——装配序 breaker → hooks，钩子拦截的调用已计入 breaker 观测（v1.1 误写「不计入」，自审修正）；bail 首个 Veto 获胜——熔断否决时 Stop 钩子不执行（熔断优先于钩子）。
 15. **`hook/invoked` 无 `dialect` 字段**（v1 单方言；多方言时随方言批补）。
 16. **装载通路**：config-loader 扫 + 读者件 inject 馈送（mcp 同款）——同族 skills/commands 是读者件自扫，差异理由 = D-030 明示需要装载期解析进管理面（§2）。
 17. **`hook/invoked` matcher 缺省省略**（与 dsh 同：absent 不落字段）。

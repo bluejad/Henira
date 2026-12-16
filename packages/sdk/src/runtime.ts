@@ -40,6 +40,7 @@ import { fsPlugin } from "@henira/plugin-fs";
 import { fsSearchPlugin } from "@henira/plugin-fs-search";
 import { fsToolsPlugin } from "@henira/plugin-fs-tools";
 import { bannerOf, goalPlugin } from "@henira/plugin-goal";
+import { hooksPlugin } from "@henira/plugin-hooks";
 import { llmPlugin } from "@henira/plugin-llm";
 import { loopPlugin } from "@henira/plugin-loop";
 import { mcpPlugin } from "@henira/plugin-mcp";
@@ -78,6 +79,7 @@ import {
   type GoalEditPatch,
   GoalError,
   type GoalService,
+  type HookFeed,
   type InteractionAnswer,
   type InteractionRequest,
   type InteractionService,
@@ -198,6 +200,8 @@ function builtinDefinition(
     dataDir?: string;
     onAppend: (event: SessionEvent) => void;
     mcpServers: import("@henira/protocol").McpServerSpec[];
+    /** hooks 馈送（plugin-hooks 工厂入参；command 原文——读者件装配期做模板替换） */
+    hookFeeds: HookFeed[];
     /** 子 harness 形态（M5 批 1，subagent.md §7.1） */
     child?: {
       registerAllow: readonly string[];
@@ -270,6 +274,16 @@ function builtinDefinition(
           servers: ctx.mcpServers,
           spawnEnv: scrubSpawnEnv(),
           warn: (message) => console.warn(`[sdk] MCP：${message}`),
+        })
+      );
+    case "plugin-hooks":
+      // 钩子读者件（hooks.md v1.2）：与 server 同构——spawnEnv = mcp 同款父环境清洗面
+      return (
+        entry.definition ??
+        hooksPlugin({
+          hooks: ctx.hookFeeds,
+          spawnEnv: scrubSpawnEnv(),
+          warn: (message) => console.warn(`[sdk] 钩子：${message}`),
         })
       );
     case "plugin-subagent": {
@@ -610,6 +624,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     onAppend: (event: SessionEvent) => void;
     /** 已确认且凭据已展开的 MCP server 声明（plugin-mcp 工厂入参；D-064） */
     mcpServers: import("@henira/protocol").McpServerSpec[];
+    /** hooks 馈送（plugin-hooks 工厂入参；command 原文——读者件装配期做模板替换） */
+    hookFeeds: HookFeed[];
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
     /** 子 harness 形态（M5 批 1，subagent.md §7.1）：永不问 + 注册白名单 + 无 interaction；
@@ -707,6 +723,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     id: string;
     cwd: string;
     directory: string;
+    /** session/created 源（hooks 批 2026-12-17）：create=startup / fork（含子代理）=fork */
+    source: "startup" | "resume" | "fork";
     child?: {
       parentSession: string;
       parentToolCallId: string;
@@ -762,6 +780,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       directory,
       onAppend,
       mcpServers,
+      hookFeeds: preparedNow.hooks,
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
       ...(child !== undefined
         ? {
@@ -954,6 +973,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     } catch {
       // 缺席 / 失败不影响挂载
     }
+    // session/created（hooks 批 2026-12-17，interfaces hooks 段）：会话开启 emit 缝——
+    // 无扩展点等待（detached 语义归读者件）；SessionStart 生态钩子在此触发，不落 hook/* 账
+    session.ctx.events.emit("session/created", { sessionId: id, source: input.source });
     sessions.set(id, session);
     await dirs.upsert(cwd, id); // 带目录建会话 = 自动登记（与 server 同一语义）
     const title = deriveSessionTitle(projection.rows); // R202/D-085：快照帧与 snapshot() 同源派生
@@ -1043,6 +1065,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
               id: input.runId,
               cwd: input.cwd,
               directory,
+              source: "fork",
               child: {
                 parentSession: parent.id,
                 parentToolCallId: input.parentToolCallId,
@@ -1211,7 +1234,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       const id = `s-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
       const directory = path.join(dataDir, "projects", projectKey(cwd), "sessions", id);
       await fs.mkdir(directory, { recursive: true });
-      const session = await mountRuntimeSession({ id, cwd, directory });
+      const session = await mountRuntimeSession({ id, cwd, directory, source: "startup" });
       return { ...session.summary };
     },
 
@@ -1333,7 +1356,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       const childCwd = store.header.cwd;
       const childDirectory = store.directory;
       await store.close(); // 子锁释放后交共享装配（与新建同所有权——先 close 再 mount）
-      await mountRuntimeSession({ id: childId, cwd: childCwd, directory: childDirectory });
+      await mountRuntimeSession({
+        id: childId,
+        cwd: childCwd,
+        directory: childDirectory,
+        source: "fork",
+      });
       return childId;
     },
 

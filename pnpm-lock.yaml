@@ -204,6 +204,9 @@ importers:
       '@henira/plugin-goal':
         specifier: workspace:*
         version: link:../../plugins/goal
+      '@henira/plugin-hooks':
+        specifier: workspace:*
+        version: link:../../plugins/hooks
       '@henira/plugin-llm':
         specifier: workspace:*
         version: link:../../plugins/llm

@@ -528,8 +528,10 @@ const schemas: Record<string, z.ZodType> = {
   // 钩子运行审计对（hooks.md §5 / dsh HP-events.ts 同构）：plugin-hooks 写入方带
   // ignorable: true（log-only 非 surface——对话流零痕迹）；session 包注册为基础事件
   // （I-11 同款——停用 plugin-hooks 后带 hook/* 事件的账本照常打开）。成对键 handlerId；
-  // 回合内才落账（SessionStart / Subagent 三个 emit 点在回合外，不落）。decision 缺省
-  // 推导由写入方完成（解析决策 ?? (continue:false ? "stop" : "pass")，dsh HP-events.ts:99）。
+  // 回合内才落账（SessionStart / Subagent 三个 emit 点在回合外，不落）。decision 记
+  // **解析原值**（七值全收——approve/block 来自顶层 decision、allow/deny/ask 来自
+  // permissionDecision、stop/pass 为缺省推导；dsh HP-events.ts:99 同构：折叠 deny 在
+  // 缝决策层完成，此处不改名）。
   "hook/invoked": z.object({
     turn: z.string().min(1),
     point: z.string().min(1),
@@ -540,7 +542,7 @@ const schemas: Record<string, z.ZodType> = {
     turn: z.string().min(1),
     point: z.string().min(1),
     handlerId: z.string().min(1),
-    decision: z.enum(["allow", "ask", "deny", "stop", "pass"]),
+    decision: z.enum(["approve", "allow", "block", "deny", "ask", "stop", "pass"]),
     exitCode: z.number().int().optional(),
     stderrSummary: z.string().min(1).max(501).optional(), // 500 字符 + 省略号（dsh HP-events.ts:64-68）
     durationMs: z.number().nonnegative(),

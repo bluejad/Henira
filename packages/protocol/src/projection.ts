@@ -84,7 +84,10 @@ export class Projection {
           // 只进模型历史，不产用户气泡（同 subagent-settled 姿态）
           source === "subagent-state" ||
           source === "subagent-guidance" ||
-          source === "subagent-agents"
+          source === "subagent-agents" ||
+          // 钩子 SessionStart 注入（hooks 批 2026-12-17）：进模型历史不产行——
+          // 每次挂载注入会反复出现，用户气泡会成幻影（hooks.md §4.6）
+          source === "hooks:SessionStart"
         ) {
           return [];
         }

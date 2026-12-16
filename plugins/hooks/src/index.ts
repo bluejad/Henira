@@ -276,8 +276,9 @@ export function hooksPlugin(options: HooksPluginOptions): ServiceDefinition {
             { signal: detached.signal },
           );
           if (merged.additionalContext.length === 0) return;
-          // 注入会话开场：追加式 user/message + source（session.md §2.2 注——投影白名单外
-          // 不产行、只进模型历史；turn "spawn" 与子代理 preamble 同款先例）
+          // 注入会话开场：追加式 user/message + source（**不带 ignorable**——要进派生
+          // 表面模型才看得见；投影侧按 source 排除不产行，projection.ts hooks 批 2026-12-17）。
+          // turn "spawn" 与子代理 preamble 同款先例
           await session.append({
             type: "user/message",
             data: {
@@ -286,7 +287,6 @@ export function hooksPlugin(options: HooksPluginOptions): ServiceDefinition {
               content: merged.additionalContext.join("\n\n"),
               source: "hooks:SessionStart",
             },
-            ignorable: true,
           });
         })();
         detached.track(

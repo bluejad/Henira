@@ -284,6 +284,7 @@ interface GateVerdict {
   reason?: string;
   turn?: string;        // 管线从 ToolContext 填（hooks 落账 turn——hooks 批 2026-12-17 增补）
   signal?: AbortSignal; // 管线从 ToolContext.signal 填（钩子进程随回合取消——hooks 批增补）
+  callId?: string;      // 本次调用 id（hooks payload `tool_use_id` 来源——hooks 批增补）
 }
 function mergeGateVerdict(
   prev: GateVerdict,
@@ -296,6 +297,7 @@ interface PostExecuteValue {
   outcome: ToolOutcome;
   turn?: string;        // 同 GateVerdict（hooks 批增补）
   signal?: AbortSignal; // 同 GateVerdict（hooks 批增补）
+  callId?: string;      // 同 GateVerdict（hooks 批增补）
 }
 
 type Decision = "allowed-once" | "rejected" | "cancelled" | "unavailable";
@@ -1971,7 +1973,7 @@ interface HookConfig {
 ```
 
 - **七缝接线（缝型 × 注册 API 严格对位——kernel 按模式过滤，错位永不调用且无报错，kernel/src/events.ts:38,58-63）**：
-  - PreToolUse → `tools/pre-execute`（`onWaterfall`）：折叠 deny→`GateVerdict{deny}` **不调 next()**（下游不见被拦调用，含 breaker 观测）；ask→`{ask}` 同短路（pipeline `floor:"ask"` 抬审批下限；**full 回合内 ask 不拦、deny 照拦**，approval service.ts:181,:201-202）；none→`next()` 透传。
+  - PreToolUse → `tools/pre-execute`（`onWaterfall`）：折叠 deny→`GateVerdict{deny}` **不调 next()**（下游不见被拦调用；装配序 breaker → hooks——breaker 先观测、钩子拦截的调用已计入熔断观测）；ask→`{ask}` 同短路（pipeline `floor:"ask"` 抬审批下限；**full 回合内 ask 不拦、deny 照拦**，approval service.ts:181,:201-202）；none→`next()` 透传。
   - UserPromptSubmit → `loop/pre-step`（`onWaterfall`）：触发 = 本步派生历史末条为进站 user 行（prompt = 该行文本；工具轮后续步跳过）；deny→`PreStepValue.reject` 置位 + 短路（零模型请求收口 `turn/end{blocked}`）；context 注入进站步。
   - PostToolUse → `tools/post-execute`（`onWaterfall`）：deny→`outcome` 替换为错误结果（`reason ?? "blocked by PostToolUse hook"`）+ 短路；context 并入结果。
   - Stop → `loop/turn-stopping`（`onBail`）：deny→`Veto{by:"plugin-hooks", reason, resume:{prompt}}`——与 breaker 同机同回合内联续跑（turn.ts:198-210）；熔断先否决时 Stop 钩子不执行。

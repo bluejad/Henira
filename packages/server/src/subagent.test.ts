@@ -1011,7 +1011,11 @@ describe("subagent server integration（M5 批 1）", () => {
       const runId = (await listSubagents(base, id))[0]?.childSessionId as string;
 
       // ── 态 1：在订 childEntry 命中 ──────────────────────────────
-      // 在订确认：子会话快照经 childEntry 可读（REST 子会话活态源）
+      // 在订确认：子会话快照经 childEntry 可读（REST 子会话活态源）。
+      // 并行满载下 mount 滞后于 start 投影——先等 childEntry 在订再断言快照（K 景同款加固）
+      await vi.waitFor(() => {
+        expect(server.registry.childEntry(runId)).toBeDefined();
+      });
       const snapRes = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/snapshot`);
       expect(snapRes.status).toBe(200);
       expect(server.registry.childEntry(runId)).toBeDefined();

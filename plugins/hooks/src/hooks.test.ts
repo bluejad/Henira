@@ -340,4 +340,67 @@ describe("plugin-hooks 七缝接线（真实 spawn）", () => {
       delete process.env.HENIRA_HOOKS_TEST_MARKER;
     }
   });
+
+  it("detached：dispose 杀仍在跑的 SessionStart 钩子进程 + drain 排空（§11.9，dsh bridge.spec process.kill 同构）", {
+    timeout: 20_000,
+  }, async () => {
+    const cwd = await fsp.mkdtemp(path.join(tmpdir(), "henira-hooks-test-"));
+    const fakeSession = {
+      header: () => ({ id: "s-hooks" }),
+      directory: cwd,
+      append: async (input: SessionEventInput) => ({ seq: 1 }) as never,
+    } as unknown as SessionService;
+    const fakeConfig = { cwd, get: async () => undefined };
+    const spawnEnv = Object.fromEntries(
+      Object.entries(process.env).filter(
+        (entry): entry is [string, string] =>
+          entry[1] !== undefined && !entry[0].startsWith("HENIRA_"),
+      ),
+    );
+    const harness = createHarness()
+      .use({ name: "session", start: () => fakeSession } as ServiceDefinition)
+      .use({ name: "config", start: () => fakeConfig } as ServiceDefinition)
+      .use(shellPlugin())
+      .use(
+        hooksPlugin({
+          hooks: [
+            {
+              pluginId: "p1",
+              pluginRoot: "/plugins/p1/1.0",
+              hooks: [
+                {
+                  event: "SessionStart",
+                  type: "shell",
+                  command: `node -e "require('node:fs').writeFileSync('pid.txt', String(process.pid)); setTimeout(()=>{}, 60000)"`,
+                },
+              ],
+            },
+          ],
+          spawnEnv,
+          warn: () => {},
+        }),
+      );
+    await harness.start();
+    const ctx = asHeniraContext(harness.context);
+    ctx.events.emit("session/created", { sessionId: "s-hooks", source: "startup" });
+    const pidPath = path.join(cwd, "pid.txt");
+    await vi.waitFor(
+      async () => {
+        await fsp.access(pidPath); // 进程写出 pid 文件 = 已启动
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+    const pid = Number(await fsp.readFile(pidPath, "utf8"));
+    expect(() => process.kill(pid, 0)).not.toThrow(); // 钩子进程在跑（60s 长驻）
+    // dispose → detached drain：abort 同步触发杀树；kernel unwind 不 await 异步
+    // disposer——taskkill 落地有毫秒级延迟，轮询等进程死透（§11.9；dsh bridge.spec
+    // process.kill 同构，dsh 的 cordis 会 await disposer 而本仓 kernel 语义为同步撤销）
+    await harness.dispose();
+    await vi.waitFor(
+      () => {
+        expect(() => process.kill(pid, 0)).toThrow();
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+  });
 });
