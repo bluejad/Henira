@@ -25,14 +25,14 @@ frontmatter `description` 必填非空 ≤1024；stem kebab-case；正文非空�
 | --- | --- | --- |
 | discovery.ts | 用户级插件包 commands/ 根落位 / 校验矩阵 / 同名消解（大小写折叠、包 id 字典序） | commands.md §1–§2 |
 | service.ts | CommandsRegistry（builtin `/plugin` + 装配期单次扫描缓存 + list/expand） | commands.md §4–§5 |
-| index.ts | 装配：占 commands 槽；**子代理会话（header.subagent）恒空表**（服务件自查，commands.md §4） | commands.md §4 |
+| index.ts | 装配：占 commands 槽；**与会话身份无关**（2026-12-16 七次修订：原「header.subagent 自查恒空表」废止——前提被续聊输入面推翻，子会话与主问同表同链，commands.md §4） | commands.md §4 |
 
 ## 测试 ↔ 判据
 
 | 测试 | 锁什么 |
 | --- | --- |
 | discovery.test.ts | 校验矩阵逐条跳过 + 告警 / 同名包 id 字典序消解 + 告警 / 版本目录取最高 / expand 多处替换 + trim + 空 args + 未知 undefined / builtin 压制同名 + 告警 / list 序（判据 1–3） |
-| plugin.test.ts | 主会话 list（builtin 先 + 包命令 + argumentHint 透传）/ expand 命中 / 子代理恒空表（判据 8）/ 坏根永不 reject |
+| plugin.test.ts | 主会话 list（builtin 先 + 包命令 + argumentHint 透传）/ expand 命中 / 子会话与主问同表——无 session 依赖照常给表（判据 8，七次修订）/ 坏根永不 reject |
 | server server.test.ts | `/api/plugins` 计数与 id 清单 / `GET .../commands` 两区 / `POST .../expand` 命中与 404（未知 + action）（判据 4 / 9 mock 冒烟） |
 | web-ui parts.test.tsx | 菜单两区 + 前缀过滤 / 选中回填三态（prompt 回填、action 执行、技能提示句）/ 提交展开直发 + 失败恢复原始草稿 / `/compact` 特判先于命令表 / 旧宿主与无门面降级 / 拉取失败兜底（判据 5–7 / 10 / 11） |
 

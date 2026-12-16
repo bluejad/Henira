@@ -12,6 +12,7 @@ import {
   scanUiAssets,
 } from "@henira/config-loader";
 import { sessionAllowance } from "@henira/plugin-approval";
+import { commandsPlugin } from "@henira/plugin-commands";
 import type { CommandInfo, CommandService } from "@henira/protocol";
 import {
   browseDirectories,
@@ -388,14 +389,36 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   // ── 命令面（commands.md §4，D-102）────────────────────────────────
+  // 用户级命令读者直读兜底（commands.md §4 七次修订 / interfaces #35）：键解析全不中
+  // （顶层与父会话都未挂载的已结算子会话 / 磁盘历史会话）时直读用户级插件包目录——表与
+  // 装配件同源同真（同一读者同一根），零装配成本（P1-1 口径不破）。技能区 cwd 相关，
+  // 直读路缺席（挂载后客户端重拉补齐——P2-2 不缓存空表同口径）。
+  let standaloneCommands: CommandService | undefined;
+  const standaloneCommandsReader = async (): Promise<CommandService | undefined> => {
+    if (standaloneCommands !== undefined) return standaloneCommands;
+    try {
+      const definition = commandsPlugin({ heniraHome: deps.dataDir });
+      // 官方件 start() 零参（七次修订后无 inject——命令源与会话无关），直起即得读者
+      standaloneCommands = await (definition.start as () => Promise<CommandService>)();
+    } catch {
+      return undefined; // plugin-commands 包缺席：命令区缺席（降级口径同缺件）
+    }
+    return standaloneCommands;
+  };
+
   // GET 命令 + 技能两区一次给齐（菜单数据源，composer 预拉缓存）。**只读在册会话，
   // 不触发装配**（盲审 P1-1：requireEntry 会 attach 整机——历史会话浏览零装配成本口径，
   // session-registry attach 注释同款）；未装配 → 空表（挂载后客户端重拉）。
   // 缺 plugin-commands 件 = commands 区缺席（skills 照常）——客户端按区降级。
   app.get("/api/sessions/:id/commands", async (c) => {
     const id = c.req.param("id");
-    const entry = deps.registry.get(id);
-    if (entry === undefined) return c.json({ commands: [], skills: [] });
+    // 键解析含子会话（commands.md §4 七次修订 / interfaces #35）：顶层在册 → 子会话在订 →
+    // 已结算子会话回落父装配；全不中 → 用户级读者直读（表同源零装配）。不触发装配（P1-1 不变）
+    const entry = await deps.registry.entryForCommands(id);
+    if (entry === undefined) {
+      const reader = await standaloneCommandsReader();
+      return c.json({ commands: reader?.list() ?? [], skills: [] });
+    }
     let commands: CommandInfo[] = [];
     try {
       commands = entry.ctx.get("commands").list();
@@ -415,12 +438,21 @@ export function createApp(deps: AppDeps): Hono {
   // 此往返；未知命令 / action 命令 → 404（客户端按未命中当消息发）。**保留 attach**
   // （展开后随即发消息，装配合理）；plugin-commands 缺件 = 404。
   app.post("/api/sessions/:id/commands/expand", async (c) => {
-    const entry = await requireEntry(c, deps);
-    if (entry === undefined) return c.json({ error: "session not found" }, 404);
+    // 键解析同 GET（commands.md §4 七次修订 / interfaces #35）：子会话 id 可展开——**不走
+    // attach**（子 id 误挂顶层是结构性污染）；展开后随即发送，发送侧才付子 harness 重装配成本
+    const id = c.req.param("id");
+    const entry = id === undefined ? undefined : await deps.registry.entryForCommands(id);
     const parsed = z
       .object({ name: z.string().min(1), args: z.string().optional() })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "name required" }, 400);
+    if (entry === undefined) {
+      // 直读兜底（同 GET）：已结算子会话无在册装配也能展开——用户级表同源
+      const reader = await standaloneCommandsReader();
+      const text = reader?.expand(parsed.data.name, parsed.data.args ?? "");
+      if (text === undefined) return c.json({ error: "unknown command" }, 404);
+      return c.json({ text });
+    }
     let service: CommandService;
     try {
       service = entry.ctx.get("commands");
@@ -559,9 +591,17 @@ export function createApp(deps: AppDeps): Hono {
     if (events === undefined) return c.json({ error: "subagent not found" }, 404);
     const projection = rebuildProjection(events);
     projection.finalizeHangingCompactions();
-    return c.json(
-      projection.snapshot(runId, deps.fanout.currentSeq(runId), { tailRows: SNAPSHOT_TAIL_ROWS }),
-    );
+    const snap = projection.snapshot(runId, deps.fanout.currentSeq(runId), {
+      tailRows: SNAPSHOT_TAIL_ROWS,
+    });
+    // 余量恢复（compaction.md §4.11 / interfaces #35）：与顶层快照路（/snapshot 账本兜底分支）
+    // 同款并入 diskContext——已结算子会话的余量圆环此前判空缺席（活体实锚：子 bar 无圆环）
+    const context = await diskContext(events);
+    const state: SessionUiState = {
+      ...snap.state,
+      ...(context !== undefined ? { context } : {}),
+    };
+    return c.json({ ...snap, state });
   });
 
   app.get("/api/sessions/:id/subagents/:runId/rows", async (c) => {
@@ -619,11 +659,13 @@ export function createApp(deps: AppDeps): Hono {
       subagents.list().find((agent) => agent.childSessionId === runId)?.name;
     if (name === undefined) return c.json({ error: "subagent not found" }, 404);
     const parsed = z
-      .object({ text: z.string().trim().min(1) })
+      .object({ text: z.string().trim().min(1), modelText: z.string().trim().min(1).optional() })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "text required" }, 400);
     try {
-      const result = await subagents.message(name, parsed.data.text);
+      const result = await subagents.message(name, parsed.data.text, {
+        ...(parsed.data.modelText !== undefined ? { modelText: parsed.data.modelText } : {}),
+      });
       return c.json(result);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);

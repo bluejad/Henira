@@ -11,21 +11,21 @@ import type {
   NoticeRow,
   PermissionMode,
   ReasoningEffort,
-  ReasoningOption,
   SubagentInfo,
   SubagentRow,
   SubagentStatus,
   TokenUsage,
 } from "@henira/protocol";
-import { reasoningCapability, reasoningLevels } from "@henira/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ComposerInputFace, ModelCatalog, WebPartContext } from "../../types.js";
+import { actionCommandFace, useCommandFace } from "../command-face.js";
+import { CommandMenu } from "../command-menu.js";
 import { ComposerInput } from "../composer-input.js";
-import { HeniraSelect } from "../dropdown.js";
-import type { ModelCatalog, WebPartContext } from "../../types.js";
 import { ContextUsageButton, formatTokens } from "../context-usage.js";
-import { BrainGlyph } from "../icons.js";
-import { ModelSelect } from "../model-select.js";
+import { useDismiss } from "../dropdown.js";
 import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph } from "../icons.js";
+import { ModelSeatView } from "../model-seat.js";
+import { PermissionChipView } from "../permission-menu.js";
 import { formatWorkDuration } from "./format.js";
 import { SubagentPanelCard } from "./subagent-dispatch.js";
 import {
@@ -220,10 +220,11 @@ export function SubagentSessionView({
   const [stopError, setStopError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true); // 贴底意图：用户在底部时新行到达自动跟随
-  // ComposerInput 复用面的稳定回调（无菜单/无座位运行时——输入面行为全量，状态机不接）
-  const noopRegister = useCallback((): void => {}, []);
-  const noopCaret = useCallback((): void => {}, []);
-  const onDraftText = useCallback((text: string): void => setDraft(text), []);
+  // 输入面 DOM 真源（composer-state inputRef 同款形状）：提交/菜单回填/完整名判定经它读写
+  const inputRef = useRef<ComposerInputFace | null>(null);
+  const registerInput = useCallback((face: ComposerInputFace | null): void => {
+    inputRef.current = face;
+  }, []);
 
   // ── 续聊 chrome（§3 条 9 续聊 chrome 批，B 拍板「直接使用同一套」）：模型/思考/权限三席
   //  + 手动压缩。数据源 = listSubagents 条目（model/effort/permissionMode）+ listModels 目录；
@@ -289,25 +290,50 @@ export function SubagentSessionView({
     },
     [ctx, parent, runId],
   );
-  const compactNow = useCallback((): void => {
-    if (parent === null) return;
-    void ctx.client
-      .compactSubagent?.(parent, runId)
-      .then((res) => {
-        if (res.state === "rejected") setSendError(res.reason ?? ctx.t("context.compactFailed"));
-      })
-      .catch((err: unknown) => setSendError(err instanceof Error ? err.message : String(err)));
-  }, [ctx, parent, runId]);
+  const compactNow = useCallback(
+    (instructions?: string, submitted?: string): void => {
+      if (parent === null) return;
+      if (submitted !== undefined) setDraft(""); // /compact 文本命令（D-092）：先清草稿，被拒回填
+      void ctx.client
+        .compactSubagent?.(parent, runId, instructions)
+        .then((res) => {
+          if (res.state === "rejected") {
+            if (submitted !== undefined) setDraft(submitted); // 被拒回填（命令留在输入框，D-092 同款）
+            setSendError(res.reason ?? ctx.t("context.compactFailed"));
+          }
+        })
+        .catch((err: unknown) => {
+          if (submitted !== undefined) setDraft(submitted);
+          setSendError(err instanceof Error ? err.message : String(err));
+        });
+    },
+    [ctx, parent, runId],
+  );
   const childModel = childPrefs?.model ?? "";
-  const childCapability: ReturnType<typeof reasoningCapability> =
-    childModel === "" ? "none" : reasoningCapability(childModel.split("/")[0] ?? "");
-  const childProvider = childModel === "" ? "" : (childModel.split("/")[0] ?? "");
-  const childModelOptions: ReasoningOption[] | undefined = catalog[childProvider]?.models?.find(
-    (m) => m.id === childModel.slice(childProvider.length + 1),
-  )?.reasoningOptions;
-  const childLevels = useMemo(
-    () => reasoningLevels(childCapability, childModelOptions),
-    [childCapability, childModelOptions],
+
+  // ── 命令面（commands.md §3 / D-102 复用批）：子会话续聊接主输入栏同一 hook 同一条链——
+  // 目录 = client.commands(runId)（子 harness 自己的两区表），提交展开 = expandCommand(runId,…)，
+  // /compact 识别也在命令面（D-092，onCompact = 子会话压缩端点；「压缩」圆环面板入口照旧直发）。
+  const actionFace = useMemo(() => actionCommandFace(ctx), [ctx]);
+  const commandFace = useCommandFace({
+    ctx,
+    sessionId: runId,
+    inputRef,
+    draft,
+    setDraftState: setDraft,
+    actionFace,
+    onCompact: compactNow,
+  });
+  const wrapRef = useRef<HTMLFormElement>(null); // 命令菜单外点判定的容器（含菜单 + 输入卡）
+  useDismiss(commandFace.menuOpen, wrapRef, commandFace.closeMenu);
+  // DOM 输入 → 草稿/光标同步（ComposerInput 的 onText，composer.tsx 同款）：本地态 + 光标进
+  // 命令面（词段触发面依光标解析；selectionchange 不发的环境光标同步只走 onText）
+  const onDraftText = useCallback(
+    (text: string, caret: number): void => {
+      setDraft(text);
+      commandFace.setCaret(caret);
+    },
+    [commandFace],
   );
 
   useEffect(() => {
@@ -385,21 +411,50 @@ export function SubagentSessionView({
     client.sendSubagentMessage !== undefined &&
     client.readSubagentSnapshot !== undefined;
   const submit = (): void => {
-    if (!sendable || parent === null || draft.trim() === "" || sending) return;
-    const text = draft.trim();
+    if (!sendable || parent === null || sending) return;
+    // 草稿读 DOM 实时值优先（inputRef）——程序化 fill→submit 同步派发下 state 闭包过期
+    //（主输入栏同款口径）；正常打字两者恒等
+    const submitted = (inputRef.current?.getText() ?? draft).trim();
+    if (submitted === "") return;
     setSending(true);
     setSendError(null);
-    void client
-      .sendSubagentMessage?.(parent, runId, text)
-      .then(() => {
-        setDraft("");
-      })
-      .catch((err: unknown) => {
-        setSendError(err instanceof Error ? err.message : String(err));
-      })
-      .finally(() => {
+    const parentId = parent; // 同步头已判非 null——闭包内收窄（TS）
+    const deliver = (text: string, modelText?: string): void => {
+      const run = client.sendSubagentMessage;
+      if (run === undefined) {
         setSending(false);
-      });
+        return;
+      }
+      setDraft("");
+      // 展示/模型面分离（commands §3 提交 2″ 同款）：text = 原文（子账本 user 行渲染），
+      // modelText = 斜杠合成文本（derive 组装优先；无合成需求时不带第 4 参）
+      const request =
+        modelText !== undefined
+          ? run(parentId, runId, text, { modelText })
+          : run(parentId, runId, text);
+      void request
+        .catch((err: unknown) => {
+          setDraft(text); // 失败回填提交原文（用户不丢输入——主输入栏同款）
+          setSendError(err instanceof Error ? err.message : String(err));
+        })
+        .finally(() => {
+          setSending(false);
+        });
+    };
+    // 命令面合成（commands.md §3）：consumed = 纯 action（清草稿）/ 压缩已执行（草稿由
+    // compactNow 接管——清空 / 被拒回填，调用方不再动）；send = 合成文本走 modelText；
+    // plain / failed（目录缺席按未命中，P1-3 口径）= 整条当文本发。plain / 压缩支线同步
+    // 应用（主输入栏同款提交语义），token 展开异步应用。
+    commandFace.settleCompose(submitted, (result) => {
+      if (result.kind === "consumed") {
+        if (result.draftSettled !== true) setDraft("");
+        return;
+      }
+      deliver(
+        result.kind === "send" ? result.text : submitted,
+        result.kind === "send" ? result.modelText : undefined,
+      );
+    });
   };
   const stopChild = (): void => {
     if (parent === null) return;
@@ -413,6 +468,40 @@ export function SubagentSessionView({
         // 不吞错（2026-12-03 活体：404 被静默吞掉，停止按了没反应）
         setStopError(err instanceof Error ? err.message : String(err));
       });
+  };
+  // 命令菜单键盘路由（commands.md §3 / D-102，照主输入栏 composer.tsx 同款抄）：
+  // 菜单开着时 ↑↓/Ctrl+N·P/Enter/Tab/Esc 菜单优先；完整命令名回车 / 无选中行 = 落出菜单提交
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (commandFace.menuOpen) {
+      if (e.key === "ArrowDown" || (e.ctrlKey && e.key.toLowerCase() === "n")) {
+        e.preventDefault();
+        commandFace.moveHighlight(1);
+        return;
+      }
+      if (e.key === "ArrowUp" || (e.ctrlKey && e.key.toLowerCase() === "p")) {
+        e.preventDefault();
+        commandFace.moveHighlight(-1);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        commandFace.closeMenu();
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        commandFace.completeHighlighted();
+        return;
+      }
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        if (commandFace.acceptHighlighted()) return; // 选中：回填 / action 执行 / 技能回填句
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      submit();
+    }
   };
 
   if (client.readSubagentSnapshot === undefined) {
@@ -454,6 +543,7 @@ export function SubagentSessionView({
       {sendable ? (
         <form
           className="henira-composer henira-subagent-composer"
+          ref={wrapRef}
           onSubmit={(e) => {
             e.preventDefault();
             submit();
@@ -469,93 +559,56 @@ export function SubagentSessionView({
               {ctx.t("subagent.sendFailed")}: {sendError}
             </p>
           ) : null}
+          {/* 命令菜单（commands.md §3 / D-102，主输入栏同款挂法）：状态全在 useCommandFace */}
+          {commandFace.menuOpen ? (
+            <CommandMenu
+              ctx={ctx}
+              items={commandFace.menuItems}
+              highlight={commandFace.highlight}
+              onSelect={(item) => {
+                commandFace.acceptItem(item);
+              }}
+            />
+          ) : null}
           <div className="henira-composer-card">
-            {/* 续聊输入面复用主输入栏同款 ComposerInput（§3 条 9 六次修订 + B 拍板）：token 染色 /
-                换行投影 / IME / 框选一套行为；草稿留子会话本地（不进主会话 uiState），提交链
-                保持 send_message（M5 批 2 语义不动）。斜杠菜单不接——子 harness 命令/技能目录
-                = 空表真话（commands.md §4），子会话发命令 = 独立协议决策。 */}
+            {/* 续聊输入面复用主输入栏同款 ComposerInput + 同一命令面（复用批）：token 染色 /
+                换行投影 / IME / 框选 + 斜杠菜单同一 hook 同一条链（目录 = client.commands(runId)）；
+                草稿留子会话本地（不进主会话 uiState），发送终点 = sendSubagentMessage。 */}
             <ComposerInput
               className="henira-subagent-composer-input"
               testId="subagent-composer-input"
               draft={draft}
               placeholder={ctx.t("subagent.composePlaceholder")}
-              registerInput={noopRegister}
+              registerInput={registerInput}
               onText={onDraftText}
-              onCaret={noopCaret}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  submit();
-                }
-              }}
+              onCaret={commandFace.setCaret}
+              onKeyDown={onKeyDown}
             />
             <div className="henira-composer-bar">
-              {parent !== null ? (
-                <ContextUsageButton
-                  ctx={ctx}
-                  sessionId={runId}
-                  onRequestCompact={compactNow}
-                />
-              ) : null}
+              {/* 续聊 chrome（复用批）：主输入栏原样件——权限 chip（盾形 + 确认卡，允许区
+                  作用域 = runId）+ 模型席（模型 + 思考档 + clamp），裸 select 手攒形态退场 */}
               {chromeSelectable ? (
                 <>
-                  <ModelSelect
+                  <PermissionChipView
                     ctx={ctx}
-                    value={childModel}
-                    onChange={pickModel}
-                    ariaLabel={ctx.t("composer.model")}
-                    direction="up"
-                    providers={catalog}
+                    permission={childPrefs?.permissionMode ?? "ask"}
+                    onPick={pickPermission}
+                    sessionId={runId}
                   />
-                  {childLevels.length === 0 ? (
-                    <span
-                      className="henira-thinking-select"
-                      data-disabled="true"
-                      title={ctx.t("composer.thinking.none")}
-                    >
-                      <BrainGlyph size={14} />
-                      <span aria-hidden="true">—</span>
-                    </span>
-                  ) : (
-                    <span className="henira-thinking-select">
-                      <BrainGlyph size={14} />
-                      <HeniraSelect
-                        ariaLabel={ctx.t("composer.thinking")}
-                        value={childPrefs?.effort ?? "off"}
-                        direction="up"
-                        options={childLevels.map((level) => ({
-                          value: level,
-                          label: ctx.t(`composer.thinking.${level}`),
-                        }))}
-                        onChange={(next) => {
-                          pickEffort(next as ReasoningEffort);
-                        }}
-                      />
-                    </span>
-                  )}
-                  <HeniraSelect
-                    ariaLabel={ctx.t("composer.permission")}
-                    value={childPrefs?.permissionMode ?? "ask"}
-                    direction="up"
-                    options={[
-                      { value: "ask", label: ctx.t("composer.permission.ask") },
-                      { value: "full", label: ctx.t("composer.permission.full") },
-                    ]}
-                    onChange={(next) => {
-                      pickPermission(next as PermissionMode);
-                    }}
+                  <ModelSeatView
+                    ctx={ctx}
+                    model={childModel}
+                    effort={childPrefs?.effort ?? null}
+                    catalog={catalog}
+                    onModel={pickModel}
+                    onEffort={pickEffort}
                   />
-                  <button
-                    type="button"
-                    className="henira-context-compact-btn"
-                    title={ctx.t("context.compact")}
-                    onClick={compactNow}
-                  >
-                    {ctx.t("context.compact")}
-                  </button>
                 </>
               ) : null}
               <span className="henira-composer-spacer" />
+              {parent !== null ? (
+                <ContextUsageButton ctx={ctx} sessionId={runId} onRequestCompact={compactNow} />
+              ) : null}
               {busy && draft.trim() === "" ? (
                 <button
                   type="button"

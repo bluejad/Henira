@@ -594,10 +594,13 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       );
     },
 
-    async sendSubagentMessage(sessionId, runId, text) {
+    async sendSubagentMessage(sessionId, runId, text, opts) {
       return requestJson<{ ok: boolean }>(
         `/api/sessions/${sessionId}/subagents/${runId}/messages`,
-        { method: "POST", body: JSON.stringify({ text }) },
+        {
+          method: "POST",
+          body: JSON.stringify({ text, ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}) }),
+        },
       );
     },
 

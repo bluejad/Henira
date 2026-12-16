@@ -1,8 +1,9 @@
 // 官方件：权限 chip（D-080，输入卡工具排左端——参照物行为层：ZCode 左下模式 chip / dsh
 // conversation.input.permission 席，形状是自己的）。两值菜单（改前询问 / 完全访问）+
 // 切「完全访问」的风险确认卡（勾选确认才可提交；切回询问不确认）。
-// 状态全部来自 ctx.composer（ComposerApi.permission / setPermission）——本件零私存；
-// 显式会话记忆 → settings 新会话默认 → ask 的生效值由 composer-state 运行时归一。
+// 复用批：交互形状抽成 PermissionChipView（permission/onPick/sessionId 参数化——子会话
+// 续聊 chrome 同件同确认卡）；PermissionChip 官方件退成薄壳（读 ctx.composer 的
+// ComposerApi.permission / setPermission，行为不变）。
 // full 态 chip 警示色（danger 对），恢复会话时 chip 即是提醒（v1 不做横幅，D-080）。
 
 import {
@@ -91,11 +92,13 @@ function ConfirmDialog(props: {
 }
 
 /** 两值菜单 + 本会话规则面板（同一 wrapper 内视图切换；open 期间才挂载——useDismiss 常真即对）。
- *  外点/Esc 收起整个弹层（不换档）；规则面板的返回键回模式菜单。 */
+ *  外点/Esc 收起整个弹层（不换档）；规则面板的返回键回模式菜单。允许区快照/撤销的会话
+ *  作用域 = sessionId ?? ctx.sessionId（复用批：子会话视图传 runId——查子会话自己的允许区）。 */
 function PermissionMenu(props: {
   ctx: WebPartContext;
   current: PermissionMode;
   onPick(mode: PermissionMode): void;
+  sessionId?: string;
 }): ReactNode {
   const { ctx } = props;
   const wrapRef = useRef<HTMLSpanElement>(null);
@@ -106,7 +109,7 @@ function PermissionMenu(props: {
   const [revoking, setRevoking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const client = ctx.client;
-  const sessionId = ctx.sessionId;
+  const sessionId = props.sessionId ?? ctx.sessionId;
   useEffect(() => {
     if (sessionId === null || client.sessionPermissions === undefined) return;
     let alive = true;
@@ -334,22 +337,30 @@ function PermissionMenu(props: {
   );
 }
 
-export const PermissionChip: WebPart = (ctx) => {
-  const api = ctx.composer;
+/** 权限 chip 复用件（复用批）：触发 chip + 两值菜单 + 升格确认卡全在内；状态外置——
+ *  permission/onPick 由调用方给（主输入栏 = ctx.composer 的会话记忆，子会话视图 = 子目录
+ *  meta 改选），本件零状态语义、只管交互形状（升格必过确认卡；降格直接生效）。
+ *  允许区快照/撤销作用域 sessionId 缺省回落 ctx.sessionId。 */
+export function PermissionChipView(props: {
+  ctx: WebPartContext;
+  permission: PermissionMode;
+  onPick(mode: PermissionMode): void;
+  sessionId?: string;
+}): ReactNode {
+  const { ctx, permission } = props;
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  if (api === undefined) return null;
-  const full = api.permission === "full";
-  const ModeGlyph = MODE_GLYPHS[api.permission];
+  const full = permission === "full";
+  const ModeGlyph = MODE_GLYPHS[permission];
 
   const pick = (mode: PermissionMode): void => {
     setMenuOpen(false);
-    if (mode === api.permission) return;
+    if (mode === permission) return;
     if (mode === "full") {
       setConfirming(true); // 升格必过确认卡；降格直接生效
       return;
     }
-    api.setPermission("ask");
+    props.onPick(mode);
   };
 
   return (
@@ -372,17 +383,34 @@ export const PermissionChip: WebPart = (ctx) => {
         </span>
         <CaretDownGlyph size={10} />
       </button>
-      {menuOpen ? <PermissionMenu ctx={ctx} current={api.permission} onPick={pick} /> : null}
+      {menuOpen ? (
+        <PermissionMenu ctx={ctx} current={permission} onPick={pick} sessionId={props.sessionId} />
+      ) : null}
       {confirming ? (
         <ConfirmDialog
           ctx={ctx}
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
-            api.setPermission("full");
+            props.onPick("full");
           }}
         />
       ) : null}
     </span>
+  );
+}
+
+/** 官方件薄壳（复用批）：读 ctx.composer 的会话记忆（permission/setPermission），行为不变。 */
+export const PermissionChip: WebPart = (ctx) => {
+  const api = ctx.composer;
+  if (api === undefined) return null;
+  return (
+    <PermissionChipView
+      ctx={ctx}
+      permission={api.permission}
+      onPick={(mode) => {
+        api.setPermission(mode);
+      }}
+    />
   );
 };

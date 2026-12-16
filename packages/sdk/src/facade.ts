@@ -213,8 +213,14 @@ export interface HeniraFacade {
   /** 停止子代理（= interrupt_agent，stoppedBy=user；已结算 no-op） */
   interruptSubagent(sessionId: string, runId: string): Promise<{ ok: boolean }>;
   /** 子代理续聊（批 2，subagent.md §5.3）：运行中 = 插话（下一 step 边界进场）；
-   *  已结算 = 从子账本恢复开新一轮（占并发槽，槽满抛错） */
-  sendSubagentMessage(sessionId: string, runId: string, text: string): Promise<{ ok: boolean }>;
+   *  已结算 = 从子账本恢复开新一轮（占并发槽，槽满抛错）。opts.modelText = 斜杠合成文本
+   *  （interfaces #35 命令面同链）：子账本 user 行存原文展示、合成入模 */
+  sendSubagentMessage(
+    sessionId: string,
+    runId: string,
+    text: string,
+    opts?: { modelText?: string },
+  ): Promise<{ ok: boolean }>;
   /** 会话级改选子会话模型+思考档（下一 activation 生效；§3 条 9 续聊 chrome 批） */
   selectSubagentModel(
     sessionId: string,

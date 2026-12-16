@@ -1,15 +1,16 @@
-// plugin-commands 装配测试（commands.md §9 判据 8 / 4 服务侧）：子代理恒空表 /
+// plugin-commands 装配测试（commands.md §9 判据 8 / 4 服务侧，2026-12-16 七次修订）：
+// 子会话与主问同表（服务件无 session 依赖——装配无关，原「header.subagent 自查恒空表」废止）/
 // 主会话 list/expand 在册 / 永不 reject（坏根降级）。
 
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createHarness, type ServiceDefinition } from "@henira/kernel";
-import { asHeniraContext, type SessionService } from "@henira/protocol";
+import { createHarness } from "@henira/kernel";
+import { asHeniraContext } from "@henira/protocol";
 import { describe, expect, it } from "vitest";
 import { commandsPlugin } from "./index.js";
 
-async function mount(opts: { subagent?: boolean; packCommands?: boolean }): Promise<{
+async function mount(opts: { packCommands?: boolean }): Promise<{
   ctx: ReturnType<typeof asHeniraContext>;
   root: string;
 }> {
@@ -23,24 +24,8 @@ async function mount(opts: { subagent?: boolean; packCommands?: boolean }): Prom
       "utf8",
     );
   }
-  const fakeSession = {
-    header: () => ({
-      version: 1,
-      id: "s-test",
-      createdAt: 0,
-      cwd: root,
-      ...(opts.subagent === true
-        ? { subagent: { name: "child", agent: "general-purpose", model: "mock/mock-1", depth: 1 } }
-        : {}),
-    }),
-    append: async () => {
-      throw new Error("not used");
-    },
-    events: () => [],
-  } as unknown as SessionService;
-  const harness = createHarness()
-    .use({ name: "session", start: () => fakeSession } as ServiceDefinition)
-    .use(commandsPlugin({ heniraHome: root }));
+  // 无 session 服务：服务件装配无关（无 inject）——主问/子 harness 装配同形同表（判据 8 新口径）
+  const harness = createHarness().use(commandsPlugin({ heniraHome: root }));
   await harness.start();
   return { ctx: asHeniraContext(harness.context), root };
 }
@@ -67,19 +52,17 @@ describe("commandsPlugin（判据 8 / 4 服务侧）", () => {
       '---\ndescription: d\nargument-hint: "[环境] [分支]"\n---\n\nBody $ARGUMENTS.\n',
       "utf8",
     );
-    const harness = createHarness()
-      .use({ name: "session", start: () => ({ header: () => ({ version: 1, id: "s", createdAt: 0, cwd: root }), events: () => [], append: async () => ({}) }) } as unknown as ServiceDefinition)
-      .use(commandsPlugin({ heniraHome: root }));
+    const harness = createHarness().use(commandsPlugin({ heniraHome: root }));
     await harness.start();
     const list = asHeniraContext(harness.context).get("commands").list();
     expect(list[1]?.argumentHint).toBe("[环境] [分支]");
   });
 
-  it("子代理会话（header.subagent）：list 恒空表、expand 恒 undefined（判据 8）", async () => {
-    const { ctx } = await mount({ subagent: true, packCommands: true });
+  it("子会话与主问同表（判据 8，2026-12-16 七次修订）：无 session 依赖照常给表——原 header.subagent 自查恒空表废止", async () => {
+    const { ctx } = await mount({ packCommands: true });
     const commands = ctx.get("commands");
-    expect(commands.list()).toEqual([]);
-    expect(commands.expand("deploy", "x")).toBeUndefined();
+    expect(commands.list().map((c) => c.name)).toEqual(["plugin", "deploy"]);
+    expect(commands.expand("deploy", "x")).toBe("Deploy to x.");
   });
 
   it("坏根（无 plugins 目录）→ list 永不 reject、仅 builtin（契约 fail-soft）", async () => {

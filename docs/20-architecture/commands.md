@@ -46,7 +46,7 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 
 ## §3 输入框交互（定稿，D-102）
 
-**数据源**：`GET /api/sessions/:id/commands` → `{ commands, skills }` 两区一次给齐（命令 = CommandService.list()；技能 = SkillsService.list()，skills.md §7「菜单技能区随本批」）。**拉取时机 = 会话激活即预热**（composer 挂载拉一次缓存——盲审 P1-3：提交路径需要表就绪，不能等菜单第一次打开）；**缓存空结果不缓存、拉取失败不缓存**（盲审 P2-2：未装配会话回空表是「浏览不付装配成本」的真话，但空表缓存会造成挂载后永久死路——每次需要时重拉）；拉取失败 → 两区缺席、菜单显示「无匹配命令」兜底（盲审 P2-3 转正，fetch 失败不弹错）。
+**数据源**：`GET /api/sessions/:id/commands` → `{ commands, skills }` 两区一次给齐（命令 = CommandService.list()；技能 = SkillsService.list()，skills.md §7「菜单技能区随本批」）。**命令面是会话级的**：`:id` 是哪个会话就查哪个会话装配的命令件——子会话（agentHost 子 harness）与主问同表（§4，2026-12-16 七次修订）。**拉取时机 = 会话激活即预热**（composer 挂载拉一次缓存——盲审 P1-3：提交路径需要表就绪，不能等菜单第一次打开）；**缓存空结果不缓存、拉取失败不缓存**（盲审 P2-2：未装配会话回空表是「浏览不付装配成本」的真话，但空表缓存会造成挂载后永久死路——每次需要时重拉）；拉取失败 → 两区缺席、菜单显示「无匹配命令」兜底（盲审 P2-3 转正，fetch 失败不弹错）。
 
 **菜单（`/` 起手）**：
 1. **触发（2026-12-16 三次修订：光标处词段触发，任意位置）**：光标所在词段以 `/` 开头且词首（行首，或前一字符为空白）→ 弹菜单；草稿开头只是词段特例。**词边界规则照抄 [dsh] `ui-input-trigger/src/core/detect.ts` `boundaryOk`**：`/` 只在行首 / 空白后 / 标点后打开，词字符后不开（不挨着字）；`//` 双斜杠不开、`:/`（URL scheme）不开——URL 里 `/` 保持普通字符。**对参照系的显式偏离（唯一一处，项目所有者两次拍板）**：[dsh] `parseCommand`（interaction/commands/src/index.ts:126 `^\/`）与 `matchEnter`（ui-commands service `startsWith("/")`）、[zcode] `custom-command-prompt.ts:8`、[opencode] `client-slash-command.ts:5` 的**提交执行均只认消息开头**，[dsh] 行内 `/` 触发仅作插入辅助不执行——本仓按所有者拍板**提交解析随入口一起放宽**（见下方「提交」token 扫描），触发面与提交面保持一致（一致性原则不破）；[dsh] `detect.ts` 的 `leading`/`inline` position 分级随之合并为统一词段触发。词段内继续打字 → 按名**前缀大小写折叠**过滤（名字与 description 都参与匹配）。
@@ -75,6 +75,8 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 2″. **展示面 / 模型面分离（三次修订补充，2026-12-16 项目所有者实测拍板「对话中显示原文而非提示句」）**：账本 `user/message.content` = **用户原文**（投影行原样渲染，独立 `/名` token 高亮主题色）；新增 optional `modelText` = 合成文本（derive 模型组装优先生效，缺席 = 用 content，老账本零破坏）。[dsh] 同构：`command/run` Log-only + 原样用户行（ui-commands service），模型面收 handler 注入——展示与模型面分离是 [dsh] 既有形态，本仓以 `modelText` 字段等价实现。server prompt 端点 / sdk client prompt opts 同步加 `modelText` 透传。
 3. 无任何识别 token → 照常当消息发（D-092「正文里的 /compact 不是命令」同款语义）。
 
+**子会话输入面同链（2026-12-16 七次修订，项目所有者拍板「子智能体就是一个主问的，两者几乎就是复用」）**：右栏子会话续聊输入面（SubagentSessionView）与主输入框**共用同一命令面实现**（单实现双消费）——同一套词段触发 / 菜单 / 键盘 / 回填 / 提交 token 扫描 / 展示-模型面分离，查表与展开键 = **子会话 id**（runId）。`/compact` 特判同款先于命令表，终点 = 子会话压缩通路（compactSubagent；D-092「压缩只从输入框出去」的子会话形）。合成文本经 `sendSubagentMessage` 第 4 参 `modelText` 透传：运行中插话 → 子 loop `send` 入队；已结算续聊 → 子 activation 开场 user 行——**子账本 user/message.content 同样存原文、modelText 存合成**（子 tab 时间线显示用户原文，与主问同口径）。action 能力协商同表（`plugin → openSettings` 全局门面，子会话不特判）。
+
 ## §4 服务契约（CommandService，protocol；SlotMap 扩 `commands` 槽）
 
 > **对 interfaces.md 定稿小节的修订声明（盲审 P1-4）**：定稿原文 `list(): Promise<CommandInfo[]>` / `expand(name, args): Promise<string>` / `CommandInfo{name,description,argumentHint?,source}`——本批改为同步 `list()`（装配期扫描内存缓存，skills `list()` 同款永不 reject）与 `expand → string | undefined`（未知名/action → undefined，skills `get()` undefined 同形）；`CommandInfo` 加 `kind`（action 支持，§5）、去 `path`（服务端绝对路径对客户端无消费者，盲审 P3-3）。interfaces.md protocol 段 CommandService 小节随批改写；D-025 补「后续修订」指向 D-102。
@@ -95,9 +97,9 @@ interface CommandService {
 }
 ```
 
-- **REST**：`GET /api/sessions/:id/commands` → `{ commands: CommandInfo[]; skills: SkillSummary[] }`（两区一次给齐；会话未装配回空表——浏览不付装配成本，挂载后重拉，盲审 P2-2）；`POST /api/sessions/:id/commands/expand` `{ name, args }` → `{ text }`（未知命令 / action → 404）——**展开通路**（盲审 P1-2：模板正文不进 list 面、浏览器读不到服务端文件，展开必须走服务端往返）。
+- **REST**：`GET /api/sessions/:id/commands` → `{ commands: CommandInfo[]; skills: SkillSummary[] }`（两区一次给齐；会话未装配回空表——浏览不付装配成本，挂载后重拉，盲审 P2-2）；`POST /api/sessions/:id/commands/expand` `{ name, args }` → `{ text }`（未知命令 / action → 404）——**展开通路**（盲审 P1-2：模板正文不进 list 面、浏览器读不到服务端文件，展开必须走服务端往返）。**会话键解析含子会话（2026-12-16 七次修订）**：`:id` 命中子会话（注册表 childEntry 在订）→ 查子装配命令件；已结算子会话按子账本路径（`sessions/<父id>/subagents/<runId>/`）回落父装配；顶层/父会话也未挂载 → **用户级读者直读兜底**（同一读者同一根，表同源同真、零装配成本——P1-1「浏览不付装配成本」不破；技能区 cwd 相关，直读路缺席，挂载后客户端重拉补齐）。expand 同解析，**不走 attach**（子 id 误挂顶层是结构性污染）。GET 只读在册，不触发装配（P1-1 口径不变）。
 - **SDK facade**：`commands(sessionId)` / `expandCommand(sessionId, name, args)`。web 宿主 `client.commands(sessionId)` 预拉缓存。
-- **子 harness**：plugin-commands 服务件自查 `header.subagent` 在场 → `list()` 空表 / REST 空（盲审 P2-4 推荐案：skills 白名单双消费同哲学，无宿主特例；子代理无人发起命令面，真话）。
+- **子 harness（2026-12-16 七次修订，原文废止）**：~~plugin-commands 服务件自查 `header.subagent` 在场 → 恒空表~~。**废止原因**：该条的前提是「子代理无人发起命令面」——续聊输入面（subagent.md 子会话视图节）落地后这个前提不再成立，人就是对着子输入框打字；空表从「真话」变成自设死路。新口径：**子会话与主问同表同链**（§3 七次修订）——服务件删 `header.subagent` 自查（`inject: ["session"]` 随之删除：命令源 = 用户级插件包目录，与会话身份无关）；子会话条目走共享装配（session-registry 共享 mount 路），天然拿到同一张表。REST 键解析见上行。
 
 ## §5 `/plugin` 官方 action 命令
 
@@ -135,11 +137,11 @@ interface CommandService {
 1. 格式校验（§1 矩阵逐条）：frontmatter 缺失 / description 缺失空白超限 / stem 非 kebab / 正文空白 / 超 64KB → 跳过 + 告警，其余照常（测试）。
 2. 来源与消解：用户级插件包发现；同名包命令包 id 字典序决胜 + 告警；builtin 压制同名 + 告警；list 序 = builtin 先 + 码点序（测试）。
 3. expand：`$ARGUMENTS` 单处 / 多处替换；args trim、空替换为空串；未知命令 / action → undefined（测试）。
-4. REST：`GET .../commands` 返回 commands + skills 两区；未装配会话回空表；子代理会话（header.subagent）回空表；`POST .../expand` 未知 / action → 404（测试）。
+4. REST：`GET .../commands` 返回 commands + skills 两区；未装配会话回空表；**子会话（childEntry 在订）与主问同表**、已结算子会话回落父装配同表；`POST .../expand` 未知 / action → 404、子会话 id 可展开且不触发顶层误挂载（测试）。
 5. 菜单：`/` 起手弹出、前缀大小写折叠过滤（名 + description）、↑↓/Enter/Esc/Tab 键盘、两区呈现、空区不渲染、**真浏览器 e2e + 截图**（凡交付界面的里程碑必须有真浏览器 e2e + 截图留档——长效规矩）。
 6. 提交语义：prompt 命令 REST expand → 展开文本直发（`client.prompt` 收展开文本，草稿清空；发送失败恢复原始命令草稿）；action 立即执行不发送（`openSettings("plugins")`）；`/compact` 特判先于命令表；正文 `/xxx` 不是命令照常发；忙时 prompt 同消息排队（测试）。
 7. 菜单选中：prompt / action 回填 `/名 + 空格`（整草稿替换）、技能回填提示句；action 执行只走提交路径（完整名 + Enter / 点发送）；↑↓ 移动高亮且高亮可辨、面板与输入框同宽（§3.7 修订，测试）。
-8. 子 harness：plugin-commands 自查 `header.subagent` → list 空表（测试；§4 机制——服务件自查，无宿主特例）。
+8. 子会话命令面同链（§3 七次修订 / §4）：plugin-commands 无 `header.subagent` 自查（服务件装配无关）；子会话输入面 `/命令` 菜单弹、提交走子会话 id 查表 expand、合成文本随 `sendSubagentMessage` modelText 进子账本（原文展示/合成入模，测试）；`/compact` 在子输入面 = 子会话压缩（测试）。
 9. mock 包冒烟（M6 判据）：mock 插件包带 `commands/` 槽 → 装配 → REST 可见 → 展开直发全链（测试 + 活体）。
 10. 拉取失败降级：fetch 失败 → 菜单两区缺席、显示「无匹配命令」，提交按未命中当消息发（盲审 P2-3 转正，测试）。
 11. action 能力协商：无 openSettings 门面 → action 行不渲染、直敲 `/plugin` 按消息发（盲审 P2-5，测试）。

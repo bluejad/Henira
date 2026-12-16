@@ -218,8 +218,15 @@ export interface HeniraClientLike {
   ): Promise<RowsPage>;
   /** 停止子代理（可选，M5 批 1：= interrupt_agent，stoppedBy=user） */
   interruptSubagent?(sessionId: string, runId: string): Promise<{ ok: boolean }>;
-  /** 子代理续聊（可选，M5 批 2：运行中插话 / 已结算恢复新一轮；缺方法 = 子会话不渲染输入框） */
-  sendSubagentMessage?(sessionId: string, runId: string, text: string): Promise<{ ok: boolean }>;
+  /** 子代理续聊（可选，M5 批 2：运行中插话 / 已结算恢复新一轮；缺方法 = 子会话不渲染输入框）。
+   *  opts.modelText（commands §3 提交 2″ 同款，复用批）：text = 展示原文（子账本 user 行渲染），
+   *  modelText = 斜杠命令合成文本（derive 组装优先；缺席 = text 同用于两面） */
+  sendSubagentMessage?(
+    sessionId: string,
+    runId: string,
+    text: string,
+    opts?: { modelText?: string },
+  ): Promise<{ ok: boolean }>;
   /** 会话级改选子会话模型+思考档（可选，§3 条 9 续聊 chrome 批；缺方法 = 子会话座位置灰） */
   selectSubagentModel?(
     sessionId: string,

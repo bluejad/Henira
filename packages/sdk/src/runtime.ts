@@ -1921,7 +1921,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return { ok: await subagents.interrupt(info.name, "user") };
     },
 
-    async sendSubagentMessage(sessionId, runId, text) {
+    async sendSubagentMessage(sessionId, runId, text, opts) {
       const session = requireSession(sessions, sessionId);
       let subagents: SubagentService;
       try {
@@ -1933,7 +1933,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         .list()
         .find((agent: { childSessionId: string }) => agent.childSessionId === runId);
       if (info === undefined) throw new Error(`subagent not found: ${runId}`);
-      return subagents.message(info.name, text);
+      return subagents.message(info.name, text, {
+        ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}),
+      });
     },
 
     async selectSubagentModel(sessionId, runId, modelId, effort) {

@@ -915,7 +915,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
       const launch = async (
         entry: BookEntry,
         promptOverride?: string,
-        launchOpts?: { prefix?: boolean },
+        launchOpts?: { prefix?: boolean; modelText?: string },
       ): Promise<void> => {
         // 翻转先于建立（同步段占位）：并发 tryLaunchQueued 循环不会双启动同一条目；
         // 建立失败时两条失败路（排队→启动失败收口 / 直接→派发回滚）都会落 error 结算，
@@ -939,6 +939,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           modelId: entry.model,
           ...(entry.effort !== undefined ? { reasoningEffort: entry.effort } : {}),
           ...(entry.permissionMode !== undefined ? { permissionMode: entry.permissionMode } : {}),
+          ...(launchOpts?.modelText !== undefined ? { modelText: launchOpts.modelText } : {}),
         };
         const prompt = promptOverride ?? entry.prompt ?? "";
         entry.prompt = undefined;
@@ -1262,7 +1263,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
           await entry.handle?.interrupt(stoppedBy);
           return true;
         },
-        message: async (name, text) => {
+        message: async (name, text, opts) => {
           await refreshLimits();
           const entry = book.get(name);
           if (entry === undefined) throw new Error(`unknown subagent "${name}"`);
@@ -1280,16 +1281,17 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
                 `subagent ${name} has no live handle (wait for restart reconciliation)`,
               );
             }
-            await handle.send(text); // 插话进子 loop 队列，下一 step 边界进场（§5.3）
+            await handle.send(text, opts); // 插话进子 loop 队列，下一 step 边界进场（§5.3；modelText 随队——interfaces #35）
             await session.append({ type: "subagent/message", data: anchor });
             return { ok: true };
           }
           if (entry.status === "queued") {
-            // 尚未开跑：并入任务正文（启动时一并交付），不抢占启动顺序
+            // 尚未开跑：并入任务正文（启动时一并交付），不抢占启动顺序；正文是模型面——
+            // 有合成文本用合成（anchor 名册存原文，interfaces #35）
             entry.prompt =
               entry.prompt === undefined || entry.prompt === ""
-                ? text
-                : `${entry.prompt}\n\n${text}`;
+                ? opts?.modelText ?? text
+                : `${entry.prompt}\n\n${opts?.modelText ?? text}`;
             await session.append({ type: "subagent/message", data: anchor });
             return { ok: true };
           }
@@ -1302,7 +1304,7 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             // status 在等待期间被别的续聊改写（TS 看不到异步变异，收窄需显式放宽）
             const now = entry.status as SubagentStatus;
             if (now === "running" && entry.handle !== undefined) {
-              await entry.handle.send(text);
+              await entry.handle.send(text, opts);
               await session.append({ type: "subagent/message", data: anchor });
               return { ok: true };
             }
@@ -1368,7 +1370,8 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
             await session.append({ type: "subagent/start", data: startPayload(entry, "running") });
             await session.append({ type: "subagent/message", data: anchor });
             await writeMeta(entry);
-            await launch(entry, text, { prefix: false }); // 续聊不带 spawn 前导
+            // 续聊不带 spawn 前导；modelText 经 activation 选项进子账本（原文展示/合成入模）
+            await launch(entry, text, { prefix: false, modelText: opts?.modelText });
             return { ok: true };
           } finally {
             releaseResume();

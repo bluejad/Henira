@@ -31,6 +31,7 @@ import { defineChainEntry } from "./chain.js";
 import { zh } from "./locales/zh.js";
 import { defaultPreviewViews, defaultToolViews, webUiModule } from "./module.js";
 import { ApprovalCard, ApprovalQueueCard, ApprovalSettledRow } from "./parts/approval-card.js";
+import { parseCompactCommand } from "./parts/command-face.js";
 import { Composer } from "./parts/composer.js";
 import {
   approvalTakeover,
@@ -38,11 +39,14 @@ import {
   pruneAnswered,
   questionTakeover,
 } from "./parts/composer-dock.js";
-import { parseCompactCommand } from "./parts/composer-state.js";
 import { ContextUsageButton } from "./parts/context-usage.js";
 import { ReasoningView } from "./parts/conversation/reasoning.js";
 import { CompactionView } from "./parts/conversation/rows.js";
-import { SubagentCardView, SubagentSessionView, SubagentsPanelView } from "./parts/conversation/subagent.js";
+import {
+  SubagentCardView,
+  SubagentSessionView,
+  SubagentsPanelView,
+} from "./parts/conversation/subagent.js";
 import { SubagentDispatchCard } from "./parts/conversation/subagent-dispatch.js";
 import { Conversation } from "./parts/conversation.js";
 import { HeniraSelect } from "./parts/dropdown.js";
@@ -7206,6 +7210,123 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
   });
 });
 
+describe("子会话续聊命令面（command-face 复用批）", () => {
+  const CHILD_CATALOG = {
+    commands: [
+      {
+        name: "deploy",
+        description: "部署服务",
+        kind: "prompt" as const,
+        source: "mock",
+        argumentHint: "[环境]",
+      },
+    ],
+    skills: [],
+  };
+
+  /** 子会话视图桩（照「子会话续聊框复用主输入面」既有桩形）：store 稳定快照 + 续聊四件
+   *  客户端方法 + 命令面两区（commands/expandCommand 挂 runId 作用域） */
+  function childCtx(): {
+    ctx: WebPartContext;
+    send: ReturnType<typeof vi.fn>;
+    commands: ReturnType<typeof vi.fn>;
+    expandCommand: ReturnType<typeof vi.fn>;
+  } {
+    const base = fixtureCtx();
+    const send = vi.fn(async () => ({ ok: true }));
+    const commands = vi.fn(async () => CHILD_CATALOG);
+    const expandCommand = vi.fn(async (_sessionId: string, name: string, args?: string) => ({
+      text: `展开(${name};${args ?? ""})`,
+    }));
+    const snapshot = {
+      sessionId: "child-1",
+      seq: 0,
+      rows: [],
+      state: { busy: false },
+      hasOlder: false,
+      totalRows: 0,
+    };
+    const viewSnapshot = { rows: [], state: { busy: false } }; // 引用稳定（useSyncExternalStore 契约）
+    const ctx = fixtureCtx({
+      store: {
+        getSession: () => viewSnapshot,
+        subscribe: () => () => {},
+      },
+      client: {
+        ...base.client,
+        sendSubagentMessage: send,
+        readSubagentSnapshot: async () => snapshot as never,
+        listSubagents: async () => ({
+          running: 0,
+          limit: 1,
+          queued: 0,
+          queueLimit: 0,
+          agents: [
+            {
+              name: "worker",
+              agent: "explore",
+              description: "探索",
+              status: "running",
+              childSessionId: "child-1",
+              model: "agnes/agnes-1",
+              permissionMode: "ask",
+            },
+          ],
+        }),
+        listModels: async () => ({ providers: {} }),
+        selectSubagentModel: async () => ({ ok: true }),
+        selectSubagentPermission: async () => ({ ok: true }),
+        commands: commands as never,
+        expandCommand,
+      } as never,
+    });
+    return { ctx, send, commands, expandCommand };
+  }
+
+  function areaOf(container: HTMLElement): HTMLElement {
+    const el = container.querySelector("[data-testid='subagent-composer-input']");
+    if (el === null) throw new Error("subagent composer input not found");
+    return el as HTMLElement;
+  }
+
+  it("续聊 chrome 换主输入栏原样件：盾形权限 chip 在场、自造压缩文字钮退场", async () => {
+    const { ctx } = childCtx();
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    await waitFor(() =>
+      expect(container.querySelector(".henira-permission-trigger")).not.toBeNull(),
+    );
+    expect(container.querySelector(".henira-context-compact-btn")).toBeNull(); // 自造钮退场
+    expect(container.querySelector(".henira-model-trigger")).not.toBeNull(); // 模型席原样件
+    expect(container.querySelector(".henira-thinking-select")).not.toBeNull(); // 思考档原样件
+  });
+
+  it("子输入面打 / 弹命令菜单：目录来自 client.commands(runId)（子会话作用域，非主会话 id）", async () => {
+    const { ctx, commands } = childCtx();
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const area = await waitFor(() => areaOf(container));
+    await typeComposer(area, "/");
+    await waitFor(() => expect(container.querySelector(".henira-command-menu")).not.toBeNull());
+    expect(screen.getByText("部署服务")).not.toBeNull();
+    expect(commands).toHaveBeenCalledWith("child-1"); // runId 断言：不拉主会话目录
+  });
+
+  it("子会话提交 /deploy staging：走 expandCommand(runId,…) 且 sendSubagentMessage 收到 modelText", async () => {
+    const { ctx, send, expandCommand } = childCtx();
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const area = await waitFor(() => areaOf(container));
+    await typeComposer(area, "/deploy staging");
+    fireEvent.keyDown(area, { key: "Enter" });
+    await waitFor(() => expect(expandCommand).toHaveBeenCalledWith("child-1", "deploy", "staging"));
+    // 展示/模型面分离（主输入栏同款）：text = 用户原文，modelText = 合成文本
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith("s-1", "child-1", "/deploy staging", {
+        modelText: "展开(deploy;staging)",
+      }),
+    );
+    await waitFor(() => expect(area.textContent).toBe("")); // 发送成功清空（同款行为）
+  });
+});
+
 describe("手动压缩经输入框提交（D-092）", () => {
   type CompactFn = NonNullable<HeniraClientLike["compact"]>;
 
@@ -7550,9 +7671,7 @@ describe("输入面 contenteditable（§3 条 9）", () => {
       } as never,
     });
     const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
-    const area = container.querySelector(
-      "[data-testid='subagent-composer-input']",
-    ) as HTMLElement;
+    const area = container.querySelector("[data-testid='subagent-composer-input']") as HTMLElement;
     expect(area).not.toBeNull();
     await typeComposer(area, "甲 /dep 乙\n丙");
     expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/dep"); // 染色同款
@@ -7577,7 +7696,9 @@ describe("输入面 contenteditable（§3 条 9）", () => {
         draft: "撒扩大拉萨的\n/diagnosing-superpowers",
       }),
     );
-    expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/diagnosing-superpowers");
+    expect(area.querySelector("span.henira-user-token")?.textContent).toBe(
+      "/diagnosing-superpowers",
+    );
     // （重建已把 br 物化回 \n 文本节点——textContent 此时即草稿，行为由下方断言锁）
     // 继续打字触发重建：换行保留，行不再被合并
     area.append(" 后续");
@@ -7588,7 +7709,9 @@ describe("输入面 contenteditable（§3 条 9）", () => {
       }),
     );
     expect(area.textContent).toBe("撒扩大拉萨的\n/diagnosing-superpowers 后续");
-    expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/diagnosing-superpowers");
+    expect(area.querySelector("span.henira-user-token")?.textContent).toBe(
+      "/diagnosing-superpowers",
+    );
   });
 });
 

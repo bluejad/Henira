@@ -503,7 +503,7 @@ interface CommandInfo {
   source: string;            // builtin 或 插件包 id（消解赢家所在包）
 }
 interface CommandService {
-  list(): CommandInfo[];                                // 消解后清单（builtin 先 + 码点序）；装配期扫描内存缓存；永不 reject；子代理会话（header.subagent）空表
+  list(): CommandInfo[];                                // 消解后清单（builtin 先 + 码点序）；装配期扫描内存缓存；永不 reject；子会话与主问同表（commands.md §4 七次修订，header.subagent 自查已删——原「空表」口径废止）
   expand(name: string, args: string): string | undefined; // $ARGUMENTS 替换（args trim）；未知 / action → undefined
 }
 
@@ -834,13 +834,30 @@ interface ShellService {
 // 子智能体审批 v1.4 改判痕）；全库 md 名词扫荡「子代理」→「子智能体」（14 文件 208 处，含三插件
 // README；历史 ADR 条目一并换——词汇决定全局，同 Henira 更名先例）。
 
+// 35. 续聊 chrome 七次修订 + 命令面同链（2026-12-16，所有者两拍板：「子智能体就是一个主问的，
+// 两者几乎就是复用」「逐件原样，复用不像就是没复用」）：①续聊卡工具排 = 主输入栏逐件原样
+// （PermissionChip 参数化 sessionId/onPick；ModelSeat 参数化 model/effort/catalog/onModel/onEffort；
+// 余量圆环 ContextUsageButton 既有参数化；**无独立压缩钮**——压缩住圆环面板，D-092 同口径），
+// 件序同主问（权限 → 模型席 → spacer → 圆环 → 发送）；②圆环数据根：子会话快照的账本兜底路
+// 并入 diskContext(events)（与顶层快照路同款，compaction.md §4.11）——已结算子会话的余量不再
+// 判空缺席（活体实锚：子 bar 无圆环）；③命令面同链：SubagentSessionView 输入面与主 composer
+// 共用命令面实现（commands.md §3 七次修订），查表/expand 键 = 子会话 id；REST 两命令端点键解析
+// 扩子会话（childEntry 在订直取；已结算按子账本路径 sessions/<父id>/subagents/<runId>/
+// 派生父条目回落同源表——活体实锚：旧子账头无 parentSession 字段，路径是新旧账本都成立的
+// 钥匙；父也未挂载 → 用户级读者直读（同根同源零装配，技能区缺席挂载后重拉）；**不走
+// attach**——子 id 误挂顶层是
+// 结构性污染）；④`SubagentService.message(name, text, opts?)` / `ChildAgentHandle.send(message,
+// opts?)` / `ChildAgentHandle.run` 选项（SubagentSnapshot）加 `modelText?`——斜杠合成文本进子
+// 账本 user 行（content=原文展示、modelText=合成入模，与主问同口径）；已结算续聊经
+// launch → handle.run 透传；排队条目并入正文用合成文本、名册 anchor 存原文。
+
 | REST / SDK（批 1 四端点 + 批 2 续聊，双形态）                | 说明                                                                                      |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `GET /api/sessions/:id/subagents`                            | 列表 + 容量 + usage 累计（`facade.listSubagents`）                                        |
 | `GET /api/sessions/:id/subagents/:runId/snapshot`            | 子会话快照（在订取活态投影；历史从子账本重建）                                            |
 | `GET /api/sessions/:id/subagents/:runId/rows?before=&limit=` | 子会话行翻页（`sliceRowsPage` 同参语义）                                                  |
 | `POST /api/sessions/:id/subagents/:runId/interrupt`          | 停止（= interrupt_agent，stoppedBy=user；已结算 no-op）                                   |
-| `POST /api/sessions/:id/subagents/:runId/messages {text}`    | 续聊（`facade.sendSubagentMessage`）：运行中插话 / 已结算恢复新一轮；409 = 槽满或恢复失败 |
+| `POST /api/sessions/:id/subagents/:runId/messages {text, modelText?}` | 续聊（`facade.sendSubagentMessage`）：运行中插话 / 已结算恢复新一轮；409 = 槽满或恢复失败；modelText = 斜杠合成文本（#35：子账本 user 行存原文、合成入模） |
 | `POST /api/sessions/:id/subagents/:runId/model {modelId, reasoningEffort?}` | 会话级改选模型+思考档（2026-12-16 续聊 chrome 批）：写子目录 meta + 名册，下一 activation 生效（运行中不打断）；旧服务件缺方法 = 404 |
 | `POST /api/sessions/:id/subagents/:runId/permission {permissionMode}` | 会话级改选权限模式：下一 activation 的放行快照宽严（审批永不问语义不变）；`SubagentInfo` 增 `effort?` / `permissionMode?` 投影 |
 | `POST /api/sessions/:id/subagents/:runId/compact {instructions?}` | 手动压缩子会话上下文：子会话不是独立挂载条目——注册表 `childEntry(runId)` 取子 harness 自带的 compaction 件，四态响应与主会话同形 |

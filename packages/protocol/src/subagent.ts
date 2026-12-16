@@ -113,6 +113,9 @@ export interface SubagentSnapshot {
   modelId?: string;
   reasoningEffort?: ReasoningEffort;
   permissionMode?: PermissionMode;
+  /** 本次 activation 开场提示词的模型面文本（interfaces #35）：子账本 user 行 content = 原文
+   *  （展示），modelText = 斜杠合成文本（derive 组装优先生效）——续聊命令面同链，缺省 = 无合成 */
+  modelText?: string;
 }
 
 /** agentHost 建子代理的入参（subagent.md §7.1）：字段是服务件已解析完的终值——
@@ -147,8 +150,9 @@ export interface ChildAgentHandle {
   /** 跑一次 activation（spawn 首次 / send_message 续聊同入口）；resolve = 本次 activation 结束 */
   run(prompt: string, options?: SubagentSnapshot, signal?: AbortSignal): Promise<ChildSettlement>;
   /** 向运行中的子 loop 插话（step 边界进场）；批 2 send_message 消费。activation 不在跑
-   *  （loop 空闲）时必须拒绝——直接 send 会开一个没有 run() 收结算的账外回合 */
-  send(message: string): Promise<void>;
+   *  （loop 空闲）时必须拒绝——直接 send 会开一个没有 run() 收结算的账外回合。opts.modelText =
+   *  斜杠合成文本（interfaces #35）：子账本 user 行存原文展示、合成入模 */
+  send(message: string, opts?: { modelText?: string }): Promise<void>;
   /** 中止当前 activation（子 loop abort；"user"=UI 停止，"model"=interrupt_agent） */
   interrupt(reason: "user" | "model" | "system"): Promise<void>;
   /** 非阻塞活动快照（list_agents.activity 数据源）；宿主从子 loop 事件维护 */
@@ -256,8 +260,9 @@ export interface SubagentService {
   resolveByRunId?(runId: string): string | undefined;
   /** 续聊（send_message，批 2，subagent.md §5.3）：运行中 = 插话进子 loop 队列（step 边界
    *  进场）；排队中 = 追加到任务正文；已结算 = 从子账本恢复子 Agent 开新一轮（占并发槽，
-   *  槽满抛错）。名字不存在抛错 */
-  message(name: string, text: string): Promise<{ ok: true }>;
+   *  槽满抛错）。名字不存在抛错。opts.modelText = 斜杠合成文本（interfaces #35，命令面同链）：
+   *  三分支同语义——子账本/名册 anchor 存原文，合成文本入模 */
+  message(name: string, text: string, opts?: { modelText?: string }): Promise<{ ok: true }>;
   /** 会话级改选模型+思考档（2026-12-16 续聊 chrome 批，subagent.md 子会话视图节）：
    *  写 meta + 名册条目，下一 activation 生效（运行中改选不打断在跑回合）；续聊沿用。
    *  可选——旧服务件缺 = REST 404（客户端置灰） */

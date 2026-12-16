@@ -1660,6 +1660,7 @@ export class SessionRegistry {
                 try {
                   const stream = entry.ctx.get("loop").run(prompt, activation.signal, {
                     source: "subagent-task",
+                    ...(options?.modelText !== undefined ? { modelText: options.modelText } : {}),
                     ...(options?.modelId !== undefined ? { modelId: options.modelId } : {}),
                     ...(options?.reasoningEffort !== undefined
                       ? { reasoningEffort: options.reasoningEffort }
@@ -1679,7 +1680,7 @@ export class SessionRegistry {
                   interruptReason,
                 );
               },
-              async send(message) {
+              async send(message, opts) {
                 // 插话进子 loop（step 边界进场）；批 2 send_message 工具消费同一路径。
                 // 只在 activation 真正在跑时插话——loop 空闲时 send 会直接开新回合，没有
                 // run() 收结算（账外回合）；这个窗口里让调用方重试（已结算 → 续聊重装配）
@@ -1687,7 +1688,7 @@ export class SessionRegistry {
                 if (!loop.isBusy()) {
                   throw new Error("subagent is not running an activation; retry to resume it");
                 }
-                await loop.send(message, { steer: true });
+                await loop.send(message, { steer: true, ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}) });
               },
               async interrupt(reason) {
                 interruptReason = reason;
@@ -1737,6 +1738,51 @@ export class SessionRegistry {
     } catch {
       return undefined;
     }
+  }
+
+  /** 子账本定位（有界扫描，与顶层 ledgerEvents 的嵌套兜底同形）——commands 键解析用
+   *  （interfaces #35）：只在「顶层与 #children 都未中」时才走，正常路径零成本。返回
+   *  父会话 id（= 账本路径里的父目录名——活体实锚：旧子账本 header 无 parentSession 字段，
+   *  路径是新旧账本都成立的钥匙）与文件路径 */
+  async #findChildLedger(id: string): Promise<{ parentSession: string } | undefined> {
+    const projectsDir = path.join(this.#opts.dataDir, "projects");
+    let keys: string[] = [];
+    try {
+      keys = await fs.readdir(projectsDir);
+    } catch {
+      return undefined;
+    }
+    for (const key of keys) {
+      const sessionsDir = path.join(projectsDir, key, "sessions");
+      let parents: string[] = [];
+      try {
+        parents = await fs.readdir(sessionsDir);
+      } catch {
+        continue;
+      }
+      for (const parent of parents) {
+        const file = path.join(sessionsDir, parent, "subagents", id, SESSION_LOG_FILE);
+        try {
+          const stat = await fs.stat(file);
+          if (stat.size > 0) return { parentSession: parent };
+        } catch {
+          // 该父目录无此子账本——继续扫
+        }
+      }
+    }
+    return undefined;
+  }
+
+  /** 命令面装配解析（commands.md §4 七次修订 / interfaces #35）：顶层在册 → 子会话在订
+   *  → 已结算子会话按子账本路径（sessions/<父id>/subagents/<runId>/）回落父条目。命令源 = 用户级插件包目录
+   *  （装配无关、表同源），键解析只为路由——**不走 attach**（子 id 误挂顶层 = 结构性污染）；
+   *  无任何在册装配 → undefined（REST 回空表，P1-1「浏览不付装配成本」口径不变） */
+  async entryForCommands(id: string): Promise<SessionEntry | undefined> {
+    const direct = this.get(id) ?? this.childEntry(id);
+    if (direct !== undefined) return direct;
+    const found = await this.#findChildLedger(id);
+    if (found === undefined) return undefined;
+    return this.get(found.parentSession) ?? undefined;
   }
 
   /** 新会话上线：向全部在订者推快照帧（新会话投影尚空——快照即"已出现"信号）；
