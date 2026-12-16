@@ -987,4 +987,103 @@ describe("subagent server integration（M5 批 1）", () => {
       await close();
     }
   }, 30000);
+
+  it("J: commands 键解析三态 + hint——在订 childEntry / 已结算路径派生 / 未知 id / 不误挂载", async () => {
+    const dataDir = path.join(root, "data-j");
+    // 用户级插件包命令（造数据同 server.test.ts 命令面冒烟）：挂载前落盘——父装配、
+    // 子装配、直读兜底三路同源发现
+    const cmdDir = path.join(dataDir, "plugins", "mock-cmds", "1.0.0", "commands");
+    await fs.mkdir(cmdDir, { recursive: true });
+    await fs.writeFile(
+      path.join(cmdDir, "deploy.md"),
+      "---\ndescription: Deploy the mock service\nargument-hint: \"[环境]\"\n---\n\nDeploy to $ARGUMENTS.\n",
+      "utf8",
+    );
+    const { server, base, close } = await makeServerAt(dataDir, [
+      hangChildRoute("slow", "take forever"), // 子代理挂起：留出稳定的「在订」窗口
+    ]);
+    try {
+      const cwd = path.join(root, "proj-j");
+      await fs.mkdir(cwd, { recursive: true });
+      const id = await createSession(base, cwd);
+      await prompt(base, id, "go");
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "running");
+      const runId = (await listSubagents(base, id))[0]?.childSessionId as string;
+
+      // ── 态 1：在订 childEntry 命中 ──────────────────────────────
+      // 在订确认：子会话快照经 childEntry 可读（REST 子会话活态源）
+      const snapRes = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/snapshot`);
+      expect(snapRes.status).toBe(200);
+      expect(server.registry.childEntry(runId)).toBeDefined();
+      const liveRes = await fetch(`${base}/api/sessions/${runId}/commands`);
+      expect(liveRes.status).toBe(200);
+      const live = (await liveRes.json()) as { commands: { name: string }[] };
+      const liveNames = live.commands.map((c) => c.name);
+      expect(liveNames).toContain("plugin"); // builtin 恒在
+      expect(liveNames).toContain("deploy"); // 用户级包命令被发现
+      // hint 形态同结果。客户端契约（command-face）：路径 id = 子会话，?subagent= 捎父 id；
+      // 字面形（路径 = 父、hint = runId）同表——两读法都不得把表弄空
+      const clientHintRes = await fetch(`${base}/api/sessions/${runId}/commands?subagent=${id}`);
+      expect(clientHintRes.status).toBe(200);
+      const clientHint = (await clientHintRes.json()) as { commands: { name: string }[] };
+      expect(clientHint.commands.map((c) => c.name)).toEqual(liveNames);
+      const literalHintRes = await fetch(`${base}/api/sessions/${id}/commands?subagent=${runId}`);
+      expect(literalHintRes.status).toBe(200);
+      const literalHint = (await literalHintRes.json()) as { commands: { name: string }[] };
+      expect(literalHint.commands.map((c) => c.name)).toEqual(liveNames);
+
+      // ── 态 2：已结算 + 路径派生（childEntry 随结算 dispose 摘除）──
+      const interruptRes = await fetch(`${base}/api/sessions/${id}/subagents/${runId}/interrupt`, {
+        method: "POST",
+      });
+      expect(((await interruptRes.json()) as { ok: boolean }).ok).toBe(true);
+      await waitFor(async () => (await listSubagents(base, id))[0]?.status === "cancelled");
+      // 收尾窗口（settled 已落账、句柄未 dispose）有界：等 #children 真摘除再断言
+      await waitFor(async () => server.registry.childEntry(runId) === undefined);
+      // 存在性闸的事实基础：子会话账本真实住在父目录 subagents/<runId>/（路径派生 /
+      // 直读兜底都按这个住址找）
+      const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+      expect(
+        await fs
+          .stat(path.join(parentDir, "subagents", runId, SESSION_LOG_FILE))
+          .then(() => true)
+          .catch(() => false),
+      ).toBe(true);
+      const settledRes = await fetch(`${base}/api/sessions/${runId}/commands`);
+      expect(settledRes.status).toBe(200);
+      const settled = (await settledRes.json()) as { commands: { name: string }[] };
+      expect(settled.commands.length).toBeGreaterThan(0);
+      expect(settled.commands.map((c) => c.name)).toContain("plugin");
+      // 已结算子 id 照常展开（路径找父 → 父装配命令表；用户命令命中 200 展开文）
+      const expandRes = await fetch(`${base}/api/sessions/${runId}/commands/expand`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "deploy", args: "staging" }),
+      });
+      expect(expandRes.status).toBe(200);
+      expect(((await expandRes.json()) as { text: string }).text).toBe("Deploy to staging.");
+      // hint 形态在已结算态真走 hint 支（验「该父名下确有此子账本」）——同结果
+      const settledHintRes = await fetch(`${base}/api/sessions/${runId}/commands?subagent=${id}`);
+      expect(settledHintRes.status).toBe(200);
+      const settledHint = (await settledHintRes.json()) as { commands: { name: string }[] };
+      expect(settledHint.commands.map((c) => c.name)).toEqual(settled.commands.map((c) => c.name));
+
+      // ── 态 3：未知 id（存在性闸：不把全局表发给任意 id）──────────
+      const unknownRes = await fetch(`${base}/api/sessions/no-such-id/commands`);
+      expect(((await unknownRes.json()) as { commands: string[] }).commands).toEqual([]);
+      const unknownExpand = await fetch(`${base}/api/sessions/no-such-id/commands/expand`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "deploy" }),
+      });
+      expect(unknownExpand.status).toBe(404);
+
+      // ── 态 4：不误挂载——子 id 键解析/展开不把 runId 挂成顶层会话 ──
+      expect(server.registry.childEntry(runId)).toBeUndefined(); // 结算后状态不变（仍摘除）
+      const sessions = (await (await fetch(`${base}/api/sessions`)).json()) as { id: string }[];
+      expect(sessions.some((s) => s.id === runId)).toBe(false);
+    } finally {
+      await close();
+    }
+  }, 30000);
 });

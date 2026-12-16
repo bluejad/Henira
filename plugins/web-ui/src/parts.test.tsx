@@ -7246,7 +7246,23 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
       hasOlder: false,
       totalRows: 0,
     };
-    const viewSnapshot = { rows: [], state: { busy: false } }; // 引用稳定（useSyncExternalStore 契约）
+    const viewSnapshot = {
+      rows: [],
+      state: {
+        busy: false,
+        // 余量读数（compaction.md §4.11）：圆环判据 used>0/size>0——件序锁需要圆环在场
+        context: {
+          used: 1000,
+          size: 1000000,
+          pressure: 900000,
+          hardLimit: 999000,
+          outputBase: 131072,
+          estimated: false,
+          cacheHitRate: 0,
+          parts: { system: 0, tools: 0, messages: 1000 },
+        },
+      },
+    }; // 引用稳定（useSyncExternalStore 契约）
     const ctx = fixtureCtx({
       store: {
         getSession: () => viewSnapshot,
@@ -7344,6 +7360,110 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
     await typeComposer(area, "hello");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() => expect(send).toHaveBeenCalledWith("s-1", "child-1", "hello"));
+  });
+
+  it("compactSubagent 缺席（旧宿主）：/compact 不静默吃文本、当消息发、输入面可用（整体审查 P2-1）", async () => {
+    const { ctx, send } = childCtx(); // 桩未挂 compactSubagent = 旧宿主形态
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const area = await waitFor(() => areaOf(container));
+    await typeComposer(area, "/compact");
+    fireEvent.keyDown(area, { key: "Enter" });
+    // 能力协商口径（主问同款）：/compact 当普通文本发，不静默清空
+    await waitFor(() => expect(send).toHaveBeenCalledWith("s-1", "child-1", "/compact"));
+    await waitFor(() => expect(area.textContent).toBe(""));
+    // 输入面仍可用
+    await typeComposer(area, "after");
+    fireEvent.keyDown(area, { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalledWith("s-1", "child-1", "after"));
+  });
+
+  it("超长说明本地预检：不发请求、本地化文案、草稿回填（整体审查 P3-3）", async () => {
+    const { ctx, send } = childCtx();
+    const compactSubagent = vi.fn(async () => ({ state: "accepted" as const }));
+    (ctx.client as { compactSubagent?: unknown }).compactSubagent = compactSubagent;
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const area = await waitFor(() => areaOf(container));
+    const longNote = "x".repeat(2001);
+    await typeComposer(area, `/compact ${longNote}`);
+    fireEvent.keyDown(area, { key: "Enter" });
+    expect(compactSubagent).not.toHaveBeenCalled(); // 本地拦下，不发请求
+    await waitFor(() => expect(container.querySelector(".henira-send-error")).not.toBeNull());
+    expect(area.textContent).toBe(`/compact ${longNote}`); // 草稿回填（不被清空覆盖）
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("chrome 件序锁：权限 → 模型席 → 思考档 → 圆环 → 发送（DOM 顺序，整体审查 P2-3）", async () => {
+    const { ctx } = childCtx();
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    await waitFor(() =>
+      expect(container.querySelector(".henira-permission-trigger")).not.toBeNull(),
+    );
+    const bar = container.querySelector(".henira-composer-bar");
+    expect(bar).not.toBeNull();
+    const order = [".henira-permission", ".henira-model-trigger", ".henira-thinking-select", ".henira-context-entry", ".henira-subagent-composer-send"].map(
+      (sel) => {
+        const el = (container as HTMLElement).querySelector(sel);
+        expect(el, sel).not.toBeNull();
+        return el as Element;
+      },
+    );
+    for (let i = 0; i < order.length - 1; i++) {
+      // FOLLOWING 位 = 前者严格在后者之前（jsdom 支持compareDocumentPosition）
+      expect(
+        order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).not.toBe(0);
+    }
+  });
+
+  it("权限 chip 真行为：菜单两档、升格 full 弹确认卡（整体审查 P2-3）", async () => {
+    const { ctx } = childCtx();
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const chip = await waitFor(() => {
+      const el = container.querySelector(".henira-permission-trigger");
+      if (el === null) throw new Error("chip not ready");
+      return el as HTMLElement;
+    });
+    fireEvent.click(chip);
+    const pop = await waitFor(() => {
+      const el = container.querySelector(".henira-permission-pop");
+      if (el === null) throw new Error("menu not open");
+      return el as HTMLElement;
+    });
+    expect(pop.querySelectorAll(".henira-permission-option")).toHaveLength(2); // ask/full 两档
+    const full = pop.querySelector('.henira-permission-option[data-mode="full"]');
+    expect(full).not.toBeNull();
+    fireEvent.click(full as HTMLElement);
+    // 升格必过确认卡（主问同款）：确认卡在场 = 模式未直接改选
+    await waitFor(() =>
+      expect(container.querySelector(".henira-permission-confirm-title")).not.toBeNull(),
+    );
+  });
+
+  it("partial 残表不当完整快照缓存死：直读路展示后重拉补齐技能区（整体审查 P1-2）", async () => {
+    const { ctx, commands } = childCtx();
+    const partial = {
+      commands: CHILD_CATALOG.commands,
+      skills: [],
+      partial: true as const,
+    };
+    const full = {
+      commands: CHILD_CATALOG.commands,
+      skills: [
+        { name: "code-review", description: "审查代码", source: "user", path: "/x" } as never,
+      ],
+    };
+    commands.mockImplementationOnce(async () => partial).mockImplementationOnce(async () => full);
+    const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
+    const area = await waitFor(() => areaOf(container));
+    await typeComposer(area, "/");
+    await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull()); // 残表也展示命令区
+    // 残表不缓存：离开词段即触发重拉（cacheRef.data 仍 null）
+    await typeComposer(area, " done");
+    await waitFor(() => expect(commands).toHaveBeenCalledTimes(2));
+    // 第二次全表：菜单再开出现技能区
+    await typeComposer(area, "/");
+    await waitFor(() => expect(container.querySelector(".henira-command-menu")).not.toBeNull());
+    await waitFor(() => expect(screen.getByText("/code-review")).not.toBeNull());
   });
 });
 

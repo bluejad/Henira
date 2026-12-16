@@ -1491,8 +1491,12 @@ describe.each(forms.map((f) => [f.name, f] as const))("排队卡（E1）双形�
       req.messages.some((message) => message.role === "tool");
     const route = (req: LlmRequest): readonly StreamEvent[] => {
       if (isChild(req)) {
-        if (lastUser(req).includes("ping")) {
-          return [mockText("pong"), mockUsage({ inputTokens: 5, outputTokens: 1 }), mockFinish()];
+        if (lastUser(req).includes("Deploy to staging")) {
+          return [
+            mockText("deploy pong"),
+            mockUsage({ inputTokens: 5, outputTokens: 1 }),
+            mockFinish(),
+          ];
         }
         return [
           mockText("child done"),
@@ -1515,7 +1519,7 @@ describe.each(forms.map((f) => [f.name, f] as const))("排队卡（E1）双形�
       }
       return [mockText("dispatched"), mockFinish()];
     };
-    const { facade } = await form.make([route as MockEntry]);
+    const { facade, mockRequests } = await form.make([route as MockEntry]);
     const session = await facade.createSession();
     await facade.prompt(session.id, "go");
 
@@ -1532,8 +1536,12 @@ describe.each(forms.map((f) => [f.name, f] as const))("排队卡（E1）双形�
     const page = await facade.subagentRows(session.id, runId);
     expect(Array.isArray(page.rows)).toBe(true);
 
-    // 已结算续聊 → 子账本开新一轮；usage 累计到 10
-    const receipt = await facade.sendSubagentMessage(session.id, runId, "ping");
+    // 已结算续聊 → 子账本开新一轮；usage 累计到 10。
+    // modelText 随续聊透传（interfaces #35 命令面同链）：子账本 user 行 content = 原文
+    //（展示行），模型面吃合成文——子 mock LLM 末条 user 文本的断言在结算等待之后
+    const receipt = await facade.sendSubagentMessage(session.id, runId, "/deploy staging", {
+      modelText: "Deploy to staging.",
+    });
     expect(receipt.ok).toBe(true);
     const second = await waitFor(async () => {
       const list = await facade.listSubagents(session.id);
@@ -1541,9 +1549,43 @@ describe.each(forms.map((f) => [f.name, f] as const))("排队卡（E1）双形�
     }, 15_000);
     expect(second.agents[0]?.status).toBe("completed");
     expect(second.agents[0]?.usage).toMatchObject({ inputTokens: 5 });
+    // 模型面合成文实锚：子 mock LLM 末条 user 文本 = 合成文（derive 组装优先 modelText），
+    // 不是原文 "/deploy staging"。双形态共用本用例——runtime / client 两条都锁
+    const childRequests = mockRequests().filter((r) => isChild(r as LlmRequest)) as LlmRequest[];
+    const lastChild = childRequests[childRequests.length - 1];
+    expect(lastChild === undefined ? undefined : lastUser(lastChild)).toBe("Deploy to staging.");
     expect(await facade.interruptSubagent(session.id, runId)).toEqual({ ok: true }); // 已结算 no-op
   }, 30_000);
 });
+
+describe.each(forms.map((f) => [f.name, f] as const))(
+  "命令面双形态（commands.md §4 / D-102）：%s",
+  (_name, form) => {
+    it("commands 含 builtin /plugin（runtime P1-1 修复锁：builtinDefinition 曾缺 plugin-commands case 致命令面恒空）+ 用户级包命令 expand 命中", async () => {
+      const { facade, dataDir } = await form.make([]);
+      // 用户级包命令（造数据同 composer-surface.e2e：demo 包 + deploy.md）——先落盘再建
+      // 会话：命令读者装配期扫描恰一次（commands plugin start() ensureScan），会后写不入表
+      const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
+      await fs.mkdir(cmdDir, { recursive: true });
+      await fs.writeFile(
+        path.join(dataDir, "plugins", "demo", "1.0.0", "plugin.json"),
+        JSON.stringify({ id: "demo", version: "1.0.0", name: "demo", description: "demo commands" }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(cmdDir, "deploy.md"),
+        '---\ndescription: deploy the demo service\nargument-hint: "[env]"\n---\n\nDeploy the demo service to $ARGUMENTS.\n',
+        "utf8",
+      );
+      const session = await facade.createSession();
+      const names = (await facade.commands(session.id)).commands.map((c) => c.name);
+      expect(names).toContain("plugin"); // builtin（action）恒在——P1-1 修复的核心读数
+      expect(names).toContain("deploy"); // 用户级包命令被发现
+      const expanded = await facade.expandCommand(session.id, "deploy", "staging");
+      expect(expanded.text).toBe("Deploy the demo service to staging.");
+    });
+  },
+);
 
 describe("client 独有：HttpError 带 status（R175 settle 分型——404 当已解决的判别依据）", () => {
   it("非 2xx 抛 HttpError（message 形状照旧 + status 结构化暴露）", async () => {

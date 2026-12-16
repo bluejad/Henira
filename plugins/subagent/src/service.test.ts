@@ -65,7 +65,9 @@ function mountHost(opts: HostOptions = {}) {
   const notices: Array<{ text: string; settleId?: string }> = [];
   const pending: Array<{ id: string; kind: string; steer?: boolean }> = [];
   const sends: string[] = [];
+  const sendOpts: Array<{ modelText?: string } | undefined> = [];
   const runs: string[] = [];
+  const runOpts: Array<SubagentSnapshot | undefined> = [];
   const createdInputs: AgentHostCreateInput[] = [];
   let creates = 0;
 
@@ -135,8 +137,9 @@ function mountHost(opts: HostOptions = {}) {
         const handle: ChildAgentHandle = {
           sessionId: input.runId,
           directory: path.join(root, "children", input.runId),
-          run: async (prompt: string): Promise<ChildSettlement> => {
+          run: async (prompt: string, options?: SubagentSnapshot): Promise<ChildSettlement> => {
             runs.push(prompt);
+            runOpts.push(options);
             await settled;
             return {
               status:
@@ -150,8 +153,9 @@ function mountHost(opts: HostOptions = {}) {
               durationMs: 0,
             };
           },
-          send: async (message: string) => {
+          send: async (message: string, opts?: { modelText?: string }) => {
             sends.push(message);
+            sendOpts.push(opts);
           },
           interrupt: async (reason) => {
             interrupted = reason;
@@ -190,7 +194,9 @@ function mountHost(opts: HostOptions = {}) {
     notices,
     pending,
     sends,
+    sendOpts,
     runs,
+    runOpts,
     creates: () => creates,
     createdInputs,
     disposed,
@@ -545,8 +551,8 @@ describe("subagent 服务件（M5 批 1）", () => {
     await harness.dispose();
   });
 
-  it("send_message 到排队项：并入任务正文，拿到槽位时一并交付", async () => {
-    const { harness, runs } = mountHost({ settings: { maxActive: 1 } });
+  it("send_message 到排队项：并入任务正文，拿到槽位时一并交付（修法 A：原文并正文 / 合成文干净配对）", async () => {
+    const { harness, runs, runOpts } = mountHost({ settings: { maxActive: 1 } });
     await harness.start();
     const cx = asHeniraContext(harness.context);
     const service = cx.get("subagents");
@@ -554,13 +560,30 @@ describe("subagent 服务件（M5 批 1）", () => {
     await service.dispatch(dispatchInput({ prompt: "first task" }));
     const queued = await service.dispatch(dispatchInput({ prompt: "second task" }));
     expect(queued.status).toBe("queued");
-    await service.message(queued.name, "extra constraint");
+    // 合并清空（修法 A）：任务正文非空时 message 带 modelText——原文并入正文，
+    // 模型面不替换（启动时 run 的 options.modelText 必须是 undefined，不能拿续聊
+    // 合成文顶替任务正文的模型面）
+    await service.message(queued.name, "extra constraint", { modelText: "synthetic constraint" });
 
     // 空出槽位 → 排队项启动，任务正文含追加消息
     await service.interrupt("agent-1", "model");
     await waitUntil(() => runs.length === 2);
     expect(runs[1]).toContain("second task");
     expect(runs[1]).toContain("extra constraint");
+    expect(runs[1]).not.toContain("synthetic constraint"); // 合成文不进 prompt（模型面单独走）
+    expect(runOpts[1]?.modelText).toBeUndefined(); // 合并场景：模型面清空（降级登记）
+
+    // 干净配对（修法 A）：空正文条目 + 首条 message 带 modelText——原文进 prompt，
+    // 合成文暂存 pendingModelText，启动时配对交付（run options.modelText = 合成文）：
+    // 子账本 user 行能落原文展示 + 模型面合成文两面
+    const queuedPair = await service.dispatch(dispatchInput({ prompt: "" }));
+    expect(queuedPair.status).toBe("queued");
+    await service.message(queuedPair.name, "请 /deploy staging", { modelText: "Deploy to staging." });
+    await service.interrupt("agent-2", "model"); // agent-2 已占槽（agent-1 已收口）
+    await waitUntil(() => runs.length === 3);
+    expect(runs[2]).toContain("请 /deploy staging"); // run prompt 含原文
+    expect(runs[2]).not.toContain("Deploy to staging."); // prompt 不含合成文
+    expect(runOpts[2]?.modelText).toBe("Deploy to staging."); // 合成文走 options.modelText
     await harness.dispose();
   });
 

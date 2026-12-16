@@ -446,7 +446,7 @@ describe("turn/step 状态机（loop.md §1）", () => {
   });
 
   it("E1 立即发送抢占：promote 排队中间条目 = abort 当前 + 该条先跑 + 前面条目留守 + 回合末自动续冲", async () => {
-    const { harness, loop, session } = await startedLoop([
+    const { harness, loop, session, mock } = await startedLoop([
       "hang", // 首回合挂住 → 被 promote 打断
       [mockText("中间条目回复"), mockUsage(USAGE), mockFinish("stop")],
       [mockText("队首条目回复"), mockUsage(USAGE), mockFinish("stop")],
@@ -456,7 +456,9 @@ describe("turn/step 状态机（loop.md §1）", () => {
     })();
     await new Promise((r) => setTimeout(r, 20));
     await loop.send("队首条目");
-    const q2 = await loop.send("中间条目");
+    // 展示/模型面分离（整体审查 P1-3）：忙时入队条目带 modelText（斜杠合成文），
+    // promote 与正常冲刷同款透传——被提升回合模型面吃合成文，展示行留原文
+    const q2 = await loop.send("中间条目", { modelText: "中间条目合成" });
     const promoted = await loop.promote(q2.id);
     expect(promoted).toBe(true);
     await consuming; // 被抢占回合 aborted 收尾
@@ -482,6 +484,25 @@ describe("turn/step 状态机（loop.md §1）", () => {
       .map((e) => (e.data as { content: string }).content);
     expect(contents).toContain("中间条目回复");
     expect(contents).toContain("队首条目回复");
+    // 被提升回合的模型请求：user 文本 = 合成文（modelText 透传），不是原文
+    const promotedRequestUser = mock.requests[1]?.messages.at(-1);
+    expect(promotedRequestUser).toEqual({ role: "user", content: "中间条目合成" });
+    // 续冲回合条目无 modelText：回落 content（队首原文照旧）
+    const nextRequestUser = mock.requests[2]?.messages.at(-1);
+    expect(nextRequestUser).toEqual({ role: "user", content: "队首条目" });
+    // 账本 user 行两面分离：content = 原文（展示），modelText = 合成文（随 promote 透传落账）
+    const promotedUserRow = session
+      .events()
+      .find(
+        (e) =>
+          e.type === "user/message" &&
+          (e.data as { content: string }).content === "中间条目",
+      );
+    expect(
+      promotedUserRow === undefined
+        ? undefined
+        : (promotedUserRow.data as { modelText?: string }).modelText,
+    ).toBe("中间条目合成");
     expect(loop.pending()).toHaveLength(0);
     expect(loop.paused()).toBe(false); // 抢占不产生冻结态（瞬态置位已被 clearPause 收掉）
     await harness.dispose();
@@ -497,7 +518,7 @@ describe("turn/step 状态机（loop.md §1）", () => {
         return { content: "file body" };
       },
     };
-    const { harness, ctx, loop, session } = await startedLoop(
+    const { harness, ctx, loop, session, mock } = await startedLoop(
       [
         [mockToolCall("c1", "read", "{}"), mockUsage(USAGE), mockFinish("tool-calls")],
         [mockText("收到插话后收尾"), mockUsage(USAGE), mockFinish("stop")],
@@ -515,20 +536,30 @@ describe("turn/step 状态机（loop.md §1）", () => {
     // 等工具真跑起来再投递——send/steer 稳定落在 80ms 工具窗内（step 边界 claim #1 已过、
     // claim #2 未到），消除与 turn 启动的竞态（原写法负载下偶发越窗，2026-11-17 批 A 复现两次）
     while (!_toolStarted) await new Promise((r) => setTimeout(r, 1));
-    const queued = await loop.send("优先看这个");
+    // 一步入队即插话身份 + 合成文（整体审查 P1-2：claimSteers 落账带 modelText——
+    // 否则模型仍吃原文 /deploy，derive 组装优先 modelText）
+    const queued = await loop.send("请 /deploy", { steer: true, modelText: "请 Deploy" });
     expect(queued.id).not.toBe("");
-    await loop.steer(queued.id);
+    expect(queued.steer).toBe(true); // 入队即插话身份（同 E1 插话入队，无需二跳升格）
     await consuming;
     const steerMsg = session
       .events()
       .find((e) => e.type === "user/message" && (e.data as { source?: string }).source === "steer");
     expect(steerMsg).toBeDefined();
+    const steerData = steerMsg?.data as
+      | { content: string; modelText?: string; turn?: string; step?: number }
+      | undefined;
+    // 落账两面同在：content = 用户原文（展示行），modelText = 合成文
     expect(
       steerMsg === undefined ? undefined : (steerMsg.data as { content: string }).content,
-    ).toBe("优先看这个");
+    ).toBe("请 /deploy");
+    expect(steerData?.modelText).toBe("请 Deploy");
+    // 下一条模型请求（step 2，claim 之后）：user 文本 = 合成文（不是原文 /deploy）
+    const steerRequestUser = mock.requests[1]?.messages.at(-1);
+    expect(steerRequestUser).toEqual({ role: "user", content: "请 Deploy" });
     // 广播事实与账本一致：恰好一条，带 turn + step
     expect(steers).toHaveLength(1);
-    expect(steers[0]?.turn).toBe((steerMsg?.data as { turn?: string } | undefined)?.turn);
+    expect(steers[0]?.turn).toBe(steerData?.turn);
     expect(typeof steers[0]?.step).toBe("number");
     void events;
     await harness.dispose();
