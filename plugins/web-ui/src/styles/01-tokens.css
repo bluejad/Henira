@@ -29,6 +29,10 @@
   --henira-accent: #111111;
   --henira-accent-hover: #333333;
   --henira-accent-text: #ffffff;
+  /* `/token` 文本染色（commands.md §3 条 8 五次修订）：深色正文本语境的可辨强调——系统
+     信息蓝对档（明 #1f6c9f / 暗 #9ecfe8；[dsh] 同语境 = business-primary 蓝）。不复用
+     --henira-accent（#111 对深色正文不可辨——所有者实测「根本没变色」） */
+  --henira-token-tint: #1f6c9f;
   --henira-danger-bg: #fdebec;
   --henira-danger-text: #9f2f2d;
   --henira-info-bg: #e1f3fe;

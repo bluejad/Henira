@@ -75,6 +75,16 @@ test("composer contenteditable single layer: token span tinted, selection native
     });
     expect(tinted).toBe(true);
 
+    // 无选中态留档：token 蓝色可辨（§3 条 8 五次修订——--henira-token-tint 信息蓝）
+    const plain = (await area.boundingBox())!;
+    await page.screenshot({
+      path: "artifacts/composer-contenteditable-token.png",
+      clip: { x: plain.x - 12, y: plain.y - 12, width: plain.width + 24, height: plain.height + 24 },
+    });
+    const tokenColor = await token.evaluate((el) => getComputedStyle(el).color);
+    const hostColor = await area.evaluate((el) => getComputedStyle(el).color);
+    expect(tokenColor).not.toBe(hostColor); // 色 ≠ 正文色（截图配证据——classpath 假绿不算数）
+
     // 框选（全选）：浏览器原生选区高亮——真 span 文本仍被选区色渲染，无双层
     await area.press("ControlOrMeta+a");
     const box = (await area.boundingBox())!;

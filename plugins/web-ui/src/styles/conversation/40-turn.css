@@ -186,9 +186,11 @@
   width: 100%;
 }
 
-/* 用户行 /token 高亮（commands.md §3 提交 2″ 三次修订）：独立 /名 染主题强调色——
-   展示面保留用户原文，识别以提交查表为准（渲染层形状染色不查表，误染视觉无害） */
+/* 用户行 /token 高亮（commands.md §3 提交 2″ 三次修订）：独立 /名 染可辨强调色——
+   展示面保留用户原文，识别以提交查表为准（渲染层形状染色不查表，误染视觉无害）。
+   五次修订：信息蓝档 --henira-token-tint（原 --henira-accent #111 对深色正文不可辨，
+   所有者实测「根本没变色」——§3 条 8 色值语境修正） */
 .henira-user-token {
-  color: var(--henira-accent);
+  color: var(--henira-token-tint);
   font-weight: 600;
 }
