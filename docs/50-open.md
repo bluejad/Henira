@@ -19,6 +19,7 @@ _无。M1 开工前的阻塞项已全部定稿。_
 
 ## 🟢 低优
 
+- [ ] **输入面后续能力（2026-12-16 contenteditable 批挂账）**——图片上传 / 文件上传 / 批注（@引用）与命令 chip 化（[dsh] CommandChipNode 同款原子节点）任一真需求进场时，评估 composer-input 装饰层整迁 Lexical（结构来源 [dsh] ui-conversation `input/editor` 三层：runtime / facade / keymap；届时「chip 折占位符」双投影坐标、撤标签、两步删除等 dsh 坑位一并进口）——现装饰层 v1 已照抄的行为层坑位清单与出处见 commands.md §3 条 9
 - [ ] **browser-e2e 时序脆弱三例（2026-12-16 commands 批 e2e 全跑发现，非该批回归——stash 对照两轮皆失败实锤）**：`compact.e2e.ts:137` / `forms.e2e.ts:267` / `forms.e2e.ts:325`——mock 压缩/回合在快机器上瞬快完成，queue-row / 排队卡断言窗口（10s 内「running」可见）失配（消息实际已入队并按序执行进流，快照实证「queued during compact 02:47」普通行在场）。修法候选：断言改 poll 终态（已压缩+消息进流）而非中间态可见，或压缩慢流加长。触发条件 = 机器空载；负载高时曾绿。
 - [ ] **serial 事件模式去留**——kernel 四模式中 serial 消费 / 注册两侧当前全库零命中（2026-11-17 查实：emit = loop 全部引擎事件；waterfall = tools 管线两缝；bail = 熔断件已定 M4 首发批，2026-11-17 拍板见 D-058）。保留理由存在：plugin-hooks（M6 批）"事件上顺序执行外部命令"是 serial 语义的天然消费者——M6 落码时复评，届时仍无消费者再议删（kernel 模式 4→3 是架构动作，立 ADR）
 - [ ] **性能基准实测（M5 compaction 落码顺带）**——四项零实测：deriveMessages 长会话全量派生 / JSONL 单文件全量读入 / fork 整目录复制成本 / 断线重连全量快照；设计均有重开条件、无实测数字。可选：M4 取证 pass 捎带跑一个大日志 deriveMessages 基准先有个底

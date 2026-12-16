@@ -60,6 +60,7 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
 6. **Enter 语义细化（真浏览器活体实锚）**：草稿已是**完整命令名**（裸名或带参）→ Enter 走提交（prompt 展开直发 / action 立即执行——[dsh] argued-enter 与 D-092 `/compact` 同款）；草稿为**部分名**（如 `/dep`）→ Enter = 选中高亮行回填补全。
 7. **面板几何与键盘选中（2026-12-16 项目所有者实测拍板的批后修订，D-102 action 例外撤销）**：菜单面板与输入框**同宽**（左右缘对齐 textarea 盒）；高亮行必须**肉眼可辨**（选中底色强于 hover），长列表键盘移动高亮时**滚动跟随**（scrollIntoView nearest）；action 原定「选中即执行」撤销——项目所有者实测「上下键选择后 Enter 应把 `/xxxx` 填回输入框」，统一回填，执行收敛到提交路径单点。修订原委：箭头键自落码起失效（actionFace 每渲染新身份 → menuItems memo 每渲染重算 → 高亮每渲染重置到第 0 行），e2e 未覆盖箭头路径故全绿假象。
 8. **面板观感（2026-12-16 三次修订，项目所有者拍板 + [zcode] `docs/ui/chat-composer-action-menu.md` 同款）**：菜单面板与**输入卡外缘**同宽（`inset-inline: 0`——此前对齐 textarea 文本盒系口径错误，所有者实测「宽度和输入框没对齐」）；面板底色 `--henira-bg` 融入主题（原纯白 `--henira-card-bg` 显突兀，「面板不是主题颜色」）；候选行 `/名` 名字用主题强调色与灰色描述拉开（「`/xxxx` 变色以示区别」）；不做图标（所有者拍板缓做）。
+9. **输入面底座（2026-12-16 四次修订，项目所有者拍板「输入框不能再用 textarea，换 contenteditable；样式保持现状；后面还要做图片/文件上传、批注」）**：输入面 = `contenteditable` 富文本**单层**装饰渲染——`/token` 是文档内**真 inline span**（`.henira-user-token`，形状源与用户行气泡同一函数），选区高亮 / 框选复制 / IME 组合全走浏览器原生，一层渲染（框选叠字与装饰错位从结构上不可能）。**镜像垫层废除**（textarea 透明字 + absolute 垫层系结构性两层：框选时浏览器强制画出选中文字 → 原文与垫层叠加成两层；token 加粗变宽 → 垫层逐字右漂——本条修订动因，所有者实测「框选之后两层叠在一起」）。**文本模型仍是纯字符串**：草稿 / 排队 / 持久化 / `modelText` 合成链零改动；DOM 是输入时真源，提交与菜单回填经 `ComposerInputFace`（getText / getCaret / setCaret / replaceRange）读写——[dsh] 提交/回填读 DOM 真源同构。菜单回填 = 选区 `insertText` 替换（并入浏览器撤销栈）；粘贴只收 `text/plain` 并剥 U+FFFC / 私用区占位（[dsh] runtime.ts:41-47 同构）；IME 组合期 DOM 零重写（组合判定 + 组合结束装饰恢复，[dsh] keymap.ts 组合态跳过同构）；等值回填短路（[dsh] runtime.ts:220 同构）。参照取证：[dsh] 输入面 = Lexical 编辑器 + chip 装饰节点（ComposerContentEditable.tsx:2、chip-node.tsx:119-129、keymap.ts:318-358）——本仓 v1 装饰层手写（无 chip / 引用 / 嵌套格式，Lexical 节点注册表无用武之地；草稿字符串链是既定结构不破）；**chip 化 / 图片 / 文件上传 / 批注批届评估整迁 Lexical**（挂账 50-open，[dsh] runtime / facade / keymap 三层为结构来源）。
 
 **提交（点发送 / Enter 无菜单在开或草稿为完整命令名）**：与消息同一个提交函数（D-092 模式延伸）。**2026-12-16 三次修订：首词识别放宽为全草稿 token 扫描**（触发面 §3.1 同批放宽，一致性原则保持；**判定 = 形状 + 查表两步**：形状 = 独立 `/词` token，查表 = 名字在命令表/技能表——[dsh] 提交端 `directory.resolve` 查表同构，只是 dsh 仅在首词查，本仓随入口放宽为逐 token 查）：
 0. **token 定义与判定**：token = `(?<=^|\s)\/([a-z0-9-]+)`（前边界 = 行首或空白，名字小写折叠）。**在表 = 命令/技能（展开替换）；不在表 = 普通文字（原样保留，`/etc/hosts` 不误伤）**。**每个 token 的参数 = 该 token 之后、到下一个识别 token 或行尾的文本**；**同一命令名多次出现只展开第一个**（参数归属防打架）。首词 token 参数 = 余下整段，与旧首词语义逐字节兼容。
@@ -125,6 +126,7 @@ interface CommandService {
 9. **子智能体菜单区不做**：skills.md §7 原句「命令 / 技能 / 子智能体合并菜单」修订为「命令 / 技能合并菜单」——子智能体区牵 plugin-subagent 投影面，随其批（重开条件：plugin-subagent 菜单贡献落码时）。
 10. **官方随包命令不扫**：plugins.md §4 命令链定稿含官方随包级——v1 官方包无 commands 内容物，读者暂不扫（重开 = 第一个官方包要带 commands/）。
 11. **busy 排队卡显示展开文本**：prompt 命令忙时排队，queue.json 存展开后的文本，排队卡即显示它（非命令形；[zcode] 排队卡显命令形、D-092 compact 显 `/compact` 行——差异登记）。
+12. **输入面装饰层 vs [dsh] Lexical**：[dsh] composer = Lexical 富编辑器（chip 原子节点 + claim + quote + U+FFFC 占位双投影坐标系，runtime / facade / keymap 三层）；我们 v1 = 手写装饰层（纯文本字符串模型 + `/token` 形状染色 span）——无 chip / 无引用，触发扫描直接吃字符串偏移，无双投影坐标换算；程序化撤销合并 / 组合态守卫取行为层同构、不引节点注册表。重开条件 = chip 化 / 附件 / 批注任一真需求进场（届时评估整迁 Lexical，§3 条 9）。
 
 ## §9 判据（验收清单）
 
@@ -139,6 +141,7 @@ interface CommandService {
 9. mock 包冒烟（M6 判据）：mock 插件包带 `commands/` 槽 → 装配 → REST 可见 → 展开直发全链（测试 + 活体）。
 10. 拉取失败降级：fetch 失败 → 菜单两区缺席、显示「无匹配命令」，提交按未命中当消息发（盲审 P2-3 转正，测试）。
 11. action 能力协商：无 openSettings 门面 → action 行不渲染、直敲 `/plugin` 按消息发（盲审 P2-5，测试）。
+12. 输入面单层（§3 条 9）：无 textarea / 无镜像垫层；`/token` 为文档内真 span（`.henira-user-token`，与气泡同一形状源）；IME 组合期 DOM 零重写、组合结束装饰恢复；Shift+Enter = 文本 `\n`；粘贴收纯文本且剥占位符；菜单回填经选区替换（jsdom 回落手拼同断言）；外部草稿回填（恢复 / 清空）整稿落 DOM（测试：结构断言 + jsdom 行为锁；真浏览器面沿用 §9.5 e2e，`fill`/`toHaveValue` 对 contenteditable 同形）。
 
 ## §10 批次
 

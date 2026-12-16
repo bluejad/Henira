@@ -112,7 +112,7 @@ test("compact entry is the composer: panel hands /compact to the input, Enter su
     const compactButton = page.locator(".henira-context-compact-btn");
     await expect(compactButton).toBeVisible();
     await compactButton.click();
-    await expect(area).toHaveValue("/compact");
+    await expect(area).toHaveText("/compact");
     await expect(area).toBeFocused();
     await expect(page.locator(".henira-context-pop")).toHaveCount(0);
     expect(posts.compact).toEqual([]);
@@ -122,7 +122,7 @@ test("compact entry is the composer: panel hands /compact to the input, Enter su
     await area.fill("/COMPACT keep the decisions");
     await area.press("Enter");
     await expect.poll(() => posts.compact.length).toBe(1);
-    await expect(area).toHaveValue("");
+    await expect(area).toHaveText("");
     expect(posts.messages).toEqual([]); // 压缩命令不走消息端点
     // 历史不足：已消费、无需压缩——输入栏行内说明（非失败态），草稿不回填
     const notice = page.getByText(zh["context.compactSkipped"]);
@@ -155,7 +155,7 @@ test("message sent while a compact command is running queues behind it", async (
     // 经输入框提交压缩命令 → 入队即执行
     await area.fill("/compact");
     await area.press("Enter");
-    await expect(area).toHaveValue("");
+    await expect(area).toHaveText("");
     await expect(page.locator(COMPACTION_ROW)).toHaveAttribute("data-state", "running", {
       timeout: 10_000,
     });
@@ -164,7 +164,7 @@ test("message sent while a compact command is running queues behind it", async (
     await area.fill("queued during compact");
     await expect(page.getByRole("button", { name: zh["composer.queueSend"] })).toBeVisible();
     await area.press("Enter");
-    await expect(area).toHaveValue("");
+    await expect(area).toHaveText("");
     await expect(
       page.locator(QUEUE_ROW).filter({ hasText: "queued during compact" }),
     ).toBeVisible();

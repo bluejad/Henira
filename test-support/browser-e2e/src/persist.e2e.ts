@@ -172,9 +172,9 @@ test("刷新还原（D-063 判据①）：上次选中 + 草稿 + 侧栏宽 + �
     await expect(page.locator(".henira-sessions li")).toHaveCount(2);
     await page.locator(".henira-sessions li button", { hasText: "persist-b" }).click();
     await expect(activeRow(page)).toContainText("persist-b");
-    await expect(page.getByTestId("composer-input")).toHaveValue("");
+    await expect(page.getByTestId("composer-input")).toHaveText("");
     await page.locator(".henira-sessions li button", { hasText: "persist seed" }).click();
-    await expect(page.getByTestId("composer-input")).toHaveValue(DRAFT);
+    await expect(page.getByTestId("composer-input")).toHaveText(DRAFT);
     await shot(page, "17-persist-reload.png");
   } finally {
     await ctx.stop(true);
@@ -223,9 +223,9 @@ test("重启还原（D-063 判据②）：同 dataDir 新 server 实例选中/�
     await expect(page.locator(".henira-sessions li")).toHaveCount(1); // 组态重播：A 展开、B 折叠
     await groupB.click(); // 展开 B → 切 B → 草稿随 B 文档为空
     await page.locator(".henira-sessions li button", { hasText: "persist-b" }).click();
-    await expect(page.getByTestId("composer-input")).toHaveValue("");
+    await expect(page.getByTestId("composer-input")).toHaveText("");
     await page.locator(".henira-sessions li button", { hasText: "persist seed" }).click();
-    await expect(page.getByTestId("composer-input")).toHaveValue(DRAFT); // 草稿跨重启
+    await expect(page.getByTestId("composer-input")).toHaveText(DRAFT); // 草稿跨重启
     // 重启续聊（懒挂载 attach）：历史会话发消息不再 404——回复行落定
     await sendPrompt(page, "continue after restart");
     await expect(page.getByText(RESTART_TEXT)).toBeVisible({ timeout: 15_000 });

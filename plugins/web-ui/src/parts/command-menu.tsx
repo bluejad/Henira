@@ -1,10 +1,10 @@
 // 命令菜单（commands.md §3 / D-102）：`/` 起手的两区候选面板（命令区 + 技能区）。
 // 纯渲染件——过滤/高亮/选中逻辑全部住 composer-state（useComposerRuntime.commandMenu），
-// 键盘路由在 composer.tsx 的 textarea onKeyDown。DOM 一律文本节点（React 默认转义，
+// 键盘路由在 composer.tsx 的输入面 onKeyDown（ComposerInput 件）。DOM 一律文本节点（React 默认转义，
 // commands.md §6——命令名/描述不进 dangerouslySetInnerHTML）。
 
-import { useEffect, useRef } from "react";
 import type React from "react";
+import { useEffect, useRef } from "react";
 import type { CommandMenuItem, WebPartContext } from "../types.js";
 
 export function CommandMenu(props: {
@@ -27,7 +27,11 @@ export function CommandMenu(props: {
   }, [props.highlight]);
   if (props.items.length === 0) {
     return (
-      <div className="henira-command-menu" role="listbox" aria-label={props.ctx.t("commandMenu.label")}>
+      <div
+        className="henira-command-menu"
+        role="listbox"
+        aria-label={props.ctx.t("commandMenu.label")}
+      >
         <p className="henira-command-menu-empty">{props.ctx.t("commandMenu.empty")}</p>
       </div>
     );
@@ -54,7 +58,9 @@ export function CommandMenu(props: {
         <span className="henira-command-menu-name">
           /{item.name}
           {item.isAction === true ? (
-            <span className="henira-command-menu-badge">{props.ctx.t("commandMenu.actionHint")}</span>
+            <span className="henira-command-menu-badge">
+              {props.ctx.t("commandMenu.actionHint")}
+            </span>
           ) : null}
         </span>
         <span className="henira-command-menu-desc">

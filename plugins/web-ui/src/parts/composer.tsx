@@ -8,22 +8,23 @@
 // 发送，杜绝「打着字点按钮却停了回合」的歧义。prompt 失败不静默：草稿回填 + 行内错误提示。
 // D-092：手动压缩只从输入框出去——首词 /compact 与消息走同一个发送键 / 同一个 submit（识别在
 // composer-state）；本件只负责把提交后的行内原因 / 回执说明画出来。
+// 输入面底座（commands.md §3 条 9 四次修订，2026-12-16 项目所有者拍板）：contenteditable
+// 富文本单层装饰渲染（ComposerInput 件）——`/token` 为文档内真 span，选区/IME/框选原生；
+// 镜像垫层废除（框选叠字/漂移的结构根因，详见 composer-input.tsx 头注与 commands.md §3 条 9）。
 // 本件必须在 ComposerDock 内渲染（需要 ctx.composer）；单独装配请用 ComposerDock 整座。
 
 import { COMPACT_COMMAND } from "@henira/protocol";
-import type { ReactNode } from "react";
 import type React from "react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import type { ComposerApi, WebPart, WebPartContext } from "../types.js";
 import { CommandMenu } from "./command-menu.js";
+import { ComposerInput } from "./composer-input.js";
 import { ContextUsageButton } from "./context-usage.js";
 import { useDismiss } from "./dropdown.js";
-import { renderUserText } from "./conversation/rows.js";
 import { SendGlyph, StopGlyph } from "./icons.js";
 import { PermissionChip } from "./permission-menu.js";
 import { SlotBoundary } from "./slot-boundary.js";
-
-const TEXTAREA_MAX_HEIGHT = 160; // ZCode max-h-40（CSS 同值；autoGrow 上限）
 
 /** 座位列表（list/single 通用渲染；空席不占位）。件拿 partCtx（含 ctx.composer） */
 function ComposerSeats({ ctx, name }: { ctx: WebPartContext; name: string }): ReactNode {
@@ -90,9 +91,8 @@ export const Composer: WebPart = (ctx) => {
 };
 
 function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): ReactNode {
-  const areaRef = useRef<HTMLTextAreaElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null); // 命令菜单外点判定的容器（含菜单 + 输入卡）
-  const { draft, registerInput } = api;
+  const { draft } = api;
   const menu = api.commandMenu;
   // 菜单开着时点外 / Escape 收（useDismiss 统一出口——草稿不动路径，盲审 P1-2 修后语义）
   useDismiss(menu.open, wrapRef, menu.closeMenu);
@@ -103,26 +103,17 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
     () => false,
   );
 
-  const setArea = useCallback(
-    (el: HTMLTextAreaElement | null): void => {
-      areaRef.current = el;
-      registerInput(el); // focus() 目标（座位件/接管结束用）
+  // DOM 输入 → 草稿/光标同步（ComposerInput 的 onText）：本地态 + 宿主合并防抖落盘（D-063），
+  // 词段触发面依光标解析（commands.md §3.1）
+  const onText = useCallback(
+    (text: string, caret: number): void => {
+      api.setDraft(text);
+      api.setCaret(caret);
     },
-    [registerInput],
+    [api],
   );
 
-  // ── 输入框 `/token` 变色（commands.md §3.8 三次修订，用户拍板「/xxxx 变个颜色」）：
-  // textarea 纯文本无法局部着色 → 文字透明 + 背后镜像层着色渲染（同字体行高、随滚动/增高
-  // 同步）。IME 组合期间镜像暂停（组合文字在 textarea 原生可见，镜像不覆盖组合文本）。
-  const [mirrorPaused, setMirrorPaused] = useState(false);
-  const mirrorRef = useRef<HTMLDivElement | null>(null);
-  const syncMirrorScroll = useCallback((): void => {
-    const el = areaRef.current;
-    const mirror = mirrorRef.current;
-    if (el !== null && mirror !== null) mirror.scrollTop = el.scrollTop;
-  }, []);
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     // 命令菜单键盘路由（commands.md §3 / D-102）：菜单开着时 ↑↓/Ctrl+N·P/Enter/Tab/Esc 菜单优先
     if (menu.open) {
       if (e.key === "ArrowDown" || (e.ctrlKey && e.key.toLowerCase() === "n")) {
@@ -156,17 +147,6 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
       e.preventDefault();
       api.submit(undefined, { steer: e.ctrlKey || e.metaKey }); // Enter=排队 / Ctrl+Enter=插话
     }
-  };
-
-  useEffect(() => {
-    // 草稿清空（发送成功）后复位自动增高
-    const el = areaRef.current;
-    if (el !== null && draft === "") el.style.height = "";
-  }, [draft]);
-
-  const autoGrow = (el: HTMLTextAreaElement): void => {
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, TEXTAREA_MAX_HEIGHT)}px`;
   };
 
   const hasDraft = draft.trim() !== "";
@@ -206,36 +186,14 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
         />
       ) : null}
       <div className="henira-composer-card">
-        <div className={`henira-composer-inputwrap${mirrorPaused ? " is-composing" : ""}`}>
-          {mirrorPaused !== true ? (
-            <div className="henira-composer-mirror" aria-hidden="true" ref={mirrorRef}>
-              {renderUserText(draft)}
-            </div>
-          ) : null}
-          <textarea
-            ref={setArea}
-            value={draft}
-            rows={1}
-            data-testid="composer-input"
-            placeholder={placeholder}
-            onChange={(e) => {
-              api.setDraft(e.target.value); // 本地态 + 宿主合并防抖落盘（D-063）
-              api.setCaret(e.target.selectionStart); // 词段触发面依光标解析（commands.md §3.1）
-              autoGrow(e.target);
-            }}
-            onSelect={(e) => {
-              // 方向键移动 / 鼠标点选光标也走词段解析（React onSelect 覆盖选择变化）
-              api.setCaret(e.currentTarget.selectionStart);
-            }}
-            onScroll={syncMirrorScroll}
-            onCompositionStart={() => setMirrorPaused(true)}
-            onCompositionEnd={(e) => {
-              setMirrorPaused(false);
-              api.setCaret(e.currentTarget.selectionStart);
-            }}
-            onKeyDown={onKeyDown}
-          />
-        </div>
+        <ComposerInput
+          draft={draft}
+          placeholder={placeholder}
+          registerInput={api.registerInput}
+          onText={onText}
+          onCaret={api.setCaret}
+          onKeyDown={onKeyDown}
+        />
         <div className="henira-composer-bar">
           {/* 权限 chip（D-080）：模型席左侧；不是槽——引擎安全语义的直通控件（同发送/停止） */}
           <PermissionChip {...ctx} />

@@ -17,32 +17,31 @@ import { formatTokens } from "../context-usage.js";
 import { CopyButton } from "../copy-button.js";
 import { CaretDownGlyph } from "../icons.js";
 import { Pill } from "../row-chrome.js";
+import { tokenSpans } from "../slash-tokens.js";
 import { SlotBoundary } from "../slot-boundary.js";
 import { formatTurnClock } from "./format.js";
 import { ReasoningView } from "./reasoning.js";
 import { NoticeView, SubagentCardView } from "./subagent.js";
 import { ToolRowView } from "./tool-row.js";
 
-const USER_TOKEN_SPLIT = /(^|\s)(\/[A-Za-z0-9][A-Za-z0-9-]*)/g;
-
 /**
  * 用户行 `/token` 高亮渲染（commands.md §3 提交 2″ 三次修订）：独立 `/词` 染主题强调色，
  * 其余文本保持转义文本节点（commands.md §6 精神——不进 dangerouslySetInnerHTML）。
  * 形状判定与提交扫描同源（前边界 = 行首/空白）；是否在表不做渲染判定（表随会话目录，
- * 视觉层误染无害，识别以提交查表为准）。
+ * 视觉层误染无害，识别以提交查表为准）。形状源 = slash-tokens.tokenSpans（§3 条 9：
+ * 输入面装饰与气泡同一函数，杜绝两处口径漂移）。
  */
 export function renderUserText(text: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(USER_TOKEN_SPLIT)) {
-    const tokenStart = (m.index ?? 0) + m[1]!.length;
-    if (tokenStart > last) nodes.push(text.slice(last, tokenStart));
+  for (const span of tokenSpans(text)) {
+    if (span.start > last) nodes.push(text.slice(last, span.start));
     nodes.push(
-      <span key={`t${tokenStart}`} className="henira-user-token">
-        {m[2]}
+      <span key={`t${span.start}`} className="henira-user-token">
+        {text.slice(span.start, span.end)}
       </span>,
     );
-    last = tokenStart + m[2]!.length;
+    last = span.end;
   }
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;

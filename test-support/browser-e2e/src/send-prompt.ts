@@ -17,5 +17,8 @@ export async function sendPrompt(page: Page, text: string): Promise<void> {
     await expect(send).toBeEnabled({ timeout: 30_000 });
   }
   await area.press("Enter");
-  await expect(area).toHaveValue("", { timeout: 5_000 });
+  // §3 条 9 contenteditable：toHaveValue 只认 input/textarea——草稿清空断言走 textContent 轮询
+  await expect
+    .poll(async () => area.evaluate((el) => el.textContent ?? ""), { timeout: 5_000 })
+    .toBe("");
 }

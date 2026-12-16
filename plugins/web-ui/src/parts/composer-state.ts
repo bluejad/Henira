@@ -18,8 +18,9 @@ import {
 } from "@henira/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type {
-  ComposerApi,
   CommandMenuItem,
+  ComposerApi,
+  ComposerInputFace,
   ModelCatalog,
   PrefillRequest,
   SettingsSection,
@@ -33,9 +34,7 @@ const EMPTY_CATALOG: ModelCatalog = {};
 /** action 命令 → 宿主门面硬表（commands.md §5；v1 仅 /plugin → openSettings("plugins")。
  *  openSettings 挂 WebPartContext 直属（官方 web 宿主 host.ts 组装）；缺席宿主 =
  *  该 action 命令在菜单与查表两处过滤不渲染/不执行——能力协商住客户端投影） */
-export function actionCommandFace(
-  ctx: WebPartContext,
-): (name: string) => (() => void) | undefined {
+export function actionCommandFace(ctx: WebPartContext): (name: string) => (() => void) | undefined {
   return (name) => {
     if (name === "plugin" && ctx.openSettings !== undefined) {
       return () => ctx.openSettings?.("plugins");
@@ -85,7 +84,7 @@ export type ComposerRuntime = Omit<
   | "onQuestionFailed"
 > & {
   /** 命令菜单态（commands.md §3 / D-102）：draft 以 / 开头即开；键盘在 composer.tsx 的
-   *  textarea onKeyDown 路由（↑↓/Enter/Tab/Esc 菜单优先） */
+   *  输入面 onKeyDown 路由（↑↓/Enter/Tab/Esc 菜单优先，composer-input 件） */
   commandMenu: {
     open: boolean;
     items: CommandMenuItem[];
@@ -146,7 +145,7 @@ export function useComposerRuntime(
   const [permission, setPermissionState] = useState<PermissionMode | null>(null);
   const [defaultPermission, setDefaultPermission] = useState<PermissionMode>("ask");
   const [catalog, setCatalog] = useState<ModelCatalog>(EMPTY_CATALOG);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const inputRef = useRef<ComposerInputFace | null>(null);
 
   // 草稿随会话走（D-063）：uiState 到位后按会话回填一次；此后本地态直跑（逐键渲染全树
   // 不可取），输入经 updateUiState 交宿主合并防抖落盘。同一会话内缓存已与本地同步，不再回灌。
@@ -259,11 +258,11 @@ export function useComposerRuntime(
   );
 
   const focus = useCallback((): void => {
-    inputRef.current?.focus();
+    inputRef.current?.el.focus();
   }, []);
 
-  const registerInput = useCallback((el: HTMLTextAreaElement | null): void => {
-    inputRef.current = el;
+  const registerInput = useCallback((face: ComposerInputFace | null): void => {
+    inputRef.current = face;
   }, []);
 
   // 交给输入框（host.prefill → ctx.prefillRequest，D-092）：只回填不发送。请求常驻 ctx 直到被
@@ -278,7 +277,7 @@ export function useComposerRuntime(
     request.ack();
     if (draft.trim() !== "") return;
     setDraft(request.text);
-    inputRef.current?.focus();
+    inputRef.current?.el.focus();
   }, [ctx, draft, setDraft]);
 
   const setModel = useCallback(
@@ -313,7 +312,9 @@ export function useComposerRuntime(
     commands: CommandInfo[];
     skills: SkillSummary[];
   } | null>(null);
-  const commandCatalogRef = useRef<{ commands: CommandInfo[]; skills: SkillSummary[] } | null>(null);
+  const commandCatalogRef = useRef<{ commands: CommandInfo[]; skills: SkillSummary[] } | null>(
+    null,
+  );
   const commandCatalogInFlight = useRef<Promise<void> | undefined>(undefined);
   const ensureCatalog = useCallback((): Promise<void> => {
     const sessionId = ctx.sessionId;
@@ -424,7 +425,7 @@ export function useComposerRuntime(
       setHighlight((current) => {
         const count = menuItems.length;
         if (count === 0) return 0;
-        return ((current + delta) % count + count) % count;
+        return (((current + delta) % count) + count) % count;
       });
     },
     [menuItems],
@@ -435,21 +436,27 @@ export function useComposerRuntime(
     setMenuDismissed(true);
   }, []);
   /** 段替换回填（commands.md §3.4 三次修订）：以 replacement 替换光标处 `/词段`，光标两侧
-   *  文字保留（[dsh] TokenSpan 消费同构）；草稿读 DOM 真源、光标随回填落位。 */
+   *  文字保留（[dsh] TokenSpan 消费同构）；§3 条 9 底座批：经 ComposerInputFace 选区替换
+   *  （真浏览器 execCommand 并入撤销栈，回落手拼 + input 派发），草稿/光标由 input 事件回灌。
+   *  面缺席兜底（挂载窗）：纯 state 路径照旧。 */
   const applySegmentBackfill = useCallback(
     (replacement: string): void => {
-      const el = inputRef.current;
-      const source = el?.value ?? draft;
-      const caretNow = el?.selectionStart ?? caret;
+      const face = inputRef.current;
+      const source = face?.getText() ?? draft;
+      const caretNow = face?.getCaret() ?? caret;
       const seg = activeSlashSegment(source, caretNow) ?? slashSegment;
       const start = seg?.start ?? 0;
       const end = seg?.end ?? source.length;
+      if (face !== null) {
+        face.replaceRange(start, end, replacement); // input 事件回灌 setDraft/setCaret（DOM 真源）
+        setCaret(start + replacement.length); // state 光标同步落位（DOM 光标由替换内核准）
+        return;
+      }
       const next = source.slice(0, start) + replacement + source.slice(end);
       const caretNext = start + replacement.length;
       setDraftState(next);
       ctx.updateUiState?.({ draft: next });
       setCaret(caretNext);
-      requestAnimationFrame(() => el?.setSelectionRange(caretNext, caretNext));
     },
     [draft, caret, slashSegment, ctx],
   );
@@ -459,7 +466,7 @@ export function useComposerRuntime(
       // 统一段替换回填（commands.md §3.4 三次修订）：prompt / action / 技能一律 `/名 + 空格`，
       // 只替换光标处词段、两侧文字保留（[dsh] TokenSpan 消费同构）；技能提示句组装移到提交时。
       applySegmentBackfill(`/${item.name} `);
-      inputRef.current?.focus();
+      inputRef.current?.el.focus();
     },
     [applySegmentBackfill, ctx],
   );
@@ -471,7 +478,7 @@ export function useComposerRuntime(
       // ——[dsh] argued-enter 与 D-092 /compact 同款；只有部分名（/dep）才回填补全（真浏览器
       // 活体实锚：完整名回车被回填拦下 = 提交丢失）。**草稿读 DOM 实时值**（inputRef）——
       // state 闭包在 fill→Enter 同步派发下过期（活体竞态实锚），DOM 是唯一真源
-      const typed = (inputRef.current?.value ?? draft).trim().toLowerCase();
+      const typed = (inputRef.current?.getText() ?? draft).trim().toLowerCase();
       const full = `/${item.name.toLowerCase()}`;
       if (typed === full || typed.startsWith(`${full} `)) return false;
     }
@@ -489,7 +496,7 @@ export function useComposerRuntime(
     (text?: string, opts?: { steer?: boolean }): void => {
       // 草稿读 DOM 实时值优先（inputRef）——程序化 fill→submit 同步派发下 state 闭包过期
       //（commands 活体竞态实锚）；正常打字两者恒等
-      const submitted = (text ?? inputRef.current?.value ?? draft).trim();
+      const submitted = (text ?? inputRef.current?.getText() ?? draft).trim();
       if (submitted === "" || ctx.sessionId === null) return;
       // 接管兜底：未答交互（审批/提问）在位时输入栏虽隐藏，键盘/程序化触发也不得越过
       //（可见态由 ComposerDock 管）。判据来自 answered 过滤结果——乐观已答不再拦

@@ -89,11 +89,7 @@ export interface HeniraClientLike {
   }>;
   /** 命令展开（可选，commands.md §4 展开通路）：未知 / action → 404（调用方按未命中当消息发）；
    *  旧宿主缺席 = prompt 命令提交按消息发 */
-  expandCommand?(
-    sessionId: string,
-    name: string,
-    args?: string,
-  ): Promise<{ text: string }>;
+  expandCommand?(sessionId: string, name: string, args?: string): Promise<{ text: string }>;
   /** 长时目标 UI 操作（可选，goal 批；v2.0 回执 GoalActionResult）：edit（改文本 / maxRounds
    *  patch）/ pause / resume / clear——撤目标是人类意志（模型无 clear 工具）；失败带 code +
    *  error，GoalDock 面板内联展示；宿主缺方法 = 条上动作钮禁用 */
@@ -342,6 +338,21 @@ export interface PrefillRequest {
   ack(): void;
 }
 
+/** 输入面读写面（§3 条 9 contenteditable 批）：composer-state 的提交/菜单回填经它读 DOM
+ *  真源（文本/光标）与做选区替换；composer-input 件实现并经 ComposerApi.registerInput 登记。
+ *  文本模型仍是纯字符串（草稿/排队/持久化链零改动），DOM 只在输入时是真源。 */
+export interface ComposerInputFace {
+  /** 焦点目标（focus() 与测试/件层锚点） */
+  readonly el: HTMLElement;
+  /** DOM 真源纯文本（= 草稿字符串） */
+  getText(): string;
+  /** 光标字符串偏移（选区不在场 → 文末） */
+  getCaret(): number;
+  /** 光标落位（字符串偏移换算） */
+  setCaret(pos: number): void;
+  /** 区间替换（菜单回填：真浏览器走选区 insertText 并入撤销栈；无选区环境手拼回落 + 派发 input） */
+  replaceRange(start: number, end: number, text: string): void;
+}
 /** 输入座位 API（R183，dsh owner props 行为层）：ComposerDock 构造、注入 composer.* 子树。
  *  草稿/焦点/按次模型绑定/审批回调的唯一真源——座位件（model/left/right/dock）不各自私存，
  *  第三方件同一入口拿同一份语义。草稿持久化走 ctx.updateUiState（D-063 会话级）。 */
@@ -409,8 +420,8 @@ export interface ComposerApi {
   /** 提问乐观回调（提交/取消即摘卡；settle 失败回滚） */
   onQuestionDecided(requestId: string): void;
   onQuestionFailed(requestId: string): void;
-  /** 输入框挂载点登记（bar 调用；focus() 目标）——座位件不必直接调用 */
-  registerInput(el: HTMLTextAreaElement | null): void;
+  /** 输入面读写面登记（bar 的 composer-input 件调用；focus()/提交/回填的真源口）——座位件不必直接调用 */
+  registerInput(face: ComposerInputFace | null): void;
 }
 
 /** 菜单行（命令区 + 技能区两区；commands.md §3 / D-102）——定义住类型层（composer-state

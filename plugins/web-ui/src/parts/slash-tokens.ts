@@ -43,6 +43,28 @@ export interface SlashToken {
   argsEnd: number;
 }
 
+export interface TokenSpanRange {
+  /** token 起点（`/` 的下标）。 */
+  readonly start: number;
+  /** token 终点（名字段末；不含参数段）。 */
+  readonly end: number;
+}
+
+/**
+ * 全草稿 token 染色段（commands.md §3 条 9 四次修订）：parseSlashTokens 同一正则的纯位置
+ * 投影——输入面装饰（composer-input）与用户行气泡（rows.renderUserText）共用本函数，
+ * 形状规则单一来源，杜绝「输入框」与「气泡」染色口径漂移。**只定位形状，不查表**——
+ * 视觉层误染无害，识别以提交查表为准（rows.tsx 同款口径）。
+ */
+export function tokenSpans(text: string): TokenSpanRange[] {
+  const spans: TokenSpanRange[] = [];
+  for (const m of text.matchAll(TOKEN_PATTERN)) {
+    const slash = (m.index ?? 0) + m[1]!.length;
+    spans.push({ start: slash, end: slash + m[2]!.length });
+  }
+  return spans;
+}
+
 const TOKEN_PATTERN = /(^|[\s])(\/[A-Za-z0-9][A-Za-z0-9-]*)/gu;
 
 /**

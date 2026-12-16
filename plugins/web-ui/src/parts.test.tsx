@@ -17,7 +17,15 @@ import type {
   ToolRow,
 } from "@henira/protocol";
 import { QUESTION_CUSTOM_MAX } from "@henira/protocol";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  type Screen,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineChainEntry } from "./chain.js";
 import { zh } from "./locales/zh.js";
@@ -38,6 +46,7 @@ import { SubagentCardView, SubagentsPanelView } from "./parts/conversation/subag
 import { SubagentDispatchCard } from "./parts/conversation/subagent-dispatch.js";
 import { Conversation } from "./parts/conversation.js";
 import { HeniraSelect } from "./parts/dropdown.js";
+import { GoalDock } from "./parts/goal-dock.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
 import { ModelSeat } from "./parts/model-seat.js";
 import { ModelSelect } from "./parts/model-select.js";
@@ -46,11 +55,10 @@ import { PreviewBody } from "./parts/preview.js";
 import { QuestionCard } from "./parts/question-card.js";
 import { QueueDock } from "./parts/queue-dock.js";
 import { QueuePanel } from "./parts/queue-panel.js";
-import { SubagentDock } from "./parts/subagent-dock.js";
 import { RightPanel } from "./parts/right-panel.js";
-import { GoalDock } from "./parts/goal-dock.js";
 import { SessionList } from "./parts/session-list.js";
 import { SettingsModal } from "./parts/settings-modal.js";
+import { SubagentDock } from "./parts/subagent-dock.js";
 import { TodoDock } from "./parts/todo-dock.js";
 import { AskUserCard, McpCard, ReadCard, WebFetchCard, WebSearchCard } from "./parts/tool-cards.js";
 import type {
@@ -249,6 +257,23 @@ function composerTree(ctx: WebPartContext) {
 /** 整座渲染（保留调用方 spy 的 ctx 对象）：<Composer/> 不再接受单独装配 */
 function renderComposer(ctx: WebPartContext) {
   return render(composerTree(ctx));
+}
+
+/** 输入面定位（§3 条 9 contenteditable 批）：data-testid 锚点（e2e 同名同锚） */
+function composerAreaOf(container: HTMLElement | Screen): HTMLElement {
+  const el =
+    container instanceof HTMLElement
+      ? container.querySelector("[data-testid='composer-input']")
+      : container.getByTestId("composer-input");
+  if (el === null) throw new Error("composer input not found");
+  return el as HTMLElement;
+}
+
+/** 打字模拟（contenteditable）：直写文本 + input 事件——handleInput 回灌草稿/光标，
+ *  React act 提交后装饰 effect 落 token span。jsdom 无 execCommand/选区，装饰与插入走回落路径 */
+async function typeComposer(area: HTMLElement, value: string): Promise<void> {
+  area.textContent = value;
+  fireEvent.input(area);
 }
 
 /** R176：可控帧流宿主——fixtureCtx 的 host.subscribe 换成可推帧的发射器 */
@@ -818,8 +843,8 @@ describe("Composer", () => {
     const ctx = fixtureCtx();
     const prompt = vi.spyOn(ctx.client, "prompt");
     const { container } = renderComposer(ctx);
-    const area = container.querySelector("textarea") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "你好" } });
+    const area = composerAreaOf(container);
+    await typeComposer(area, "你好");
     fireEvent.keyDown(area, { key: "Enter" });
     expect(prompt).toHaveBeenCalledWith("s-1", "你好", {
       modelId: undefined,
@@ -838,15 +863,14 @@ describe("Composer", () => {
     renderComposer(busyCtx);
     expect(screen.getByRole("button", { name: t("composer.stop") })).toBeDefined();
     // R182：忙态常驻提示退场，占位改为排队文案
-    expect((screen.getByTestId("composer-input") as HTMLTextAreaElement).placeholder).toBe(
+    expect(composerAreaOf(screen).getAttribute("data-placeholder")).toBe(
       t("composer.placeholder.queue"),
     );
   });
 
   it("R182 占位三态：空会话=新提问 / 有历史=追问 / 忙=排队", () => {
     const placeholderOf = (container: HTMLElement): string =>
-      (container.querySelector("[data-testid='composer-input']") as HTMLTextAreaElement)
-        .placeholder;
+      composerAreaOf(container).getAttribute("data-placeholder") ?? "";
     const empty = renderComposer(fixtureCtx());
     expect(placeholderOf(empty.container)).toBe(t("composer.placeholder"));
     empty.unmount();
@@ -915,8 +939,8 @@ describe("Composer", () => {
       },
     });
     const { container } = renderComposer(busyCtx);
-    const area = container.querySelector("textarea") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "排队的话" } });
+    const area = composerAreaOf(container);
+    await typeComposer(area, "排队的话");
     // 有草稿 → 停止钮不在场，发送钮点亮（E1：忙时 aria-label=排队发送）
     expect(screen.queryByRole("button", { name: t("composer.stop") })).toBeNull();
     const send = screen.getByRole("button", { name: t("composer.queueSend") });
@@ -936,8 +960,8 @@ describe("Composer", () => {
     const ctx = fixtureCtx();
     const promptSpy = vi.spyOn(ctx.client, "prompt");
     const { container } = renderComposer(ctx);
-    const area = container.querySelector("textarea") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "插话的话" } });
+    const area = composerAreaOf(container);
+    await typeComposer(area, "插话的话");
     fireEvent.keyDown(area, { key: "Enter", ctrlKey: true });
     await waitFor(() =>
       expect(promptSpy).toHaveBeenCalledWith("s-1", "插话的话", {
@@ -947,7 +971,7 @@ describe("Composer", () => {
         permissionMode: "ask",
       }),
     );
-    fireEvent.change(area, { target: { value: "普通的话" } });
+    await typeComposer(area, "普通的话");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() =>
       expect(promptSpy).toHaveBeenCalledWith("s-1", "普通的话", {
@@ -1576,12 +1600,12 @@ describe("Composer", () => {
     const ctx = fixtureCtx();
     vi.spyOn(ctx.client, "prompt").mockRejectedValueOnce(new Error("boom"));
     const { container } = renderComposer(ctx);
-    const area = container.querySelector("textarea") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "会失败的话" } });
+    const area = composerAreaOf(container);
+    await typeComposer(area, "会失败的话");
     fireEvent.keyDown(area, { key: "Enter" });
     const hint = await screen.findByRole("alert");
     expect(hint.textContent).toBe(t("composer.sendFailed"));
-    expect((container.querySelector("textarea") as HTMLTextAreaElement).value).toBe("会失败的话");
+    expect(composerAreaOf(container).textContent).toBe("会失败的话");
   });
 
   it("模型选择器（弹层）：按厂商分组清单；选择=会话级绑定记忆（不写全局 settings）；「管理模型…」开设置弹窗", async () => {
@@ -1677,8 +1701,8 @@ describe("输入座位四席 + Composer API（R183）", () => {
     slots.set("composer.right", [RightSeatProbe]);
     const { container } = render(<ComposerDock {...ctx} slots={slots} />);
     fireEvent.click(screen.getByRole("button", { name: "左席" }));
-    const area = container.querySelector("textarea") as HTMLTextAreaElement;
-    expect(area.value).toBe("左席插入"); // 草稿真源在运行时
+    const area = composerAreaOf(container);
+    expect(area.textContent).toBe("左席插入"); // 草稿真源在运行时（外部草稿回填落 DOM）
     expect(updateUiState).toHaveBeenCalledWith({ draft: "左席插入" }); // setDraft 双写（审查 P3⑦）
     expect(document.activeElement).toBe(area); // api.focus() 落输入框
     fireEvent.click(screen.getByRole("button", { name: "闲" }));
@@ -1800,14 +1824,12 @@ describe("输入座位四席 + Composer API（R183）", () => {
       (screen.getByRole("button", { name: t("composer.queue.edit") }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
-    // 回焦到登记输入框，不是 composer.dock 里的 textarea
-    const area = container.querySelector(
-      ".henira-composer-bar-slot textarea",
-    ) as HTMLTextAreaElement;
+    // 回焦到登记输入面，不是 composer.dock 里的 textarea
+    const area = composerAreaOf(container);
     await waitFor(() => expect(document.activeElement).toBe(area));
 
     // 乐观已答后发送不再被兜底吞掉（审查 P2）
-    fireEvent.change(area, { target: { value: "接着说" } });
+    await typeComposer(area, "接着说");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() =>
       expect(prompt).toHaveBeenCalledWith("s-1", "接着说", {
@@ -3048,7 +3070,7 @@ describe("ApprovalCard", () => {
     // 输入栏仍在 DOM（草稿/DOM 态不丢），但被 display:none 藏起
     const barSlot = container.querySelector(".henira-composer-bar-slot") as HTMLElement;
     expect(barSlot.style.display).toBe("none");
-    fireEvent.keyDown(container.querySelector("textarea") as HTMLTextAreaElement, { key: "Enter" });
+    fireEvent.keyDown(composerAreaOf(container), { key: "Enter" });
     expect(prompt).not.toHaveBeenCalled();
   });
 
@@ -4091,8 +4113,8 @@ describe("权限模式 chip（D-080）", () => {
       return el;
     });
     expect(chip.textContent).toContain(t("composer.permission.full"));
-    const area = screen.getByTestId("composer-input") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "放开做" } });
+    const area = composerAreaOf(screen);
+    await typeComposer(area, "放开做");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() =>
       expect(prompt).toHaveBeenCalledWith("s-1", "放开做", {
@@ -4117,7 +4139,7 @@ describe("权限模式 chip（D-080）", () => {
       },
     });
     const a = renderComposer(ctxFull);
-    let area = screen.getByTestId("composer-input") as HTMLTextAreaElement;
+    let area = composerAreaOf(screen);
     // 等 settings 默认生效（chip 文案随生效档切换）再发送
     await waitFor(() => {
       if (
@@ -4128,7 +4150,7 @@ describe("权限模式 chip（D-080）", () => {
         throw new Error("default not loaded yet");
       }
     });
-    fireEvent.change(area, { target: { value: "甲" } });
+    await typeComposer(area, "甲");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() =>
       expect(prompt).toHaveBeenCalledWith("s-1", "甲", {
@@ -4150,8 +4172,8 @@ describe("权限模式 chip（D-080）", () => {
       },
     });
     renderComposer(ctxAsk);
-    area = screen.getByTestId("composer-input") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "乙" } });
+    area = composerAreaOf(screen);
+    await typeComposer(area, "乙");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() =>
       expect(prompt2).toHaveBeenCalledWith("s-1", "乙", {
@@ -4345,9 +4367,9 @@ describe("界面绑定状态（D-063）", () => {
     const ctx = fixtureCtx({ uiState: { draft: "上次的草稿" }, updateUiState });
     ctx.client.prompt = prompt;
     renderComposer(ctx);
-    const area = screen.getByTestId("composer-input") as HTMLTextAreaElement;
-    await waitFor(() => expect(area.value).toBe("上次的草稿")); // 回填
-    fireEvent.change(area, { target: { value: "新输入" } });
+    const area = composerAreaOf(screen);
+    await waitFor(() => expect(area.textContent).toBe("上次的草稿")); // 回填（外部草稿落 DOM）
+    await typeComposer(area, "新输入");
     expect(updateUiState).toHaveBeenCalledWith({ draft: "新输入" });
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() =>
@@ -4364,12 +4386,12 @@ describe("界面绑定状态（D-063）", () => {
     const updateUiState = vi.fn();
     const ctx = fixtureCtx({ updateUiState }); // fixture 缺省 uiState = boot 未回
     const { rerender } = renderComposer(ctx);
-    const area = screen.getByTestId("composer-input") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "启动窗输入" } });
+    const area = composerAreaOf(screen);
+    typeComposer(area, "启动窗输入"); // fireEvent 同步派发，无内部 await——非 async 用例直接调
     expect(updateUiState).toHaveBeenCalledWith({ draft: "启动窗输入" });
     // boot 的 uiState 晚到（空草稿）——首会话回填不得覆盖已输入内容
     rerender(composerTree({ ...ctx, uiState: {} }));
-    expect(area.value).toBe("启动窗输入");
+    expect(area.textContent).toBe("启动窗输入");
   });
 
   it("SessionList：折叠纯本地——初值非活跃组收起、toggle 不上报持久层", async () => {
@@ -5305,8 +5327,8 @@ describe("思考档按次绑定（骨架批）", () => {
     fireEvent.click(thinkTrigger);
     fireEvent.click(await screen.findByRole("option", { name: t("composer.thinking.high") }));
     expect(updateUiState).toHaveBeenCalledWith({ reasoningEffort: "high" });
-    const area = screen.getByTestId("composer-input") as HTMLTextAreaElement;
-    fireEvent.change(area, { target: { value: "问一句" } });
+    const area = composerAreaOf(screen);
+    await typeComposer(area, "问一句");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() =>
       expect(promptSpy).toHaveBeenCalledWith("s-1", "问一句", {
@@ -6889,12 +6911,12 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     return { ctx, prompt };
   }
 
-  async function typeInto(area: HTMLTextAreaElement, value: string): Promise<void> {
-    fireEvent.change(area, { target: { value } });
+  async function typeInto(area: HTMLElement, value: string): Promise<void> {
+    await typeComposer(area, value);
   }
 
-  function areaOf(container: HTMLElement): HTMLTextAreaElement {
-    return container.querySelector("textarea") as HTMLTextAreaElement;
+  function areaOf(container: HTMLElement): HTMLElement {
+    return composerAreaOf(container);
   }
 
   it("菜单：/ 起手弹两区（命令 + 技能）、前缀过滤收窄（判据 5 数据面）", async () => {
@@ -6923,11 +6945,11 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await typeInto(area, "/");
     await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull());
     fireEvent.mouseDown(screen.getByText("部署服务"));
-    expect(area.value).toBe("/deploy ");
+    expect(area.textContent).toBe("/deploy ");
     await typeInto(area, "/");
     await waitFor(() => expect(screen.getByText("/git-commit-helper")).not.toBeNull());
     fireEvent.mouseDown(screen.getByText("/git-commit-helper"));
-    expect(area.value).toBe("/git-commit-helper "); // §3.4 三次修订：技能统一 `/名 ` 回填
+    expect(area.textContent).toBe("/git-commit-helper "); // §3.4 三次修订：技能统一 `/名 ` 回填
   });
 
   it("中间位置输 /：词段触发弹菜单、回填只替换词段保留两侧文字（§3.1/§3.4）", async () => {
@@ -6939,7 +6961,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await typeInto(area, "帮我 /dep");
     await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull()); // 光标处词段触发 + 前缀过滤
     fireEvent.mouseDown(screen.getByText("部署服务"));
-    expect(area.value).toBe("帮我 /deploy "); // 两侧保留：「帮我 」在前
+    expect(area.textContent).toBe("帮我 /deploy "); // 两侧保留：「帮我 」在前
   });
 
   it("中间命令提交：token 内联展开、用户文字保留（§3 提交三次修订）", async () => {
@@ -6961,7 +6983,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
         expect.objectContaining({ modelText: "帮我 展开(deploy;staging 好的)" }),
       ),
     );
-    expect(area.value).toBe("");
+    expect(area.textContent).toBe("");
   });
 
   it("中间技能 token 提交：客户端转提示句内联替换（§3 提交 2′）", async () => {
@@ -6993,7 +7015,9 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     const area = areaOf(view.container);
     await typeInto(area, "看 /etc/hosts 配置");
     fireEvent.keyDown(area, { key: "Enter" });
-    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "看 /etc/hosts 配置", expect.anything()));
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith("s-1", "看 /etc/hosts 配置", expect.anything()),
+    );
   });
 
   it("选中 action 命令 → 回填 `/plugin ` 不立即执行；完整名提交才执行（§3.7 修订）", async () => {
@@ -7004,11 +7028,11 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await typeInto(areaOf(view.container), "/");
     await waitFor(() => expect(screen.getByText("/plugin")).not.toBeNull());
     fireEvent.mouseDown(screen.getByText("/plugin"));
-    expect(areaOf(view.container).value).toBe("/plugin "); // 选中不直发：统一回填
+    expect(areaOf(view.container).textContent).toBe("/plugin "); // 选中不直发：统一回填
     expect(openSettings).not.toHaveBeenCalled();
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" }); // 草稿完整名 → 提交路径单点执行
     await waitFor(() => expect(openSettings).toHaveBeenCalledWith("plugins"));
-    expect(areaOf(view.container).value).toBe("");
+    expect(areaOf(view.container).textContent).toBe("");
   });
 
   it("↑↓ 移动高亮且不被渲染重置（箭头死锁回归锁：actionFace memo 身份稳定，§3.7）", async () => {
@@ -7040,7 +7064,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await waitFor(() => expect(screen.getByText("/plugin")).not.toBeNull());
     fireEvent.keyDown(area, { key: "ArrowDown" }); // 0 → 1 = /deploy
     fireEvent.keyDown(area, { key: "Enter" });
-    expect(area.value).toBe("/deploy ");
+    expect(area.textContent).toBe("/deploy ");
     expect(expandCommand).not.toHaveBeenCalled();
   });
 
@@ -7061,7 +7085,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
       ),
     );
     expect(expandCommand).toHaveBeenCalledWith("s-1", "deploy", "staging");
-    expect(areaOf(view.container).value).toBe("");
+    expect(areaOf(view.container).textContent).toBe("");
   });
 
   it("完整裸命令名回车 → 走提交（无参展开直发），不被菜单回填拦下（活体实锚）", async () => {
@@ -7091,7 +7115,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await typeInto(area, "/dep");
     await waitFor(() => expect(screen.getByText("/deploy")).not.toBeNull());
     fireEvent.keyDown(area, { key: "Enter" });
-    expect(area.value).toBe("/deploy ");
+    expect(area.textContent).toBe("/deploy ");
     expect(expandCommand).not.toHaveBeenCalled();
   });
 
@@ -7106,7 +7130,7 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await typeInto(areaOf(view.container), "/deploy staging");
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
     await waitFor(() => expect(prompt).toHaveBeenCalled());
-    expect(areaOf(view.container).value).toBe("/deploy staging");
+    expect(areaOf(view.container).textContent).toBe("/deploy staging");
   });
 
   it("/compact 特判先于命令表：表里没有 compact 也不影响（D-092 回归）", async () => {
@@ -7131,7 +7155,9 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     const view = renderComposer(ctx);
     await typeInto(areaOf(view.container), "/deploy staging");
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
-    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "/deploy staging", expect.anything()));
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith("s-1", "/deploy staging", expect.anything()),
+    );
     expect(screen.queryByText("命令")).toBeNull(); // 菜单不弹
   });
 
@@ -7206,8 +7232,13 @@ describe("手动压缩经输入框提交（D-092）", () => {
     };
   }
 
-  function areaOf(container: HTMLElement): HTMLTextAreaElement {
-    return container.querySelector("textarea") as HTMLTextAreaElement;
+  function areaOf(container: HTMLElement): HTMLElement {
+    return composerAreaOf(container);
+  }
+
+  function typeInto(area: HTMLElement, value: string): void {
+    area.textContent = value;
+    fireEvent.input(area); // contenteditable：DOM 真源同步（同步派发，无 await 需求）
   }
 
   it("parseCompactCommand：只认整条输入的首词（大小写不敏感），其后为说明", () => {
@@ -7226,20 +7257,20 @@ describe("手动压缩经输入框提交（D-092）", () => {
     const prompt = vi.spyOn(ctx.client, "prompt");
     const { container } = renderComposer(ctx);
     const area = areaOf(container);
-    fireEvent.change(area, { target: { value: "/compact 保留决定与文件" } });
+    typeInto(area, "/compact 保留决定与文件");
     fireEvent.keyDown(area, { key: "Enter" });
     await waitFor(() => {
       expect(compact).toHaveBeenCalledWith("s-1", "保留决定与文件");
     });
     expect(prompt).not.toHaveBeenCalled();
-    expect(areaOf(container).value).toBe("");
+    expect(areaOf(container).textContent).toBe("");
   });
 
   it("正文里的 /compact 不是命令：照常当消息发", async () => {
     const { ctx, compact } = compactCtx(undefined);
     const prompt = vi.spyOn(ctx.client, "prompt");
     const { container } = renderComposer(ctx);
-    fireEvent.change(areaOf(container), { target: { value: "请执行 /compact 清理上下文" } });
+    typeInto(areaOf(container), "请执行 /compact 清理上下文");
     fireEvent.keyDown(areaOf(container), { key: "Enter" });
     await waitFor(() => {
       expect(prompt).toHaveBeenCalledWith("s-1", "请执行 /compact 清理上下文", expect.anything());
@@ -7251,7 +7282,7 @@ describe("手动压缩经输入框提交（D-092）", () => {
     const compact = vi.fn(async () => ({ state: "queued" as const }));
     const { ctx } = compactCtx(compact, { busy: true });
     const { container } = renderComposer(ctx);
-    fireEvent.change(areaOf(container), { target: { value: "/compact" } });
+    typeInto(areaOf(container), "/compact");
     fireEvent.keyDown(areaOf(container), { key: "Enter", ctrlKey: true });
     await waitFor(() => {
       expect(compact).toHaveBeenCalledWith("s-1", undefined);
@@ -7265,11 +7296,11 @@ describe("手动压缩经输入框提交（D-092）", () => {
     }));
     const { ctx } = compactCtx(compact);
     const { container } = renderComposer(ctx);
-    fireEvent.change(areaOf(container), { target: { value: "/compact" } });
+    typeInto(areaOf(container), "/compact");
     fireEvent.keyDown(areaOf(container), { key: "Enter" });
     const hint = await screen.findByRole("alert");
     expect(hint.textContent).toBe("已有压缩在进行或排队，命令已留在输入框");
-    expect(areaOf(container).value).toBe("/compact");
+    expect(areaOf(container).textContent).toBe("/compact");
   });
 
   it("历史不足在消费时被跳过 → 活态回执到达时行内说明（非失败态），草稿不回填；旧回执不重放", async () => {
@@ -7288,7 +7319,7 @@ describe("手动压缩经输入框提交（D-092）", () => {
     };
     const { container, rerender } = renderComposer(ctx);
     expect(screen.queryByText("可压缩的历史不足，无需压缩")).toBeNull();
-    fireEvent.change(areaOf(container), { target: { value: "/compact" } });
+    typeInto(areaOf(container), "/compact");
     fireEvent.keyDown(areaOf(container), { key: "Enter" });
     await waitFor(() => {
       expect(compact).toHaveBeenCalledWith("s-1", undefined);
@@ -7303,7 +7334,7 @@ describe("手动压缩经输入框提交（D-092）", () => {
     rerender(composerTree(ctx));
     expect(await screen.findByText("可压缩的历史不足，无需压缩")).not.toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(areaOf(container).value).toBe("");
+    expect(areaOf(container).textContent).toBe("");
     // 同一回执再次重渲不重复提示无关；回执退场（下一次压缩开始）→ 说明收起
     snapshot.state = { busy: false };
     rerender(composerTree(ctx));
@@ -7322,7 +7353,7 @@ describe("手动压缩经输入框提交（D-092）", () => {
       store: { getSession: () => snapshot, subscribe: () => () => {} },
     };
     const { container, rerender } = renderComposer(ctx);
-    fireEvent.change(areaOf(container), { target: { value: "/compact" } });
+    typeInto(areaOf(container), "/compact");
     fireEvent.keyDown(areaOf(container), { key: "Enter" });
     await waitFor(() => {
       expect(compact).toHaveBeenCalled();
@@ -7348,13 +7379,13 @@ describe("手动压缩经输入框提交（D-092）", () => {
     }));
     const { ctx } = compactCtx(compact);
     const { container } = renderComposer(ctx);
-    fireEvent.change(areaOf(container), { target: { value: "/compact" } });
+    typeInto(areaOf(container), "/compact");
     fireEvent.keyDown(areaOf(container), { key: "Enter" });
     await waitFor(() => {
       expect(compact).toHaveBeenCalled();
     });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(areaOf(container).value).toBe("");
+    expect(areaOf(container).textContent).toBe("");
   });
 
   it("请求失败 / 未启用压缩 → 草稿回填 + 行内原因", async () => {
@@ -7363,21 +7394,21 @@ describe("手动压缩经输入框提交（D-092）", () => {
     });
     const first = compactCtx(failing as unknown as CompactFn);
     const view = renderComposer(first.ctx);
-    fireEvent.change(areaOf(view.container), { target: { value: "/compact" } });
+    typeInto(areaOf(view.container), "/compact");
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toBe("压缩请求失败，命令已留在输入框");
-    expect(areaOf(view.container).value).toBe("/compact");
+    expect(areaOf(view.container).textContent).toBe("/compact");
     cleanup();
 
     // client.compact 缺席（旧宿主）：提交时就地拦下，不发请求
     const { ctx } = compactCtx(undefined);
     const second = renderComposer(ctx);
-    fireEvent.change(areaOf(second.container), { target: { value: "/compact" } });
+    typeInto(areaOf(second.container), "/compact");
     fireEvent.keyDown(areaOf(second.container), { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toBe(
       "当前会话未启用压缩，命令已留在输入框",
     );
-    expect(areaOf(second.container).value).toBe("/compact");
+    expect(areaOf(second.container).textContent).toBe("/compact");
   });
 
   it("说明超 2 000 码点：提交前拦下（不发请求），草稿保留", async () => {
@@ -7385,13 +7416,13 @@ describe("手动压缩经输入框提交（D-092）", () => {
     const { ctx } = compactCtx(compact);
     const { container } = renderComposer(ctx);
     const long = `/compact ${"x".repeat(2001)}`;
-    fireEvent.change(areaOf(container), { target: { value: long } });
+    typeInto(areaOf(container), long);
     fireEvent.keyDown(areaOf(container), { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toBe(
       "压缩说明过长（最多 2000 字），命令已留在输入框",
     );
     expect(compact).not.toHaveBeenCalled();
-    expect(areaOf(container).value).toBe(long);
+    expect(areaOf(container).textContent).toBe(long);
   });
 
   it("host.prefill 请求：草稿为空 → 回填并聚焦、处理完 ack；已有草稿 → 只 ack 不覆盖", async () => {
@@ -7399,14 +7430,14 @@ describe("手动压缩经输入框提交（D-092）", () => {
     const busy = compactCtx(undefined);
     const ackBusy = vi.fn();
     const first = renderComposer(busy.ctx);
-    fireEvent.change(areaOf(first.container), { target: { value: "先写着的话" } });
+    typeInto(areaOf(first.container), "先写着的话");
     first.rerender(
       composerTree({ ...busy.ctx, prefillRequest: { text: "/compact", ack: ackBusy } }),
     );
     await waitFor(() => {
       expect(ackBusy).toHaveBeenCalledTimes(1);
     });
-    expect(areaOf(first.container).value).toBe("先写着的话");
+    expect(areaOf(first.container).textContent).toBe("先写着的话");
     cleanup();
 
     // 空草稿：回填 + 聚焦 + ack；宿主清除请求后（下一帧不带请求）清空输入框不会重放
@@ -7415,13 +7446,85 @@ describe("手动压缩经输入框提交（D-092）", () => {
     const second = renderComposer(idle.ctx);
     second.rerender(composerTree({ ...idle.ctx, prefillRequest: { text: "/compact", ack } }));
     await waitFor(() => {
-      expect(areaOf(second.container).value).toBe("/compact");
+      expect(areaOf(second.container).textContent).toBe("/compact");
     });
     expect(ack).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(areaOf(second.container));
     second.rerender(composerTree(idle.ctx));
-    fireEvent.change(areaOf(second.container), { target: { value: "" } });
-    expect(areaOf(second.container).value).toBe("");
+    typeInto(areaOf(second.container), "");
+    expect(areaOf(second.container).textContent).toBe("");
+  });
+});
+
+// ── 输入面 contenteditable 单层装饰（§3 条 9 四次修订：textarea→contenteditable，镜像垫层废除）──
+describe("输入面 contenteditable（§3 条 9）", () => {
+  it("单层结构：无 textarea / 无镜像垫层；/token 为文档内真 span（形状与气泡同源）", async () => {
+    const { container } = renderComposer(fixtureCtx());
+    expect(container.querySelector("textarea")).toBeNull(); // 底座已换
+    expect(container.querySelector(".henira-composer-mirror")).toBeNull(); // 垫层已废
+    const area = composerAreaOf(container);
+    expect(area.getAttribute("contenteditable")).toBe("true");
+    await typeComposer(area, "帮我 /deploy staging 好的");
+    expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/deploy");
+    expect(area.textContent).toBe("帮我 /deploy staging 好的"); // 纯文本投影 = 草稿字符串
+    expect(composerAreaOf(container).getAttribute("data-placeholder") ?? "").not.toBe(""); // 占位经 data-placeholder
+  });
+
+  it("IME 组合期 DOM 零重写：组合中不落装饰 span（拼音不被打断）；组合结束装饰恢复", async () => {
+    const updateUiState = vi.fn();
+    const { container } = renderComposer(fixtureCtx({ updateUiState }));
+    const area = composerAreaOf(container);
+    fireEvent.compositionStart(area);
+    await typeComposer(area, "/deploy"); // 组合中文本照常同步草稿（菜单触发面不断）
+    expect(area.querySelector("span.henira-user-token")).toBeNull(); // 装饰跳过
+    expect(updateUiState).toHaveBeenCalledWith({ draft: "/deploy" });
+    fireEvent.compositionEnd(area);
+    await waitFor(() =>
+      expect(area.querySelector("span.henira-user-token")?.textContent).toBe("/deploy"),
+    );
+  });
+
+  it("Shift+Enter = 文本换行（模型是字符串 \\n）；jsdom 无 execCommand 走手拼回落（无选区落文末）", async () => {
+    const updateUiState = vi.fn();
+    const { container } = renderComposer(fixtureCtx({ updateUiState }));
+    const area = composerAreaOf(container);
+    await typeComposer(area, "第一行");
+    fireEvent.keyDown(area, { key: "Enter", shiftKey: true });
+    await waitFor(() => expect(updateUiState).toHaveBeenCalledWith({ draft: "第一行\n" }));
+    expect(area.textContent).toBe("第一行\n");
+    fireEvent.keyDown(area, { key: "Enter" }); // 无 Shift = 提交语义不变（prompt 收整条含 \n）
+    await waitFor(() => expect(updateUiState).toHaveBeenCalledWith({ draft: "" }));
+  });
+
+  it("粘贴收纯文本并剥 U+FFFC 占位（[dsh] runtime.ts:41-47 同构——占位符伪造会错位 token 坐标）", async () => {
+    const updateUiState = vi.fn();
+    const { container } = renderComposer(fixtureCtx({ updateUiState }));
+    const area = composerAreaOf(container);
+    fireEvent.paste(area, { clipboardData: { getData: () => "/deploy\uFFFC 继续" } });
+    await waitFor(() => expect(updateUiState).toHaveBeenCalledWith({ draft: "/deploy 继续" }));
+    expect(area.textContent).toBe("/deploy 继续");
+  });
+
+  it("装饰定点重建：纯文本打字不重建 DOM（span 引用稳定——撤销栈/光标零扰动面）", async () => {
+    const { container } = renderComposer(fixtureCtx());
+    const area = composerAreaOf(container);
+    await typeComposer(area, "/deploy staging");
+    const span = area.querySelector("span.henira-user-token");
+    expect(span).not.toBeNull();
+    area.append(" x"); // 模拟真实打字：增量插入，不整体重写
+    fireEvent.input(area);
+    await waitFor(() => expect(area.textContent).toBe("/deploy staging x"));
+    expect(area.querySelector("span.henira-user-token")).toBe(span); // 同一节点——未重建
+    // token 布局变了（/deployx 不再是独立 token）→ 定点重建 + 光标按偏移还原
+    await typeComposer(area, "deploy staging x");
+    expect(area.querySelector("span.henira-user-token")).toBeNull();
+  });
+
+  it("外部草稿回填落 DOM：宿主 prefill → contenteditable 呈现回填文本", async () => {
+    const ctx = fixtureCtx();
+    const view = renderComposer(ctx);
+    view.rerender(composerTree({ ...ctx, prefillRequest: { text: "/compact", ack: () => {} } }));
+    await waitFor(() => expect(composerAreaOf(view.container).textContent).toBe("/compact"));
   });
 });
 
@@ -7439,7 +7542,12 @@ describe("TodoDock（任务进度条）", () => {
       name: "todo_write",
       status: "done",
       input: JSON.stringify({ todos: [] }),
-      output: { content: "ok", isError: false, durationMs: 1, ...(meta === undefined ? {} : { meta }) },
+      output: {
+        content: "ok",
+        isError: false,
+        durationMs: 1,
+        ...(meta === undefined ? {} : { meta }),
+      },
     }) as unknown as Row;
   const userRow = (seq: number, turn = "t-9"): Row =>
     ({ kind: "user", rowId: `u:${seq}`, rowSeq: seq, turn, text: "继续", source: "send" }) as Row;
@@ -7470,7 +7578,9 @@ describe("TodoDock（任务进度条）", () => {
   it("无清单不渲染：无 todo_write 行 / meta 缺失 / meta kind 不符 / todos 空（宁缺毋滥）", () => {
     expect(render(<TodoDock {...todoCtx([])} />).container.textContent).toBe("");
     expect(render(<TodoDock {...todoCtx([userRow(1)])} />).container.textContent).toBe("");
-    expect(render(<TodoDock {...todoCtx([mkTodoRow(1, undefined)])} />).container.textContent).toBe("");
+    expect(render(<TodoDock {...todoCtx([mkTodoRow(1, undefined)])} />).container.textContent).toBe(
+      "",
+    );
     expect(
       render(<TodoDock {...todoCtx([mkTodoRow(1, { kind: "shell", todos: [] })])} />).container
         .textContent,
@@ -7652,7 +7762,9 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     );
     expect(disarmed.container.textContent).toContain(t("goal.phase.active.disarmed"));
     fireEvent.click(
-      openPanel(disarmed.container).querySelector('[aria-label="' + t("goal.action.resume") + '"]')!,
+      openPanel(disarmed.container).querySelector(
+        '[aria-label="' + t("goal.action.resume") + '"]',
+      )!,
     );
     await waitFor(() => expect(resume).toHaveBeenCalled());
   });
@@ -7835,11 +7947,13 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
   });
 
   it("v2.0 保存失败：编辑态保留草稿与预算、错误内联显示；Esc 取消编辑清错", async () => {
-    const edit = vi.fn(async (): Promise<GoalActionResult> => ({
-      ok: false,
-      code: "GOAL_STALE_REVISION",
-      error: "stale goal ref",
-    }));
+    const edit = vi.fn(
+      async (): Promise<GoalActionResult> => ({
+        ok: false,
+        code: "GOAL_STALE_REVISION",
+        error: "stale goal ref",
+      }),
+    );
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
     openPanel(container);
     fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
@@ -7852,19 +7966,25 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
       expect(alert?.textContent).toContain("GOAL_STALE_REVISION");
     });
     expect(container.querySelector(".henira-goal-edit")).not.toBeNull(); // 失败留在编辑态
-    expect((container.querySelector(".henira-goal-edit") as HTMLTextAreaElement).value).toBe("失败草稿");
-    fireEvent.keyDown(container.querySelector(".henira-goal-edit") as HTMLElement, { key: "Escape" });
+    expect((container.querySelector(".henira-goal-edit") as HTMLTextAreaElement).value).toBe(
+      "失败草稿",
+    );
+    fireEvent.keyDown(container.querySelector(".henira-goal-edit") as HTMLElement, {
+      key: "Escape",
+    });
     expect(container.querySelector(".henira-goal-edit")).toBeNull();
     expect(container.querySelector(".henira-goal-panel-error")).toBeNull();
   });
 
   it("v2.0 损坏态重建失败：损坏占位面板内联显示错误（仍可再试）", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const clear = vi.fn(async (): Promise<GoalActionResult> => ({
-      ok: false,
-      code: "GOAL_APPEND_FAILED",
-      error: "disk full",
-    }));
+    const clear = vi.fn(
+      async (): Promise<GoalActionResult> => ({
+        ok: false,
+        code: "GOAL_APPEND_FAILED",
+        error: "disk full",
+      }),
+    );
     const { container } = render(
       <GoalDock {...goalCtx({ broken: "stop" }, { goalClear: clear })} />,
     );
@@ -7876,7 +7996,9 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
       expect(alert?.textContent).toContain("disk full");
       expect(alert?.textContent).toContain("GOAL_APPEND_FAILED");
     });
-    expect(container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]')).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]'),
+    ).not.toBeNull();
     confirm.mockRestore();
   });
 });
@@ -8027,7 +8149,11 @@ describe("SubagentDock 子智能体入口胶囊（2026-12-14 用户拍板）", (
   });
 
   it("全部结束：显示「子智能体 N」；所有状态合计", () => {
-    const rows = [subRow(1, "completed"), subRow(2, "cancelled"), subRow(3, "error")] as unknown as Row[];
+    const rows = [
+      subRow(1, "completed"),
+      subRow(2, "cancelled"),
+      subRow(3, "error"),
+    ] as unknown as Row[];
     const { container } = render(<SubagentDock {...ctxWith(rows)} />);
     expect(container.textContent).toContain("子智能体 3");
     expect(container.textContent).not.toContain("运行中");

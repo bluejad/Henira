@@ -513,10 +513,11 @@ describe("createWebApp", () => {
       const compactBtn = el.querySelector(".henira-context-compact-btn");
       expect(compactBtn).not.toBeNull();
       fireEvent.click(compactBtn as HTMLElement);
-      const area = el.querySelector("textarea") as HTMLTextAreaElement;
+      const area = el.querySelector("[data-testid='composer-input']") as HTMLElement; // §3 条 9：输入面 = contenteditable
       await vi.waitFor(
         () => {
-          if (area.value !== "/compact") throw new Error(`not prefilled: "${area.value}"`);
+          if (area.textContent !== "/compact")
+            throw new Error(`not prefilled: "${area.textContent}"`);
         },
         { timeout: 4000 },
       );
@@ -534,7 +535,7 @@ describe("createWebApp", () => {
       // 与消息同一个提交函数，终点换成压缩入队
       expect(compact).toHaveBeenCalledWith("s-1", undefined);
       expect(prompt).not.toHaveBeenCalled();
-      expect(area.value).toBe("");
+      expect(area.textContent).toBe("");
     } finally {
       await app.dispose();
       el.remove();

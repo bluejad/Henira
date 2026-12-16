@@ -79,7 +79,10 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
 
     // 部分名 Enter = 选中回填（/deploy + 空格），不开回合
     await area.press("Enter");
-    await expect(area).toHaveValue("/deploy ");
+    // toHaveText 会 trim 尾空格——「/名 + 空格」回填的尾空格走 textContent 轮询（§3.4 修订断言面）
+    await expect
+      .poll(async () => area.evaluate((el) => el.textContent ?? ""))
+      .toBe("/deploy ");
 
     // 补参提交 → REST expand → 展开文本直发（prompt 收展开文本，草稿清空）
     const posts: string[] = [];
@@ -90,7 +93,7 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     });
     await area.fill("/deploy staging");
     await area.press("Enter");
-    await expect(area).toHaveValue("");
+    await expect(area).toHaveText("");
     await expect
       .poll(() => posts.join(" "))
       .toContain("Deploy the demo service to staging.");
@@ -115,7 +118,7 @@ test("action command /plugin opens settings plugins section; Esc keeps draft (cr
     await expect(page.locator(MENU)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(MENU)).toHaveCount(0);
-    await expect(area).toHaveValue("/dep");
+    await expect(area).toHaveText("/dep");
     // 输入变化 = 新起手意图：重新敲命令菜单要能再弹（否决位复位）
     await area.fill("");
     await area.fill("/dep");
@@ -127,9 +130,11 @@ test("action command /plugin opens settings plugins section; Esc keeps draft (cr
     await area.press("Enter");
     await expect(page.locator(".henira-overlay")).toBeVisible({ timeout: 10_000 });
     await expect(
-      page.locator(".henira-overlay").getByText(zh["settings.plugins.pageTitle"] ?? "插件"),
-    ).toBeVisible();
-    await expect(area).toHaveValue(""); // action 执行后草稿清空、无回合
+      page
+        .locator(".henira-overlay")
+        .getByRole("heading", { name: zh["settings.plugins.pageTitle"] ?? "插件" }),
+    ).toBeVisible(); // f3fad65 起页面含「创建插件/内置插件」等多处含「插件」字样——断言收 Heading
+    await expect(area).toHaveText(""); // action 执行后草稿清空、无回合
   } finally {
     await stop();
   }
