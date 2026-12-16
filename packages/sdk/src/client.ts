@@ -162,6 +162,7 @@ export function createClient(opts: ClientOptions): HeniraFacade {
         method: "POST",
         body: JSON.stringify({
           text,
+          modelText: opts?.modelText,
           steer: (opts as { steer?: boolean } | undefined)?.steer,
           modelId: opts?.modelId,
           reasoningEffort: opts?.reasoningEffort,

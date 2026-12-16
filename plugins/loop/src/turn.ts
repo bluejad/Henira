@@ -99,6 +99,9 @@ export async function runTurnCore(
       turn,
       step: 0,
       content: prompt,
+      // 展示/模型面分离（commands 三次修订 2026-12-16）：content = 用户原文（展示行），
+      // modelText = 模型面合成文本（derive 组装优先）；缺席 = 用 content
+      ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}),
       source: source ?? "send",
       ...(queueId !== undefined ? { queueId } : {}),
       // goal-round 轮对账键（goal 批）：轮次折算的唯一凭据（interfaces goal 段）

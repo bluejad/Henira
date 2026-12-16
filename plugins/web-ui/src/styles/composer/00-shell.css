@@ -59,7 +59,10 @@
   resize: none;
   border: none;
   background: none;
-  color: var(--henira-text);
+  /* `/token` 变色（commands.md §3.8 三次修订）：文字交给背后镜像层着色，textarea 只留
+   * 光标与选区；IME 组合期间镜像暂停、文字色恢复（.is-composing） */
+  color: transparent;
+  caret-color: var(--henira-text);
   font: inherit;
   line-height: 20px; /* ZCode leading-5：与 mention/工具排基线一致 */
   padding: 0;
@@ -67,6 +70,40 @@
   max-height: 160px; /* ZCode max-h-40 */
   overflow-y: auto;
 }
+
+/* 输入框镜像层：absolute 覆盖 textarea，同字体行高换行规则，pointer-events 放行点击 */
+.henira-composer-inputwrap {
+  position: relative;
+}
+
+.henira-composer-mirror {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--henira-text);
+  font: inherit;
+  line-height: 20px;
+  padding: 0;
+  min-height: 40px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.henira-composer-mirror .henira-user-token {
+  color: var(--henira-accent);
+  font-weight: 600;
+}
+
+/* IME 组合期间（镜像暂停）：文字色恢复，原生组合文本可见 */
+.henira-composer-inputwrap.is-composing .henira-composer-mirror {
+  display: none;
+}
+
+.henira-composer-inputwrap.is-composing textarea {
+  color: var(--henira-text);
+}
+
 .henira-composer-card textarea::placeholder {
   color: var(--henira-text-subtlest); /* 占位最弱档（ZCode foreground-subtlest） */
 }

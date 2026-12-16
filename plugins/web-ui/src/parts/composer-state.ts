@@ -589,8 +589,11 @@ export function useComposerRuntime(
             return;
           }
           clearDraft();
+          // 展示/模型面分离（commands §3 提交 2″）：text = 用户原文（账本 user 行渲染 +
+          // token 高亮），modelText = 合成文本（derive 组装优先）；无合成需求时缺省
           void ctx.client
-            .prompt(sessionId, composed.text, {
+            .prompt(sessionId, submitted, {
+              ...(composed.text !== submitted ? { modelText: composed.text } : {}),
               steer: opts?.steer || undefined,
               modelId: model !== "" ? model : undefined,
               reasoningEffort: effort ?? undefined,

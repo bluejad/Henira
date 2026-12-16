@@ -33,6 +33,10 @@ export interface PromptOptions {
   /** 权限模式（D-080：按每次提问绑定，与模型/思考档同权威；缺省 = ask）。
    * 会话级记忆只做 composer 回填——权威在每次请求携带 */
   permissionMode?: PermissionMode;
+  /** 模型面文本（commands 三次修订 2026-12-16，展示/模型面分离）：账本 `user/message.content`
+   *  = 展示文本（用户原文，投影行渲染），`modelText` = 模型组装实际使用的合成文本
+   *  （derive 优先生效；缺席 = 用 content，老账本零破坏）。斜杠命令 token 展开走此通道 */
+  modelText?: string;
 }
 
 /** 队列条目类型（D-092）：prompt = 普通消息；compact = 手动压缩维护意图；notice =
@@ -78,6 +82,9 @@ export interface QueuedPrompt {
   goalId?: string;
   round?: number;
   goalRevision?: number;
+  /** 模型面文本（commands 三次修订；随条目持久化——冲刷开回合时落 user/message.modelText，
+   *  账本 content 保留展示原文） */
+  modelText?: string;
 }
 
 /** loop/pre-step 载荷（waterfall；compaction.md §4.1）：在 runStep 内、派生之后

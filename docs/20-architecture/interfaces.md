@@ -466,7 +466,14 @@ type LoopEvent =
 
 interface LoopService {
   run(prompt: string, signal?: AbortSignal): AsyncIterable<LoopEvent>; // 开启一回合并流出事件
-  send(prompt: string, opts?: { steer?: boolean }): Promise<QueuedPrompt>;
+  send(prompt: string, opts?: {
+    steer?: boolean;
+    /** 展示/模型面分离（commands 三次修订 2026-12-16）：账本 `user/message.content` = 展示文本
+     *  （投影行原样渲染 + token 高亮），`modelText` = 模型面文本（derive 组装优先生效，缺席 =
+     *  用 content，老账本零破坏）——斜杠命令合成形态：展示用户原文、模型收展开合成。
+     *  [dsh] command/run Log-only + 原样用户行同构（展示与模型面分离）。 */
+    modelText?: string;
+  }): Promise<QueuedPrompt>;
   //   闲时 = 直接开新回合（事件照常落账本；无返回 iterable——消费者经总线 / 会话事件观察）；
   //   忙时入队（queue.json 持久化，重启恢复，D-045）；steer=true 忙时直接以插话身份入队
   pending(): QueuedPrompt[]; // 当前排队条目快照（排队卡 UI 数据源；投影态非账本事实）

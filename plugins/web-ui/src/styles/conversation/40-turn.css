@@ -185,3 +185,10 @@
   left: 0;
   width: 100%;
 }
+
+/* 用户行 /token 高亮（commands.md §3 提交 2″ 三次修订）：独立 /名 染主题强调色——
+   展示面保留用户原文，识别以提交查表为准（渲染层形状染色不查表，误染视觉无害） */
+.henira-user-token {
+  color: var(--henira-accent);
+  font-weight: 600;
+}

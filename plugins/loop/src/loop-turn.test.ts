@@ -200,6 +200,24 @@ describe("turn/step 状态机（loop.md §1）", () => {
     await harness.dispose();
   });
 
+  it("send 带 modelText → 开场 user/message 落展示原文 + modelText（展示/模型面分离）", async () => {
+    const { harness, loop, session } = await startedLoop([
+      [mockText("收到"), mockUsage(USAGE), mockFinish("stop")],
+    ]);
+    await loop.send("帮我 /deploy staging", { modelText: "帮我 请针对环境 staging 生成部署计划" });
+    let data: { content?: string; modelText?: string } | undefined;
+    for (let i = 0; i < 50; i++) {
+      const ended = session.events().some((e) => e.type === "turn/end");
+      const user = session.events().find((e) => e.type === "user/message");
+      data = user?.data as { content?: string; modelText?: string } | undefined;
+      if (ended && data !== undefined) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(data?.content).toBe("帮我 /deploy staging");
+    expect(data?.modelText).toBe("帮我 请针对环境 staging 生成部署计划");
+    await harness.dispose();
+  });
+
   it("每次模型请求携带会话 id（厂商路由头取值；多步回合内不变）", async () => {
     const seen: LlmRequest[] = [];
     const { harness, loop, session } = await startedLoop(

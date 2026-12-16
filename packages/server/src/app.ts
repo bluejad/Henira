@@ -297,6 +297,9 @@ export function createApp(deps: AppDeps): Hono {
     const parsed = z
       .object({
         text: z.string().min(1),
+        // 模型面文本（commands 三次修订，展示/模型面分离）：账本 user 行存 text（展示原文），
+        // 模型组装用 modelText（斜杠命令 token 合成）；缺席 = text 同用于两面
+        modelText: z.string().min(1).optional(),
         steer: z.boolean().optional(),
         modelId: z.string().min(1).optional(),
         reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
@@ -307,6 +310,7 @@ export function createApp(deps: AppDeps): Hono {
     if (!parsed.success) return c.json({ error: "text required" }, 400);
     const receipt = await entry.ctx.get("loop").send(parsed.data.text, {
       steer: parsed.data.steer,
+      modelText: parsed.data.modelText,
       modelId: parsed.data.modelId,
       reasoningEffort: parsed.data.reasoningEffort,
       permissionMode: parsed.data.permissionMode,

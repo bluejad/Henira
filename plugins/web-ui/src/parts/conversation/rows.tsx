@@ -23,6 +23,31 @@ import { ReasoningView } from "./reasoning.js";
 import { NoticeView, SubagentCardView } from "./subagent.js";
 import { ToolRowView } from "./tool-row.js";
 
+const USER_TOKEN_SPLIT = /(^|\s)(\/[A-Za-z0-9][A-Za-z0-9-]*)/g;
+
+/**
+ * 用户行 `/token` 高亮渲染（commands.md §3 提交 2″ 三次修订）：独立 `/词` 染主题强调色，
+ * 其余文本保持转义文本节点（commands.md §6 精神——不进 dangerouslySetInnerHTML）。
+ * 形状判定与提交扫描同源（前边界 = 行首/空白）；是否在表不做渲染判定（表随会话目录，
+ * 视觉层误染无害，识别以提交查表为准）。
+ */
+export function renderUserText(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(USER_TOKEN_SPLIT)) {
+    const tokenStart = (m.index ?? 0) + m[1]!.length;
+    if (tokenStart > last) nodes.push(text.slice(last, tokenStart));
+    nodes.push(
+      <span key={`t${tokenStart}`} className="henira-user-token">
+        {m[2]}
+      </span>,
+    );
+    last = tokenStart + m[2]!.length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
 const RowView = memo(
   function RowView({
     row,
@@ -91,7 +116,7 @@ function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
           </Pill>
         </div>
       ) : null}
-      <div className="henira-user-bubble">{row.text}</div>
+      <div className="henira-user-bubble">{renderUserText(row.text)}</div>
       <div className="henira-user-actions" data-actions-reveal="hover">
         {row.time !== undefined ? (
           <span className="henira-turn-time">{formatTurnClock(row.time)}</span>

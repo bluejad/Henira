@@ -54,12 +54,15 @@ export interface PluginDataUsage {
 export interface HeniraClientLike {
   createSession(opts?: { cwd?: string }): Promise<SessionSummary>;
   listSessions(): Promise<SessionSummary[]>;
-  /** opts = 模型/思考/权限按次覆盖（每次提问绑定；缺省回落全局默认）+ steer=true 忙时插话入队 */
+  /** opts = 模型/思考/权限按次覆盖（每次提问绑定；缺省回落全局默认）+ steer=true 忙时插话入队
+   *  + modelText（commands 三次修订）：text = 展示原文（账本 user 行渲染），modelText = 模型面
+   *  合成文本（derive 组装优先；缺席 = text 同用于两面） */
   prompt(
     sessionId: string,
     text: string,
     opts?: {
       steer?: boolean;
+      modelText?: string;
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
       permissionMode?: PermissionMode;

@@ -149,6 +149,7 @@ interface ToolResultEventData {
 function toMessage(event: SessionEvent): ModelMessage {
   const data = event.data as {
     content: string;
+    modelText?: string;
     attachments?: SessionAttachment[];
     reasoning?: string;
   };
@@ -156,7 +157,8 @@ function toMessage(event: SessionEvent): ModelMessage {
     case "user/message":
       return {
         role: "user",
-        content: data.content,
+        // 展示/模型面分离（commands 三次修订）：模型面优先合成文本，缺席回落展示原文
+        content: data.modelText ?? data.content,
         ...(data.attachments !== undefined && { attachments: data.attachments }),
       };
     case "system/message":

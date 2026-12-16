@@ -6953,9 +6953,13 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     const area = areaOf(view.container);
     await typeInto(area, "帮我 /deploy staging 好的");
     fireEvent.keyDown(area, { key: "Enter" });
-    // args（token 后到行尾整段）进展开文本；合成首尾 trim（§3 提交 0/2）
+    // 展示/模型面分离（§3 提交 2″）：text = 用户原文（账本行渲染），modelText = 合成文本
     await waitFor(() =>
-      expect(prompt).toHaveBeenCalledWith("s-1", "帮我 展开(deploy;staging 好的)", expect.anything()),
+      expect(prompt).toHaveBeenCalledWith(
+        "s-1",
+        "帮我 /deploy staging 好的",
+        expect.objectContaining({ modelText: "帮我 展开(deploy;staging 好的)" }),
+      ),
     );
     expect(area.value).toBe("");
   });
@@ -6972,8 +6976,10 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     await waitFor(() =>
       expect(prompt).toHaveBeenCalledWith(
         "s-1",
-        "先 请使用技能 `git-commit-helper` 处理以下任务：\n\n看看",
-        expect.anything(),
+        "先 /git-commit-helper 看看",
+        expect.objectContaining({
+          modelText: "先 请使用技能 `git-commit-helper` 处理以下任务：\n\n看看",
+        }),
       ),
     );
     expect(expandCommand).not.toHaveBeenCalled();
@@ -7046,7 +7052,14 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     const view = renderComposer(ctx);
     await typeInto(areaOf(view.container), "/deploy staging");
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
-    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "Deploy to staging.", expect.anything()));
+    // 展示/模型面分离：prompt 收用户原文，模型面走 modelText（合成文本）
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith(
+        "s-1",
+        "/deploy staging",
+        expect.objectContaining({ modelText: "Deploy to staging." }),
+      ),
+    );
     expect(expandCommand).toHaveBeenCalledWith("s-1", "deploy", "staging");
     expect(areaOf(view.container).value).toBe("");
   });
@@ -7059,7 +7072,13 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     const view = renderComposer(ctx);
     await typeInto(areaOf(view.container), "/deploy");
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
-    await waitFor(() => expect(prompt).toHaveBeenCalledWith("s-1", "Deploy to .", expect.anything()));
+    await waitFor(() =>
+      expect(prompt).toHaveBeenCalledWith(
+        "s-1",
+        "/deploy",
+        expect.objectContaining({ modelText: "Deploy to ." }),
+      ),
+    );
     expect(expandCommand).toHaveBeenCalledWith("s-1", "deploy", "");
   });
 

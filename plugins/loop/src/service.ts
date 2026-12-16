@@ -316,6 +316,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               modelId: next.modelId,
               reasoningEffort: next.reasoningEffort,
               permissionMode: next.permissionMode,
+              modelText: next.modelText,
             },
             next.id,
             // 来源透传（评审批 I-2）：notice/goal-round 恒带；prompt 条目带 source 时
@@ -468,6 +469,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             // 空窗（current 已清、链仍挂 drainNext）也被此判定覆盖，不再穿透起第二链
             const entry = await queue.enqueue(prompt, opts?.steer === true, {
               source: opts?.source,
+              modelText: opts?.modelText,
               modelId: opts?.modelId,
               reasoningEffort: opts?.reasoningEffort,
               permissionMode: opts?.permissionMode,
@@ -480,6 +482,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           if (queueParked) {
             const entry = await queue.enqueue(prompt, opts?.steer === true, {
               source: opts?.source,
+              modelText: opts?.modelText,
               modelId: opts?.modelId,
               reasoningEffort: opts?.reasoningEffort,
               permissionMode: opts?.permissionMode,
@@ -496,6 +499,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
           // 闲时直开回合：后台跑，事件经总线 loop/event 观察（D-045：无第二种投递语义）
           clearPause(); // 用户主动发新消息 = 重新上路（回合末队列照常自动续冲）
           startChain(prompt, {
+            modelText: opts?.modelText,
             modelId: opts?.modelId,
             reasoningEffort: opts?.reasoningEffort,
             permissionMode: opts?.permissionMode,

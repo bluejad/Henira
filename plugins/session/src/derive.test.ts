@@ -15,6 +15,8 @@ function reset(): void {
 
 const userMsg = (content: string) =>
   ev("user/message", { turn: "t1", step: 0, content, source: "user" });
+const userMsgModel = (content: string, modelText: string) =>
+  ev("user/message", { turn: "t1", step: 0, content, modelText, source: "user" });
 const sysMsg = (content: string, key?: string) =>
   ev("system/message", { turn: "t1", step: 0, content, ...(key && { key }) });
 const asstMsg = (content: string, reasoning?: string) =>
@@ -74,8 +76,19 @@ describe("基本派生", () => {
     ]);
   });
 
-  it("孤儿 tool/call（无 result）在派生时合成错误结果，紧跟 assistant（防 400）", () => {
+  it("user/message 带 modelText → 模型面用合成文本，缺席回落 content（展示/模型面分离）", () => {
     reset();
+    const events = [
+      userMsgModel("帮我 /deploy staging", "帮我 请针对环境 staging 生成部署计划"),
+      userMsg("plain"),
+    ];
+    expect(deriveMessages(events)).toEqual([
+      { role: "user", content: "帮我 请针对环境 staging 生成部署计划" },
+      { role: "user", content: "plain" },
+    ]);
+  });
+
+  it("孤儿 tool/call（无 result）在派生时合成错误结果，紧跟 assistant（防 400）", () => {    reset();
     const events = [userMsg("go"), asstMsg("calling"), call("c1", "bash", '{"cmd":"ls"}')];
     expect(deriveMessages(events)).toEqual([
       { role: "user", content: "go" },

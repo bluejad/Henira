@@ -82,6 +82,7 @@ export class PromptQueue {
       text,
       steer,
       ...(opts?.source !== undefined ? { source: opts.source } : {}),
+      ...(opts?.modelText !== undefined ? { modelText: opts.modelText } : {}),
       ...(opts?.modelId !== undefined ? { modelId: opts.modelId } : {}),
       ...(opts?.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
       ...(opts?.permissionMode !== undefined ? { permissionMode: opts.permissionMode } : {}),
@@ -254,6 +255,9 @@ function normalizeEntry(value: unknown): QueueEntry | undefined {
       : {}),
     ...(typeof entry.permissionMode === "string"
       ? { permissionMode: entry.permissionMode as QueueEntry["permissionMode"] }
+      : {}),
+    ...(kind === "prompt" && typeof entry.modelText === "string"
+      ? { modelText: entry.modelText }
       : {}),
     ...(kind === "prompt" && typeof entry.source === "string" ? { source: entry.source } : {}),
     ...(kind === "compact" && typeof entry.instructions === "string"

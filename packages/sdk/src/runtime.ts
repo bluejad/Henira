@@ -1218,6 +1218,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       session.summary.updatedAt = Date.now();
       const receipt = await session.ctx.get("loop").send(text, {
         steer: (opts as { steer?: boolean } | undefined)?.steer,
+        modelText: opts?.modelText,
         modelId: opts?.modelId,
         reasoningEffort: opts?.reasoningEffort,
         permissionMode: opts?.permissionMode,

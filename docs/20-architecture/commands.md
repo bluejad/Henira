@@ -69,6 +69,7 @@ argument-hint: "[环境] [分支]" # 可选；**引号推荐**——未引号流
    - **action 命令** → 立即执行客户端动作并**从消息中剔除该 token 本身**（action 无参数语义，token 后的文字是用户句子的一部分，保留；剔除后剩余文本为空 → 不发送仅执行，盲审 P2-5 排队口径不变；宿主无对应门面 → 该 token 按未命中处理——原样保留当文字）。
    - **action 能力协商**：web-ui 内 name→门面硬表（v1 仅 `plugin → openSettings("plugins")`）；表中无门的 action 命令在菜单与查表两处都过滤不渲染（盲审 P2-5）。
 2′. **技能 token** → 客户端展开为提示句「请使用技能 `<名>` 处理以下任务：\n\n<args>」（args 同参数归属规则）内联替换后随整条直发——模型侧激活通路不变（skills.md §7），提示句组装从「菜单回填时」移到「提交时」，菜单回填统一 `/名 `。
+2″. **展示面 / 模型面分离（三次修订补充，2026-12-16 项目所有者实测拍板「对话中显示原文而非提示句」）**：账本 `user/message.content` = **用户原文**（投影行原样渲染，独立 `/名` token 高亮主题色）；新增 optional `modelText` = 合成文本（derive 模型组装优先生效，缺席 = 用 content，老账本零破坏）。[dsh] 同构：`command/run` Log-only + 原样用户行（ui-commands service），模型面收 handler 注入——展示与模型面分离是 [dsh] 既有形态，本仓以 `modelText` 字段等价实现。server prompt 端点 / sdk client prompt opts 同步加 `modelText` 透传。
 3. 无任何识别 token → 照常当消息发（D-092「正文里的 /compact 不是命令」同款语义）。
 
 ## §4 服务契约（CommandService，protocol；SlotMap 扩 `commands` 槽）

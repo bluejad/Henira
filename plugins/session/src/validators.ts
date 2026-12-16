@@ -89,6 +89,9 @@ const schemas: Record<string, z.ZodType> = {
     turn: z.string().min(1),
     step: z.number().int().nonnegative(),
     content: z.string(),
+    // 展示/模型面分离（commands 三次修订 2026-12-16）：content = 用户原文（展示），modelText =
+    // 模型面合成文本（derive 组装优先）；缺席 = 用 content，老账本零破坏
+    modelText: z.string().min(1).optional(),
     attachments: z.array(attachmentSchema).max(100).optional(),
     source: z.string().min(1),
     surfaceOp: surfaceOpSchema.optional(),
