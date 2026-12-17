@@ -247,6 +247,17 @@ test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", as
         { timeout: 8000 },
       )
       .toBe(false);
+    // 磁盘真值：数据区目录本身也已被删（API exists 就来自这次 stat）
+    await expect
+      .poll(async () => {
+        try {
+          await fs.stat(pluginData);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .toBe(false);
     await shot(page, "10-admin-data-deleted.png");
   } finally {
     await stop();
@@ -330,6 +341,27 @@ test("管理面：卸载勾选「同时删除数据区」→ 数据区随包清�
         },
         { timeout: 8000 },
       )
+      .toBe(false);
+    // 磁盘真值：数据区目录与插件目录都已不在
+    await expect
+      .poll(async () => {
+        try {
+          await fs.stat(pluginData);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .toBe(false);
+    await expect
+      .poll(async () => {
+        try {
+          await fs.stat(path.join(dataDir, "plugins", "hello-pack"));
+          return true;
+        } catch {
+          return false;
+        }
+      })
       .toBe(false);
   } finally {
     await stop();
