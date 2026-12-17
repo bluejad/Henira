@@ -2626,6 +2626,109 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("P1-B 引擎回落：start 抛错的目录件不再砖化建会话——回落官方 + 状态 failed + 新会话不再重付失败启动", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([]);
+    try {
+      // 坏引擎件：确认门放行后 start 即抛（活体实锚 2026-12-18 的 brick 形态）
+      const v = path.join(dataDir, "plugins", "broken-pack", "1.0.0");
+      await fs.mkdir(path.join(v, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(v, "plugin.json"),
+        JSON.stringify({ name: "broken-pack", version: "1.0.0", engine: {} }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(v, "engine", "main.js"),
+        'export default { name: "broken-probe", start() { throw new Error("broken engine boom"); } };\n',
+        "utf8",
+      );
+      const confirm = await fetch(`${base}/api/plugins/broken-pack/confirm`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: "1.0.0" }),
+      });
+      expect(confirm.status).toBe(200);
+
+      // 建会话成功（回落官方），不再 500 砖化
+      const res = await fetch(`${base}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd: dataDir }),
+      });
+      expect(res.status).toBe(200);
+      const created = (await res.json()) as { id: string };
+      expect(created.id).toMatch(/^s-/);
+
+      // 插件状态 failed + 回落原因可见（管理面读面）
+      const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: { id: string; state: string; reason?: string }[];
+      };
+      const failed = snap.plugins.find((p) => p.id === "broken-pack");
+      expect(failed?.state).toBe("failed");
+      expect(failed?.reason).toContain("已回落官方实现");
+      expect(failed?.reason).toContain("broken engine boom");
+
+      // 官方件照常工作（回落不伤旁人）
+      const entry = server.registry.get(created.id);
+      expect(entry).toBeDefined();
+      expect(entry?.ctx.get("tools").project().length).toBeGreaterThan(0);
+
+      // 孤儿桩回归实锚：回落生效后，磁盘会话目录数 = 成功建会话数（无 title=undefined 空桩）
+      const second = await fetch(`${base}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd: dataDir }),
+      });
+      expect(second.status).toBe(200);
+      const sessionsDir = path.join(dataDir, "projects", projectKey(dataDir), "sessions");
+      const dirs = await fs.readdir(sessionsDir);
+      expect(dirs.length).toBe(2);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("P1-B 建会话失败兜底：非引擎归因的装配失败 → 500 带形状 + 刚建的目录回滚（无孤儿桩）", async () => {
+    // 官方侧 llm 槽替换（测试注入口）start 即抛——不带 EngineStartError 包装，直通兜底
+    const { mockLlm } = await import("@henira/llm-mock");
+    mockLlm([]); // 保依赖形状一致；本测试不需要回合
+    const dataDir = path.join(root, `data-${Math.random().toString(36).slice(2, 8)}`);
+    const globalDir = path.join(dataDir, "config");
+    await fs.mkdir(globalDir, { recursive: true });
+    await fs.writeFile(
+      path.join(globalDir, "settings.json"),
+      JSON.stringify({ version: 1, model: "mock/mock-1" }),
+      "utf8",
+    );
+    const server = await createServer({
+      dataDir,
+      globalDir,
+      llm: {
+        name: "llm",
+        start: () => {
+          throw new Error("llm assembly boom");
+        },
+      } as ServiceDefinition<LlmService>,
+    });
+    try {
+      const res = await fetch(`${server.url}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd: dataDir }),
+      });
+      expect(res.status).toBe(500);
+      const body = (await res.json()) as { error?: string };
+      expect(body.error).toContain("llm assembly boom");
+      // 回滚：项目下无会话目录残留
+      const sessionsDir = path.join(dataDir, "projects", projectKey(dataDir), "sessions");
+      const dirs = await fs.readdir(sessionsDir).catch(() => [] as string[]);
+      expect(dirs.length).toBe(0);
+    } finally {
+      await server.stop();
+      await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
   it("坏清单 / 依赖违规：跳过 + 告警不挡启动，/api/plugins 可见 failed", async () => {
     const { server, base, globalDir, dataDir, cleanup } = await makeServer([]);
     try {

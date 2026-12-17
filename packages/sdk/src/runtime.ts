@@ -515,6 +515,77 @@ async function prepareRuntimePlugins(dataDir: string, globalDir: string): Promis
   });
 }
 
+/** 目录件引擎 start 抛错的归因包装（D-048 失败回落，P1-B 复审 2026-12-18；与 server
+ *  session-registry 同构）：挂载点据此定位 culprit 件、剔除回落，坏包不再砖化整实例。 */
+class EngineStartError extends Error {
+  constructor(
+    readonly pluginId: string,
+    readonly causeError: unknown,
+  ) {
+    super(
+      `plugin engine "${pluginId}" start failed: ${
+        causeError instanceof Error ? causeError.message : String(causeError)
+      }`,
+    );
+    this.name = "EngineStartError";
+  }
+  /** 原始错误消息（memo 落账与告警用，不带包装前缀） */
+  get causeMessage(): string {
+    return this.causeError instanceof Error ? this.causeError.message : String(this.causeError);
+  }
+}
+
+/** 目录件 use() 前的 start 包装：原 start 抛错 → 包成 EngineStartError 上抛（官方件不包） */
+function tagEngineStart(item: { id: string; definition: unknown }): ServiceDefinition<unknown> {
+  const def = item.definition as ServiceDefinition<unknown>;
+  const raw = def.start as NonNullable<ServiceDefinition<unknown>["start"]>;
+  return {
+    ...def,
+    start: async (ctx) => {
+      try {
+        return await raw(ctx);
+      } catch (err) {
+        throw new EngineStartError(item.id, err);
+      }
+    },
+  };
+}
+
+/** 回落落账（P1-B；与 server #applyEngineFallback 同构）：件级 fail-closed——状态 failed
+ *  + 该件的定义/hooks/mcp 全剔（disabled 件同规） */
+function applyEngineFallback(prepared: PrepareResult, pluginId: string, reason: string): void {
+  const state = prepared.states.find((s) => s.id === pluginId);
+  const message = `引擎启动失败，已回落官方实现：${reason}`;
+  if (state !== undefined) {
+    state.state = "failed";
+    state.reason = message;
+  }
+  prepared.warnings.push(`${pluginId}: ${message}`);
+  prepared.definitions = prepared.definitions.filter((d) => d.id !== pluginId);
+  prepared.hooks = prepared.hooks.filter((h) => h.pluginId !== pluginId);
+  prepared.mcpServers = prepared.mcpServers.filter((m) => m.pluginId !== pluginId);
+}
+
+/** 装配前置 + 引擎回落 memo 落账（P1-B）：start 失败过的件按 failed 露出并全剔；版本
+ *  变化即失配删除——升级后自动重试接管（与 server #prepare 同构） */
+async function prepareRuntimeWithFallbacks(
+  dataDir: string,
+  globalDir: string,
+  fallbacks: Map<string, { version: string; reason: string }>,
+): Promise<PrepareResult> {
+  const result = await prepareRuntimePlugins(dataDir, globalDir);
+  for (const state of result.states) {
+    const memo = fallbacks.get(state.id);
+    if (memo === undefined) continue;
+    if (state.version !== memo.version) {
+      fallbacks.delete(state.id);
+      continue;
+    }
+    applyEngineFallback(result, state.id, memo.reason);
+  }
+  return result;
+}
+
 interface RuntimeSession {
   id: string;
   cwd: string;
@@ -695,6 +766,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   };
   const dirs = new DirRegistry({ dataDir });
   const queues = new Map<object, ReturnType<typeof frameQueue>>();
+  /** 引擎回落 memo（P1-B，与 server 同构）：start 失败过的目录件不再重复装载，版本变化重试 */
+  const engineFallbacks = new Map<string, { version: string; reason: string }>();
   const seq = new Map<string, number>();
   const currentSeq = (sessionId: string): number => seq.get(sessionId) ?? 0;
   const deliver = (frame: ServerFrame): void => {
@@ -717,8 +790,113 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     return findSessionDir(dataDir, id);
   };
 
-  /** 共享装配（create 新建 / fork 复制同一条路，E4）：投影 + 引擎七件 + 宿主两件 + 总线
-   *  订阅 + 在册 + 目录登记 + 上线快照帧——fork 子会话与新建完全同构。 */
+  /** 单轮装配 + start（D-048 失败回落，P1-B，与 server #startHarness 同构）：官方件照装；
+   *  目录件跳过 excluded、start 包 id 归因后 use。start 抛 EngineStartError = culprit 已知，
+   *  由调用方记 memo 后剔除重建重试；其余错误原样上抛。mcp/hooks 每轮从 prepared 现取——
+   *  回落剔除后新轮即刻 fail-closed（陈旧馈送不进重试轮）。 */
+  const startRuntimeHarness = async (args: {
+    id: string;
+    cwd: string;
+    directory: string;
+    onAppend: (event: SessionEvent) => void;
+    child:
+      | {
+          parentSession: string;
+          parentToolCallId: string;
+          subagent: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
+          registerAllow: readonly string[];
+          maxTurns?: number;
+          delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
+        }
+      | undefined;
+    prepared: PrepareResult;
+    engines: Array<{ id: string; definition: unknown; inject: string[] }>;
+    excluded: Set<string>;
+  }): Promise<ReturnType<typeof createHarness>> => {
+    const { id, cwd, directory, onAppend, child, prepared, excluded } = args;
+    const mcpServers = await prepareMcpSpecs(prepared, cwd, globalDir);
+    const settingsNow = await readSettings(globalDir);
+    const harness = createHarness();
+    // 子代理工种目录来源（已装载目录件的 agents/；与 server 同推导）
+    const agentPluginDirs = (prepared.states ?? [])
+      .filter(
+        (state) =>
+          state.source === "managed" && state.state === "loaded" && state.forms.includes("engine"),
+      )
+      .map((state) => ({
+        pluginId: state.id,
+        dir: path.join(dataDir, "plugins", state.id, state.version, "agents"),
+      }));
+    for (const definition of baseDefinitions({
+      id,
+      cwd,
+      directory,
+      onAppend,
+      mcpServers,
+      hookFeeds: prepared.hooks,
+      isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
+      ...(child !== undefined
+        ? {
+            parentSession: child.parentSession,
+            parentToolCallId: child.parentToolCallId,
+            subagentHeader: child.subagent,
+            child: {
+              registerAllow: child.registerAllow,
+              ...(child.maxTurns !== undefined ? { maxTurns: child.maxTurns } : {}),
+              ...(child.delegation !== undefined ? { delegation: child.delegation } : {}),
+            },
+          }
+        : {
+            parentTools: () => {
+              const parent = sessions.get(id);
+              if (parent === undefined) return [];
+              try {
+                return parent.ctx
+                  .get("tools")
+                  .project()
+                  .map((tool) => tool.name);
+              } catch {
+                return [];
+              }
+            },
+            promptOptions: async () => {
+              const ui = await readSessionUiState(directory);
+              return {
+                ...(ui.model !== undefined ? { modelId: ui.model } : {}),
+                ...(ui.reasoningEffort !== undefined
+                  ? { reasoningEffort: ui.reasoningEffort }
+                  : {}),
+                ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
+              };
+            },
+            agentPluginDirs,
+          }),
+    })) {
+      harness.use(definition);
+    }
+    if (child === undefined) {
+      harness.use(opts.interaction ?? autoRejectInteraction());
+      // 宿主能力缝 agentHost（M5 批 1）：父会话才有（子 harness 不装子代理族——深度 1）
+      harness.use(agentHostDefinition({ id, directory }));
+    }
+    harness.use({
+      name: "config",
+      start: () =>
+        createConfigService({
+          cwd,
+          globalDir,
+          // R198：项目级权限规则住项目数据目录（与 server 同路径规则）
+          projectDir: path.join(dataDir, "projects", projectKey(cwd)),
+          ...(opts.defaultModel !== undefined ? { defaultModel: opts.defaultModel } : {}),
+        }),
+    });
+    for (const item of args.engines) {
+      if (excluded.has(item.id)) continue;
+      harness.use(tagEngineStart(item));
+    }
+    await harness.start();
+    return harness;
+  };
   const mountRuntimeSession = async (input: {
     id: string;
     cwd: string;
@@ -760,102 +938,51 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       publish(id, deltas);
     };
     // 装配三步（§5：①基础清单 ②目录件 ③enabled 由 prepare 过滤）+ 宿主两件
-    const preparedNow = await prepareRuntimePlugins(dataDir, globalDir);
-    const mcpServers = await prepareMcpSpecs(preparedNow, cwd, globalDir);
-    const settingsNow = await readSettings(globalDir);
-    const harness = createHarness();
-    // 子代理工种目录来源（已装载目录件的 agents/；与 server 同推导）
-    const agentPluginDirs = (preparedNow.states ?? [])
-      .filter(
-        (state) =>
-          state.source === "managed" && state.state === "loaded" && state.forms.includes("engine"),
-      )
-      .map((state) => ({
-        pluginId: state.id,
-        dir: path.join(dataDir, "plugins", state.id, state.version, "agents"),
-      }));
-    for (const definition of baseDefinitions({
-      id,
-      cwd,
-      directory,
-      onAppend,
-      mcpServers,
-      hookFeeds: preparedNow.hooks,
-      isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
-      ...(child !== undefined
-        ? {
-            child: {
-              registerAllow: child.registerAllow,
-              ...(child.maxTurns !== undefined ? { maxTurns: child.maxTurns } : {}),
-              ...(child.delegation !== undefined ? { delegation: child.delegation } : {}),
-            },
-          }
-        : {}),
-      ...(child === undefined
-        ? {
-            parentTools: () => {
-              const parent = sessions.get(id);
-              if (parent === undefined) return [];
-              try {
-                return parent.ctx
-                  .get("tools")
-                  .project()
-                  .map((tool) => tool.name);
-              } catch {
-                return [];
-              }
-            },
-            promptOptions: async () => {
-              const ui = await readSessionUiState(directory);
-              return {
-                ...(ui.model !== undefined ? { modelId: ui.model } : {}),
-                ...(ui.reasoningEffort !== undefined
-                  ? { reasoningEffort: ui.reasoningEffort }
-                  : {}),
-                ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
-              };
-            },
-            agentPluginDirs,
-          }
-        : {
-            parentSession: child.parentSession,
-            parentToolCallId: child.parentToolCallId,
-            subagentHeader: child.subagent,
-          }),
-    })) {
-      harness.use(definition);
-    }
-    if (child === undefined) {
-      harness.use(opts.interaction ?? autoRejectInteraction());
-      // 宿主能力缝 agentHost（M5 批 1）：父会话才有（子 harness 不装子代理族——深度 1）
-      harness.use(agentHostDefinition({ id, directory }));
-    }
-    harness.use({
-      name: "config",
-      start: () =>
-        createConfigService({
-          cwd,
-          globalDir,
-          // R198：项目级权限规则住项目数据目录（与 server 同路径规则）
-          projectDir: path.join(dataDir, "projects", projectKey(cwd)),
-          ...(opts.defaultModel !== undefined ? { defaultModel: opts.defaultModel } : {}),
-        }),
-    });
-    for (const item of preparedNow.definitions) {
+    // + 引擎回落 memo 落账（P1-B：start 失败过的件 upfront 剔除，版本变化重试）
+    const preparedNow = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
+    // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）
+    const engines = preparedNow.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
         console.warn(`[sdk] 插件：${item.id} 的 definition 形状非法——跳过`);
-        continue;
+        return false;
       }
       if (definition.name !== undefined && CORE_SLOT_NAMES.has(definition.name)) {
         console.warn(
           `[sdk] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞内圈不装载）`,
         );
-        continue;
+        return false;
       }
-      harness.use(item.definition as ServiceDefinition<unknown>);
+      return true;
+    });
+    let harness: ReturnType<typeof createHarness> | undefined;
+    const excluded = new Set<string>();
+    while (harness === undefined) {
+      try {
+        harness = await startRuntimeHarness({
+          id,
+          cwd,
+          directory,
+          onAppend,
+          child,
+          prepared: preparedNow,
+          engines,
+          excluded,
+        });
+      } catch (err) {
+        if (!(err instanceof EngineStartError) || excluded.size >= engines.length) throw err;
+        const state = preparedNow.states.find((s) => s.id === err.pluginId);
+        engineFallbacks.set(err.pluginId, {
+          version: state?.version ?? "unknown",
+          reason: err.causeMessage,
+        });
+        applyEngineFallback(preparedNow, err.pluginId, err.causeMessage);
+        console.warn(
+          `[sdk] 插件：${err.pluginId} 引擎启动失败，回落官方实现（新会话起不再装载）：${err.causeMessage}`,
+        );
+        excluded.add(err.pluginId);
+      }
     }
-    await harness.start();
     session.harness = harness;
     session.ctx = asHeniraContext(harness.context);
     for (const tool of opts.tools ?? []) {
@@ -1234,7 +1361,15 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       const id = `s-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
       const directory = path.join(dataDir, "projects", projectKey(cwd), "sessions", id);
       await fs.mkdir(directory, { recursive: true });
-      const session = await mountRuntimeSession({ id, cwd, directory, source: "startup" });
+      let session: RuntimeSession;
+      try {
+        session = await mountRuntimeSession({ id, cwd, directory, source: "startup" });
+      } catch (err) {
+        // P1-B（与 server create 同构）：失败即回滚刚建的目录——不留孤儿桩；attach/fork
+        // 路不回滚（真实历史账本）
+        await fs.rm(directory, { recursive: true, force: true }).catch(() => {});
+        throw err;
+      }
       return { ...session.summary };
     },
 
@@ -1649,7 +1784,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
 
     async listPlugins() {
       // 每次现场发现（与 server 同语义：目录/开关变化即反映；装载走模块缓存）
-      const current = await prepareRuntimePlugins(dataDir, globalDir);
+      // + 引擎回落 memo 落账（P1-B：start 失败过的件按 failed 露出）
+      const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
       const settings = await readSettings(globalDir);
       const official: PluginState[] = defaultPreset.map((entry) => {
         const enabled = isPluginEnabled(settings, entry.id);

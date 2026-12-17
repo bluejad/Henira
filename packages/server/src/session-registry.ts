@@ -180,6 +180,43 @@ const CORE_SLOT_NAMES = new Set([
 /** useResource 数据泵单跳的截断上限（plugins.md §4：200 × 1024 字符） */
 const RESOURCE_MAX_CHARS = 200 * 1024;
 
+/** 目录件引擎 start 抛错的归因包装（D-048 失败回落，P1-B 复审 2026-12-18）：内核对
+ *  start 异常只透传不归属——挂载点在 use() 时把目录件的 start 包一层带插件 id 的错，
+ *  harness.start() 失败后据此定位 culprit 件、剔除回落，不再让一个坏包砖化整实例。 */
+class EngineStartError extends Error {
+  constructor(
+    readonly pluginId: string,
+    readonly causeError: unknown,
+  ) {
+    super(
+      `plugin engine "${pluginId}" start failed: ${
+        causeError instanceof Error ? causeError.message : String(causeError)
+      }`,
+    );
+    this.name = "EngineStartError";
+  }
+  /** 原始错误消息（memo 落账与告警用，不带包装前缀） */
+  get causeMessage(): string {
+    return this.causeError instanceof Error ? this.causeError.message : String(this.causeError);
+  }
+}
+
+/** 目录件 use() 前的 start 包装：原 start 抛错 → 包成 EngineStartError 上抛（官方件不包） */
+function tagEngineStart(item: { id: string; definition: unknown }): ServiceDefinition<unknown> {
+  const def = item.definition as ServiceDefinition<unknown>;
+  const raw = def.start as NonNullable<ServiceDefinition<unknown>["start"]>;
+  return {
+    ...def,
+    start: async (ctx) => {
+      try {
+        return await raw(ctx);
+      } catch (err) {
+        throw new EngineStartError(item.id, err);
+      }
+    },
+  };
+}
+
 /** 会话 id 形态（删会话的路径安全闸）：create 的 `s-<slug>-<6hex>`，或 fork 子会话的 UUID */
 const SESSION_ID_RE = /^(?:s-[0-9a-z]+-[0-9a-f]{6}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
@@ -219,6 +256,10 @@ export class SessionRegistry {
   #prepared: PrepareResult | undefined;
   /** 会话标题缓存（首次 user/message 即成定局；磁盘列表每条只读一次有界前缀） */
   readonly #titleCache = new Map<string, string>();
+  /** 引擎回落 memo（D-048 失败回落，P1-B 复审 2026-12-18）：start 抛过错的目录件
+   *  id → { version, reason }。后续会话装配直接剔除（不再每次重付一次失败启动）；
+   *  版本变化即失配删除——升级后自动重试接管。 */
+  readonly #engineFallbacks = new Map<string, { version: string; reason: string }>();
   /** 子代理子会话（M5 批 1）：runId → 在订子会话。不进 #entries（子代理不进顶层会话列表，
    *  subagent.md §12.2）；子投影增量经 fanout 按 runId 编发（SSE 帧自带 sessionId，客户端
    *  子会话视图按 id 过滤——§19 #2 拍板：复用既有 SSE，不加新传输事件） */
@@ -229,7 +270,9 @@ export class SessionRegistry {
     this.#pluginRoot = path.join(opts.dataDir, "plugins");
   }
 
-  /** 发现 + settings 过滤 + 确认门 + 引擎装载 + inject 预检（plugins.md §5 装配三步②③） */
+  /** 发现 + settings 过滤 + 确认门 + 引擎装载 + inject 预检（plugins.md §5 装配三步②③）
+   *  + 引擎回落 memo 落账（P1-B）：start 失败过的件按 failed 状态露出、定义/hooks/mcp
+   *  fail-closed 全剔（disabled 件同规）；版本变化即失配删除、升级后重试接管 */
   async #prepare(): Promise<PrepareResult> {
     const settings = await readSettings(this.#opts.globalDir);
     const result = await preparePlugins({
@@ -238,9 +281,32 @@ export class SessionRegistry {
       engineAlias: engineAlias(),
       hostVersion: serverVersion(),
     });
+    for (const state of result.states) {
+      const memo = this.#engineFallbacks.get(state.id);
+      if (memo === undefined) continue;
+      if (state.version !== memo.version) {
+        this.#engineFallbacks.delete(state.id); // 升级/换版：给引擎一次重新接管的机会
+        continue;
+      }
+      this.#applyEngineFallback(result, state.id, memo.reason);
+    }
     this.#prepared = result;
     for (const warning of result.warnings) console.warn(`[server] 插件：${warning}`);
     return result;
+  }
+
+  /** 回落落账（P1-B）：件级 fail-closed——状态 failed + 该件的定义/hooks/mcp 全剔 */
+  #applyEngineFallback(prepared: PrepareResult, pluginId: string, reason: string): void {
+    const state = prepared.states.find((s) => s.id === pluginId);
+    const message = `引擎启动失败，已回落官方实现：${reason}`;
+    if (state !== undefined) {
+      state.state = "failed";
+      state.reason = message;
+    }
+    prepared.warnings.push(`${pluginId}: ${message}`);
+    prepared.definitions = prepared.definitions.filter((d) => d.id !== pluginId);
+    prepared.hooks = prepared.hooks.filter((h) => h.pluginId !== pluginId);
+    prepared.mcpServers = prepared.mcpServers.filter((m) => m.pluginId !== pluginId);
   }
 
   /** 管理面读面（GET /api/plugins）：最近一次装配前置的状态 + 指纹（前端轮询用） */
@@ -469,6 +535,87 @@ export class SessionRegistry {
       defs.push(item.def);
     }
     return defs;
+  }
+
+  /** 单轮装配 + start（D-048 失败回落，P1-B 复审 2026-12-18）：官方件照装；目录件跳过
+   *  excluded、start 包 id 归因后 use。start 抛 EngineStartError = culprit 已知，由调用方
+   *  记 memo 后剔除重试；其余错误原样上抛。mcp/hooks 每轮从 prepared 现取——回落剔除后
+   *  新轮即刻 fail-closed（陈旧馈送不进重试轮）。 */
+  async #startHarness(input: {
+    id: string;
+    cwd: string;
+    directory: string;
+    onAppend: (event: SessionEvent) => void;
+    prepared: PrepareResult;
+    settings: Awaited<ReturnType<typeof readSettings>>;
+    interaction: ServerInteraction | undefined;
+    child?: {
+      parentSession: string;
+      parentToolCallId: string;
+      subagent: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
+      registerAllow: readonly string[];
+      maxTurns?: number;
+      delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
+    };
+    engines: Array<{ id: string; definition: unknown; inject: string[] }>;
+    excluded: Set<string>;
+  }): Promise<ReturnType<typeof createHarness>> {
+    const { id, cwd, directory, onAppend, prepared, settings, interaction, child, excluded } =
+      input;
+    const mcpServers = await this.#mcpSpecs(prepared, cwd);
+    const harness = createHarness();
+    for (const definition of this.#baseDefinitions({
+      id,
+      cwd,
+      directory,
+      onAppend,
+      mcpServers,
+      hookFeeds: prepared.hooks,
+      isPresetEntryEnabled: (entryId) => isPluginEnabled(settings, entryId),
+      ...(child !== undefined
+        ? {
+            // 身份三字段以 ctx 顶层透传（2026-12-05 审查 ⑥，照 sdk runtime.ts 形状）——
+            // 此前只透传 registerAllow/maxTurns/delegation，子账本抬头缺
+            // parentSession/parentToolCallId/subagent（活体实锚：q2 子账本首行只有四字段）
+            parentSession: child.parentSession,
+            parentToolCallId: child.parentToolCallId,
+            subagentHeader: child.subagent,
+            child: {
+              registerAllow: child.registerAllow,
+              ...(child.maxTurns !== undefined ? { maxTurns: child.maxTurns } : {}),
+              ...(child.delegation !== undefined ? { delegation: child.delegation } : {}),
+            },
+          }
+        : {}),
+    })) {
+      harness.use(definition);
+    }
+    if (interaction !== undefined) {
+      harness.use({ name: "interaction", start: () => interaction });
+    }
+    harness.use({
+      name: "config",
+      start: () =>
+        createConfigService({
+          cwd,
+          globalDir: this.#opts.globalDir,
+          // R198：项目级权限规则住项目数据目录（data-directory §2.1）
+          projectDir: path.join(this.#opts.dataDir, "projects", projectKey(cwd)),
+          ...(this.#opts.defaultModel !== undefined
+            ? { defaultModel: this.#opts.defaultModel }
+            : {}),
+        }),
+    });
+    if (child === undefined) {
+      // 宿主能力缝 agentHost（M5 批 1）：父会话才有——子 harness 不装子代理族（深度 1）
+      harness.use(this.#agentHostDefinition({ id, directory }));
+    }
+    for (const item of input.engines) {
+      if (excluded.has(item.id)) continue;
+      harness.use(tagEngineStart(item));
+    }
+    await harness.start();
+    return harness;
   }
 
   /** 官方清单条目 → 内置工厂（definition 在场 = 替换实现；session 槽 v1 只允许官方包装） */
@@ -904,7 +1051,16 @@ export class SessionRegistry {
     const id = `s-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`;
     const directory = path.join(this.#opts.dataDir, "projects", projectKey(cwd), "sessions", id);
     await fs.mkdir(directory, { recursive: true });
-    const entry = await this.#mount({ id, cwd, directory, source: "startup" });
+    let entry: SessionEntry;
+    try {
+      entry = await this.#mount({ id, cwd, directory, source: "startup" });
+    } catch (err) {
+      // P1-B：失败即回滚刚建的目录（本调用此刻产物，无任何用户内容）——不留
+      // title=undefined 的孤儿桩（活体实锚 2026-12-18：坏引擎 500 窗口留 3 个空桩）。
+      // attach 路不回滚——那里是真实历史账本。
+      await fs.rm(directory, { recursive: true, force: true }).catch(() => {});
+      throw err;
+    }
     this.#entries.set(id, entry);
     this.#announce(entry);
     return entry;
@@ -1029,71 +1185,56 @@ export class SessionRegistry {
 
     // 装配三步（§5：①基础清单 ②目录件 ③enabled 由 prepare 过滤）+ 宿主两件
     const prepared = await this.#prepare();
-    const mcpServers = await this.#mcpSpecs(prepared, cwd);
-    const hookFeeds = prepared.hooks;
     const settings = await readSettings(this.#opts.globalDir);
-    const harness = createHarness();
-    for (const definition of this.#baseDefinitions({
-      id,
-      cwd,
-      directory,
-      onAppend,
-      mcpServers,
-      hookFeeds,
-      isPresetEntryEnabled: (entryId) => isPluginEnabled(settings, entryId),
-      ...(child !== undefined
-        ? {
-            // 身份三字段以 ctx 顶层透传（2026-12-05 审查 ⑥，照 sdk runtime.ts 形状）——
-            // 此前只透传 registerAllow/maxTurns/delegation，子账本抬头缺
-            // parentSession/parentToolCallId/subagent（活体实锚：q2 子账本首行只有四字段）
-            parentSession: child.parentSession,
-            parentToolCallId: child.parentToolCallId,
-            subagentHeader: child.subagent,
-            child: {
-              registerAllow: child.registerAllow,
-              ...(child.maxTurns !== undefined ? { maxTurns: child.maxTurns } : {}),
-              ...(child.delegation !== undefined ? { delegation: child.delegation } : {}),
-            },
-          }
-        : {}),
-    })) {
-      harness.use(definition);
-    }
-    if (interaction !== undefined) {
-      harness.use({ name: "interaction", start: () => interaction });
-    }
-    harness.use({
-      name: "config",
-      start: () =>
-        createConfigService({
-          cwd,
-          globalDir: this.#opts.globalDir,
-          // R198：项目级权限规则住项目数据目录（data-directory §2.1）
-          projectDir: path.join(this.#opts.dataDir, "projects", projectKey(cwd)),
-          ...(this.#opts.defaultModel !== undefined
-            ? { defaultModel: this.#opts.defaultModel }
-            : {}),
-        }),
-    });
-    if (child === undefined) {
-      // 宿主能力缝 agentHost（M5 批 1）：父会话才有——子 harness 不装子代理族（深度 1）
-      harness.use(this.#agentHostDefinition({ id, directory }));
-    }
-    for (const item of prepared.definitions) {
+    // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）
+    const engines = prepared.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
         console.warn(`[server] 插件：${item.id} 的 definition 形状非法——跳过`);
-        continue;
+        return false;
       }
       if (definition.name !== undefined && CORE_SLOT_NAMES.has(definition.name)) {
         console.warn(
           `[server] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞官方不装载）`,
         );
-        continue;
+        return false;
       }
-      harness.use(item.definition as ServiceDefinition<unknown>);
+      return true;
+    });
+    // ── D-048 失败回落（P1-B 复审 2026-12-18）：目录件 start 抛错不再砖化整实例——
+    // start 已包 id 归因（#startHarness 内 tagEngineStart），失败即记回落 memo + 件级
+    // fail-closed（#applyEngineFallback）+ 剔除重建重试；官方件自身失败不归因，原样
+    // 上抛（端点形状化兜底）。
+    let harness: ReturnType<typeof createHarness> | undefined;
+    const excluded = new Set<string>();
+    while (harness === undefined) {
+      try {
+        harness = await this.#startHarness({
+          id,
+          cwd,
+          directory,
+          onAppend,
+          prepared,
+          settings,
+          interaction,
+          child,
+          engines,
+          excluded,
+        });
+      } catch (err) {
+        if (!(err instanceof EngineStartError) || excluded.size >= engines.length) throw err;
+        const state = prepared.states.find((s) => s.id === err.pluginId);
+        this.#engineFallbacks.set(err.pluginId, {
+          version: state?.version ?? "unknown",
+          reason: err.causeMessage,
+        });
+        this.#applyEngineFallback(prepared, err.pluginId, err.causeMessage);
+        console.warn(
+          `[server] 插件：${err.pluginId} 引擎启动失败，回落官方实现（新会话起不再装载）：${err.causeMessage}`,
+        );
+        excluded.add(err.pluginId);
+      }
     }
-    await harness.start();
     entry.harness = harness;
     entry.ctx = asHeniraContext(harness.context);
 

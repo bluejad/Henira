@@ -224,10 +224,18 @@ export function createApp(deps: AppDeps): Hono {
     if (body.cwd !== undefined && !isAbsoluteCwd(body.cwd)) {
       return c.json({ error: "cwd must be an absolute path" }, 400);
     }
-    const entry = await deps.registry.create({ cwd: body.cwd });
-    await deps.dirs.upsert(entry.cwd, entry.id); // 带目录建会话 = 自动登记（data-directory §4 权威列表）
-    // 形状 = SessionSummary（协议契约）：updatedAt 缺了会让客户端排序/显示拿 undefined
-    return c.json({ id: entry.id, cwd: entry.cwd, updatedAt: Date.now(), busy: false });
+    try {
+      const entry = await deps.registry.create({ cwd: body.cwd });
+      await deps.dirs.upsert(entry.cwd, entry.id); // 带目录建会话 = 自动登记（data-directory §4 权威列表）
+      // 形状 = SessionSummary（协议契约）：updatedAt 缺了会让客户端排序/显示拿 undefined
+      return c.json({ id: entry.id, cwd: entry.cwd, updatedAt: Date.now(), busy: false });
+    } catch (err) {
+      // P1-B（复审 2026-12-18）：建会话失败必须有形状——裸 500 空体无从排查；
+      // 引擎回落生效后正常走不到这里，此条是其余装配失败的兜底
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[server] create session failed: ${message}`);
+      return c.json({ error: message }, 500);
+    }
   });
 
   app.get("/api/sessions", async (c) => {
