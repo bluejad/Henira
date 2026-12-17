@@ -964,10 +964,10 @@ interface GoalChangeEventData {
 ```
 
 - **鉴权（工具面，账本自判——ToolContext 无回合信息；v1.4 口径修正）**：人类回合 = 当前回合内出现过 `source:"send"` **或 `"steer"`** 的 user/message（dsh `hasDirectHumanInput` 同构——插话即人类意志）；goal-round 回合 = 出现过匹配当前目标 `{goalId, round}` 的 goal-round user/message（对账键不落 revision——revision 对账在投递前的队列条目 `goalRevision` 完成，CAS 防陈旧由工具参数承担）。create/edit/pause/resume 仅人类回合；complete/blocked 两者皆可；模型 resume paused 拒；blocked 在 goal-round 内受轮数下闸（`roundsStarted ≥ blockedThreshold`，人类回合不闸）；
-- **工具面三件**：`get_goal` / `create_goal` / `update_goal{goal_id, revision, action, objective?, max_goal_rounds?, blocked_reason?}`（dsh 同形；工具 md 随包 tools/）；常驻系统块 `goal/policy`（缺席补写一次，D-100 一次性缓存失效）；
+- **工具面三件**：`get_goal` / `create_goal` / `update_goal{goal_id, revision, action, objective?, max_goal_rounds?, blocked_reason?, summary?}`（dsh 同形；工具 md 随包 tools/；**`summary?` = complete 动作的结果一句话（P3 复审 2026-12-18 补真字段——此前只能借 blocked_reason 传、schema 没说；blocked_reason 兜底保留一版）**）；常驻系统块 `goal/policy`（缺席补写一次，D-100 一次性缓存失效；**补写时机 = `loop/user-prompt-gate` waterfall 内 await——P3 复审 2026-12-18 自 turn/start emit 前移，此前与首请求竞速**）；
 - **驱动器**：`loop/idle` 边沿投轮（条件 = armed + active + 队列无 goal-round 在队 + 上一轮已收尾）；预算耗尽 → `block{round-limit}`；人类 resume（UI）自查投轮；armed × turn/end.reason 映射见 goal.md §3（completed 保持、其余 disarm）；
 - **宿主暂停即止轮（v2.1，goal.md §4）**：`GoalService.pause(ref, "user")` 落账后先清过期 goal-round 条目、再 `await loop.cancelCurrentTurn()`——中止在跑回合（目标落 `paused`+disarmed；普通人类回合同样被中止）；`by:"model"` 的 `update_goal action=pause` 不中止当前回合。**serialize 只包 CAS 校验 + commit；sweep/cancel 在链外**（评审 P1：防在跑 `update_goal` 工具也在等 serialize 时循环死锁；并发 resume 后不压回已点火目标，cancel 后若已 active+armed 且队列 pending/park 则补 `loop.resume()` 唤醒）。`cancelCurrentTurn` 不发 compaction/stop、不置 `queuePaused`：剩余条目 park（保留待唤醒）；UI 的 goal resume（user）若队列有 pending（含 park / 冻结待办）会调 `loop.resume()` 唤醒。`goal/changed` 也触发过期 goal-round 自查（与 `queue/changed` 双触发，goal.md §4 原口径补齐）；
-- **UI（web-ui，v1.5 胶囊 + 面板）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡）——**胶囊**（TodoDock 同构：靶心图标 + 相位标签 + 目标文本截断 + 展开箭头；**只读**，9999px 圆角自适应宽）点开**向上弹面板**（disclosure：`role="group"`、外点/Esc 收起）——目标全文 + 阻塞原因行（blocked，warn）+ 动作行（✎ 编辑 / 🗑 放弃 confirm / ⏯ 暂停恢复单钮）；**编辑态在面板内**（inline 输入，Enter 保存 / Esc 取消编辑）；相位标签语义色（进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn）；**complete 不渲染**、轮数不上胶囊、pendingRef 防连点、goalId 变化重置面板态（编辑草稿+展开态作废）；形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构（`GoalBar.tsx:43-173`）；goal-round 的 user 行投影 UserRow（「自动续跑」徽章）+ 标题派生合成来源；**损坏占位（M-9）**：`SessionState.goal = { broken: reason }` 时仍渲染胶囊（`data-phase="broken"`，warn 色；相位「已损坏」+ 文本「目标记录损坏，点开恢复」），面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm → `goalClear`），不渲染 edit / pause / resume；**v2.0**：编辑态多行 textarea + 同区「轮次预算」数字输入（正整数，初值 `maxRounds`）→ 保存调 `goalEdit(sessionId, {text, maxRounds})`（预算上调入口）；目标动作回执 `GoalActionResult`，失败把 `error（code）` 显示在面板内 `role="alert"` 行（开始动作先清旧错；编辑保存失败留编辑态 / 成功才退出；成功清空错误）；
+- **UI（web-ui，v1.5 胶囊 + 面板）**：`GoalDock` = composer.dock 第三官方条目（order 5 最贴输入卡）——**胶囊**（TodoDock 同构：靶心图标 + 相位标签 + 目标文本截断 + 展开箭头；**只读**，9999px 圆角自适应宽）点开**向上弹面板**（disclosure：`role="group"`、外点/Esc 收起）——目标全文 + 阻塞原因行（blocked，warn）+ 动作行（✎ 编辑 / 🗑 放弃 confirm / ⏯ 暂停恢复单钮）；**编辑态在面板内**（inline 输入，Enter 保存 / Esc 取消编辑）；相位标签语义色（进行中=strong / 待点火·已暂停=次级 / 已阻塞=warn）；**complete 不渲染**、轮数不上胶囊、pendingRef 防连点、goalId 变化重置面板态（编辑草稿+展开态作废）；形状是对 dsh GoalBar 条形的有意偏离（goal.md §9 差异 13），行为层与 dsh 同构（`GoalBar.tsx:43-173`）；goal-round 的 user 行投影 **GoalRoundRow chip**（P3 复审 2026-12-18：一行「第 N 轮 · 自动续跑」可展开全文——不再渲染成用户气泡）+ 标题派生合成来源；**损坏占位（M-9）**：`SessionState.goal = { broken: reason }` 时仍渲染胶囊（`data-phase="broken"`，warn 色；相位「已损坏」+ 文本「目标记录损坏，点开恢复」），面板显示原因行（`role="alert"`）+ 唯一动作「清除并重建」（confirm → `goalClear`），不渲染 edit / pause / resume；**v2.0**：编辑态多行 textarea + 同区「轮次预算」数字输入（正整数，初值 `maxRounds`）→ 保存调 `goalEdit(sessionId, {text, maxRounds})`（预算上调入口）；目标动作回执 `GoalActionResult`，失败把 `error（code）` 显示在面板内 `role="alert"` 行（开始动作先清旧错；编辑保存失败留编辑态 / 成功才退出；成功清空错误）；
 - **REST（server；sdk client 四方法同构，返回 `GoalActionResult`）**：
   | 端点                                                   | 说明                                                                                                                                       |
   | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1333,6 +1333,18 @@ interface UserRow {
   queueId?: string; // 排队条目 id（R203/D-086：仅队列冲刷产生的回合在场——onTurnFinished 对账用）
   time?: number; // 消息时刻（账本 user/message 事件 time，epoch ms——用户行操作行时间戳，E4）
 }
+interface GoalRoundRow {
+  // 目标自动续跑轮 chip 行（P3 复审 2026-12-18）：goal-round 轮的引擎输入整段 XML 不再
+  // 渲染成用户气泡——收成一行 chip（第 N 轮 · 自动续跑）可展开看全文；模型历史不变
+  kind: "goal-round";
+  rowId: RowId; // `u:{seq}`（与 UserRow 同 id 空间——同一事件位置此前就是用户行）
+  rowSeq: number;
+  turn: string;
+  round: number; // user/message.round（对账键；畸形缺省 0）
+  goalId?: string;
+  text: string; // 引擎输入全文（账本 content 原文，展开可见）
+  time?: number;
+}
 interface AssistantRow {
   kind: "assistant";
   rowId: RowId;
@@ -1494,7 +1506,7 @@ interface SessionState {
 } // turn/start…turn/end 之间 = busy（账本事实派生）
 interface SessionSnapshot {
   sessionId: string;
-  title?: string; // 会话标题（R188：首条非 breaker 用户消息；缺省 = 尚无用户消息）。快照统一从投影行派生——已装配会话、重启后磁盘会话的 GET snapshot、SDK runtime snapshot / 快照帧同源（R202/D-085）
+  title?: string; // 会话标题（R188：首条非合成来源用户消息——豁免表 = protocol session-title.ts SYNTHETIC_USER_SOURCES；P2-B 复审 2026-12-18 补齐四个模型专用源 hooks:SessionStart/subagent-state/subagent-guidance/subagent-agents，服务端列表账本直读路同表——此前 SessionStart 钩子注入行曾抢走标题、列表与侧栏两路不一致，活体实锚）。快照统一从投影行派生——已装配会话、重启后磁盘会话的 GET snapshot、SDK runtime snapshot / 快照帧同源（R202/D-085）
   seq: number; // 该会话当前水位（此后增量帧 seq 单调 +1）——增量帧只动尾部窗口内的行
   rows: Row[]; // 尾部窗口（长会话只含最近段——历史经 /rows 翻页拉取，D-061）
   state: SessionState;
@@ -1941,7 +1953,7 @@ interface SessionRef {
 
 - **定稿形状全部在 protocol 段**（2026-11-16）：LoopService / LoopEvent / TurnEndReason / QueuedPrompt；
 - 中断纪律五条 + 16ms 合并 = 官方 loop 的实现纪律（P6，测试锁定；16ms = 一帧间隔，UI 工程通行做法）；
-- 三缝载荷（[loop.md](./loop.md) §4 定稿）：`loop/pre-step` → PreStepValue（**hooks 批增 `reject?: { reason?: string }`**——监听者置位 = 本回合零模型请求收口，`turn/end.reason = "blocked"`；protocol/loop.ts:15-24 词表已有） / `loop/request` → RequestValue / `loop/turn-stopping` → **TurnStoppingValue（bail 缝；`{ turn, reason, signal? }`——hooks 批随批落型；派发点已落码 plugins/loop/src/turn.ts:197，仅 completed/max-tokens）**；
+- 三缝载荷（[loop.md](./loop.md) §4 定稿）：`loop/pre-step` → PreStepValue（**`reject` 通道已废——P2-A 复审 2026-12-18：拒绝判据挪 `loop/user-prompt-gate`（落账前），`PreStepValue` 不再携带**） / `loop/request` → RequestValue / `loop/turn-stopping` → **TurnStoppingValue（bail 缝；`{ turn, reason, signal? }`——hooks 批随批落型；派发点已落码 plugins/loop/src/turn.ts，仅 completed/max-tokens）**；**`loop/user-prompt-gate` → UserPromptGateValue（P2-A 复审 2026-12-18 新缝，waterfall）：runTurnCore 一切落账之前派发 `{ turn, prompt, source?, signal }`——UserPromptSubmit 钩子在此执行，置 `blocked` = 零 user/message / 零模型请求收口（loop 落 `error{code:"PROMPT_BLOCKED"}` + `turn/end{blocked}`）；放行可携 `additionalContext`（loop 进站步注入请求尾，user 角色 + systemReminder 包裹，不落账本）；goal/todo 常驻政策块补写同缝 await（turn/start emit 不再承载账本写）**；
 - **queue v3 + `loop/idle` 缝（2026-12-14，goal 批；评审批 I-1/I-2/I-3 回写）**：QueuedKind 加 `"goal-round"`（goal 段；queue.json version=3，读侧 version≤3 兼容）；冲刷链死透 + 队列空 + 未冻结的边沿广播 `loop/idle`（总线路径事件，不落账本——`queue/changed` 同类投影态）；send() 入队路径保留条目 source（goal-round 恒带；prompt 条目 v3 起同样可带并冲刷透传）+ 冻结语义按 kind 分派（goal-round 只入队不解冻）；goal-round 条目不可删不可提升——remove 守卫（缺省用户通道拒）+ 唯一例外口 `remove(id, { by: "plugin-goal" })` 供 goal 插件自查/重启清队；**goal 槽缺席守卫（M-8）**：冲刷队头 goal-round 前查 `cx.get("goal")` 可得——goal 件停用 / 子 harness / 自定义清单（槽缺席）时该条摘除丢弃并继续（不发 user/message、不开回合，仿 compact worker 缺席守卫）。细节见本文件 goal 段与 [loop.md](./loop.md)。
 
 ## hooks（官方插件；挂缝读者件——不占槽位、不注册工具，2026-12-17 定稿）
@@ -1974,9 +1986,9 @@ interface HookConfig {
 
 - **七缝接线（缝型 × 注册 API 严格对位——kernel 按模式过滤，错位永不调用且无报错，kernel/src/events.ts:38,58-63）**：
   - PreToolUse → `tools/pre-execute`（`onWaterfall`）：折叠 deny→`GateVerdict{deny}` **不调 next()**（下游不见被拦调用；装配序 breaker → hooks——breaker 先观测、钩子拦截的调用已计入熔断观测）；ask→`{ask}` 同短路（pipeline `floor:"ask"` 抬审批下限；**full 回合内 ask 不拦、deny 照拦**，approval service.ts:181,:201-202）；none→`next()` 透传。
-  - UserPromptSubmit → `loop/pre-step`（`onWaterfall`）：触发 = 回合进站步（`PreStepValue.step === 1`）；prompt = 回溯最后一条 `role === "user"` 行的文本（跳过其后的 system 块；工具轮 / 插话 / veto 续跑等 `step > 1` 跳过）；deny→`PreStepValue.reject` 置位 + 短路（零模型请求收口 `turn/end{blocked}`）；context 注入进站步。
+  - UserPromptSubmit → `loop/user-prompt-gate`（`onWaterfall`；**P2-A 复审 2026-12-18 自 `loop/pre-step` 前移**——旧位拒绝发生在开场 user/message 落账之后，被拒消息悬在历史里、后续回合模型照常看见并作答，活体两次）：每回合恰一次、落账前派发；prompt = 本回合进站文本（gate 载荷直给，不再回溯派生历史）；deny→`blocked` 置位 + 短路（零 user/message / 零模型请求；loop 落 `error{code:"PROMPT_BLOCKED"}` + `turn/end{blocked}` 收口——通知行用户可见、模型不可见）；additionalContext→gate 携带、loop 进站步注入请求尾（**user 角色 + `<system-reminder>` 包裹——不再走 role:"system"**，前缀缓存纪律 P1-A 复审 2026-12-18，活体 hash 实锚 2ad7a5df/bbc55b95）。
   - PostToolUse → `tools/post-execute`（`onWaterfall`）：deny→`outcome` 替换为错误结果（`reason ?? "blocked by PostToolUse hook"`）+ 短路；context 并入结果。
-  - Stop → `loop/turn-stopping`（`onBail`）：deny→`Veto{by:"plugin-hooks", reason, resume:{prompt}}`——与 breaker 同机同回合内联续跑（turn.ts:198-210）；熔断先否决时 Stop 钩子不执行。
+  - Stop → `loop/turn-stopping`（`onBail`）：deny→`Veto{by:"plugin-hooks", reason, resume:{prompt}}`——与 breaker 同机同回合内联续跑（turn.ts:198-210）；熔断先否决时 Stop 钩子不执行。**P3 复审 2026-12-18 两道护栏落码**：①载荷 `stop_hook_active` = 本回合已有 veto 续跑时置 true（CC 同语义；新回合 turn/start 重置）；②同回合连续 veto 达 5 次即不再续跑，落 `error{code:"HOOK_STOP_CAP"}` 强制收口（此前无上限 = [zcode] 行为层警示挂账 50-open §hooks⑤，已销）。
   - SessionStart → `session/created`（**新缝**，`on`，detached）：载荷 `{ sessionId, source: "startup" | "resume" | "fork" }`；发射点 = server session-registry `#mount` 三路径（create→startup / 重挂→resume / fork→fork，session-registry.ts:891,:928,:1573,:1832）；additionalContext 注入会话开场；不落账。
   - SubagentStart → `subagent/start`（`on`，detached）：plugin-subagent 在 `session.append` 处同点 `events.emit`（随批补——现仅账本 append，无总线事件）；matcher subject = 载荷 `agent` 工种（index.ts:586-604 载荷已带）。
   - SubagentStop → `subagent/settled`（`on`，detached）：同上；stop 只观测。
