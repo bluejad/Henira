@@ -1,9 +1,10 @@
 // 插件页（R177 拆分；R188 视觉收口）：页头 + 内置/可管理两段；行内去重复 id / 「官方」胶囊，
-// 统一 switch；卸载 hover 浮现（仍带原生确认）。
+// 统一 switch；卸载 hover 浮现（系统内确认弹窗——ConfirmDialog，不用浏览器原生 confirm）。
 // D-096：plugin-web 行内搜索源 / 抓取源下拉——只列真实源（「自动」非真实模式，R218 退场），
 // 显示值走 resolved 解析面；缺 key 项灰样式可点，点击展开行内填 key 表单（putCredential）。
 import { type ReactNode, useEffect, useState } from "react";
 import type { PluginDataUsage, WebPartContext } from "../../types.js";
+import { ConfirmDialog } from "../confirm-dialog.js";
 import { HeniraSelect } from "../dropdown.js";
 
 // ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 版本切换 / 卸载 / 数据区 +
@@ -15,6 +16,11 @@ import { HeniraSelect } from "../dropdown.js";
 type PluginRow = Awaited<
   ReturnType<NonNullable<WebPartContext["client"]["listPlugins"]>>
 >["plugins"][number];
+
+/** 危险动作的确认目标：卸载 / 删除数据（界面内 ConfirmDialog；原 window.confirm 退场） */
+type PluginConfirmTarget =
+  | { kind: "remove"; id: string }
+  | { kind: "deleteData"; id: string; usage: PluginDataUsage };
 
 /** 内核五件（不可停用；外圈官方件可停用但不可卸载）——这是内圈槽位事实，不随 source 变化 */
 const CORE_PLUGIN_IDS = new Set([
@@ -227,6 +233,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [webSources, setWebSources] = useState<WebSources | null>(null);
   // 行内填 key 表单展开中的源 id（null = 收起；D-096 续：点缺 key 项打开）
   const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<PluginConfirmTarget | null>(null);
   // 数据区占用（D-029）：按 managed 行 id 缓存——2s 列表轮询不重拉占用
   const [dataUsage, setDataUsage] = useState<Record<string, PluginDataUsage>>({});
   const listPlugins = ctx.client.listPlugins;
@@ -328,12 +335,10 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     }
   };
 
-  // 数据区显式删除（D-029：二次确认，文案带占用；卸载默认保留数据）
-  const deleteData = (id: string, usage: PluginDataUsage): void => {
+  // 数据区显式删除（D-029）：二次确认由 ConfirmDialog 承接（文案带占用）；卸载默认保留数据
+  const deleteData = (id: string): void => {
     const remove = ctx.client.deletePluginData;
     if (remove === undefined) return;
-    const message = `${ctx.t("settings.plugins.dataDeleteConfirm")}\n${formatPluginData(usage, ctx.t)}`;
-    if (!window.confirm(message)) return;
     void act(id, async () => {
       await remove(id);
       const get = ctx.client.getPluginData;
@@ -342,6 +347,18 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
         setDataUsage((prev) => ({ ...prev, [id]: next }));
       }
     });
+  };
+
+  const confirmTargetAction = (): void => {
+    const target = confirmTarget;
+    if (target === null) return;
+    setConfirmTarget(null);
+    if (target.kind === "remove") {
+      const remove = ctx.client.removePlugin;
+      if (remove !== undefined) void act(target.id, () => remove(target.id));
+    } else {
+      deleteData(target.id);
+    }
   };
 
   if (!canManage) {
@@ -496,7 +513,9 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                   type="button"
                   className="henira-plugin-data-remove"
                   disabled={busy === row.id}
-                  onClick={() => deleteData(row.id, data)}
+                  onClick={() => {
+                    setConfirmTarget({ kind: "deleteData", id: row.id, usage: data });
+                  }}
                 >
                   {ctx.t("settings.plugins.dataDelete")}
                 </button>
@@ -543,12 +562,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               className="henira-plugin-remove"
               disabled={busy === row.id}
               onClick={() => {
-                const remove = ctx.client.removePlugin;
-                if (
-                  remove !== undefined &&
-                  window.confirm(ctx.t("settings.plugins.removeConfirm"))
-                ) {
-                  void act(row.id, () => remove(row.id));
+                if (ctx.client.removePlugin !== undefined) {
+                  setConfirmTarget({ kind: "remove", id: row.id });
                 }
               }}
             >
@@ -614,6 +629,37 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           </div>
           {managedRows.map(renderRow)}
         </section>
+      ) : null}
+      {confirmTarget !== null ? (
+        <ConfirmDialog
+          ctx={ctx}
+          title={ctx.t(
+            confirmTarget.kind === "remove"
+              ? "settings.plugins.removeTitle"
+              : "settings.plugins.dataDeleteTitle",
+          )}
+          message={
+            confirmTarget.kind === "remove" ? (
+              ctx.t("settings.plugins.removeConfirm")
+            ) : (
+              <>
+                {ctx.t("settings.plugins.dataDeleteConfirm")}
+                <br />
+                <span className="henira-field-hint">
+                  {ctx.t("settings.plugins.dataLabel")}：
+                  {formatPluginData(confirmTarget.usage, ctx.t)}
+                </span>
+              </>
+            )
+          }
+          confirmLabel={ctx.t(
+            confirmTarget.kind === "remove"
+              ? "settings.plugins.remove"
+              : "settings.plugins.dataDelete",
+          )}
+          onCancel={() => setConfirmTarget(null)}
+          onConfirm={confirmTargetAction}
+        />
       ) : null}
     </div>
   );

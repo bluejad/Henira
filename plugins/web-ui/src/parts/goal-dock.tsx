@@ -12,6 +12,7 @@
 import type { GoalActionResult, GoalBanner as GoalBannerState, GoalState } from "@henira/protocol";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { WebPart, WebPartContext } from "../types.js";
+import { ConfirmDialog } from "./confirm-dialog.js";
 import { useDismiss } from "./dropdown.js";
 import {
   CaretDownGlyph,
@@ -46,12 +47,14 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const [draft, setDraft] = useState("");
   const [budgetDraft, setBudgetDraft] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<"clear" | "rebuild" | null>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
   // 编辑态不挂 dismiss：Esc 只取消编辑（dsh 同款），不连面板一起收
-  useDismiss(open && !editing, wrapRef, () => setOpen(false));
+  // 确认弹窗在最上层：打开期间不让面板的外点/Esc 收（否则点「确认」先把面板关了）
+  useDismiss(open && !editing && confirming === null, wrapRef, () => setOpen(false));
   const goalId = goal === undefined || "broken" in goal ? undefined : goal.goalId;
   // 新目标身份（clear / complete / 换目标）重置面板态：编辑草稿 + 展开态一并作废
   // （dsh GoalBar:53-58 编辑态纪律的超集——面板是本仓自造面，一并重置才不漏旧状态）
@@ -59,6 +62,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
     setEditing(false);
     setOpen(false);
     setActionError(null);
+    setConfirming(null);
   }, [goalId]);
   // 编辑区随草稿长高（dsh InlineEditor「随多行目标生长」同向）——单行 input 装不下长目标
   useEffect(() => {
@@ -97,6 +101,11 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
         {actionError}
       </p>
     );
+  const clearGoal = (): void => {
+    const clear = ctx.client.goalClear;
+    if (clear === undefined) return;
+    run(async () => clear(sessionId));
+  };
   if ("broken" in goal) {
     // M-9：损坏占位（不再是「无目标」的静默消失）——胶囊 warn 相位 + 面板只留「清除并重建」；
     // 清理由既有 goalClear 端点承接，服务端在损坏态走 reset（goal/reset 重建点）。
@@ -153,15 +162,27 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
                 aria-label={ctx.t("goal.action.rebuild")}
                 title={`${ctx.t("goal.action.rebuild")}（${ctx.t("goal.rebuild.confirm")}）`}
                 onClick={() => {
-                  if (window.confirm(ctx.t("goal.rebuild.confirm"))) {
-                    run(async () => ctx.client.goalClear!(sessionId));
-                  }
+                  setConfirming("rebuild");
                 }}
               >
                 {ctx.t("goal.action.rebuild")}
               </button>
             </div>
           </div>
+        ) : null}
+        {confirming === "rebuild" ? (
+          <ConfirmDialog
+            ctx={ctx}
+            title={ctx.t("goal.action.rebuild")}
+            message={ctx.t("goal.rebuild.confirm")}
+            confirmLabel={ctx.t("goal.action.rebuild")}
+            busy={pending}
+            onCancel={() => setConfirming(null)}
+            onConfirm={() => {
+              setConfirming(null);
+              clearGoal();
+            }}
+          />
         ) : null}
       </div>
     );
@@ -340,9 +361,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
                   aria-label={ctx.t("goal.action.clear")}
                   title={`${ctx.t("goal.action.clear")}（${ctx.t("goal.clear.confirm")}）`}
                   onClick={() => {
-                    if (window.confirm(ctx.t("goal.clear.confirm"))) {
-                      run(async () => ctx.client.goalClear!(sessionId));
-                    }
+                    setConfirming("clear");
                   }}
                 >
                   <TrashGlyph size={14} />
@@ -365,6 +384,20 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
             )}
           </div>
         </div>
+      ) : null}
+      {confirming === "clear" ? (
+        <ConfirmDialog
+          ctx={ctx}
+          title={ctx.t("goal.action.clear")}
+          message={ctx.t("goal.clear.confirm")}
+          confirmLabel={ctx.t("goal.action.clear")}
+          busy={pending}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => {
+            setConfirming(null);
+            clearGoal();
+          }}
+        />
       ) : null}
     </div>
   );

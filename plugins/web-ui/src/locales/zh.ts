@@ -558,10 +558,12 @@ export const zh = {
   "settings.plugins.dataFiles": "个文件",
   "settings.plugins.dataTruncated": "（已达统计上限）",
   "settings.plugins.dataDelete": "删除数据",
+  "settings.plugins.dataDeleteTitle": "删除数据？",
   "settings.plugins.dataDeleteConfirm":
     "确认删除该插件的数据区？此操作不可撤销（卸载插件本身不会删数据）。",
   "settings.plugins.confirm": "确认并启用",
   "settings.plugins.remove": "卸载",
+  "settings.plugins.removeTitle": "卸载插件？",
   "settings.plugins.removeConfirm":
     "卸载该插件？版本目录将被删除；数据区默认保留，可在「删除数据」里单独清理。",
   "settings.plugins.mcpConfirmed": "已确认",

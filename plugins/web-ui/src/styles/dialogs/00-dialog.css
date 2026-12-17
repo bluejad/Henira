@@ -10,6 +10,10 @@
   align-items: center;
   justify-content: center;
 }
+/* 确认层：portal 入 .henira-app——叠在设置弹窗（同为 overlay z-index 70）之上 */
+.henira-confirm-overlay {
+  z-index: 75;
+}
 .henira-dialog {
   background: var(--henira-panel);
   border: 1px solid var(--henira-border-strong);

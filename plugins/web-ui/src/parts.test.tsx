@@ -5461,15 +5461,39 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     const firstSwitch = container.querySelector('button[role="switch"]') as HTMLButtonElement;
     fireEvent.click(firstSwitch);
     await waitFor(() => expect(calls.some((c) => c.startsWith("enabled:bad-pack:"))).toBe(true));
-    // 卸载（window.confirm 确认后）→ removePlugin
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    // 卸载 → 界面内确认弹窗（不是浏览器原生 confirm）；取消不发请求，确认后才调 removePlugin
+    const nativeConfirm = vi.spyOn(window, "confirm");
     const removeButtons = [...container.querySelectorAll("button")].filter(
       (b) => b.textContent === zh["settings.plugins.remove"],
     );
     expect(removeButtons.length).toBe(2);
     fireEvent.click(removeButtons[0] as HTMLButtonElement);
+    const removeDialog = await screen.findByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    expect(removeDialog.textContent).toContain(zh["settings.plugins.removeConfirm"]);
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.startsWith("remove:"))).toBe(false);
+    // 取消：弹窗关、不发请求
+    fireEvent.click(
+      [...removeDialog.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["common.cancel"],
+      ) as HTMLButtonElement,
+    );
+    expect(screen.queryByRole("dialog", { name: zh["settings.plugins.removeTitle"] })).toBeNull();
+    expect(calls.some((c) => c.startsWith("remove:"))).toBe(false);
+    // 再开 → 确认
+    fireEvent.click(removeButtons[0] as HTMLButtonElement);
+    const removeDialog2 = await screen.findByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    fireEvent.click(
+      [...removeDialog2.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["settings.plugins.remove"],
+      ) as HTMLButtonElement,
+    );
     await waitFor(() => expect(calls.some((c) => c.startsWith("remove:"))).toBe(true));
-    confirmSpy.mockRestore();
+    nativeConfirm.mockRestore();
   });
 
   it("版本切换下拉 + 数据区展示/删除（D-029）", async () => {
@@ -5539,15 +5563,81 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(option).toBeDefined();
     fireEvent.click(option as HTMLElement);
     await waitFor(() => expect(calls).toContain("version:multi-pack:1.0.0"));
-    // 删除数据（window.confirm 后）→ deletePluginData
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    // 删除数据 → 界面内确认弹窗（非原生 confirm），文案带占用；确认后 → deletePluginData
+    const nativeConfirm = vi.spyOn(window, "confirm");
     const dataButton = [...multi.querySelectorAll("button")].find(
       (b) => b.textContent === zh["settings.plugins.dataDelete"],
     );
     expect(dataButton).toBeDefined();
     fireEvent.click(dataButton as HTMLButtonElement);
+    const dataDialog = await screen.findByRole("dialog", {
+      name: zh["settings.plugins.dataDeleteTitle"],
+    });
+    expect(dataDialog.textContent).toContain(zh["settings.plugins.dataDeleteConfirm"]);
+    expect(dataDialog.textContent).toContain("3 个文件");
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    expect(calls).not.toContain("data-remove:multi-pack");
+    fireEvent.click(
+      [...dataDialog.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["settings.plugins.dataDelete"],
+      ) as HTMLButtonElement,
+    );
     await waitFor(() => expect(calls).toContain("data-remove:multi-pack"));
-    confirmSpy.mockRestore();
+    nativeConfirm.mockRestore();
+  });
+
+  it("卸载确认弹窗：Esc 只关这一层不连关设置；点遮罩取消（都不调 removePlugin）", async () => {
+    const base = fixtureCtx();
+    const onClose = vi.fn();
+    const removePlugin = vi.fn(async () => {});
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "esc-pack",
+              version: "1.0.0",
+              name: "esc-pack",
+              source: "managed" as const,
+              forms: ["ui"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        removePlugin,
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={onClose} />);
+    await waitFor(() => expect(container.textContent).toContain("esc-pack"));
+    const removeButton = (): HTMLButtonElement =>
+      [...container.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["settings.plugins.remove"],
+      ) as HTMLButtonElement;
+
+    // 弹窗在 portal（body 下）——按 role 在整屏范围找
+    fireEvent.click(removeButton());
+    const confirmDialog = await screen.findByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    fireEvent.keyDown(confirmDialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: zh["settings.plugins.removeTitle"] })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled(); // 设置弹窗的 Esc 监听被 capture 截停
+    expect(removePlugin).not.toHaveBeenCalled();
+
+    fireEvent.click(removeButton());
+    const confirmDialog2 = await screen.findByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    expect(confirmDialog2.classList.contains("henira-confirm-overlay")).toBe(true);
+    fireEvent.mouseDown(confirmDialog2); // 只点遮罩本体 → 取消
+    expect(screen.queryByRole("dialog", { name: zh["settings.plugins.removeTitle"] })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(removePlugin).not.toHaveBeenCalled();
   });
 
   it("source 驱动分段（R189）：外圈官方件进内置段、可停用不可卸载", async () => {
@@ -8181,16 +8271,24 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     expect(container.textContent).toContain("新目标");
   });
 
-  it("放弃带 confirm 守卫调 goalClear（面板内）", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("放弃带界面内确认弹窗守卫调 goalClear（面板内，不用原生 confirm）", async () => {
+    const nativeConfirm = vi.spyOn(window, "confirm");
     const clear = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalClear: clear })} />);
     fireEvent.click(
       openPanel(container).querySelector('[aria-label="' + t("goal.action.clear") + '"]')!,
     );
+    const dialog = await screen.findByRole("dialog", { name: t("goal.action.clear") });
+    expect(dialog.textContent).toContain(t("goal.clear.confirm"));
+    expect(clear).not.toHaveBeenCalled();
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    fireEvent.click(
+      [...dialog.querySelectorAll("button")].find(
+        (b) => b.textContent === t("goal.action.clear"),
+      ) as HTMLButtonElement,
+    );
     await waitFor(() => expect(clear).toHaveBeenCalled());
-    expect(confirm).toHaveBeenCalled();
-    confirm.mockRestore();
+    nativeConfirm.mockRestore();
   });
 
   it("pendingRef 双击去重：慢动作解析期间连点只提交一次", async () => {
@@ -8212,8 +8310,8 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     await waitFor(() => expect(pause).toHaveBeenCalledTimes(1));
   });
 
-  it("M-9 损坏占位：胶囊 warn 相位 + 文本；面板显示原因行 + 唯一「清除并重建」钮（confirm → goalClear）；无编辑/暂停", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("M-9 损坏占位：胶囊 warn 相位 + 文本；面板显示原因行 + 唯一「清除并重建」钮（界面内确认 → goalClear）；无编辑/暂停", async () => {
+    const nativeConfirm = vi.spyOn(window, "confirm");
     const clear = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(
       <GoalDock
@@ -8237,9 +8335,17 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     ) as HTMLButtonElement;
     expect(rebuild).not.toBeNull();
     fireEvent.click(rebuild);
-    expect(confirm).toHaveBeenCalledWith(t("goal.rebuild.confirm"));
+    const dialog = await screen.findByRole("dialog", { name: t("goal.action.rebuild") });
+    expect(dialog.textContent).toContain(t("goal.rebuild.confirm"));
+    expect(clear).not.toHaveBeenCalled();
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    fireEvent.click(
+      [...dialog.querySelectorAll("button")].find(
+        (b) => b.textContent === t("goal.action.rebuild"),
+      ) as HTMLButtonElement,
+    );
     await waitFor(() => expect(clear).toHaveBeenCalledWith("s-1"));
-    confirm.mockRestore();
+    nativeConfirm.mockRestore();
   });
 
   it("v2.0 预算上调入口：编辑态轮次预算数字输入（初值 maxRounds）；改数保存 → goalEdit(sessionId, {text, maxRounds})；非法/空禁保存", async () => {
@@ -8330,7 +8436,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
   });
 
   it("v2.0 损坏态重建失败：损坏占位面板内联显示错误（仍可再试）", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const nativeConfirm = vi.spyOn(window, "confirm");
     const clear = vi.fn(
       async (): Promise<GoalActionResult> => ({
         ok: false,
@@ -8343,6 +8449,13 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     );
     openPanel(container);
     fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]')!);
+    const dialog = await screen.findByRole("dialog", { name: t("goal.action.rebuild") });
+    expect(nativeConfirm).not.toHaveBeenCalled();
+    fireEvent.click(
+      [...dialog.querySelectorAll("button")].find(
+        (b) => b.textContent === t("goal.action.rebuild"),
+      ) as HTMLButtonElement,
+    );
     await waitFor(() => {
       const alert = container.querySelector(".henira-goal-panel-error");
       expect(alert?.getAttribute("role")).toBe("alert");
@@ -8352,7 +8465,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     expect(
       container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]'),
     ).not.toBeNull();
-    confirm.mockRestore();
+    nativeConfirm.mockRestore();
   });
 });
 

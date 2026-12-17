@@ -226,9 +226,16 @@ test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", as
     });
     await shot(page, "09-admin-version-switched.png");
 
-    // 删除数据（二次确认）→ API 查 exists=false
-    page.on("dialog", (dialog) => void dialog.accept());
+    // 删除数据 → 界面内确认弹窗（非浏览器原生 dialog）→ API 查 exists=false
     await row.getByRole("button", { name: zh["settings.plugins.dataDelete"] }).click();
+    const dataConfirm = page.getByRole("dialog", {
+      name: zh["settings.plugins.dataDeleteTitle"],
+    });
+    await expect(dataConfirm).toBeVisible();
+    await expect(dataConfirm).toContainText(zh["settings.plugins.dataDeleteConfirm"]);
+    await shot(page, "09b-admin-data-delete-confirm.png");
+    await dataConfirm.getByRole("button", { name: zh["settings.plugins.dataDelete"] }).click();
+    await expect(dataConfirm).toHaveCount(0);
     await expect
       .poll(
         async () => {
@@ -259,8 +266,14 @@ test("管理面：卸载默认保留数据区（D-029）", async ({ page }) => {
     await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
-    page.on("dialog", (dialog) => void dialog.accept());
     await row.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+    const removeConfirm = page.getByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    await expect(removeConfirm).toBeVisible();
+    await expect(removeConfirm).toContainText(zh["settings.plugins.removeConfirm"]);
+    await shot(page, "10b-admin-uninstall-confirm.png");
+    await removeConfirm.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
     await expect(row).toHaveCount(0, { timeout: 8000 });
     // 卸载只删版本目录；数据区仍在
     const info = (await (await fetch(`${server.url}/api/plugins/hello-pack/data`)).json()) as {
