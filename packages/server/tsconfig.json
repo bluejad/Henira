@@ -40,7 +40,8 @@
     { "path": "../../plugins/todo" },
     { "path": "../../plugins/goal" },
     { "path": "../../plugins/skills" },
-    { "path": "../../plugins/commands" }
+    { "path": "../../plugins/commands" },
+    { "path": "../../plugins/hooks" }
   ],
   "include": ["src"]
 }
