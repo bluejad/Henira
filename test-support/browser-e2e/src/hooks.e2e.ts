@@ -230,6 +230,7 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
     await expect(hooksBox.locator("[data-event]")).toHaveCount(7);
     await expect(hooksBox.locator('[data-event="UserPromptSubmit"]')).toContainText("hook.cjs");
     await expect(hooksBox).toContainText(zh["settings.plugins.hooksHint"]);
+    await hooksBox.scrollIntoViewIfNeeded();
     await shot(page, "hooks-01-detail.png");
     const settingsDialog = page.getByRole("dialog", { name: zh["settings.title"] });
     await settingsDialog.locator("button").first().click();
