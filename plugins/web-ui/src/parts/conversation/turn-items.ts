@@ -197,9 +197,14 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
       // start 行（异常边）仍自占一行走旧卡兜底，不丢呈现
       !(row.kind === "subagent" && dispatchCallIds.has(row.callId)),
   );
-  // 前置用户行（可有多条 steer）不进过程容器
+  // 前置用户行（可有多条 steer；goal-round chip 同为轮开口行——P3 复审 2026-12-18）不进过程容器
   let leadEnd = 0;
-  while (leadEnd < rows.length && rows[leadEnd]?.kind === "user") leadEnd += 1;
+  while (
+    leadEnd < rows.length &&
+    (rows[leadEnd]?.kind === "user" || rows[leadEnd]?.kind === "goal-round")
+  ) {
+    leadEnd += 1;
+  }
   const leading = rows.slice(0, leadEnd);
   const bodyRows = rows.slice(leadEnd);
   const abnormal = rows.some(

@@ -60,6 +60,36 @@ describe("账本回放 → 快照", () => {
     expect(users[1]).toMatchObject({ text: "排队来的", queueId: "q-1" });
   });
 
+  it("goal-round 轮收 chip 行（P3 复审 2026-12-18）：不再渲染用户气泡，行带轮次与全文", () => {
+    const p = rebuildProjection([
+      ev(
+        1,
+        "user/message",
+        {
+          turn: "t-1",
+          step: 0,
+          content: '<goal_round round="3">…engine input…</goal_round>',
+          source: "goal-round",
+          goalId: "g1",
+          round: 3,
+        },
+        5_000,
+      ),
+      ev(2, "turn/start", { turn: "t-1" }),
+      ev(3, "turn/end", { turn: "t-1", reason: "completed" }),
+    ]);
+    expect(p.rows).toHaveLength(1);
+    expect(p.rows[0]).toMatchObject({
+      kind: "goal-round",
+      rowId: "u:1",
+      turn: "t-1",
+      round: 3,
+      goalId: "g1",
+      text: '<goal_round round="3">…engine input…</goal_round>',
+      time: 5_000,
+    });
+  });
+
   it("busySince（R173 计时续表）：turn/start 置事件 time、turn/end 清除、重放重建恢复", () => {
     const events = [
       ev(1, "user/message", { turn: "t-1", step: 0, content: "hi", source: "send" }, 1_000),

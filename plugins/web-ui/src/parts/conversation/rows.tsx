@@ -4,6 +4,7 @@ import {
   type AssistantRow,
   type CompactionRow,
   type ErrorRow,
+  type GoalRoundRow,
   LLM_ERROR_CONTEXT_OVERFLOW,
   LLM_ERROR_EMPTY_COMPLETION,
   LLM_STREAM_IDLE_TIMEOUT_CODE,
@@ -15,7 +16,7 @@ import { memo, useState } from "react";
 import type { WebPart, WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
 import { CopyButton } from "../copy-button.js";
-import { CaretDownGlyph } from "../icons.js";
+import { CaretDownGlyph, CaretGlyph } from "../icons.js";
 import { Pill } from "../row-chrome.js";
 import { tokenSpans } from "../slash-tokens.js";
 import { SlotBoundary } from "../slot-boundary.js";
@@ -83,6 +84,9 @@ const RowView = memo(
       case "notice":
         // 结算通知行（M5 批 1）：系统提示样式；user/message（subagent-settled）不投影
         return <NoticeView row={row} ctx={ctx} />;
+      case "goal-round":
+        // 目标续跑轮 chip（P3 复审 2026-12-18）：一行收起、可展开看引擎输入全文
+        return <GoalRoundView row={row} ctx={ctx} />;
       case "error":
         return <ErrorView row={row} ctx={ctx} />;
     }
@@ -102,13 +106,7 @@ const RowView = memo(
 function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
   return (
     <div className="henira-user-group">
-      {row.source === "goal-round" ? (
-        <div className="henira-user-source">
-          <Pill bg="var(--henira-info-bg)" color="var(--henira-info-text)">
-            {ctx.t("conversation.source.goalRound")}
-          </Pill>
-        </div>
-      ) : row.source === "steer" || row.source === "veto" || row.source === "breaker" ? (
+      {row.source === "steer" || row.source === "veto" || row.source === "breaker" ? (
         <div className="henira-user-source">
           <Pill bg="var(--henira-info-bg)" color="var(--henira-info-text)">
             {row.source}
@@ -122,6 +120,30 @@ function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
         ) : null}
         <CopyButton text={row.text} t={ctx.t} />
       </div>
+    </div>
+  );
+}
+
+/** 目标自动续跑轮行（P3 复审 2026-12-18）：一行 chip（第 N 轮 · 自动续跑），点击展开
+ *  引擎输入全文——不再把整段 <goal_round> XML 渲染成用户气泡（同提问痕迹行折叠先例）。 */
+function GoalRoundView({ row, ctx }: { row: GoalRoundRow; ctx: WebPartContext }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="henira-goal-round-row">
+      <button
+        type="button"
+        className="henira-goal-round-chip"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Pill bg="var(--henira-info-bg)" color="var(--henira-info-text)">
+          {ctx.t("conversation.goalRound.chip").replace("{round}", String(row.round))}
+        </Pill>
+        <span className={`henira-goal-round-caret${open ? " is-open" : ""}`}>
+          <CaretGlyph size={14} />
+        </span>
+      </button>
+      {open ? <div className="henira-goal-round-body">{renderUserText(row.text)}</div> : null}
     </div>
   );
 }

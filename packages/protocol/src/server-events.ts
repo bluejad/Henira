@@ -221,6 +221,23 @@ export interface NoticeRow {
   settleId: string;
 }
 
+/** 目标自动续跑轮行（goal 批 + P3 复审 2026-12-18）：goal-round 轮的引擎输入（整段
+ *  `<goal_round>` XML）不再渲染成用户气泡——收成一行 chip（第 N 轮 · 目标推进），
+ *  可展开看全文。模型历史不变（deriveMessages 仍收该 user/message，source=goal-round）。
+ *  标题豁免照旧（session-title SYNTHETIC_USER_SOURCES）。 */
+export interface GoalRoundRow {
+  kind: "goal-round";
+  rowId: RowId;
+  rowSeq: number;
+  turn: string;
+  /** 轮次（user/message.round 对账键；畸形缺省 0） */
+  round: number;
+  goalId?: string;
+  /** 引擎输入全文（展开可见；账本 content 原文） */
+  text: string;
+  time?: number;
+}
+
 export type Row =
   | UserRow
   | AssistantRow
@@ -230,6 +247,7 @@ export type Row =
   | CompactionRow
   | SubagentRow
   | NoticeRow
+  | GoalRoundRow
   | ErrorRow;
 /** 会话级状态（键级整体替换，键内绝不深合并——封闭增量语法的 state.updated 载荷） */
 export interface SessionState {

@@ -80,6 +80,44 @@
   line-height: var(--henira-line-height);
 }
 
+/* 目标续跑轮 chip（P3 复审 2026-12-18）：一行收起、可展开——不再渲染成用户气泡 */
+.henira-goal-round-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--henira-space-1);
+}
+.henira-app .henira-goal-round-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--henira-space-1);
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+.henira-goal-round-caret {
+  display: inline-flex;
+  color: var(--henira-text-subtle);
+  transition: transform 120ms ease;
+}
+.henira-goal-round-caret.is-open {
+  transform: rotate(180deg);
+}
+.henira-goal-round-body {
+  max-width: min(85%, 576px);
+  border: 1px solid var(--henira-border);
+  border-radius: var(--henira-radius);
+  background: var(--henira-surface);
+  padding: var(--henira-space-3) var(--henira-space-4);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  line-height: var(--henira-line-height);
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text-subtle);
+}
+
 /* 助手行 / 错误行 */
 .henira-assistant {
   min-width: 0;

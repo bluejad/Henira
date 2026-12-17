@@ -38,6 +38,17 @@ describe("deriveSessionTitle", () => {
     expect(deriveSessionTitle(rows)).toBe("先把左栏会话标题补上");
   });
 
+  it("模型专用追加行不抢标题（P2-B 复审 2026-12-18：SessionStart 钩子注入行曾成标题，列表/侧栏两路不一致）", () => {
+    const rows = [
+      userRow("ENV DUMP: HENIRA_PROJECT_DIR=...", "hooks:SessionStart"),
+      userRow("subagent authoritative state", "subagent-state"),
+      userRow("guidance text", "subagent-guidance"),
+      userRow("agents roster", "subagent-agents"),
+      userRow("真实首问"),
+    ];
+    expect(deriveSessionTitle(rows)).toBe("真实首问");
+  });
+
   it("没有用户消息返回 undefined", () => {
     expect(deriveSessionTitle([])).toBeUndefined();
   });

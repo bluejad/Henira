@@ -285,6 +285,20 @@ describe("buildTurnLayout（轮布局）", () => {
     expect(answer.row.text).toBe("完成");
   });
 
+  it("goal-round chip 行归前置行（P3 复审 2026-12-18）：不进过程容器、不进散行", () => {
+    const goalRound: Row = {
+      kind: "goal-round",
+      rowId: "u:1",
+      rowSeq: 1,
+      turn: "t-1",
+      round: 2,
+      text: '<goal_round round="2">…</goal_round>',
+    };
+    const layout = buildTurnLayout([goalRound, thinking(), text("本轮进展")]);
+    expect(layout.leading).toEqual([goalRound]);
+    expect(layout.segments.map((segment) => segment.kind)).toEqual(["work", "text"]);
+  });
+
   it("无最终回答（运行中）不折叠：过程按原序展开", () => {
     const layout = buildTurnLayout([user("干活"), thinking(), tool("read", { file_path: "a.ts" })]);
     expect(layout.foldable).toBe(false);

@@ -385,6 +385,7 @@ export const zh = {
   "goal.action.clear": "放弃目标",
   "goal.clear.confirm": "放弃当前目标？（账本留档，可再立新目标）",
   "conversation.source.goalRound": "自动续跑",
+  "conversation.goalRound.chip": "第 {round} 轮 · 自动续跑",
   "compaction.trigger.auto": "自动压缩",
   "compaction.trigger.manual": "手动压缩",
   "compaction.state.running": "压缩中",
@@ -564,8 +565,7 @@ export const zh = {
   "settings.plugins.confirm": "确认并启用",
   "settings.plugins.remove": "卸载",
   "settings.plugins.removeTitle": "卸载插件？",
-  "settings.plugins.removeConfirm":
-    "卸载该插件？版本目录将被删除，相关设置一并清除。",
+  "settings.plugins.removeConfirm": "卸载该插件？版本目录将被删除，相关设置一并清除。",
   "settings.plugins.removeDeleteData": "同时删除数据区（不可恢复）",
   "settings.plugins.removeKeepDataHint": "不勾选则保留数据区",
   "settings.plugins.removeNoData": "该插件没有数据区。",

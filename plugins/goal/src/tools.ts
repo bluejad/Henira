@@ -48,8 +48,8 @@ function errorResult(err: unknown): ToolResult {
 }
 
 function refFromArgs(args: Record<string, unknown>): { goalId: string; revision: number } {
-  const goalId = typeof args["goal_id"] === "string" ? args["goal_id"] : "";
-  const revision = typeof args["revision"] === "number" ? args["revision"] : Number.NaN;
+  const goalId = typeof args.goal_id === "string" ? args.goal_id : "";
+  const revision = typeof args.revision === "number" ? args.revision : Number.NaN;
   if (
     goalId === "" ||
     goalId !== goalId.trim() ||
@@ -105,9 +105,9 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
               "GOAL_INVALID_TRANSITION",
             );
           }
-          const objective = typeof args["objective"] === "string" ? args["objective"] : "";
+          const objective = typeof args.objective === "string" ? args.objective : "";
           const maxRounds =
-            typeof args["max_goal_rounds"] === "number" ? args["max_goal_rounds"] : undefined;
+            typeof args.max_goal_rounds === "number" ? args.max_goal_rounds : undefined;
           const view = await deps.service.create(
             { text: objective, ...(maxRounds !== undefined ? { maxRounds } : {}) },
             "model",
@@ -154,13 +154,19 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
             description:
               "Required only with action blocked: the concrete condition that persisted across rounds and blocks progress.",
           },
+          summary: {
+            type: "string",
+            description:
+              "Optional with action complete: one-line summary of the outcome recorded on the " +
+              "goal (shown to the user). Defaults to the current objective text.",
+          },
         },
         required: ["goal_id", "revision", "action"],
       },
       isConcurrencySafe: true,
       async execute(args) {
         try {
-          const action = typeof args["action"] === "string" ? args["action"] : "";
+          const action = typeof args.action === "string" ? args.action : "";
           const ref = refFromArgs(args);
           // 鉴权（goal.md §7 矩阵）：edit/pause/resume 仅人类回合；模型不得 undo 人类的 pause
           if (action === "edit" || action === "pause" || action === "resume") {
@@ -184,9 +190,9 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
               );
             }
             if (action === "edit") {
-              const text = typeof args["objective"] === "string" ? args["objective"] : undefined;
+              const text = typeof args.objective === "string" ? args.objective : undefined;
               const maxRounds =
-                typeof args["max_goal_rounds"] === "number" ? args["max_goal_rounds"] : undefined;
+                typeof args.max_goal_rounds === "number" ? args.max_goal_rounds : undefined;
               const view = await deps.service.edit(
                 ref,
                 {
@@ -214,16 +220,23 @@ export function installTools(deps: GoalRuntimeDeps, tools: ToolsService): void {
           }
           const actor: "model" = "model";
           if (action === "complete") {
+            // 真字段 summary（P3 复审 2026-12-18：此前只能借 blocked_reason 传，schema 没说）；
+            // blocked_reason 兜底保留一版——旧习惯调用不破
             const summary =
-              typeof args["blocked_reason"] === "string" && args["blocked_reason"] !== ""
-                ? args["blocked_reason"]
-                : (current?.text ?? "");
+              (typeof args.summary === "string" && args.summary !== ""
+                ? args.summary
+                : undefined) ??
+              (typeof args.blocked_reason === "string" && args.blocked_reason !== ""
+                ? args.blocked_reason
+                : undefined) ??
+              current?.text ??
+              "";
             const view = await deps.service.complete(ref, summary, actor);
             return { content: goalValue(view) };
           }
           if (action === "blocked") {
             const reason =
-              typeof args["blocked_reason"] === "string" ? args["blocked_reason"].trim() : "";
+              typeof args.blocked_reason === "string" ? args.blocked_reason.trim() : "";
             if (reason === "") {
               throw new GoalError(
                 "blocked_reason is required with action blocked: state the concrete condition",

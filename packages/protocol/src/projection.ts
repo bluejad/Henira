@@ -13,6 +13,7 @@ import type {
   AssistantRow,
   CompactionRow,
   Delta,
+  GoalRoundRow,
   NoticeRow,
   QuestionRow,
   Row,
@@ -86,10 +87,29 @@ export class Projection {
           source === "subagent-guidance" ||
           source === "subagent-agents" ||
           // 钩子 SessionStart 注入（hooks 批 2026-12-17）：进模型历史不产行——
-          // 每次挂载注入会反复出现，用户气泡会成幻影（hooks.md §4.6）
+          // 每次挂载注入会反复出现，用户气泡会成幻影（hooks.md §4.6）。
+          // P2-B 复审 2026-12-18：本表与 session-title 的 SYNTHETIC_USER_SOURCES 是两张
+          // 语义不同的表（本表=不产行；那张=不进标题）——breaker/goal-round 在那张表里
+          // 却照常产行，勿合并；模型专用源两边都排（标题真源见 session-title.ts）
           source === "hooks:SessionStart"
         ) {
           return [];
+        }
+        if (source === "goal-round") {
+          // 目标自动续跑轮（P3 复审 2026-12-18）：整段 <goal_round> XML 收成一行 chip
+          // （可展开看全文），不再渲染成用户气泡；模型历史不变（deriveMessages 照收）
+          const row: GoalRoundRow = {
+            kind: "goal-round",
+            rowId: rowId.user(event.seq),
+            rowSeq: event.seq,
+            turn: data.turn as string,
+            round: typeof data.round === "number" ? data.round : 0,
+            ...(typeof data.goalId === "string" ? { goalId: data.goalId } : {}),
+            text: data.content as string,
+            ...(typeof event.time === "number" ? { time: event.time } : {}),
+          };
+          this.push(row);
+          return [{ op: "row.appended", row }];
         }
         const row: UserRow = {
           kind: "user",
