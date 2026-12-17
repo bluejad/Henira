@@ -79,6 +79,15 @@ async function firePreStep(fixture: Fixture): Promise<string[]> {
   return (await firePreStepMessages(fixture)).map((message) => message.content);
 }
 
+/** 进站 gate（P3 复审 2026-12-18：政策块补写挪本缝）——turn + 信号给足，走完 waterfall */
+async function fireGate(fixture: Fixture, turn = "t-1"): Promise<void> {
+  await fixture.ctx.events.waterfall("loop/user-prompt-gate", {
+    turn,
+    prompt: "p",
+    signal: new AbortController().signal,
+  });
+}
+
 /** 注入正文（剥掉 <system-reminder> 传输包裹）：断言关心正文；包裹形态由 P1 用例锁死 */
 const unwrapReminder = (content: string): string =>
   content.replace(/^<system-reminder>\n/, "").replace(/\n<\/system-reminder>$/, "");
@@ -293,22 +302,17 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
   });
 
   it("常驻系统块：首回合注入一次 todo/policy（模型每回合可见），后续回合不重复", async () => {
-    const fixture = await mount(); // mount 默认已发 turn/start
+    const fixture = await mount(undefined, [], undefined, false); // 不预发 turn/start
     const policyBlocks = () =>
       fixture.appended.filter(
         (event) =>
           event.type === "system/message" && (event.data as { key?: string }).key === "todo/policy",
       );
-    // append 由 turn/start 处理器 fire-and-forget，轮询到落地为止（CI 纪律：不固定睡眠）
-    for (let i = 0; i < 50 && policyBlocks().length === 0; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 2));
-    }
+    // P3 复审 2026-12-18：补写挪进站 gate waterfall——await 语义，落地即返回（不再轮询）
+    await fireGate(fixture, "t-1");
     expect(policyBlocks()).toHaveLength(1);
     expect((policyBlocks()[0]?.data as { content: string }).content).toContain("todo_write");
-    fixture.ctx.events.emit("turn/start", { turn: "t-2" });
-    for (let i = 0; i < 50 && policyBlocks().length === 0; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 2));
-    }
+    await fireGate(fixture, "t-2");
     expect(policyBlocks()).toHaveLength(1); // 账本已有 → 不重复注
   });
 

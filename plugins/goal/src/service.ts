@@ -27,6 +27,7 @@ import {
   type SessionEvent,
   type SessionService,
   type ToolsService,
+  type UserPromptGateValue,
 } from "@henira/protocol";
 import { installDriver, sweepStaleGoalRounds } from "./driver.js";
 import {
@@ -615,29 +616,36 @@ export function goalPlugin(options: GoalPluginOptions = {}): ServiceDefinition<G
         if (activation === "armed" && reason !== "completed") setActivation("disarmed");
       });
 
-      // ── 回合游标（goal/change 落账的 turn/step 戳；todo 同款跟踪）+ 纪律块补写 ──
-      let policyEnsured = false;
+      // ── 回合游标（goal/change 落账的 turn/step 戳；todo 同款跟踪）──
       cx.events.on("turn/start", (payload: unknown) => {
         const turn = String((payload as { turn?: unknown }).turn ?? "");
         if (turn !== "") currentTurn = turn;
-        // 常驻纪律块：缺席时补写一次（真回合戳；D-100 一次性缓存失效已认定可接受，
-        // todo/policy 同款机制与时机）
-        if (policyEnsured || foldBroken !== null || turn === "") return;
-        policyEnsured = true;
-        const present = session
-          .events()
-          .some(
-            (event) =>
-              event.type === "system/message" &&
-              (event.data as { key?: string }).key === GOAL_POLICY_KEY,
-          );
-        if (present) return;
-        void session
-          .append({
-            type: "system/message",
-            data: { turn, step: 0, content: GOAL_POLICY, key: GOAL_POLICY_KEY },
-          })
-          .catch((err: unknown) => warn(`failed to record goal policy: ${messageOf(err)}`));
+      });
+      // ── 常驻纪律块补写（P3 复审 2026-12-18）：进站 gate waterfall 内 await——先于一切
+      // 落账与首请求组装。此前挂 turn/start emit，fire-and-forget 与首请求竞速：块落在
+      // request/header 之后，第 1 发吃不到、第 2 发前缀重定价（D-100 纪律）。
+      // 缺席时补写一次（真回合戳；todo/policy 同款机制）
+      let policyEnsured = false;
+      cx.events.onWaterfall<UserPromptGateValue>("loop/user-prompt-gate", async (value, next) => {
+        if (!policyEnsured && foldBroken === null && value.turn !== "") {
+          policyEnsured = true;
+          const present = session
+            .events()
+            .some(
+              (event) =>
+                event.type === "system/message" &&
+                (event.data as { key?: string }).key === GOAL_POLICY_KEY,
+            );
+          if (!present) {
+            await session
+              .append({
+                type: "system/message",
+                data: { turn: value.turn, step: 0, content: GOAL_POLICY, key: GOAL_POLICY_KEY },
+              })
+              .catch((err: unknown) => warn(`failed to record goal policy: ${messageOf(err)}`));
+          }
+        }
+        return next(value);
       });
       cx.events.on("step/start", (payload: unknown) => {
         const p = payload as { turn?: unknown; step?: unknown };

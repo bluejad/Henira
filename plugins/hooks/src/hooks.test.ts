@@ -10,9 +10,9 @@ import { createHarness, type ServiceDefinition } from "@henira/kernel";
 import { shellPlugin } from "@henira/plugin-shell";
 import {
   asHeniraContext,
-  type PreStepValue,
   type SessionEventInput,
   type SessionService,
+  type UserPromptGateValue,
 } from "@henira/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { type HooksPluginOptions, hooksPlugin } from "./index.js";
@@ -191,7 +191,7 @@ describe("plugin-hooks 七缝接线（真实 spawn）", () => {
     });
   });
 
-  it("UserPromptSubmit：进站步 deny → reject 置位；工具轮后续步（末条 tool）跳过", {
+  it("UserPromptSubmit：deny → blocked 置位（gate 落账前语义，P2-A）；放行 → 原值透传", {
     timeout: 20_000,
   }, async () => {
     const { ctx } = await mount([
@@ -207,35 +207,31 @@ describe("plugin-hooks 七缝接线（真实 spawn）", () => {
         ],
       },
     ]);
-    const enterStep: PreStepValue = {
+    const gate: UserPromptGateValue = {
       turn: "t1",
-      messages: [{ role: "user" as const, content: "hello" }],
-      tools: [],
-      model: { provider: "mock", model: "m" },
-      sessionId: "s-hooks",
-      step: 1,
-      context: {} as never,
-      budget: {} as never,
+      prompt: "hello",
       signal: new AbortController().signal,
     };
-    const blocked = await ctx.events.waterfall<typeof enterStep>("loop/pre-step", enterStep);
-    expect(blocked.reject).toBeDefined();
+    const blocked = await ctx.events.waterfall<typeof gate>("loop/user-prompt-gate", gate);
+    expect(blocked.blocked).toBeDefined();
 
-    const toolRound = {
-      ...enterStep,
-      messages: [
-        { role: "user" as const, content: "hello" },
-        { role: "assistant" as const, content: "", toolCalls: [] },
-        { role: "tool" as const, callId: "c1", name: "Bash", content: "out", isError: false },
-      ],
-      step: 2,
-    };
-    const passed = await ctx.events.waterfall<typeof toolRound>("loop/pre-step", toolRound);
-    expect(passed.reject).toBeUndefined();
-    expect(passed.messages).toHaveLength(3); // 原值透传
+    // 放行件（exit 0 无输出）：gate 原值透传，无 blocked / 无 additionalContext
+    const { ctx: ctx2 } = await mount([
+      {
+        pluginId: "p1",
+        pluginRoot: "/plugins/p1/1.0",
+        hooks: [{ event: "UserPromptSubmit", type: "shell", command: `node -e "process.exit(0)"` }],
+      },
+    ]);
+    const passed = await ctx2.events.waterfall<typeof gate>("loop/user-prompt-gate", {
+      ...gate,
+      turn: "t2",
+    });
+    expect(passed.blocked).toBeUndefined();
+    expect(passed.additionalContext).toBeUndefined();
   });
 
-  it("UserPromptSubmit：进站步 = step 1（首回合末尾 system 块仍触发；step>1 末条 user 也不触发）", {
+  it("UserPromptSubmit：additionalContext → gate 携带（注入职责移交 loop；hook 审计行仍落）", {
     timeout: 20_000,
   }, async () => {
     const { ctx, appended } = await mount([
@@ -251,42 +247,17 @@ describe("plugin-hooks 七缝接线（真实 spawn）", () => {
         ],
       },
     ]);
-    const base = {
+    const gated = await ctx.events.waterfall<UserPromptGateValue>("loop/user-prompt-gate", {
       turn: "t1",
-      tools: [],
-      model: { provider: "mock", model: "m" },
-      sessionId: "s-hooks",
-      context: {} as never,
-      budget: {} as never,
+      prompt: "hello",
       signal: new AbortController().signal,
-    };
-    // 首回合实测形状：todo / goal 的 system 块追加在 user 行之后（末条是 system，不是 user）
-    const firstTurn = await ctx.events.waterfall<PreStepValue>("loop/pre-step", {
-      ...base,
-      step: 1,
-      messages: [
-        { role: "user", content: "hello" },
-        { role: "system", content: "planning block appended after the prompt" },
-      ],
     });
-    expect(firstTurn.messages.at(-1)).toEqual({ role: "system", content: "ups-ctx" });
+    expect(gated.blocked).toBeUndefined();
+    expect(gated.additionalContext).toEqual(["ups-ctx"]);
     expect(appended.find((a) => a.type === "hook/invoked")?.data).toMatchObject({
       point: "UserPromptSubmit",
       turn: "t1",
     });
-
-    const before = appended.length;
-    const later = await ctx.events.waterfall<PreStepValue>("loop/pre-step", {
-      ...base,
-      step: 2,
-      messages: [
-        { role: "user", content: "hello" },
-        { role: "system", content: "planning block" },
-        { role: "user", content: "todo reminder or steer" },
-      ],
-    });
-    expect(later.messages).toHaveLength(3); // 不进站：不跑钩子、不注 context
-    expect(appended.length).toBe(before);
   });
 
   it("Stop：exit 2 → bail Veto（resume.prompt 同 reason）；exit 0 → undefined", {
@@ -322,6 +293,48 @@ describe("plugin-hooks 七缝接线（真实 spawn）", () => {
       signal: new AbortController().signal,
     });
     expect(none).toBeUndefined();
+  });
+
+  it("Stop 护栏（P3 复审）：续跑回合一 stop_hook_active=true；同回合连续 5 次到帽强制收口（HOOK_STOP_CAP error 行）；新回合重计", {
+    timeout: 30_000,
+  }, async () => {
+    // 钩子把收到的 stop_hook_active 写进 reason——旗的传递直接可断言
+    const { ctx, appended } = await mount([
+      {
+        pluginId: "p1",
+        pluginRoot: "/plugins/p1/1.0",
+        hooks: [
+          {
+            event: "Stop",
+            type: "shell",
+            command:
+              `node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{` +
+              `const p=JSON.parse(d);console.log(JSON.stringify({decision:'block',` +
+              `reason:p.stop_hook_active?'active':'fresh'}))})"`,
+          },
+        ],
+      },
+    ]);
+    const stopping = () =>
+      ctx.events.bail("loop/turn-stopping", {
+        turn: "t1",
+        reason: "completed",
+        signal: new AbortController().signal,
+      });
+    // 第 1 拦：旗 false；veto 续跑不开新回合 → 第 2 拦起旗 true
+    expect(String(((await stopping()) as { reason: string }).reason)).toContain("fresh");
+    expect(String(((await stopping()) as { reason: string }).reason)).toContain("active");
+    // 连续到帽（cap=5）：第 2..5 拦各续一次，第 6 拦不再续 → undefined + HOOK_STOP_CAP error 行
+    for (let i = 0; i < 3; i += 1) {
+      expect(await stopping()).toMatchObject({ by: "plugin-hooks" });
+    }
+    expect(await stopping()).toBeUndefined();
+    expect(appended.find((a) => a.type === "error")?.data).toMatchObject({
+      code: "HOOK_STOP_CAP",
+    });
+    // 新回合（turn/start）= 重计帽
+    ctx.events.emit("turn/start", { turn: "t2" });
+    expect(await stopping()).toMatchObject({ by: "plugin-hooks" });
   });
 
   it("SessionStart：additionalContext → 注入会话开场（追加式 user/message source=hooks:*，回合外不落 hook/*）", {

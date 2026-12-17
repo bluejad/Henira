@@ -8,6 +8,7 @@ import type { ServiceDefinition } from "@henira/kernel";
 import {
   asHeniraContext,
   type PreStepValue,
+  systemReminder,
   TODO_REMINDER_STEP_INTERVAL,
   type TodoInjectEventData,
   type TodoInjectReason,
@@ -16,6 +17,7 @@ import {
   type TodoWriteEventData,
   type ToolDefinition,
   type ToolResult,
+  type UserPromptGateValue,
 } from "@henira/protocol";
 
 const STATUSES: ReadonlySet<string> = new Set(["pending", "in_progress", "completed", "cancelled"]);
@@ -37,8 +39,9 @@ const TODO_POLICY =
 
 /** 提醒包裹（2026-12-13 缓存修正）：尾部 user 消息 + 标签，与 dsh / ZCode 同形。
  *  为什么不用 system 角色：适配器把全部 system 块拼成 instructions（请求第 0 位），
- *  每条提醒都会改写前缀 → 整个对话按全价重算（实测 7 次注入 6 次缓存归零）。 */
-const wrapReminder = (text: string): string => `<system-reminder>\n${text}\n</system-reminder>`;
+ *  每条提醒都会改写前缀 → 整个对话按全价重算（实测 7 次注入 6 次缓存归零）。
+ *  （P1-A 复审 2026-12-18 收编为协议公共件 systemReminder——hooks 注入同坑同修） */
+const wrapReminder = systemReminder;
 
 /** todo_write 工具定义（todo.md §4）：schema 校验（枚举 / min(1)）由 registry 的 ajv
  *  免费提供；语义校验（去重 / ≤1 in_progress）在 execute 内、结构化错误回模型重发 */
@@ -196,7 +199,16 @@ export function todoPlugin(options: TodoPluginOptions = {}): ServiceDefinition {
         currentTurn = turn;
         if (currentTodos.length > 0) reinjectPending = true; // 跨回合持久 → 见面重注入
         void refreshInterval();
-        void ensurePolicyBlock(turn);
+      });
+      // 常驻政策块补写（P3 复审 2026-12-18）：进站 gate waterfall 内 await——先于一切落账
+      // 与首请求组装。此前挂 turn/start emit，fire-and-forget 与首请求竞速：块落在
+      // request/header 之后，第 1 发吃不到、第 2 发前缀重定价（goal/policy 同批同修）
+      ctx.events.onWaterfall<UserPromptGateValue>("loop/user-prompt-gate", async (raw, next) => {
+        const value = raw as { turn?: unknown };
+        if (typeof value.turn === "string" && value.turn !== "") {
+          await ensurePolicyBlock(value.turn);
+        }
+        return next(raw);
       });
       ctx.events.on("step/start", (payload: unknown) => {
         const p = payload as { turn?: unknown; step?: unknown };

@@ -19,6 +19,7 @@ import {
   type PromptOptions,
   type RequestFailedValue,
   reasoningEchoField,
+  systemReminder,
   type TokenUsage,
   type ToolContext,
   type TurnEndReason,
@@ -45,6 +46,9 @@ interface StepArgs {
   signal: AbortSignal;
   /** 模型/思考按次覆盖（回合开始即定，全步一致——每次提问绑定语义） */
   opts?: PromptOptions;
+  /** 进站注入（P1-A 复审 2026-12-18）：UserPromptSubmit additionalContext，只注入进站步
+   *  （step 1）请求尾，user 角色 + systemReminder 包裹、不落账本（前缀缓存纪律，D-100） */
+  promptInjection?: string;
 }
 
 interface StepResult {
@@ -115,11 +119,6 @@ export async function runStep(args: StepArgs): Promise<StepResult> {
     signal,
   };
   const effective = await deps.ctx.events.waterfall<PreStepValue>("loop/pre-step", preStep);
-  // UserPromptSubmit 钩子拒绝（hooks 批 2026-12-17）：零模型请求收口——step/start 已落
-  // （turn.ts:137），step/end 由回合骨架照常补（零 usage）+ turn/end{blocked}（词表既有值）
-  if (effective.reject !== undefined) {
-    return { outcome: "blocked", usage: emptyUsage() };
-  }
   const effectiveModel = effective.model;
   const effectiveModelId = `${effectiveModel.provider}/${effectiveModel.model}`;
 
@@ -146,9 +145,15 @@ export async function runStep(args: StepArgs): Promise<StepResult> {
 
   // 主请求按剩余窗口封顶（§4.3）：只在 0 < 剩余 < 输出基线时带 max_tokens
   const cap = capOutputTokens(post.reading.used, post.budget);
+  // 进站注入（P1-A）：user 角色 + systemReminder 包裹挂在请求尾——user 角色不进
+  // instructions（适配器只收编 system 块），请求前缀逐回合稳定，前缀缓存得以命中
+  const entryMessages: ModelMessage[] =
+    step === 1 && args.promptInjection !== undefined
+      ? [...effective.messages, { role: "user", content: systemReminder(args.promptInjection) }]
+      : effective.messages;
   const baseRequest: LlmRequest = {
     model: effectiveModel,
-    messages: effective.messages,
+    messages: entryMessages,
     tools: effective.tools,
     // 会话 id 只给适配器做厂商路由头（opencode 家族要求每对话稳定值；语义决策不归它）
     sessionId: session.header().id,

@@ -23,6 +23,7 @@ import {
   type LlmService,
   type PreStepValue,
   type QueuedPrompt,
+  type UserPromptGateValue,
 } from "@henira/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -320,6 +321,63 @@ describe("turn/step 状态机（loop.md §1）", () => {
     await collect(loop.run("第二"));
     const bases = session.events().filter((e) => e.type === "system/message");
     expect(bases).toHaveLength(1);
+    await harness.dispose();
+  });
+
+  it("进站闸（P2-A 复审）：gate 置 blocked → 零 user/message/turn/start，落 PROMPT_BLOCKED error 行，回合 blocked 收口", async () => {
+    const { harness, loop, session } = await startedLoop([[mockText("x"), mockFinish("stop")]]);
+    const ctx = asHeniraContext(harness.context);
+    ctx.events.onWaterfall<UserPromptGateValue>("loop/user-prompt-gate", (value) => ({
+      ...value,
+      blocked: { reason: "hook said no" },
+    }));
+    const events = await collect(loop.run("不该出现"));
+    expect(events.at(-1)).toMatchObject({ type: "turn-ended", reason: "blocked" });
+    const ledger = session.events();
+    expect(ledger.some((e) => e.type === "user/message")).toBe(false);
+    expect(ledger.some((e) => e.type === "turn/start")).toBe(false);
+    const errorRow = ledger.find((e) => e.type === "error");
+    expect(errorRow?.data).toMatchObject({ code: "PROMPT_BLOCKED", message: "hook said no" });
+    // 收口照旧（goal 解除武装 / 驱动器 in-flight 守卫 / 重放闭合三处下游都靠它）
+    expect(ledger.find((e) => e.type === "turn/end")?.data).toMatchObject({ reason: "blocked" });
+    await harness.dispose();
+  });
+
+  it("进站注入（P1-A 复审）：gate additionalContext → 首步请求尾 user+system-reminder、不落账本；请求前缀 hash 跨回合稳定", async () => {
+    const seen: LlmRequest[] = [];
+    const { harness, loop, session } = await startedLoop(
+      [
+        [mockText("a"), mockUsage(USAGE), mockFinish("stop")],
+        [mockText("b"), mockUsage(USAGE), mockFinish("stop")],
+      ],
+      undefined,
+      undefined,
+      seen,
+    );
+    const ctx = asHeniraContext(harness.context);
+    let injected = false;
+    ctx.events.onWaterfall<UserPromptGateValue>("loop/user-prompt-gate", (value, next) => {
+      if (injected) return next(value);
+      injected = true;
+      return next({ ...value, additionalContext: ["ups-ctx"] });
+    });
+    await collect(loop.run("第一发"));
+    await collect(loop.run("第二发"));
+    // 注入只进第一发请求尾（user 角色 + reminder 包裹）
+    expect(seen[0]?.messages.at(-1)).toEqual({
+      role: "user",
+      content: "<system-reminder>\nups-ctx\n</system-reminder>",
+    });
+    // 不落账本：整本账本（含第二轮的模型历史）没有注入文本
+    expect(JSON.stringify(session.events())).not.toContain("ups-ctx");
+    // 第二发请求 = 无注入（上一发注入不残留）
+    expect(seen[1]?.messages.some((m) => m.content.includes("ups-ctx"))).toBe(false);
+    // 前缀缓存纪律（P1-A 核心断言）：注入轮与无注入轮的 systemPromptHash 一致
+    const headers = session.events().filter((e) => e.type === "request/header");
+    expect(headers).toHaveLength(2);
+    const hashOf = (e: { data: unknown }): unknown =>
+      (e.data as { systemPromptHash?: unknown }).systemPromptHash;
+    expect(hashOf(headers[0]!)).toBe(hashOf(headers[1]!));
     await harness.dispose();
   });
 

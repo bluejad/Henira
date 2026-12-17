@@ -15,6 +15,7 @@ import type {
   ToolsService,
   TurnEndReason,
   TurnStoppingValue,
+  UserPromptGateValue,
 } from "@henira/protocol";
 import { DeltaBatcher } from "./batcher.js";
 import type { ContextMeter } from "./meter.js";
@@ -82,6 +83,42 @@ export async function runTurnCore(
   });
   const emit = (event: LoopEvent): void => callbacks.onEvent(event);
 
+  // ── 进站闸（P2-A 复审 2026-12-18，dsh agent-loop「先闸后落账」同构）：UserPromptSubmit
+  // 钩子在一切落账之前执行——被拒 prompt 不进账本（模型永不可见），不落 user/message /
+  // turn/start；拒绝通知走 error 行（用户可见、模型不可见——derive 不收 error 事件）。
+  // 此前的「先落账后闸」让被拒消息悬在历史里，后续回合模型看见并作答（活体两次）。
+  const gate = await ctx.events.waterfall<UserPromptGateValue>("loop/user-prompt-gate", {
+    turn,
+    prompt,
+    ...(source !== undefined ? { source } : {}),
+    signal,
+  });
+  if (gate.blocked !== undefined) {
+    const reason = gate.blocked.reason ?? "blocked by UserPromptSubmit hook";
+    await session.append({
+      type: "error",
+      data: { turn, step: 0, code: "PROMPT_BLOCKED", message: reason },
+    });
+    // 收口照旧（旧「先落账后拒」路本就有 turn/end{blocked}）：goal 解除武装、驱动器
+    // in-flight 守卫见回合闭合、重放账本轮次闭合——三处下游都靠它；无 turn/start 的
+    // 收口是本缝的合法形态（回合未开先拒）
+    await session.append({
+      type: "turn/end",
+      data: { turn, reason: "blocked", usage: { inputTokens: 0, outputTokens: 0 } },
+    });
+    ctx.events.emit("turn/end", { turn, reason: "blocked" });
+    emit({ type: "turn-ended", reason: "blocked" });
+    return "blocked";
+  }
+  // 进站注入（P1-A 复审 2026-12-18）：additionalContext 只进本次请求尾（user 角色 +
+  // systemReminder 包裹，不落账本）——此前 role:"system" 注入被 llm 适配器并进
+  // instructions 第 0 位，每回合改写前缀、打穿 provider 前缀缓存（活体 hash 实锚）。
+  // 只注入进站步（step 1）；续跑/重试步不重复注入（dsh 同语义）。
+  const promptInjection =
+    gate.additionalContext !== undefined && gate.additionalContext.length > 0
+      ? gate.additionalContext.join("\n\n")
+      : undefined;
+
   // 基底系统块（session.md §4：key 防重复，同名最新；已有即不再注）
   const hasBase = session
     .events()
@@ -116,6 +153,9 @@ export async function runTurnCore(
     type: "turn/start",
     data: { turn, ...(permissionMode !== undefined ? { permissionMode } : {}) },
   });
+  // 广播（D-080；P3 复审 2026-12-18 注）：emit 保持 fire-and-forget——游标类监听者
+  // 纯内存、无序即可。账本写类（goal/todo 政策块补写）已挪 `loop/user-prompt-gate`
+  // waterfall（本回合更早、被 await、先于一切落账）——emit 时序不再承载账本写。
   ctx.events.emit("turn/start", {
     turn,
     ...(permissionMode !== undefined ? { permissionMode } : {}),
@@ -167,7 +207,15 @@ export async function runTurnCore(
         ctx.events.emit("user/steer", { turn, step });
       }
 
-      const outcome = await runStep({ turn, step, deps, batcher, signal, opts });
+      const outcome = await runStep({
+        turn,
+        step,
+        deps,
+        batcher,
+        signal,
+        opts,
+        ...(promptInjection !== undefined ? { promptInjection } : {}),
+      });
       turnUsage = addUsage(turnUsage, outcome.usage);
       const interrupted = signal.aborted;
       await session.append({

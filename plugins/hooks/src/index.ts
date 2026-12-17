@@ -6,7 +6,8 @@
 // 落账：hook/invoked + hook/result 成对（handlerId 关联、ignorable——对话流零痕迹），
 // 回合内才落（三个 emit 点在回合外不落，dsh HP-events.ts 同构）。
 // 决策映射：PreToolUse deny/ask 短路下游（kernel 钉子④；dsh 桥 deny/ask 不调 next 同构）、
-// UserPromptSubmit reject 置位短路、PostToolUse outcome 替换、Stop Veto.resume（breaker 同机）。
+// UserPromptSubmit blocked 置位短路（loop/user-prompt-gate，落账前——P2-A 复审 2026-12-18）、
+// PostToolUse outcome 替换、Stop Veto.resume（breaker 同机）。
 
 import path from "node:path";
 import type { ServiceDefinition, Veto } from "@henira/kernel";
@@ -16,12 +17,11 @@ import {
   type GateVerdict,
   type HookEventName,
   type HookFeed,
-  type ModelMessage,
   type PostExecuteValue,
-  type PreStepValue,
   type SessionService,
   type ShellService,
   type TurnStoppingValue,
+  type UserPromptGateValue,
 } from "@henira/protocol";
 import type { HookOutput } from "./codec.js";
 import { type ConfiguredHook, type HookGroups, parseConfig } from "./config.js";
@@ -220,57 +220,66 @@ export function hooksPlugin(options: HooksPluginOptions): ServiceDefinition {
         };
       });
 
-      // ── UserPromptSubmit → loop/pre-step（waterfall；进站步判定 + reject）──
-      cx.events.onWaterfall<PreStepValue>("loop/pre-step", async (value, next) => {
-        // 进站步 = step 1（hooks.md §4.3，2026-12-17 首回合活体修正）：不能以「末条 role ===
-        // user」判进站——turn/start 时 todo / goal 的 system/message 追加在用户行之后（首回合
-        // 实测末条是 system → 漏触发），而工具轮后续步的 todo 提醒 / 插话 / veto 行又可能是
-        // 末条 user（→ 误触发）。step 是逐回合的步号（turn.ts：「step = 0; step += 1」）。
-        if (value.step !== 1) return next(value);
-        // prompt = 进站 user 行的文本：system 块可能挡在它之后，回溯找最后一条 user 行
-        let prompt: string | undefined;
-        for (let i = value.messages.length - 1; i >= 0; i -= 1) {
-          const message = value.messages[i];
-          if (message?.role === "user") {
-            prompt = message.content;
-            break;
-          }
-        }
-        if (prompt === undefined) return next(value);
+      // ── UserPromptSubmit → loop/user-prompt-gate（waterfall；P2-A 复审 2026-12-18）──
+      // 此前挂在 loop/pre-step（进站步判定）：拒绝发生在开场 user/message 落账之后，
+      // 被拒消息悬在历史里、后续回合模型照常看见并作答（活体两次）。现随回合闸前移
+      // （dsh agent-loop 先闸后落账同构）——拒绝时账本零 user/message，通知由 loop 落
+      // error 行（PROMPT_BLOCKED）；放行时携 additionalContext 由 loop 注入请求尾
+      // （user 角色 + systemReminder 包裹——不再走 role:"system"，前缀缓存纪律 D-100）
+      cx.events.onWaterfall<UserPromptGateValue>("loop/user-prompt-gate", async (value, next) => {
         const merged = await runFor(
           "UserPromptSubmit",
           "",
-          { prompt },
+          { prompt: value.prompt },
           { turn: value.turn, signal: value.signal },
         );
         if (merged.decision === "deny") {
-          // 短路下游 + reject 置位：零模型请求收口 turn/end{blocked}（interfaces loop 段）
+          // 短路下游 + blocked 置位：零模型请求、零 user/message 收口（loop 落 error 行）
           return {
             ...value,
-            reject: { ...(merged.reason !== undefined ? { reason: merged.reason } : {}) },
+            blocked: { ...(merged.reason !== undefined ? { reason: merged.reason } : {}) },
           };
         }
         const downstream = await next(value);
         if (merged.additionalContext.length === 0) return downstream;
-        // 进站步追加注入消息（dsh「先委托再折叠」CC-i:236-243 同构）；system 角色
-        // 不进投影行（role 白名单外）
-        const injected: ModelMessage[] = [
-          ...downstream.messages,
-          { role: "system", content: merged.additionalContext.join("\n\n") },
-        ];
-        return { ...downstream, messages: injected };
+        return { ...downstream, additionalContext: merged.additionalContext };
       });
 
       // ── Stop → loop/turn-stopping（bail；breaker 同机内联续跑）──────────
+      // P3 复审 2026-12-18 两道护栏（dsh 此处是 TODO、CC query.ts:1294-1303 有烧钱教训注释）：
+      // ① stop_hook_active 旗——续跑回合再触发 Stop 时置 true（CC 同语义），钩子作者可据此
+      //   不再拦；② 连续续跑帽——同回合连续 veto 达帽后不再续跑，落 error 行收口（用户可见、
+      //   模型不可见），防止失控钩子把回合变成无界烧钱循环。
+      const STOP_CONTINUATION_CAP = 5;
+      let stopContinuations = 0;
+      cx.events.on("turn/start", () => {
+        stopContinuations = 0; // 新回合 = 重新计帽（veto 续跑不开新回合，同回合累计）
+      });
       cx.events.onBail("loop/turn-stopping", async (value) => {
         const v = value as TurnStoppingValue;
         const merged = await runFor(
           "Stop",
           "",
-          { stop_hook_active: false },
+          { stop_hook_active: stopContinuations > 0 },
           { turn: v.turn, signal: v.signal },
         );
         if (merged.decision !== "deny") return undefined;
+        if (stopContinuations >= STOP_CONTINUATION_CAP) {
+          const reason = merged.reason ?? "continue: blocked by Stop hook";
+          warn(
+            `Stop 钩子连续续跑已达 ${STOP_CONTINUATION_CAP} 次上限，强制收口（最后一拦：${reason}）`,
+          );
+          await session.append({
+            type: "error",
+            data: {
+              turn: v.turn,
+              code: "HOOK_STOP_CAP",
+              message: `Stop hook blocked completion ${STOP_CONTINUATION_CAP} times in one turn; force-stopped. Last block reason: ${reason}`,
+            },
+          });
+          return undefined;
+        }
+        stopContinuations += 1;
         const reason = merged.reason ?? "continue: blocked by Stop hook";
         const veto: Veto = { by: "plugin-hooks", reason, resume: { prompt: reason } };
         return veto;

@@ -23,6 +23,35 @@ export const TURN_END_REASONS = [
 ] as const;
 export type TurnEndReason = (typeof TURN_END_REASONS)[number];
 
+/** `<system-reminder>` 包裹（P1-A 复审 2026-12-18）：进站注入一律 user 角色 + 本包裹——
+ *  system 角色会被 llm 适配器并进 instructions 第 0 位，每回合改写请求前缀、打穿
+ *  provider 前缀缓存（D-100 附录；todo 件同款先例 plugins/todo/src/index.ts wrapReminder）。
+ *  消费者：plugin-loop 进站注入（hooks UPS additionalContext）、plugin-todo 状态注入。 */
+export function systemReminder(text: string): string {
+  return `<system-reminder>\n${text}\n</system-reminder>`;
+}
+
+/** `loop/user-prompt-gate` 载荷（waterfall；P2-A 复审 2026-12-18，dsh agent-loop
+ *  「先闸后落账」同构）：runTurnCore 在任何落账（含开场 user/message）之前派发。
+ *  UserPromptSubmit 钩子在此执行——被拒 prompt 不进账本（模型永不可见），零模型请求
+ *  收口；放行时可携 additionalContext（进站步请求尾追加，user 角色 + systemReminder 包裹，
+ *  只进本次请求、不落账本）。置位 blocked 的监听者应不调 next() 短路下游。
+ *  本缝也是账本写类监听者的正位（P3 复审 2026-12-18）：goal/todo 常驻政策块补写在此
+ *  await——turn/start emit 的 fire-and-forget 不再承载账本写（此前政策块与首请求竞速，
+ *  块落在 request/header 之后）。 */
+export interface UserPromptGateValue {
+  turn: string;
+  prompt: string;
+  /** 开场 user/message 来源词（goal-round 等合成轮同过本闸——matcher 语义与旧 pre-step 一致） */
+  source?: string;
+  signal: AbortSignal;
+  /** 拒绝置位（plugin-hooks UserPromptSubmit deny）：落一行 error（code PROMPT_BLOCKED，
+   *  用户可见、模型不可见——derive 不收 error 事件）后本回合收口 */
+  blocked?: { reason?: string };
+  /** 放行附加上下文（UserPromptSubmit additionalContext；进站步注入请求尾） */
+  additionalContext?: string[];
+}
+
 /** 每次提问携带的模型/思考覆盖（模型与思考档按每次提问绑定，会话级记忆只做
  * composer 回填——权威在每次请求携带；缺省回落 settings.model 全局默认） */
 export interface PromptOptions {
@@ -89,7 +118,9 @@ export interface QueuedPrompt {
 
 /** loop/pre-step 载荷（waterfall；compaction.md §4.1）：在 runStep 内、派生之后
  *  request/header 之前派发（回合主循环与熔断续跑两条路径都经过）。监听器可替换
- *  messages / tools（压缩后重新派生），context = 本次请求前的计量读数。 */
+ *  messages / tools（压缩后重新派生），context = 本次请求前的计量读数。
+ *  UserPromptSubmit 钩子不在此缝（P2-A 复审 2026-12-18：拒绝判据挪 `loop/user-prompt-gate`，
+ *  落账之前——被拒 prompt 不进账本）。 */
 export interface PreStepValue {
   messages: ModelMessage[];
   tools: WireToolSchema[];
@@ -101,10 +132,6 @@ export interface PreStepValue {
   context: ContextReading;
   /** 本次请求的预算（压缩插件选区/摘要预算用，与 loop 同一份公式） */
   budget: ContextBudget;
-  /** UserPromptSubmit 钩子的拒绝通道（hooks 批 2026-12-17，interfaces loop 段）：
-   *  plugin-hooks 在 `loop/pre-step` waterfall 内置位 = 本回合零模型请求收口，
-   *  `turn/end.reason = "blocked"`（词表既有值）。置位监听者应不调 next() 短路下游 */
-  reject?: { reason?: string };
   /** 回合中断信号（摘要请求随之取消） */
   signal: AbortSignal;
 }
