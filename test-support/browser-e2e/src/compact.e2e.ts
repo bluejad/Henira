@@ -7,9 +7,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { mockFinish, mockLlm, mockText, mockUsage } from "@henira/llm-mock";
 import { zh } from "@henira/plugin-web-ui";
-import type { StreamEvent } from "@henira/protocol";
+import { LlmError, type StreamEvent } from "@henira/protocol";
 import { createServer, type HeniraServer } from "@henira/server";
 import { expect, type Page, test } from "@playwright/test";
+import { openQueuePanel } from "./queue-panel.js";
 import { sendPrompt } from "./send-prompt.js";
 
 const TURN_USAGE = { inputTokens: 40_000, outputTokens: 5_000 };
@@ -18,14 +19,36 @@ const TURN_USAGE = { inputTokens: 40_000, outputTokens: 5_000 };
 const bigTurnUsage = (i: number): StreamEvent =>
   mockUsage({ inputTokens: 8_000 + i * 9_700, outputTokens: 5_000 });
 
-/** 摘要请求的慢流（24 块 × 250ms = 6s）——给「压缩进行中发消息」留出确定的可断言窗口 */
-async function* summaryStream(): AsyncGenerator<StreamEvent> {
-  for (let i = 0; i < 24; i += 1) {
-    yield { type: "text-delta", text: "summary part. " };
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  yield { type: "usage", usage: { inputTokens: 20_000, outputTokens: 200 } };
-  yield { type: "finish", reason: "stop" };
+/** 用例可控的放行闸（2026-12-17）：摘要流不再用 6s 固定慢流赌 CI 调度——
+ *  断言「压缩进行中·消息排队」之后才 resolve，再把压缩放完验顺序。 */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+/** 摘要请求：先出半截文本（压缩行 running），停在闸门上等用例放行；abort 照常拒绝。 */
+function gatedSummary(gate: Promise<void>): Parameters<typeof mockLlm>[0][number] {
+  return (_req, signal) =>
+    (async function* () {
+      yield { type: "text-delta", text: "summary part. " } as StreamEvent;
+      await new Promise<void>((resolve, reject) => {
+        const abort = (): void => reject(new LlmError("ABORTED", "summary stream aborted"));
+        if (signal.aborted) {
+          abort();
+          return;
+        }
+        signal.addEventListener("abort", abort, { once: true });
+        void gate.then(() => {
+          signal.removeEventListener("abort", abort);
+          resolve();
+        });
+      });
+      yield { type: "usage", usage: { inputTokens: 20_000, outputTokens: 200 } } as StreamEvent;
+      yield { type: "finish", reason: "stop" } as StreamEvent;
+    })();
 }
 
 // 可压的历史：5 个回合、每个回答约 24K 字符（估算约 9.7K token）——尾部保留段（15.4K token）
@@ -135,9 +158,10 @@ test("compact entry is the composer: panel hands /compact to the input, Enter su
 });
 
 test("message sent while a compact command is running queues behind it", async ({ page }) => {
+  const summaryGate = deferred();
   const { server, stop } = await startServer([
     ...historyScript,
-    summaryStream(), // 手动压缩的摘要请求（6s 慢流）
+    gatedSummary(summaryGate.promise), // 手动压缩的摘要请求（用例放行前一直 running）
     [mockText("ran after compact"), mockUsage(TURN_USAGE), mockFinish("stop")],
   ]);
   try {
@@ -160,11 +184,13 @@ test("message sent while a compact command is running queues behind it", async (
       timeout: 10_000,
     });
 
-    // 压缩进行中发消息：发送键是「排队发送」，消息进排队卡——不开回合、不插到压缩前面
+    // 压缩进行中发消息：发送键是「排队发送」，消息进排队胶囊——不开回合、不插到压缩前面。
+    // 胶囊默认收起（2026-12-14 改版）：点开面板后才能看到 .henira-queue-row。
     await area.fill("queued during compact");
     await expect(page.getByRole("button", { name: zh["composer.queueSend"] })).toBeVisible();
     await area.press("Enter");
     await expect(area).toHaveText("");
+    await openQueuePanel(page);
     await expect(
       page.locator(QUEUE_ROW).filter({ hasText: "queued during compact" }),
     ).toBeVisible();
@@ -173,7 +199,10 @@ test("message sent while a compact command is running queues behind it", async (
     expect(posts.messages).toHaveLength(1);
     expect(posts.messages[0]).toContain("queued during compact");
 
-    // 压完 → 排队的消息按序执行、排队卡清空
+    // 闸门仍关着（压缩确实还在跑、消息还没执行）→ 放行摘要流
+    await expect(page.locator(COMPACTION_ROW)).toHaveAttribute("data-state", "running");
+    summaryGate.resolve();
+    // 压完 → 排队的消息按序执行、排队面板清空
     await expect(page.locator(COMPACTION_ROW)).toHaveAttribute("data-state", "completed", {
       timeout: 30_000,
     });

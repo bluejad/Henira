@@ -21,6 +21,7 @@ import { LlmError } from "@henira/protocol";
 import { createServer, type HeniraServer } from "@henira/server";
 import { expect, type Page, test } from "@playwright/test";
 import { chooseApprovalOption } from "./approval-choose.js";
+import { openQueuePanel } from "./queue-panel.js";
 import { sendPrompt } from "./send-prompt.js";
 
 const USAGE = { inputTokens: 7, outputTokens: 3 };
@@ -288,11 +289,10 @@ test("排队卡：忙时 Enter 入队 → 面板可见 → Ctrl+Enter 插话徽�
   await send(page, "start working");
   await expect(page.getByText("half written...")).toBeVisible(); // 挂起回合流式行在场
   const area = page.getByTestId("composer-input");
-  // 忙时 Enter=排队 → 面板出现（标题 + 条目行；无插话徽章）
+  // 忙时 Enter=排队 → 胶囊出现（默认收起）；点开面板看条目行（无插话徽章）
   await area.fill("first-queued-message");
   await area.press("Enter");
-  const panel = page.getByRole("list", { name: zh["composer.queue.title"] });
-  await expect(panel).toBeVisible();
+  const panel = await openQueuePanel(page);
   await expect(panel.getByText("first-queued-message")).toBeVisible();
   // Ctrl+Enter=插话 → 条目带插话徽章（面板内同件区分 queue/steer）
   await area.fill("steered-while-busy");
@@ -349,12 +349,14 @@ test("中断冻结：停止 → 队列留守 + 暂停横幅 → 继续发送 →
   // 忙时排两条
   await area.fill("frozen-entry-one");
   await area.press("Enter");
-  await expect(panel).toBeVisible();
+  await openQueuePanel(page);
   await area.fill("frozen-entry-two");
   await area.press("Enter");
   await expect(panel.getByText("frozen-entry-two")).toBeVisible();
   // 停止 → 冻结：横幅标题切换 + 条目留守（不落流、不消失——修复前条目会生而为 abort 全烧掉）
   await stopButton.click();
+  // 停止钮在面板之外（mousedown 外点收起——useDismiss）：点完重新展开胶囊看暂停态
+  await openQueuePanel(page);
   await expect(page.getByText(zh["composer.queue.pausedTitle"])).toBeVisible();
   await expect(panel.getByText("frozen-entry-one")).toBeVisible();
   await shot(page, "19-queue-paused.png");
