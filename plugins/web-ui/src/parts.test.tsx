@@ -1609,7 +1609,8 @@ describe("Composer", () => {
     fireEvent.keyDown(area, { key: "Enter" });
     const hint = await screen.findByRole("alert");
     expect(hint.textContent).toBe(t("composer.sendFailed"));
-    expect(composerAreaOf(container).textContent).toBe("会失败的话");
+    // 草稿回填经 ComposerInput 的 effect 落 DOM：alert 先现身后文本可能还差一拍（CI 偶发实测）
+    await waitFor(() => expect(composerAreaOf(container).textContent).toBe("会失败的话"));
   });
 
   it("模型选择器（弹层）：按厂商分组清单；选择=会话级绑定记忆（不写全局 settings）；「管理模型…」开设置弹窗", async () => {
@@ -7233,9 +7234,15 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     const area = areaOf(view.container);
     await typeInto(area, "/");
     await waitFor(() => expect(screen.getByText("/plugin")).not.toBeNull());
+    const rows = () => [...view.container.querySelectorAll(".henira-command-menu-row")];
+    // 等「目录到达 → menuItems 变化 → 高亮复位」这一拍的 passive effect 刷完：
+    // CI 偶发它晚于 ArrowDown 才跑，setHighlight(0) 会把箭头刚设的 1 压回去（推断，见 50-open）。
+    await act(async () => {});
     fireEvent.keyDown(area, { key: "ArrowDown" }); // 0 → 1 = /deploy
+    // 高亮是 React 状态：等行真的亮起来再 Enter（CI 偶发：Enter 仍选中 /plugin）
+    await waitFor(() => expect(rows()[1].classList.contains("is-highlighted")).toBe(true));
     fireEvent.keyDown(area, { key: "Enter" });
-    expect(area.textContent).toBe("/deploy ");
+    await waitFor(() => expect(area.textContent).toBe("/deploy "));
     expect(expandCommand).not.toHaveBeenCalled();
   });
 
@@ -7754,7 +7761,8 @@ describe("手动压缩经输入框提交（D-092）", () => {
     fireEvent.keyDown(areaOf(container), { key: "Enter" });
     const hint = await screen.findByRole("alert");
     expect(hint.textContent).toBe("已有压缩在进行或排队，命令已留在输入框");
-    expect(areaOf(container).textContent).toBe("/compact");
+    // 草稿回填经 ComposerInput 的 effect 落 DOM：alert 先现身后文本可能还差一拍（CI 偶发实测）
+    await waitFor(() => expect(areaOf(container).textContent).toBe("/compact"));
   });
 
   it("历史不足在消费时被跳过 → 活态回执到达时行内说明（非失败态），草稿不回填；旧回执不重放", async () => {
@@ -7851,7 +7859,7 @@ describe("手动压缩经输入框提交（D-092）", () => {
     typeInto(areaOf(view.container), "/compact");
     fireEvent.keyDown(areaOf(view.container), { key: "Enter" });
     expect((await screen.findByRole("alert")).textContent).toBe("压缩请求失败，命令已留在输入框");
-    expect(areaOf(view.container).textContent).toBe("/compact");
+    await waitFor(() => expect(areaOf(view.container).textContent).toBe("/compact"));
     cleanup();
 
     // client.compact 缺席（旧宿主）：提交时就地拦下，不发请求
@@ -7862,7 +7870,7 @@ describe("手动压缩经输入框提交（D-092）", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "当前会话未启用压缩，命令已留在输入框",
     );
-    expect(areaOf(second.container).textContent).toBe("/compact");
+    await waitFor(() => expect(areaOf(second.container).textContent).toBe("/compact"));
   });
 
   it("说明超 2 000 码点：提交前拦下（不发请求），草稿保留", async () => {
@@ -7876,7 +7884,7 @@ describe("手动压缩经输入框提交（D-092）", () => {
       "压缩说明过长（最多 2000 字），命令已留在输入框",
     );
     expect(compact).not.toHaveBeenCalled();
-    expect(areaOf(container).textContent).toBe(long);
+    await waitFor(() => expect(areaOf(container).textContent).toBe(long));
   });
 
   it("host.prefill 请求：草稿为空 → 回填并聚焦、处理完 ack；已有草稿 → 只 ack 不覆盖", async () => {
