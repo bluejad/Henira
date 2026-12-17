@@ -5472,6 +5472,8 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
       name: zh["settings.plugins.removeTitle"],
     });
     expect(removeDialog.textContent).toContain(zh["settings.plugins.removeConfirm"]);
+    // 无数据区（宿主也没给 getPluginData）→ 不出「同时删除数据区」勾选
+    expect(removeDialog.querySelector('input[type="checkbox"]')).toBeNull();
     expect(nativeConfirm).not.toHaveBeenCalled();
     expect(calls.some((c) => c.startsWith("remove:"))).toBe(false);
     // 取消：弹窗关、不发请求
@@ -5638,6 +5640,81 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(screen.queryByRole("dialog", { name: zh["settings.plugins.removeTitle"] })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     expect(removePlugin).not.toHaveBeenCalled();
+  });
+
+  it("卸载确认：有数据区才显示「同时删除数据区」勾选（默认不勾）；勾选后先清数据再卸载", async () => {
+    const base = fixtureCtx();
+    const calls: string[] = [];
+    const removePlugin = vi.fn(async (id: string) => {
+      calls.push(`remove:${id}`);
+    });
+    const deletePluginData = vi.fn(async (id: string) => {
+      calls.push(`data-remove:${id}`);
+    });
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "data-pack",
+              version: "1.0.0",
+              name: "data-pack",
+              source: "managed" as const,
+              forms: ["ui"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        getPluginData: async () => ({ exists: true, files: 3, bytes: 2048 }),
+        deletePluginData,
+        removePlugin,
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain("3 个文件"));
+    const removeButton = (): HTMLButtonElement =>
+      [...container.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["settings.plugins.remove"],
+      ) as HTMLButtonElement;
+
+    // 默认不勾 → 只卸载，数据区保留
+    fireEvent.click(removeButton());
+    const dialog = await screen.findByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    const checkbox = dialog.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(checkbox).not.toBeNull();
+    expect(checkbox.checked).toBe(false);
+    expect(dialog.textContent).toContain(zh["settings.plugins.removeKeepDataHint"]);
+    fireEvent.click(
+      [...dialog.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["settings.plugins.remove"],
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => expect(calls).toEqual(["remove:data-pack"]));
+    expect(deletePluginData).not.toHaveBeenCalled();
+
+    // 勾选 → 先删数据区再卸载
+    fireEvent.click(removeButton());
+    const dialog2 = await screen.findByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    const checkbox2 = dialog2.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    fireEvent.click(checkbox2);
+    expect(checkbox2.checked).toBe(true);
+    fireEvent.click(
+      [...dialog2.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["settings.plugins.remove"],
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() =>
+      expect(calls).toEqual(["remove:data-pack", "data-remove:data-pack", "remove:data-pack"]),
+    );
   });
 
   it("source 驱动分段（R189）：外圈官方件进内置段、可停用不可卸载", async () => {

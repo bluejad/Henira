@@ -272,6 +272,9 @@ test("管理面：卸载默认保留数据区（D-029）", async ({ page }) => {
     });
     await expect(removeConfirm).toBeVisible();
     await expect(removeConfirm).toContainText(zh["settings.plugins.removeConfirm"]);
+    await expect(removeConfirm.getByRole("checkbox")).not.toBeChecked(); // 默认保留数据区
+    await expect(removeConfirm).toContainText(zh["settings.plugins.removeKeepDataHint"]);
+    await expect(removeConfirm).toContainText("1 个文件");
     await shot(page, "10b-admin-uninstall-confirm.png");
     await removeConfirm.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
     await expect(row).toHaveCount(0, { timeout: 8000 });
@@ -286,6 +289,48 @@ test("管理面：卸载默认保留数据区（D-029）", async ({ page }) => {
     });
     expect(removed.status).toBe(200);
     await shot(page, "11-admin-uninstall-keep-data.png");
+  } finally {
+    await stop();
+  }
+});
+
+test("管理面：卸载勾选「同时删除数据区」→ 数据区随包清掉", async ({ page }) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
+    const pluginData = path.join(dataDir, "plugins-data", "hello-pack");
+    await fs.mkdir(pluginData, { recursive: true });
+    await fs.writeFile(path.join(pluginData, "state.json"), "{}", "utf8");
+
+    await page.goto(server.url);
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    const row = page.locator('[data-plugin-id="hello-pack"]');
+    await expect(row).toBeVisible({ timeout: 8000 });
+    await row.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+    const removeConfirm = page.getByRole("dialog", {
+      name: zh["settings.plugins.removeTitle"],
+    });
+    await expect(removeConfirm).toBeVisible();
+    const deleteDataCheckbox = removeConfirm.getByRole("checkbox");
+    await expect(deleteDataCheckbox).toBeVisible();
+    await expect(deleteDataCheckbox).not.toBeChecked();
+    await deleteDataCheckbox.check();
+    await expect(deleteDataCheckbox).toBeChecked();
+    await shot(page, "10c-admin-uninstall-delete-data.png");
+    await removeConfirm.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+    await expect(row).toHaveCount(0, { timeout: 8000 });
+    await expect
+      .poll(
+        async () => {
+          const info = (await (
+            await fetch(`${server.url}/api/plugins/hello-pack/data`)
+          ).json()) as { exists: boolean };
+          return info.exists;
+        },
+        { timeout: 8000 },
+      )
+      .toBe(false);
   } finally {
     await stop();
   }

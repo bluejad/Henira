@@ -565,7 +565,10 @@ export const zh = {
   "settings.plugins.remove": "卸载",
   "settings.plugins.removeTitle": "卸载插件？",
   "settings.plugins.removeConfirm":
-    "卸载该插件？版本目录将被删除；数据区默认保留，可在「删除数据」里单独清理。",
+    "卸载该插件？版本目录将被删除，相关设置一并清除。",
+  "settings.plugins.removeDeleteData": "同时删除数据区（不可恢复）",
+  "settings.plugins.removeKeepDataHint": "不勾选则保留数据区",
+  "settings.plugins.removeNoData": "该插件没有数据区。",
   "settings.plugins.mcpConfirmed": "已确认",
   "settings.plugins.mcpAwaiting": "待确认",
   "settings.plugins.mcpConfirm": "确认连接",

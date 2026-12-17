@@ -19,7 +19,7 @@ type PluginRow = Awaited<
 
 /** 危险动作的确认目标：卸载 / 删除数据（界面内 ConfirmDialog；原 window.confirm 退场） */
 type PluginConfirmTarget =
-  | { kind: "remove"; id: string }
+  | { kind: "remove"; id: string; usage?: PluginDataUsage; deleteData: boolean }
   | { kind: "deleteData"; id: string; usage: PluginDataUsage };
 
 /** 内核五件（不可停用；外圈官方件可停用但不可卸载）——这是内圈槽位事实，不随 source 变化 */
@@ -355,10 +355,39 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     setConfirmTarget(null);
     if (target.kind === "remove") {
       const remove = ctx.client.removePlugin;
-      if (remove !== undefined) void act(target.id, () => remove(target.id));
+      if (remove === undefined) return;
+      const wipe = target.deleteData ? ctx.client.deletePluginData : undefined;
+      // 显式勾选才删数据区（plugins.md §6.4）：先清数据再删包——清数据失败则包还在，可重试
+      void act(target.id, async () => {
+        if (wipe !== undefined) await wipe(target.id);
+        await remove(target.id);
+      });
     } else {
       deleteData(target.id);
     }
+  };
+
+  // 卸载弹窗的数据区占用：dataUsage 还没拉到时先补拉一次（决定是否显示「同时删除数据区」勾选）
+  const openRemoveConfirm = (id: string): void => {
+    const show = (usage: PluginDataUsage | undefined): void => {
+      setConfirmTarget({ kind: "remove", id, usage, deleteData: false });
+    };
+    const known = dataUsage[id];
+    if (known !== undefined) {
+      show(known);
+      return;
+    }
+    const get = ctx.client.getPluginData;
+    if (get === undefined) {
+      show(undefined);
+      return;
+    }
+    void get(id)
+      .then((usage) => {
+        setDataUsage((prev) => ({ ...prev, [id]: usage }));
+        show(usage);
+      })
+      .catch(() => show(undefined));
   };
 
   if (!canManage) {
@@ -563,7 +592,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               disabled={busy === row.id}
               onClick={() => {
                 if (ctx.client.removePlugin !== undefined) {
-                  setConfirmTarget({ kind: "remove", id: row.id });
+                  openRemoveConfirm(row.id);
                 }
               }}
             >
@@ -640,7 +669,38 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           )}
           message={
             confirmTarget.kind === "remove" ? (
-              ctx.t("settings.plugins.removeConfirm")
+              <>
+                {ctx.t("settings.plugins.removeConfirm")}
+                {confirmTarget.usage?.exists === true ? (
+                  <label className="henira-confirm-option">
+                    <input
+                      type="checkbox"
+                      checked={confirmTarget.deleteData}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setConfirmTarget((prev) =>
+                          prev !== null && prev.kind === "remove"
+                            ? { ...prev, deleteData: checked }
+                            : prev,
+                        );
+                      }}
+                    />
+                    <span>
+                      {ctx.t("settings.plugins.removeDeleteData")}
+                      <span className="henira-confirm-option-hint">
+                        {ctx.t("settings.plugins.dataLabel")}：
+                        {formatPluginData(confirmTarget.usage, ctx.t)} ·{" "}
+                        {ctx.t("settings.plugins.removeKeepDataHint")}
+                      </span>
+                    </span>
+                  </label>
+                ) : confirmTarget.usage !== undefined &&
+                  confirmTarget.usage.exists === false ? (
+                  <div className="henira-field-hint">
+                    {ctx.t("settings.plugins.removeNoData")}
+                  </div>
+                ) : null}
+              </>
             ) : (
               <>
                 {ctx.t("settings.plugins.dataDeleteConfirm")}

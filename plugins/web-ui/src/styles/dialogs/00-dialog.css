@@ -41,6 +41,25 @@
   font-size: var(--henira-fs-base);
   color: var(--henira-text);
 }
+/* 确认弹窗内的可选勾选行（如卸载时同时删除数据区——默认不勾） */
+.henira-confirm-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: var(--henira-space-2) 0 0;
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text);
+  cursor: pointer;
+}
+.henira-confirm-option input {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.henira-confirm-option-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--henira-text-muted);
+}
 .henira-dialog-path {
   margin: 0 0 var(--henira-space-2);
   font-size: var(--henira-fs-sm);
