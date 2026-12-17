@@ -1,6 +1,6 @@
 # plugin-hooks 设计文档（钩子读者件）
 
-> **状态：v1.2 已落码（2026-12-17 起草；A/B 双路独立盲审收口——A 路 P1×3/P2×8/P3×9 + B 路 P1×6/P2×7/P3×7，现状打假三处以码为准修正；所有者拍板单主 dsh + 全流程授权落码；门禁全绿。真浏览器活体 + 跨读者 mock 冒烟待跑——50-open hooks 批挂账⑪）。** 结构来源**单主 [dsh]**（项目所有者拍板：「其他好多都是主要参考DSH的，这个要不要也主要参考DSH的……」）——协议语义逐条对齐 `dsh-hook-protocol` + `hooks-claude-code` 桥；[zcode] 仅行为层补盲；Claude Code 仅行为层对照——**不设来源标签、不引源码路径与内部 issue 号（D-047 硬红线）**。
+> **状态：v1.2 已落码（2026-12-17 起草；A/B 双路独立盲审收口——A 路 P1×3/P2×8/P3×9 + B 路 P1×6/P2×7/P3×7，现状打假三处以码为准修正；所有者拍板单主 dsh + 全流程授权落码；门禁全绿。真浏览器活体 + mock 包跨读者冒烟已跑：hooks.e2e.ts 覆盖七事件详情明示 + SessionStart 注入 + 首回合 UPS 注入/拦截 + PreToolUse 拦截 + PostToolUse 改写 + Stop 续跑（50-open ⑪ 已销）；其后首回合活体复查抓出 UserPromptSubmit 进站步判据缺陷并修正——见 D-103、§4.3 `step === 1`。** 结构来源**单主 [dsh]**（项目所有者拍板：「其他好多都是主要参考DSH的，这个要不要也主要参考DSH的……」）——协议语义逐条对齐 `dsh-hook-protocol` + `hooks-claude-code` 桥；[zcode] 仅行为层补盲；Claude Code 仅行为层对照——**不设来源标签、不引源码路径与内部 issue 号（D-047 硬红线）**。
 > 关联决策：D-018（官方插件 +4 读者）、D-019（生态兼容：聚合 hooks.json 写法兼认）、D-027（缝名统一：`tools/pre-execute` / `tools/post-execute` / `approval/request` / `loop/pre-step` / `loop/turn-stopping`）、D-030（插件安全基线：hooks 要明示）、D-047（生态变量认读）、D-066（先看后做）。
 > 取证底账：dsh `hook-protocol` src 九文件全部逐行亲读（本文档引用其中七个语义件：types / runner / codec / matcher / merge / events / detached；另有 errors / index 两件）+ 两桥接 + zcode 全系统独立精读；承重结论经 A/B 两路盲审 60+ 处 file:line 交叉抽验。
 
@@ -121,7 +121,7 @@ absent / `''` / `'*'` = 全匹配；纯 `[A-Za-z0-9_|]+` = 竖线枚举精确匹
 
 ### 4.3 UserPromptSubmit → `loop/pre-step` + reject 通道
 
-`PreStepValue` 加可选字段 `reject?: { reason?: string }`（协议加法、向后兼容）：折叠 `deny` → 置 `reject` **并短路下游**（不调 `next()`）；loop 在 waterfall 返回后检查——置位则**收口本回合、不进模型请求**，`turn/end.reason = "blocked"`（词表已有，protocol/loop.ts:15-24）。**触发与 prompt 提取规则（P1-3 / B-P2-1 拍板）**：dsh 的 pre-step 虽每步派发，但载荷 messages = `inbox.claim()` 新认领增量、空 claim 直接跳过（CC-i:229）——**dsh 实语义 = 每次进站才触发（与 CC 提交语义一致）**。本仓 `PreStepValue.messages` 是全量派生历史、无增量概念 → 定则：**触发条件 = 本步派生历史末条为进站 user 行（即回合进站步）；`prompt` = 该行文本；末条非 user 行（工具轮后续步）→ 本事件跳过、钩子不触发、additionalContext 不注入**（无去重需求——进站步每回合至多一次）。判定口径已销（§13.9）：ModelMessage 四 role（system / user / assistant / tool，protocol/services.ts:24-35）——**末条 `role === "user"` 即进站行**，tool 结果是独立 role 天然区分。reject 收口定形（§13.5）：`turn/end{reason:"blocked"}` + P8 事件成对由 loop 既有收口路径保证；用户可见反馈随码定（投影行）。
+`PreStepValue` 加可选字段 `reject?: { reason?: string }`（协议加法、向后兼容）：折叠 `deny` → 置 `reject` **并短路下游**（不调 `next()`）；loop 在 waterfall 返回后检查——置位则**收口本回合、不进模型请求**，`turn/end.reason = "blocked"`（词表已有，protocol/loop.ts:15-24）。**触发与 prompt 提取规则（P1-3 / B-P2-1 拍板）**：dsh 的 pre-step 虽每步派发，但载荷 messages = `inbox.claim()` 新认领增量、空 claim 直接跳过（CC-i:229）——**dsh 实语义 = 每次进站才触发（与 CC 提交语义一致）**。本仓 `PreStepValue.messages` 是全量派生历史、无增量概念 → 定则（**2026-12-17 首回合活体修正**）：**触发条件 = 本步是回合进站步（`PreStepValue.step === 1`）；`prompt` = 派生历史中最后一条 `role === "user"` 行的文本；`step > 1`（工具轮 / 插话 / veto 续跑）→ 本事件跳过、钩子不触发、additionalContext 不注入**（无去重需求——进站步每回合至多一次）。**不能以「末条 role === user」判进站**：`turn/start` 时 todo（Planning discipline）/ goal（Goal discipline）的 `system/message` 追加在用户行之后——首回合实测派生历史末条是 system，漏触发；而后续步的 todo 提醒 / 插话 / veto 行又可能是末条 user（误触发）。`step` 是逐回合步号（turn.ts:124-137「let step = 0; step += 1」），首步恒为 1。reject 收口定形（§13.5）：`turn/end{reason:"blocked"}` + P8 事件成对由 loop 既有收口路径保证；用户可见反馈随码定（投影行）。
 
 ### 4.4 PostToolUse → `tools/post-execute`
 
@@ -171,7 +171,7 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 
 1. **SessionStart 缝新立**：dsh 有现成 `agent/created` 缝，我们要新立 `session/created`——语义同构（detached emit + source matcher + 注入 + 不落账），缝名/载荷按本仓词表。
 2. **配置形状与失败语义**：扁平单钩子文件（plugins.md 定稿）+ 聚合兼容 vs dsh 聚合 matcher 组——坏 matcher 拒**单文件**（dsh 拒整配置零注册）；**plugins.md:106「坏了怎么办 = 跳过该钩子」随批改写为「拒整文件 + 告警」**（§10.2）。
-3. **UserPromptSubmit 时机与 prompt 来源**：触发面收敛为「回合进站步」（末条进站 user 行）——与 dsh claim 空跳过的实语义、CC 每次提交语义两面对齐；本仓无 claimed 增量 → 末条 user 行提取规则（§4.3）；reject 通道 = `PreStepValue` 值域加字段（dsh 为 PreStepDecision kind 判别式）。
+3. **UserPromptSubmit 时机与 prompt 来源**：触发面收敛为「回合进站步」（`step === 1`；prompt = 回溯最后一条 user 行——2026-12-17 首回合活体修正）——与 dsh claim 空跳过的实语义、CC 每次提交语义两面对齐；本仓无 claimed 增量 → step 判进站（§4.3）；reject 通道 = `PreStepValue` 值域加字段（dsh 为 PreStepDecision kind 判别式）。
 4. **单点串行** vs CC 全并行——CC 并行 + 最严折叠使顺序无关；我们串行使 `hook/invoked`/`result` 对在账本中相邻（dsh README 同理由）。
 5. **exit 2 × JSON**：CC 让 JSON 胜；我们跟 dsh/[zcode] exit 2 一律 block。
 6. **PermissionRequest / PostToolUseFailure 不接**：dsh CC 桥未接；D-027 两缝保留，生态名后续批按需接（重开条件 = 审批自动化 / 失败分支钩子真需求）。
@@ -213,7 +213,7 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 8. 落账：invoked/result 成对、decision 缺省推导、stderr 500 封顶、回合外不落、`turn` 来源（增补载荷）、matcher 缺省省略（测试）。
 9. detached：dispose 杀进程 + 排空续体（测试）。
 10. 读者件停用 = 七缝监听全撤，**注册模式对位**（waterfall 三缝 `onWaterfall`、turn-stopping `onBail`、emit 三缝 `on`——错位即测红）（测试）。
-11. mock 包冒烟（M6 判据闭环）：mock 插件包带 hooks 槽 → 装配 → PluginState hooks 摘要 → **详情明示区可见 event+命令** → PreToolUse 拦截 / SessionStart 注入 / Stop 续跑全链（测试 + **真浏览器活体**）。
+11. mock 包冒烟（M6 判据闭环）：mock 插件包带 hooks 槽 → 装配 → PluginState hooks 摘要 → **详情明示区可见 event+命令** → PreToolUse 拦截 / SessionStart 注入 / Stop 续跑全链（测试 + **真浏览器活体**）。✅ 2026-12-17 `test-support/browser-e2e/src/hooks.e2e.ts` 全链全绿（7 事件详情明示 + SessionStart 注入 + 首回合 UPS 注入/拦截 + PreToolUse 拦截 + PostToolUse 改写 + Stop 续跑；mock 请求 messages 与会话账本双断言）。
 
 ## §12 批次
 
@@ -229,7 +229,7 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 6. ✅ 已销：SessionStart 注入对齐 skills keyed 块先例（system/message，interfaces.md:987）；UserPromptSubmit context = 进站步追加消息——两处随码按注入通路定形。
 7. ✅ 已销：`ShellService.run(spec, gate)`（plugins/shell/src/index.ts:31）——无 resolve/execute 分段、无 stdin、无 argv、env 恒并父环境（index.ts:47-51）→ 三通道随批增补（`stdin`/`envMode`/`argv`，interfaces fs/shell 段已定稿）；超时钳制上限 600_000ms 与 dsh 默认正合。
 8. ✅ 已销：`ToolContext` 增可选 `turn`（loop 构造 ctx 注入——callId「管线按调用逐个注入」同款先例，protocol/tools.ts:37-39）；pipeline 从 ctx 填 `GateVerdict`/`PostExecuteValue` 的 turn/signal；turn-stopping 载荷由 turn.ts 作用域填。
-9. ✅ 已销：ModelMessage 四 role（system / user / assistant / tool，protocol/services.ts:24-35）——末条 `role === "user"` 即进站行，tool 结果独立 role 天然区分。
+9. ❌ 已推翻（2026-12-17 首回合活体）：原定「末条 `role === "user"` 即进站行」（ModelMessage 四 role：system / user / assistant / tool，protocol/services.ts:24-35）——实际 turn/start 的 todo / goal system 块追加在 user 行之后，首回合末条是 system → UserPromptSubmit 漏触发；后续步的末条也可能是 user。改判：**进站步 = `PreStepValue.step === 1`，prompt 回溯最后一条 user 行**（§4.3）。
 10. ✅ 已销：`session.directory` + 固定文件名 `session.v1.jsonl`（plugins/session/src/store.ts:22；SessionService.directory 契约 services.ts:48-49）。
 11. ✅ 已销：credentials.json 从不进 env（config.test.ts:76「不读 env，D-030」、app.ts:1447「无 env 兜底」、mcp-expand 凭据宿主内存传递）——D-030 字面不破；用户自带 env 敏感变量由清洗面挡（§3.2）。
 12. ✅ 已销：PluginState 现有形状（discovery.ts:360-379）增 `hooks?: HookSlotInfo[]` 摘要（event/matcher/type/command/statusMessage/诊断）；馈送 = `PrepareResult.hooks`（mcpServers 同款，discovery.ts:386-387）；REST `/api/plugins` 原样带出；web-ui 渲染位置 = 插件详情 mcp 区旁（随批）。

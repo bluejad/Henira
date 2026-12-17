@@ -1974,7 +1974,7 @@ interface HookConfig {
 
 - **七缝接线（缝型 × 注册 API 严格对位——kernel 按模式过滤，错位永不调用且无报错，kernel/src/events.ts:38,58-63）**：
   - PreToolUse → `tools/pre-execute`（`onWaterfall`）：折叠 deny→`GateVerdict{deny}` **不调 next()**（下游不见被拦调用；装配序 breaker → hooks——breaker 先观测、钩子拦截的调用已计入熔断观测）；ask→`{ask}` 同短路（pipeline `floor:"ask"` 抬审批下限；**full 回合内 ask 不拦、deny 照拦**，approval service.ts:181,:201-202）；none→`next()` 透传。
-  - UserPromptSubmit → `loop/pre-step`（`onWaterfall`）：触发 = 本步派生历史末条为进站 user 行（prompt = 该行文本；工具轮后续步跳过）；deny→`PreStepValue.reject` 置位 + 短路（零模型请求收口 `turn/end{blocked}`）；context 注入进站步。
+  - UserPromptSubmit → `loop/pre-step`（`onWaterfall`）：触发 = 回合进站步（`PreStepValue.step === 1`）；prompt = 回溯最后一条 `role === "user"` 行的文本（跳过其后的 system 块；工具轮 / 插话 / veto 续跑等 `step > 1` 跳过）；deny→`PreStepValue.reject` 置位 + 短路（零模型请求收口 `turn/end{blocked}`）；context 注入进站步。
   - PostToolUse → `tools/post-execute`（`onWaterfall`）：deny→`outcome` 替换为错误结果（`reason ?? "blocked by PostToolUse hook"`）+ 短路；context 并入结果。
   - Stop → `loop/turn-stopping`（`onBail`）：deny→`Veto{by:"plugin-hooks", reason, resume:{prompt}}`——与 breaker 同机同回合内联续跑（turn.ts:198-210）；熔断先否决时 Stop 钩子不执行。
   - SessionStart → `session/created`（**新缝**，`on`，detached）：载荷 `{ sessionId, source: "startup" | "resume" | "fork" }`；发射点 = server session-registry `#mount` 三路径（create→startup / 重挂→resume / fork→fork，session-registry.ts:891,:928,:1573,:1832）；additionalContext 注入会话开场；不落账。

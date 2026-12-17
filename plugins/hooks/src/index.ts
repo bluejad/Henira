@@ -222,13 +222,25 @@ export function hooksPlugin(options: HooksPluginOptions): ServiceDefinition {
 
       // ── UserPromptSubmit → loop/pre-step（waterfall；进站步判定 + reject）──
       cx.events.onWaterfall<PreStepValue>("loop/pre-step", async (value, next) => {
-        // 触发 = 本步派生历史末条为进站 user 行（回合进站步）；工具轮后续步跳过
-        const last = value.messages[value.messages.length - 1];
-        if (last === undefined || last.role !== "user") return next(value);
+        // 进站步 = step 1（hooks.md §4.3，2026-12-17 首回合活体修正）：不能以「末条 role ===
+        // user」判进站——turn/start 时 todo / goal 的 system/message 追加在用户行之后（首回合
+        // 实测末条是 system → 漏触发），而工具轮后续步的 todo 提醒 / 插话 / veto 行又可能是
+        // 末条 user（→ 误触发）。step 是逐回合的步号（turn.ts：「step = 0; step += 1」）。
+        if (value.step !== 1) return next(value);
+        // prompt = 进站 user 行的文本：system 块可能挡在它之后，回溯找最后一条 user 行
+        let prompt: string | undefined;
+        for (let i = value.messages.length - 1; i >= 0; i -= 1) {
+          const message = value.messages[i];
+          if (message?.role === "user") {
+            prompt = message.content;
+            break;
+          }
+        }
+        if (prompt === undefined) return next(value);
         const merged = await runFor(
           "UserPromptSubmit",
           "",
-          { prompt: last.content },
+          { prompt },
           { turn: value.turn, signal: value.signal },
         );
         if (merged.decision === "deny") {

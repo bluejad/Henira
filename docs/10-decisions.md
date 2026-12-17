@@ -1482,3 +1482,12 @@
 - **理由**：单主消除四家搅动（结构分歧逐条消失）；七名与缝映射全部有 D-027 既有缝对位，唯一缺口 SessionStart 立缝补全结构；现状打假三处（tools 两缝已发射、hooks 详情区不存在、shell 无凭据擦洗）全部以码为准修正并落进批次工作项。
 - **非目标**：PermissionRequest / PostToolUseFailure 生态名、async / http / prompt / agent 钩子类型、信任审核流 / 内容级 digest 绑定、执行明细界面、续跑上限（hooks.md §9 十九条差异登记 + §10.5 十一条挂账）。
 - **备注**：落点 = hooks.md 全文、interfaces.md（protocol 段增补 + fs/shell 段三通道 + `## hooks` 小节）、plugins.md §4 hooks 行与执行语义段修订、session.md §2.2 词表 +23、40-roadmap M6 判据细化、50-open serial 复评销账 + 批 C hooks 详情更正 + 新挂账、INDEX.md 加行；判据 = hooks.md §11（1–11）。
+
+## D-103 钩子进站步改判 `step === 1`：首回合 UserPromptSubmit 漏触发（2026-12-17 活体补丁）
+
+- **状态**：已改 · 2026-12-17 · 真 key 活体首回合复查发现后即修；D-10X 第 4 条「末条派生历史为进站 user 行」的判据作废，以本节为准。
+- **发现**：全新会话首回合事件序 = `user/message`（prompt）→ `turn/start` → todo（Planning discipline）/ goal（Goal discipline）追加 `system/message` → `step/start` → `loop/pre-step`；派生历史末条是 system，`last.role === "user"` 早退 → 首回合 UserPromptSubmit 不执行（活体会话 20 对 hook/* 账里首个 UPS 在第二回合）。mock 全装配可复现：修前首回合 LlmRequest.messages 无 UPS 追加的 system 块，修后出现在末位。反向：step>1 的 todo 提醒 / 插话（steer）/ veto 行也可能是末条 user，旧判据会误触发。
+- **决定**：进站步 = `PreStepValue.step === 1`（turn.ts 逐回合自增：`let step = 0; step += 1`）；prompt = 从 `messages` 尾部回溯第一条（最后一条）`role === "user"` 行的 content（允许其后有 system 块）；`step !== 1` 或无 user 行 → 跳过；reject / additionalContext / 其余缝语义不变。`PreStepValue.step` 是既有协议字段，不改接口。
+- **理由**：step 是 loop 回合骨架既有步号，语义正好 = 「本回合第几步」；不用解析派生历史 role 序列，system 块与后续步 user 行噪声天然排除。首回合 + 第二回合以真实 mock 请求 messages 复核；真 key 会话的 request/header `systemPromptHash`（ca7a… = 基础 system 块 + additionalContext 的 sha256）证明修复前的 UPS context 确实进过模型请求。
+- **非目标**：不引入 claimed 增量语义 / claim 队列；UserPromptSubmit 不接 steer（保持「每回合至多一次」进站语义）；不改协议 / session / 其他读者件。
+- **备注**：落点 = hooks.md §4.3 / §9③ / §13.9、interfaces.md hooks 小节 UserPromptSubmit 行、plugins/hooks/src/index.ts 判据、hooks.test.ts「step 1 末条 system 仍触发 / step 2 末条 user 不触发」。

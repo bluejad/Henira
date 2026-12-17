@@ -14,6 +14,7 @@ hook-protocol + hooks-claude-code 桥（hooks.md §0 对照表）。
 ## 契约出处
 
 - 槽位与缝：interfaces.md `## hooks` 小节（定稿 2026-12-17）
+- UserPromptSubmit 触发 = 回合进站步（`PreStepValue.step === 1`），prompt 回溯最后一条 user 行（D-103，2026-12-17 首回合活体修正）
 - 事件词表：session.md §2.2（`hook/invoked` / `hook/result`，session 包校验器）
 - 装载：config-loader `readHooksSlots`（校验矩阵 + 聚合归一，hooks.md §2）
 

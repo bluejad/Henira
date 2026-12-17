@@ -235,6 +235,60 @@ describe("plugin-hooks 七缝接线（真实 spawn）", () => {
     expect(passed.messages).toHaveLength(3); // 原值透传
   });
 
+  it("UserPromptSubmit：进站步 = step 1（首回合末尾 system 块仍触发；step>1 末条 user 也不触发）", {
+    timeout: 20_000,
+  }, async () => {
+    const { ctx, appended } = await mount([
+      {
+        pluginId: "p1",
+        pluginRoot: "/plugins/p1/1.0",
+        hooks: [
+          {
+            event: "UserPromptSubmit",
+            type: "shell",
+            command: `node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{const p=JSON.parse(d).prompt;if(p==='hello')console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'UserPromptSubmit',additionalContext:'ups-ctx'}}))})"`,
+          },
+        ],
+      },
+    ]);
+    const base = {
+      turn: "t1",
+      tools: [],
+      model: { provider: "mock", model: "m" },
+      sessionId: "s-hooks",
+      context: {} as never,
+      budget: {} as never,
+      signal: new AbortController().signal,
+    };
+    // 首回合实测形状：todo / goal 的 system 块追加在 user 行之后（末条是 system，不是 user）
+    const firstTurn = await ctx.events.waterfall<PreStepValue>("loop/pre-step", {
+      ...base,
+      step: 1,
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "system", content: "planning block appended after the prompt" },
+      ],
+    });
+    expect(firstTurn.messages.at(-1)).toEqual({ role: "system", content: "ups-ctx" });
+    expect(appended.find((a) => a.type === "hook/invoked")?.data).toMatchObject({
+      point: "UserPromptSubmit",
+      turn: "t1",
+    });
+
+    const before = appended.length;
+    const later = await ctx.events.waterfall<PreStepValue>("loop/pre-step", {
+      ...base,
+      step: 2,
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "system", content: "planning block" },
+        { role: "user", content: "todo reminder or steer" },
+      ],
+    });
+    expect(later.messages).toHaveLength(3); // 不进站：不跑钩子、不注 context
+    expect(appended.length).toBe(before);
+  });
+
   it("Stop：exit 2 → bail Veto（resume.prompt 同 reason）；exit 0 → undefined", {
     timeout: 20_000,
   }, async () => {
