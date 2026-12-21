@@ -107,7 +107,7 @@
 
 **完成判据**：
 
-- [ ] 读者冒烟：mock 插件包带 skills / mcp / hooks / commands 四类槽位——新会话里技能目录注入且可激活、MCP 工具进注册表、钩子拦截与放行正确（**钩子角已收口（2026-12-17）：plugin-hooks 单元 + 真实 spawn 集成 + `hooks.e2e.ts` 真浏览器 mock 包冒烟全绿（hooks.md §11.11；首回合 UPS 判据修正 D-103）；skills / mcp / commands 三角待合并跑**）、命令进输入框且 `$ARGUMENTS` 替换正确；外部 `.agents/skills` 根只读生效（D-020）
+- [x] 读者冒烟：插件包带 skills / mcp / hooks / commands 四类槽位——新会话里技能目录注入且可激活、MCP 工具进注册表、钩子拦截与放行正确（**钩子角已收口（2026-12-17）：plugin-hooks 单元 + 真实 spawn 集成 + `hooks.e2e.ts` 真浏览器冒烟全绿（hooks.md §11.11；首回合 UPS 判据修正 D-103）；skills / mcp / commands 三角 2026-12-21 四读者合并冒烟全过——按用户令弃 mock 包改真包** four-readers 1.0.0（真 stdio MCP 服务 + 真钩子脚本 + 真命令），真 key GLM-5.3-flash 真浏览器四条全过，产物留存 `D:\henira-readers-1221\`）、命令进输入框且 `$ARGUMENTS` 替换正确（空参/实参双验）；外部 `.agents/skills` 根只读生效（D-020，外部根技能激活实证）
 - [ ] AI 创建插件：按《插件规范》创建一个内容包（槽位 / 界面 / 引擎模块），新会话生效；带 `engine/` 的包走确认卡流程、同 id 替换后失败可回落官方（D-048）；坏清单插件被跳过且告警可见
 - [ ] 25 个官方插件全部发布（D-099 裁剪后目标数），全部仅经公共注册路径装载（P8 终验）
 

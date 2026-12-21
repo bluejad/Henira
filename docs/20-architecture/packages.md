@@ -36,8 +36,9 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │                                              C1 薄客户端连本地 server，终端自身不起服务
 ├── plugins\                        ← 全部官方插件（与社区插件同权、同一条注册路径，
 │   │                                  任何包可被整包替换——位置即宣言，D-012③）；
-│   │                                  当前已落码 22 个（含 subagent / todo / goal），下列
-│   │                                  skills / hooks / commands 为计划件（M6）
+│   │                                  当前共 26 个，全部已落码（M6 读者 4：skills / mcp /
+│   │                                  hooks / commands 2026-12-17 落码收口；subagent-tools
+│   │                                  2026-12-05 服务化拆出，此前漏登记，2026-12-21 补账）
 │   ├── session\          @henira/plugin-session       事件溯源会话（官方默认实现）
 │   ├── llm\              @henira/plugin-llm           StreamEvent 实现 + AI SDK 适配器
 │   ├── tools\            @henira/plugin-tools         工具注册表 + 五段执行管线
@@ -58,6 +59,9 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │   ├── web-search-tavily\   @henira/plugin-web-search-tavily   Tavily 搜索 provider（✓ 同上）
 │   ├── compaction\       @henira/plugin-compaction    上下文压缩（✓ 已落码 2026-11-26：压力触发/同形摘要/四档降档/原子替换/无模型阶梯/熔断/手动入口；占 compaction 槽）
 │   ├── subagent\         @henira/plugin-subagent      子智能体派发与报告回灌（服务化随 M5）
+│   ├── subagent-tools\   @henira/plugin-subagent-tools 子智能体工具件（subagent 派发 / subagent_fork /
+│   │                                                 list_agents / wait_agent / send_message /
+│   │                                                 interrupt_agent 六工具，注入 subagents 服务）
 │   ├── todo\             @henira/plugin-todo          任务清单件（D-099）：模型自维护执行清单，
 │   │                                                 变更落会话账本 todo/* 事件（无独立文件）；
 │   │                                                 "一条主线"规则；todo_write 全量重写
