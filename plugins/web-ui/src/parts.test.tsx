@@ -5508,6 +5508,63 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     nativeConfirm.mockRestore();
   });
 
+  it("装配告警上屏（2026-12-21）：快照带 warnings 出告警区，缺省无区", async () => {
+    const base = fixtureCtx();
+    const warningLine = 'bad-pack-1221@1.0.0: name "wrong" 与目录名不一致——跳过该版本';
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "ok-pack",
+              version: "1.0.0",
+              name: "ok-pack",
+              forms: ["content"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+          warnings: [warningLine],
+        }),
+      },
+    };
+    const { container, unmount } = render(
+      <SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />,
+    );
+    await waitFor(() => expect(container.textContent).toContain("ok-pack"));
+    expect(container.textContent).toContain(zh["settings.plugins.warningsTitle"]);
+    expect(container.textContent).toContain(warningLine);
+    unmount();
+    // 旧服务器无 warnings 字段 → 不出告警区
+    const ctxLegacy: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "ok-pack",
+              version: "1.0.0",
+              name: "ok-pack",
+              forms: ["content"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+      },
+    };
+    const legacy = render(<SettingsModal ctx={ctxLegacy} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(legacy.container.textContent).toContain("ok-pack"));
+    expect(legacy.container.textContent).not.toContain(zh["settings.plugins.warningsTitle"]);
+  });
+
   it("版本切换下拉 + 数据区展示/删除（D-029）", async () => {
     const base = fixtureCtx();
     const calls: string[] = [];

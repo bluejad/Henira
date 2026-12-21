@@ -551,6 +551,7 @@ export const zh = {
   "settings.plugins.builtin": "内置",
   "settings.plugins.builtinSection": "内置插件",
   "settings.plugins.managedSection": "可管理插件",
+  "settings.plugins.warningsTitle": "装配告警",
   "settings.plugins.official": "官方",
   "settings.plugins.state.loaded": "已装载",
   "settings.plugins.state.disabled": "已停用",

@@ -309,8 +309,14 @@ export class SessionRegistry {
     prepared.mcpServers = prepared.mcpServers.filter((m) => m.pluginId !== pluginId);
   }
 
-  /** 管理面读面（GET /api/plugins）：最近一次装配前置的状态 + 指纹（前端轮询用） */
-  async pluginSnapshot(): Promise<{ plugins: PluginState[]; fingerprint: string }> {
+  /** 管理面读面（GET /api/plugins）：最近一次装配前置的状态 + 指纹（前端轮询用）+
+   *  装配告警（2026-12-21：坏包跳过/撞官方/装载失败此前只进 serve 日志——管理面看不见，
+   *  用户只会觉得「包没生效」；现在随快照上屏） */
+  async pluginSnapshot(): Promise<{
+    plugins: PluginState[];
+    fingerprint: string;
+    warnings: string[];
+  }> {
     // 每次现场发现（轮询语义：目录新增版本 / 开关变化即反映；引擎装载走模块缓存）
     const settings = await readSettings(this.#opts.globalDir);
     const prepared = await this.#prepare();
@@ -336,7 +342,7 @@ export class SessionRegistry {
       .update(JSON.stringify(plugins.map((p) => [p.id, p.version, p.state, p.enabled])))
       .digest("hex")
       .slice(0, 12);
-    return { plugins, fingerprint };
+    return { plugins, fingerprint, warnings: [...prepared.warnings] };
   }
 
   /** 确认卡放行（批 C，§4 安全规则）：写 confirmedVersion，新会话生效；只对 engine 件生效 */

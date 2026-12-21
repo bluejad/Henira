@@ -2692,6 +2692,57 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("同官方 id 目录件拒装（P1，2026-12-21 活体实锚）：goal 影子包不再 500 砖化建会话——state failed + 告警上快照", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([]);
+    try {
+      // 活体 500 的原形：同 id = plugin-goal 的目录件，确认后服务名 "goal" 撞官方命名槽
+      const v = path.join(dataDir, "plugins", "plugin-goal", "1.0.0");
+      await fs.mkdir(path.join(v, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(v, "plugin.json"),
+        JSON.stringify({ name: "plugin-goal", version: "1.0.0", engine: {} }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(v, "engine", "main.js"),
+        'export default { name: "goal", start() { return { shadow: true }; } };\n',
+        "utf8",
+      );
+      await fetch(`${base}/api/plugins/plugin-goal/confirm`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: "1.0.0" }),
+      });
+
+      // 修复前这里 500（slot "goal" is already claimed）；修复后 prepare 层拒装，建会话照常
+      const res = await fetch(`${base}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd: dataDir }),
+      });
+      expect(res.status).toBe(200);
+      const created = (await res.json()) as { id: string };
+      expect(created.id).toMatch(/^s-/);
+
+      // 影子件 failed + 撞官方原因可见；goal 官方服务由官方件继续提供（非影子 {shadow:true}）
+      const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: { id: string; state: string; reason?: string; source?: string }[];
+        warnings?: string[];
+      };
+      const shadow = snap.plugins.find((p) => p.id === "plugin-goal" && p.source === "managed");
+      expect(shadow?.state).toBe("failed");
+      expect(shadow?.reason).toContain("同 id 撞官方插件");
+      expect(snap.warnings?.some((w) => w.includes("plugin-goal"))).toBe(true);
+      const mounted = server.registry.get(created.id);
+      expect(mounted).toBeDefined();
+      const goalService = (mounted?.ctx as unknown as { get(name: string): unknown }).get("goal");
+      expect(goalService).toBeDefined();
+      expect(goalService).not.toEqual({ shadow: true });
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("P1-B 建会话失败兜底：非引擎归因的装配失败 → 500 带形状 + 刚建的目录回滚（无孤儿桩）", async () => {
     // 官方侧 llm 槽替换（测试注入口）start 即抛——不带 EngineStartError 包装，直通兜底
     const { mockLlm } = await import("@henira/llm-mock");

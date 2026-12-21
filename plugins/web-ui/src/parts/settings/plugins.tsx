@@ -228,6 +228,8 @@ function WebKeyForm(props: {
 function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const { ctx } = props;
   const [rows, setRows] = useState<PluginRow[] | null>(null);
+  // 装配告警（2026-12-21）：坏包跳过/撞官方/装载失败——此前只进 serve 日志，管理面看不见
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [webSources, setWebSources] = useState<WebSources | null>(null);
@@ -247,7 +249,10 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     const load = (): void => {
       void list()
         .then((snapshot) => {
-          if (device.alive) setRows(snapshot.plugins);
+          if (device.alive) {
+            setRows(snapshot.plugins);
+            setWarnings(snapshot.warnings ?? []);
+          }
         })
         .catch(() => {
           if (device.alive) setRows([]);
@@ -318,6 +323,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
         try {
           const snapshot = await listPlugins();
           setRows(snapshot.plugins);
+          setWarnings(snapshot.warnings ?? []);
         } catch {
           // 刷新失败保留旧列表（操作本身已由错误分支提示）
         }
@@ -637,6 +643,18 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
         ) : null}
       </header>
       {error !== null ? <div className="henira-form-error">{error}</div> : null}
+      {warnings.length > 0 ? (
+        <div className="henira-plugin-warnings" role="status">
+          <div className="henira-plugin-warnings-title">
+            {ctx.t("settings.plugins.warningsTitle")}
+          </div>
+          {warnings.map((line) => (
+            <div key={line} className="henira-plugin-warnings-line">
+              {line}
+            </div>
+          ))}
+        </div>
+      ) : null}
       {rows === null ? <div className="henira-field-hint">{ctx.t("dirs.loading")}</div> : null}
       {rows !== null && rows.length === 0 ? (
         <div className="henira-field-empty">{ctx.t("settings.plugins.empty")}</div>

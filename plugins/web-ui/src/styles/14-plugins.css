@@ -17,6 +17,24 @@
   display: flex;
   flex-direction: column;
 }
+/* 装配告警（2026-12-21）：坏包跳过/撞官方/装载失败上屏——serve 日志之外唯一可见处 */
+.henira-plugin-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--henira-space-2) var(--henira-space-3);
+  border: 1px solid var(--henira-border);
+  border-radius: 8px;
+}
+.henira-plugin-warnings-title {
+  color: var(--henira-text-muted);
+  font-size: var(--henira-fs-sm);
+}
+.henira-plugin-warnings-line {
+  color: var(--henira-text-subtlest);
+  font-size: var(--henira-fs-sm);
+  overflow-wrap: anywhere;
+}
 .henira-plugin-section-head {
   display: flex;
   align-items: center;

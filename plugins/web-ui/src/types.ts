@@ -279,6 +279,8 @@ export interface HeniraClientLike {
       warnings: string[];
     }>;
     fingerprint: string;
+    /** 装配告警（2026-12-21：坏包跳过/撞官方/装载失败上屏；旧服务器缺省 = 无告警区） */
+    warnings?: string[];
   }>;
   /** 确认卡放行（可选——engine 件首次生效/版本升级） */
   confirmPlugin?(id: string, version: string): Promise<void>;
