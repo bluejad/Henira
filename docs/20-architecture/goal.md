@@ -2,7 +2,7 @@
 
 > 依据原则 **P1（事件溯源）**、**P6（loop 状态机）**、**P8（一切皆插件）**、**P9（红线）**。
 > 定位：`plugin-goal` 是**官方外圈插件**（进出厂清单；可停用；停用后带 `goal/*` 事件的账本照常打开——事件由 session 包注册为基础事件，`ignorable: true`，I-11 同款；停用即无自动续跑，目标停留在当前态）。
-> 状态：**已批准 · 工作稿 v1.4**（2026-12-13 起草，同日项目所有者授权助手代批——自审通过零修改；参数 256 / 3 / 24 标注活体定标）。**v1.1（2026-12-14，落码前取证修订）**：dsh goal 包四件源码逐行核读——§1 对照表补全、§5 blocked 判定改 dsh 同款、§6 六增量事件改 `goal/change` 单事件全量快照、§7 五工具改三工具。**v1.4（2026-12-14，独立评审修订）**：goal-reviewer 全量评审（C-1 竞态 + I×6 + M×10）后回写——§3/§7 steer 计入人类回合（代码行为正确、文档矩阵失真）、§4 在飞守卫 + 驱动重入闸已落码、§7 对账键口径改 goalId/round、§9 补差异 12、§10 补评审新增测试判据、§11 补挂账两条。名单与形状边界由 **D-099** 定死；本文把生命周期与机制落细，实施缺口回写本页。**v1.9（2026-12-14，评审批挂账批 M-8/M-9/M-10）**：M-8 loop 冲刷时 goal 槽缺席丢弃残留 goal-round；M-9 损坏态经 `SessionState.goal` 占位可见 + `goal/reset` 清除重建恢复缝；M-10 GoalDock 行为锁核对（既有用例）。**v2.0（2026-12-15，用户拍板 goal UI 缺口批）**：GoalDock 编辑态加「轮次预算」输入（maxRounds 上调入口）；UI 目标动作回执改 `GoalActionResult`（失败带 `code` + `error`，面板内联展示）。**v2.1（2026-12-15，用户拍板暂停即止轮）**：宿主 `pause` 当场中止在跑回合（dsh `agent.cancel({kind:"user"},{keepInbox:true})` 对齐）；模型自己在回合内 pause 不中止；队列条目 park 等下一次唤醒（不置 `queuePaused` 冻结）。**v2.1 评审修复（2026-12-15，收尾独立评审）**：`blockedReason` 改按 phase 配套（blocked 中 edit 合法且 fold 强制保留同一原因——此前真账本上预算耗尽后无法 edit/resume）；`pause` 的 sweep/cancel 移出 serialize 链（否则与在跑 update_goal 工具循环等待），并发 resume 有栅栏与补唤醒。
+> 状态：**已批准 · 工作稿 v1.4**（2026-12-13 起草，同日项目所有者授权助手代批——自审通过零修改；参数 256 / 3 / 24 标注活体定标）。**v2.2（2026-12-21，§5 活体定标收官）**：双参数真 goal 定标完成、缺省保留——① `maxRounds` 预算熔断：2 轮心跳目标（目标按设计永不结束、模型依规不报阻）烧满 2/2 后引擎自动 `blocked{round-limit}`，dock 目标详情原文「Goal reached its configured limit of 2 rounds.」；② `blockedThreshold=3`：100 行目标 3 轮预算，诚实模型恰在第 3 轮（roundsStarted 3/3）被放行报阻、dock「已阻塞」+ 自述原因。轮次计数两场逐轮精确（3/3、2/2，无跳轮无重复轮）。**v1.1（2026-12-14，落码前取证修订）**：dsh goal 包四件源码逐行核读——§1 对照表补全、§5 blocked 判定改 dsh 同款、§6 六增量事件改 `goal/change` 单事件全量快照、§7 五工具改三工具。**v1.4（2026-12-14，独立评审修订）**：goal-reviewer 全量评审（C-1 竞态 + I×6 + M×10）后回写——§3/§7 steer 计入人类回合（代码行为正确、文档矩阵失真）、§4 在飞守卫 + 驱动重入闸已落码、§7 对账键口径改 goalId/round、§9 补差异 12、§10 补评审新增测试判据、§11 补挂账两条。名单与形状边界由 **D-099** 定死；本文把生命周期与机制落细，实施缺口回写本页。**v1.9（2026-12-14，评审批挂账批 M-8/M-9/M-10）**：M-8 loop 冲刷时 goal 槽缺席丢弃残留 goal-round；M-9 损坏态经 `SessionState.goal` 占位可见 + `goal/reset` 清除重建恢复缝；M-10 GoalDock 行为锁核对（既有用例）。**v2.0（2026-12-15，用户拍板 goal UI 缺口批）**：GoalDock 编辑态加「轮次预算」输入（maxRounds 上调入口）；UI 目标动作回执改 `GoalActionResult`（失败带 `code` + `error`，面板内联展示）。**v2.1（2026-12-15，用户拍板暂停即止轮）**：宿主 `pause` 当场中止在跑回合（dsh `agent.cancel({kind:"user"},{keepInbox:true})` 对齐）；模型自己在回合内 pause 不中止；队列条目 park 等下一次唤醒（不置 `queuePaused` 冻结）。**v2.1 评审修复（2026-12-15，收尾独立评审）**：`blockedReason` 改按 phase 配套（blocked 中 edit 合法且 fold 强制保留同一原因——此前真账本上预算耗尽后无法 edit/resume）；`pause` 的 sweep/cancel 移出 serialize 链（否则与在跑 update_goal 工具循环等待），并发 resume 有栅栏与补唤醒。
 >
 > 事实来源：**dsh goal 包源码（唯一结构参照，file:line 见 §1）** + Claude Code headless goal 行为层 + 本仓 D-099 讨论结论。**OpenCode / ZCode 无此物**（如实记录，D-066）。
 
@@ -80,12 +80,12 @@ armed × 本仓 `turn/end.reason` 七值映射（dsh 只有三值 reason，此�
 
 ## 5. 预算与熔断
 
-| 参数                                 | 缺省                                                                      | 出处                              |
-| ------------------------------------ | ------------------------------------------------------------------------- | --------------------------------- |
-| `maxRounds`（单目标轮次预算）        | 256（dsh 同值起步，活体定标后回写）                                       | [dsh] `goal/src/index.ts:241,252` |
-| `blockedThreshold`（连续无进展轮数） | 3（dsh 同值）                                                             | [dsh] `tool-goal/index.ts:39,127` |
-| 预算耗尽                             | 自动 `blocked{reason:"round-limit"}`，须人类 resume 且预算重置/上调后才续 | [dsh] `driver:182-188`            |
-| settings 覆盖                        | `plugins."plugin-goal".options.{maxRounds, blockedThreshold}`             | 本仓 settings 惯例                |
+| 参数                                 | 缺省                                                                                                                                                              | 出处                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `maxRounds`（单目标轮次预算）        | 256（dsh 同值；✅ 活体定标 2026-12-21 确认保留——2 轮心跳目标模型不报阻，烧满 2/2 引擎自动 `blocked`「Goal reached its configured limit of 2 rounds」，dock 即位） | [dsh] `goal/src/index.ts:241,252` |
+| `blockedThreshold`（连续无进展轮数） | 3（dsh 同值；✅ 活体定标 2026-12-21 确认保留——诚实模型恰在第 3 轮被放行报阻，roundsStarted 3/3 逐轮精确）                                                         | [dsh] `tool-goal/index.ts:39,127` |
+| 预算耗尽                             | 自动 `blocked{reason:"round-limit"}`，须人类 resume 且预算重置/上调后才续                                                                                         | [dsh] `driver:182-188`            |
+| settings 覆盖                        | `plugins."plugin-goal".options.{maxRounds, blockedThreshold}`                                                                                                     | 本仓 settings 惯例                |
 
 **blocked 判定（v1.1 修正——dsh 判定细节已见全文，照抄机制层）**：
 
