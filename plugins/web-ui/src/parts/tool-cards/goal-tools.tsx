@@ -1,22 +1,25 @@
 // goal 三工具卡（熔断定标批 2026-12-21）：create/get/update_goal 的 keyed 卡——一行摘要卡
-// （类别词 + 动作/预算）。此前零登记落通用兜底卡，裸名「Get Goal / Update Goal」出行
-// （用户实拍指认）；目标详情本体住 GoalDock/横幅，卡不重复铺 JSON。
+// （类别词 + 动作/预算）+ 可展开参数/结果体（首版丢了展开体被用户打回：失败行看不到
+// 模型发了什么、错在哪）。目标详情本体住 GoalDock/横幅，卡不重复铺 JSON。
 import { ToolRow } from "../row-chrome.js";
 import { TargetGlyph } from "../icons.js";
-import { type CardProps, failureTitle, toolFailure } from "./shell.js";
+import { type CardProps, failureTitle, parseInput, toolFailure, tryFormatJson } from "./shell.js";
 
-function parseInput(row: { input: string }): Record<string, unknown> | null {
-  try {
-    const v: unknown = JSON.parse(row.input);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
+function displayValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null) return "null";
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+    return String(value);
   }
+  return JSON.stringify(value, null, 2) ?? "";
 }
 
-/** update_goal 动作 → 摘要词；未知动作不出摘要（宁缺毋滥）。 */
+function isFlatObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.values(value).every((item) => item === null || typeof item !== "object");
+}
+
+/** update_goal 动作 → 摘要词；未知动作不出摘要（宁缺毋滥，展开体兜底全量参数）。 */
 function updateActionWord(input: Record<string, unknown> | null, ctx: CardProps["ctx"]) {
   const action = input?.action;
   if (typeof action !== "string") return undefined;
@@ -27,6 +30,7 @@ function updateActionWord(input: Record<string, unknown> | null, ctx: CardProps[
 function GoalToolCard({ row, ctx }: CardProps): React.ReactNode {
   const running = row.status === "running";
   const input = parseInput(row);
+  const failed = row.status === "error" || row.output?.isError === true;
   let kindLabel: string;
   let primary: string | undefined;
   if (row.name === "create_goal") {
@@ -47,10 +51,49 @@ function GoalToolCard({ row, ctx }: CardProps): React.ReactNode {
       kindLabel={kindLabel}
       primary={primary}
       busy={running}
+      canToggle={input !== null || row.output !== undefined}
       rowTitle={`${row.name} (${row.callId})`}
       status={toolFailure(row, ctx.t)}
       statusTitle={failureTitle(row)}
-    />
+    >
+      <div className="henira-tool-card">
+        {input !== null ? (
+          <section className="henira-tool-section">
+            <h4 className="henira-tool-label">{ctx.t("tool.params")}</h4>
+            {input !== null && isFlatObject(input) ? (
+              Object.keys(input).length > 0 ? (
+                <dl className="henira-param-list">
+                  {Object.entries(input).map(([key, value]) => (
+                    <div key={key} className="henira-param-row">
+                      <dt>{key}</dt>
+                      <dd>{displayValue(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="henira-tool-empty">{ctx.t("tool.noParams")}</p>
+              )
+            ) : (
+              <pre className="henira-tool-pre is-args">{JSON.stringify(input, null, 2)}</pre>
+            )}
+          </section>
+        ) : null}
+        <section className="henira-tool-section">
+          <h4 className="henira-tool-label">
+            {failed ? ctx.t("tool.error") : ctx.t("tool.result")}
+          </h4>
+          {row.output !== undefined && row.output.content !== "" ? (
+            <pre className={`henira-tool-pre${failed ? " is-error" : ""}`}>
+              {tryFormatJson(row.output.content) ?? row.output.content}
+            </pre>
+          ) : (
+            <p className="henira-tool-empty">
+              {running ? ctx.t("tool.waiting") : ctx.t("tool.noResult")}
+            </p>
+          )}
+        </section>
+      </div>
+    </ToolRow>
   );
 }
 
