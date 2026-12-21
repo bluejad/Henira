@@ -33,10 +33,18 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: "https://registry.npmjs.org"
 
       # trusted publishing 需要 npm CLI ≥ 11.5.1（Node 22 自带 10.x）
       - run: npm install -g npm@^11.17.0
+
+      # trusted publishing 关键：.npmrc 绝不能有 _authToken 行——setup-node 的 registry-url
+      # 会写一行空 token（NODE_AUTH_TOKEN 无 secret），空也算「有 token」，npm 直接跳过
+      # OIDC 换证 → 全量 404（changesets#2099；run 50736721055 签名成功但 PUT 仍 404 的根因）。
+      # 手写只留 registry 的 .npmrc，npm ≥11.5 在 Actions + id-token 下自动换证。
+      - name: Write .npmrc (OIDC trusted publishing, no authToken)
+        run: |
+          set -e
+          printf 'registry=https://registry.npmjs.org/\n' > ~/.npmrc
 
       - run: pnpm install --frozen-lockfile
 
