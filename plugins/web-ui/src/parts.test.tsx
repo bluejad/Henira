@@ -667,6 +667,12 @@ describe("SessionList", () => {
     const { container } = render(<SessionList {...ctx} />);
     await waitFor(() => {
       expect(container.querySelectorAll("button.henira-session-group").length).toBe(2);
+      // 种子落定信号：非活跃组（other）初值收起（index.tsx 初始折叠种子 effect）。
+      // CI flake 50774545077：点击早于种子刷新时 other 还是展开态，这一下反把它折上
+      // （种子前 collapsed=空集=全展开）——先等种子播完再点，不赛跑
+      expect(
+        container.querySelectorAll("button.henira-session-group")[1]?.getAttribute("aria-expanded"),
+      ).toBe("false");
     });
     // 非活跃组（other）初值收起——先展开才有 s-2 行
     fireEvent.click(
