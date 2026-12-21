@@ -109,7 +109,7 @@
 
 - [x] 读者冒烟：插件包带 skills / mcp / hooks / commands 四类槽位——新会话里技能目录注入且可激活、MCP 工具进注册表、钩子拦截与放行正确（**钩子角已收口（2026-12-17）：plugin-hooks 单元 + 真实 spawn 集成 + `hooks.e2e.ts` 真浏览器冒烟全绿（hooks.md §11.11；首回合 UPS 判据修正 D-103）；skills / mcp / commands 三角 2026-12-21 四读者合并冒烟全过——按用户令弃 mock 包改真包** four-readers 1.0.0（真 stdio MCP 服务 + 真钩子脚本 + 真命令），真 key GLM-5.3-flash 真浏览器四条全过，产物留存 `D:\henira-readers-1221\`）、命令进输入框且 `$ARGUMENTS` 替换正确（空参/实参双验）；外部 `.agents/skills` 根只读生效（D-020，外部根技能激活实证）
 - [ ] AI 创建插件：按《插件规范》创建一个内容包（槽位 / 界面 / 引擎模块），新会话生效；带 `engine/` 的包走确认卡流程、同 id 替换后失败可回落官方（D-048）；坏清单插件被跳过且告警可见
-- [ ] 25 个官方插件全部发布（D-099 裁剪后目标数），全部仅经公共注册路径装载（P8 终验）
+- [x] 26 个官方插件全部发布（台账对齐后口径，原 25 漏计 subagent-tools），全部仅经公共注册路径装载（P8 终验）——**✅ 2026-12-21 收口**：v0.2.0 全仓 33 包上架（release run 50744148505；7 新件经 staged 占位转正/手动首发 + 26 件 OIDC workflow 发布；发布链坑册 = pnpm11 回归降 pnpm10 发包 + .npmrc 空 authToken 令 OIDC 跳步 + trust 绑定 2 天未首发即过期须重绑）。P8 装配路径审计过（2026-12-21）：官方件经 #builtinDefinition enabled 闸 + D-049 装配层预检同规（session-registry.ts:513），与目录件同形状汇入 #startHarness→createHarness 同一 mount；反向证据 = 目录件失败回落官方（D-048）+ 撞内圈槽名拒装（§7.1）——官方件为被替换基线，无特权旁路
 
 ---
 
