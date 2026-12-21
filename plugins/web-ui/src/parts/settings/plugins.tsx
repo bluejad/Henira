@@ -694,11 +694,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                       </span>
                     </span>
                   </label>
-                ) : confirmTarget.usage !== undefined &&
-                  confirmTarget.usage.exists === false ? (
-                  <div className="henira-field-hint">
-                    {ctx.t("settings.plugins.removeNoData")}
-                  </div>
+                ) : confirmTarget.usage !== undefined && confirmTarget.usage.exists === false ? (
+                  <div className="henira-field-hint">{ctx.t("settings.plugins.removeNoData")}</div>
                 ) : null}
               </>
             ) : (
