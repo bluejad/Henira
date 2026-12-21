@@ -2296,11 +2296,15 @@ describe("重启续聊（懒挂载 attach）", () => {
         totalRows: number;
       };
       expect(snap.totalRows).toBe(4);
-      const list = (await (await fetch(`${second.url}/api/sessions`)).json()) as {
-        id: string;
-        busy: boolean;
-      }[];
-      expect(list.find((s) => s.id === id)?.busy).toBe(false);
+      // busy 翻 false 晚于末行落账（回合循环收尾在后）——等收敛，不紧贴断言
+      //（CI 慢机竞态：waitRows 行数到 ≠ busy 已翻，run 50716759840 误红）
+      await waitFor(async () => {
+        const list = (await (await fetch(`${second.url}/api/sessions`)).json()) as {
+          id: string;
+          busy: boolean;
+        }[];
+        return list.find((s) => s.id === id)?.busy === false ? true : undefined;
+      });
     } finally {
       await second.stop();
     }
