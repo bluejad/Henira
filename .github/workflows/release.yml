@@ -46,9 +46,15 @@ jobs:
         if: inputs.dry_run == 'true'
         run: pnpm changeset status
 
+      # pnpm v11 回归（pnpm#11566）：spawn 的 npm publish 不再走到 npm OIDC trusted
+      # publishing，全量 404——发包步降回 pnpm 10（lockfile 9.0 两代通用；发包不装依赖，
+      # 只用 CLI 起 changeset）。2026-12-21 v0.2.0 首轮真发全灭 404 的根因，run 50736247894。
       - name: Publish
         if: inputs.dry_run != 'true'
-        run: pnpm changeset publish
+        run: |
+          npm install -g pnpm@^10
+          pnpm --version
+          pnpm changeset publish
         env:
           NPM_CONFIG_PROVENANCE: "true"
 
