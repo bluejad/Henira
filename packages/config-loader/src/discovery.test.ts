@@ -245,6 +245,35 @@ export default { name: "needy", start() { return {}; } };
     expect(out.definitions).toHaveLength(0);
     await fs.rm(root, { recursive: true, force: true });
   });
+
+  it("同官方 id 拒装（P1，2026-12-21 goal 影子包 500 砖活体实锚）：engine 与纯内容形都 failed，不进定义不馈 hooks", async () => {
+    const root = await makeRoot();
+    // engine 形影子（活体 500 的形状：服务名撞外圈命名槽）
+    await writePlugin(
+      root,
+      "plugin-goal",
+      "1.0.0",
+      { name: "plugin-goal", engine: {} },
+      {
+        "engine/main.js": `export default { name: "goal", start() { return { shadow: true }; } };\n`,
+      },
+    );
+    // 纯内容形同 id（无声共存档——同样保留字拒装）
+    await writePlugin(root, "plugin-todo", "1.0.0", { name: "plugin-todo" });
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: { plugins: { "plugin-goal": { confirmedVersion: "1.0.0" } } },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("plugin-goal")?.state).toBe("failed");
+    expect(byId.get("plugin-goal")?.reason).toContain("同 id 撞官方插件");
+    expect(byId.get("plugin-todo")?.state).toBe("failed");
+    expect(out.definitions).toHaveLength(0);
+    expect(out.warnings.some((w) => w.includes("plugin-goal") && w.includes("撞官方"))).toBe(true);
+    await fs.rm(root, { recursive: true, force: true });
+  });
 });
 
 describe("mcp 槽扫描（D-064：校验 / 指纹确认门 / D-032 去重）", () => {

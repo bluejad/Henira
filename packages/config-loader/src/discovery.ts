@@ -9,6 +9,10 @@ import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { HOOK_EVENTS, type HookConfig, type HookFeed } from "@henira/protocol";
 import { createJiti } from "jiti";
+import { defaultPreset } from "./preset.js";
+
+/** 出厂清单 id（preset.ts defaultPreset）：目录件保留字——同 id 整件拒装（P1，见 preparePlugins） */
+const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
 
 /** 安全段：插件 id / 版本目录名 / 入口路径段（data-directory 实测口径，ASCII 起步） */
 const SAFE_SEG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -815,6 +819,18 @@ export async function preparePlugins(opts: {
     let slotsAllowed = enabled;
     if (!enabled) {
       state.state = "disabled";
+      states.push(state);
+      continue;
+    }
+    // 同官方 id 拒装（P1，2026-12-21 活体实锚）：目录件与出厂清单同 id 时，官方工厂已由
+    // preset 环节装配，影子引擎再挂载 = kernel use() 期同名槽冲突（外圈命名槽直接 500
+    // 砖化新会话——D-048 回落循环只救 start() 不救 use()；goal 影子包实锚）或无声共存
+    // （todo 等无名件）。整件 fail-closed（state failed + 告警，hooks/mcp 不馈送），官方
+    // 实现继续供货；mount 层 §7.1 内圈槽预检兜底不动。
+    if (OFFICIAL_PRESET_IDS.has(manifest.id)) {
+      state.state = "failed";
+      state.reason = "同 id 撞官方插件——拒装（官方实现继续供货；卸载该目录包或换 id）";
+      warnings.push(`${manifest.id}: ${state.reason}`);
       states.push(state);
       continue;
     }
