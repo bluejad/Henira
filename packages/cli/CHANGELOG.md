@@ -1,5 +1,16 @@
 # @henira/cli
 
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies [3c01099]
+- Updated dependencies
+  - @henira/protocol@0.2.0
+  - @henira/config-loader@0.2.0
+  - @henira/sdk@0.2.0
+  - @henira/server@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes

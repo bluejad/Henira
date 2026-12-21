@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-llm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "LLM 服务：AI SDK 适配、流空闲看门狗与统一错误",
   "license": "MIT",
   "author": "bluejade",

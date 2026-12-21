@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-ask-user",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ask_user 提问工具：模型执行中向用户要信息",
   "license": "MIT",
   "author": "bluejade",

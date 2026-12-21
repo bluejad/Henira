@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-web-search-tavily",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tavily 搜索 provider",
   "license": "MIT",
   "author": "bluejade",

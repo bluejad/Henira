@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-compaction",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "上下文压缩：压力触发、摘要替换与空完成重试",
   "license": "MIT",
   "author": "bluejade",

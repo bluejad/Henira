@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-todo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "任务清单：模型自维护执行清单——todo_write 全量重写落账本 todo/* 事件（D-099）",
   "license": "MIT",
   "author": "bluejade",

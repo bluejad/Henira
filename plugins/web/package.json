@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "web 服务件：抓取与搜索 provider 聚合",
   "license": "MIT",
   "author": "bluejade",

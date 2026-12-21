@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-goal",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "长时目标：自动续跑 / 终局判定 / 预算熔断——结构参照 dsh goal 包（D-099 / goal.md v1.1）",
   "license": "MIT",
   "author": "bluejade",

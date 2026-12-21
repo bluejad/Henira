@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-skills",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "技能读者件：agentskills.io 兼容 SKILL.md 五级来源发现 + 目录注入 + skill 工具按需加载 + 工种技能白名单（skills.md v1.2）",
   "license": "MIT",
   "author": "bluejade",

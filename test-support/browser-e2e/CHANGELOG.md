@@ -1,5 +1,16 @@
 # @henira/e2e-browser
 
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies [3c01099]
+- Updated dependencies
+  - @henira/protocol@0.2.0
+  - @henira/plugin-web-ui@0.2.0
+  - @henira/server@0.2.0
+  - @henira/llm-mock@0.2.0
+
 ## 0.1.0
 
 ### Patch Changes

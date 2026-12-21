@@ -1,0 +1,13 @@
+# @henira/plugin-hooks
+
+## 0.2.0
+
+### Minor Changes
+
+- v0.2.0：七个官方插件首次上架 npm——长时目标 goal（自动续跑/终局判定/预算熔断）、子智能体 subagent + subagent-tools、读者四件 skills / hooks / commands（mcp 已随 0.1.0 发布），连同任务清单 todo。fixed 全仓一号随组升版；一并带出 2026-12-18 复审修复批（hooks UPS/Stop 护栏、goal 轮收 chip 六修终款、引擎坏包不砖化等）与队列/权限/压缩各批已合流内容。
+
+### Patch Changes
+
+- Updated dependencies [3c01099]
+- Updated dependencies
+  - @henira/protocol@0.2.0

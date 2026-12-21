@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-hooks",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "钩子读者件：插件包 hooks/ 槽 → 七缝接线（生态事件 → 本仓缝，外部命令钩子）",
   "license": "MIT",
   "author": "bluejade",
