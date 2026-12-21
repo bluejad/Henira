@@ -16,7 +16,7 @@ import { memo, useState } from "react";
 import type { WebPart, WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
 import { CopyButton } from "../copy-button.js";
-import { CaretDownGlyph, CaretGlyph } from "../icons.js";
+import { CaretDownGlyph, TargetGlyph } from "../icons.js";
 import { Pill } from "../row-chrome.js";
 import { tokenSpans } from "../slash-tokens.js";
 import { SlotBoundary } from "../slot-boundary.js";
@@ -124,27 +124,24 @@ function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
   );
 }
 
-/** 目标自动续跑轮行（P3 复审 2026-12-18）：一行 chip（第 N 轮 · 自动续跑），点击展开
- *  引擎输入全文——不再把整段 <goal_round> XML 渲染成用户气泡（同提问痕迹行折叠先例）。 */
+/** 目标自动续跑轮行（P3 复审 2026-12-18；2026-12-20 用户逐字拍板五修终案）：工具行家族形——
+ *  摘要 = 靶心图标（TargetGlyph，goal 条同族 icons.tsx:270）+ fs-base 一行灰字 + 小箭头，
+ *  无竖线；展开 = 开工令原文，.henira-tool-card 结果卡皮（card-surface 暖灰）+
+ *  .henira-detail-body 240px 有界滚动，无说明句（冗余已删）。间距：上方 margin-top 12px
+ *  对齐派发行（.is-text + * 文本边界口径），下方经 `+ .henira-turn-history` 压回行距 4px
+ *  （不吃回合组块距 20px）。原文纯文本 pre-wrap 直排——不走 renderUserText（不染 /token）。 */
 function GoalRoundView({ row, ctx }: { row: GoalRoundRow; ctx: WebPartContext }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="henira-goal-round-row">
-      <button
-        type="button"
-        className="henira-goal-round-chip"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <Pill bg="var(--henira-info-bg)" color="var(--henira-info-text)">
-          {ctx.t("conversation.goalRound.chip").replace("{round}", String(row.round))}
-        </Pill>
-        <span className={`henira-goal-round-caret${open ? " is-open" : ""}`}>
-          <CaretGlyph size={14} />
-        </span>
-      </button>
-      {open ? <div className="henira-goal-round-body">{renderUserText(row.text)}</div> : null}
-    </div>
+    <details className="henira-goal-round-row">
+      <summary>
+        <TargetGlyph size={14} />
+        {ctx.t("conversation.goalRound.chip").replace("{round}", String(row.round))}
+        <CaretDownGlyph size={10} />
+      </summary>
+      <div className="henira-tool-card henira-goal-round-body">
+        <div className="henira-detail-body henira-goal-round-text">{row.text}</div>
+      </div>
+    </details>
   );
 }
 

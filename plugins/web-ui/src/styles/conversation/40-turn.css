@@ -80,42 +80,49 @@
   line-height: var(--henira-line-height);
 }
 
-/* 目标续跑轮 chip（P3 复审 2026-12-18）：一行收起、可展开——不再渲染成用户气泡 */
-.henira-goal-round-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--henira-space-1);
+/* 目标续跑轮行（P3 复审 2026-12-18；同日拍板 A 款二次修订）：工具行家族形——摘要 =
+   靶心图标 + 一行灰字 + 小箭头（无竖线）；展开体复用 .henira-tool-card 结果卡皮
+   （底色 = card-surface 暖灰，R228 家规：流内卡不拿纯白压暖底）+ .henira-detail-body
+   240px 有界滚动。间距只拉上方，且对齐派发行实测口径：子智能体派发行跟在文本/动作条
+   后拿文本边界 12px（.is-text + * 同值），goal 行同款 12px；下方保持 0 不加（用户逐字拍板）。
+   字色用真实档位：摘要 = muted（动作条同灰）——旧 text-dim 全仓无定义，已随本批清空 */
+.henira-app .henira-goal-round-row {
+  margin: var(--henira-space-3) 0 0;
 }
-.henira-app .henira-goal-round-chip {
+
+/* 字号归工具行档 fs-base（14px，与 .henira-row 同级）——此前误排 12px 通知行档（2026-12-20 用户打回） */
+.henira-app .henira-goal-round-row summary {
   display: inline-flex;
   align-items: center;
-  gap: var(--henira-space-1);
-  border: none;
-  background: none;
-  padding: 0;
+  gap: 6px;
   cursor: pointer;
-  color: inherit;
+  list-style: none;
+  font-size: var(--henira-fs-base);
+  color: var(--henira-text-muted);
 }
-.henira-goal-round-caret {
-  display: inline-flex;
-  color: var(--henira-text-subtle);
-  transition: transform 120ms ease;
+
+/* 去块距：goal 行与「已工作」之间不吃回合组块间距 20px，归行距 4px（2026-12-20 用户逐字拍板「去掉」） */
+.henira-app .henira-goal-round-row + .henira-turn-history {
+  margin-top: var(--henira-space-1);
 }
-.henira-goal-round-caret.is-open {
-  transform: rotate(180deg);
+
+.henira-app .henira-goal-round-row summary::-webkit-details-marker {
+  display: none;
 }
-.henira-goal-round-body {
-  max-width: min(85%, 576px);
-  border: 1px solid var(--henira-border);
-  border-radius: var(--henira-radius);
-  background: var(--henira-surface);
-  padding: var(--henira-space-3) var(--henira-space-4);
+
+.henira-app .henira-goal-round-row summary:hover {
+  color: var(--henira-text);
+}
+
+.henira-app .henira-goal-round-body {
+  margin: var(--henira-space-1) 0 0;
+}
+
+.henira-app .henira-goal-round-text {
   white-space: pre-wrap;
-  overflow-wrap: break-word;
-  line-height: var(--henira-line-height);
+  overflow-wrap: anywhere;
   font-size: var(--henira-fs-sm);
-  color: var(--henira-text-subtle);
+  color: var(--henira-text);
 }
 
 /* 助手行 / 错误行 */

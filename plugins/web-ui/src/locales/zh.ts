@@ -385,7 +385,7 @@ export const zh = {
   "goal.action.clear": "放弃目标",
   "goal.clear.confirm": "放弃当前目标？（账本留档，可再立新目标）",
   "conversation.source.goalRound": "自动续跑",
-  "conversation.goalRound.chip": "第 {round} 轮 · 自动续跑",
+  "conversation.goalRound.chip": "继续执行目标 · 第 {round} 轮",
   "compaction.trigger.auto": "自动压缩",
   "compaction.trigger.manual": "手动压缩",
   "compaction.state.running": "压缩中",

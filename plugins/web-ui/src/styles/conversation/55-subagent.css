@@ -42,7 +42,7 @@
 .henira-app .henira-subagent-kind {
   flex: none;
   font-size: var(--henira-fs-base);
-  color: var(--henira-text-subtlest, var(--henira-text-dim));
+  color: var(--henira-text-subtlest);
   white-space: nowrap;
 }
 
@@ -66,7 +66,7 @@
 }
 
 .henira-app .henira-subagent-state--off {
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
 }
 
 .henira-app .henira-subagent-name {
@@ -74,7 +74,7 @@
   font-family: var(--henira-mono, monospace);
   font-size: var(--henira-fs-base);
   font-weight: 500;
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   white-space: nowrap;
 }
 
@@ -103,12 +103,12 @@
 
 .henira-app .henira-subagent-status--off {
   background: var(--henira-bg-dim, transparent);
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
 }
 
 .henira-app .henira-subagent-stoppedby {
   font-size: var(--henira-fs-base);
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -131,7 +131,7 @@
   gap: 5px;
   flex: none;
   font-size: var(--henira-fs-base);
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -169,7 +169,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   cursor: pointer;
 }
 
@@ -190,7 +190,7 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   cursor: pointer;
 }
 
@@ -217,7 +217,7 @@
   cursor: pointer;
   list-style: none;
   font-size: 12px;
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
 }
 
 .henira-app .henira-notice-row summary::-webkit-details-marker {
@@ -278,7 +278,7 @@
 .henira-app .henira-subagent-older {
   align-self: center;
   font-size: 12px;
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   background: transparent;
   border: 1px solid var(--henira-border);
   border-radius: 999px;
@@ -316,7 +316,7 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 11px;
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   border-bottom: 1px solid var(--henira-border);
   padding-bottom: 6px;
   margin-bottom: 2px;
@@ -347,7 +347,7 @@
   border: none;
   background: none;
   font-size: var(--henira-fs-base);
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   cursor: pointer;
 }
 
@@ -367,7 +367,7 @@
 }
 
 .henira-app .henira-subagent-dispatch .henira-row-primary {
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
 }
 
 /* 展开体动作排：ghost 文字 pill（图标+词），hover 只提色；停止 hover 走危险色 */
@@ -385,7 +385,7 @@
   border: 1px solid var(--henira-border);
   border-radius: 999px;
   background: none;
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   font-size: var(--henira-fs-base);
   cursor: pointer;
 }
@@ -407,7 +407,7 @@
   border: none;
   background: none;
   font-size: var(--henira-fs-base);
-  color: var(--henira-text-dim);
+  color: var(--henira-text-muted);
   cursor: pointer;
 }
 
