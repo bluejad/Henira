@@ -9,6 +9,8 @@ import {
   PencilGlyph,
   PlugGlyph,
   QuestionGlyph,
+  RobotGlyph,
+  TargetGlyph,
   TerminalGlyph,
   WrenchGlyph,
 } from "./icons.js";
@@ -23,6 +25,20 @@ function toolGlyph(name: string, size = 16): React.ReactNode {
   if (name.startsWith("mcp__") || name === "mcp") return <PlugGlyph size={size} />;
   if (name === "ask_user") return <QuestionGlyph size={size} />;
   if (name === "todo_write") return <ListChecksGlyph size={size} />;
+  // goal 三件入表（行级图标批 2026-12-21）：卡自带靶心绕过本表，登记只为表完整——
+  // 「工具身份 → 图标」单一出处不留口子
+  if (name === "create_goal" || name === "get_goal" || name === "update_goal") {
+    return <TargetGlyph size={size} />;
+  }
+  // 子代理控制四件（此前落扳手兜底，用户指认缺口；机器人=子智能体身份，与入口胶囊同源）
+  if (
+    name === "wait_agent" ||
+    name === "list_agents" ||
+    name === "send_message" ||
+    name === "interrupt_agent"
+  ) {
+    return <RobotGlyph size={size} />;
+  }
   return <WrenchGlyph size={size} />;
 }
 

@@ -6286,6 +6286,9 @@ describe("生命感（E3）", () => {
     expect(screen.getAllByText(t("row.status.error")).length).toBe(1);
     expect(screen.queryByText("Get Goal")).toBeNull();
     expect(screen.queryByText("Update Goal")).toBeNull();
+    // 行首图标（行级图标批 2026-12-21）：组内三张卡各带靶心 svg——卡自带 icon 不因入组被砍
+    const groupBody = document.querySelector(".henira-work-group-body");
+    expect(groupBody?.querySelectorAll(".henira-row-icon svg").length).toBe(3);
 
     cleanup();
     // create_goal 带预算 → 摘要「轮次预算 N 轮」
@@ -6306,6 +6309,41 @@ describe("生命感（E3）", () => {
     render(<Conversation {...created2} />);
     fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
     expect(screen.getByText(t("tool.goal.budget").replace("{n}", "3"))).toBeDefined();
+  });
+
+  it("子代理控制四件行首图标（行级图标批 2026-12-21）：入 toolGlyph 分派表出机器人，不再扳手兜底", () => {
+    const controlRow = (callId: string, name: string, seq: number): Row =>
+      ({
+        kind: "tool",
+        rowId: `t:t-1:1:${callId}`,
+        rowSeq: seq,
+        turn: "t-1",
+        step: 1,
+        callId,
+        name,
+        status: "done",
+        input: JSON.stringify({}),
+        output: { content: "{}", isError: false, durationMs: 1 },
+      }) as Row;
+    const rows: Row[] = [
+      { kind: "user", rowId: "u:1", rowSeq: 1, turn: "t-1", text: "看看子智能体", source: "send" },
+      controlRow("l1", "list_agents", 2),
+      {
+        kind: "assistant",
+        rowId: "a:1",
+        rowSeq: 3,
+        turn: "t-1",
+        step: 1,
+        text: "没有在跑的",
+        streaming: false,
+      },
+    ];
+    const ctx = ctxWithState(rows, { busy: false });
+    render(<Conversation {...ctx} />);
+    fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
+    expect(screen.getByText(t("tool.subagent.listed"))).toBeDefined();
+    // 单件不成组（<2 散行）：行首图标直接可见——此前此行落扳手兜底
+    expect(document.querySelectorAll(".henira-row-icon svg").length).toBe(1);
   });
 
   it("修改组收起态显示文件名（R179）：多文件统计 + 文件名；展开回统计", () => {

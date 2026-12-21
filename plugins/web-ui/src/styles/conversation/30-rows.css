@@ -804,10 +804,10 @@
   margin-left: auto;
 }
 
-/* ── 组内收口（R179）：子行不再重复工具图标；思考块不再叠第二条导线（组导线唯一） ── */
-.henira-app .henira-work-group-body .henira-row-head .henira-row-icon {
-  display: none;
-}
+/* ── 组内收口（R179 立规；行级图标批 2026-12-21 修订）：子行恢复行首图标（用户指认
+      展开组内「已查看目标/已更新目标」光秃秃；重核 ZCode 组体渲染原始行 showIcon
+      默认 true——R179 藏图标是我们的偏离，非 ZCode 惯例），思考块仍不叠第二条导线
+      （组导线唯一，该半条保留） ── */
 .henira-app .henira-work-group-body .henira-reasoning .henira-reasoning-body {
   margin-left: 0;
   border-left: none;
