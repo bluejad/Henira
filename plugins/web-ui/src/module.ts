@@ -25,6 +25,7 @@ import {
   AskUserCard,
   EditCard,
   GlobCard,
+  GoalToolCard,
   GrepCard,
   McpCard,
   ReadCard,
@@ -98,6 +99,9 @@ export const defaultToolViews: Record<string, ToolCallView> = {
   "tool.call.view.web_fetch": WebFetchCard,
   "tool.call.view.mcp": McpCard,
   "tool.call.view.todo_write": TodoCard,
+  "tool.call.view.create_goal": GoalToolCard,
+  "tool.call.view.get_goal": GoalToolCard,
+  "tool.call.view.update_goal": GoalToolCard,
   // 子代理控制四工具词表化（interfaces #19）：此前落通用卡画原始参数/JSON，用户看不懂
   "tool.call.view.wait_agent": SubagentControlCard,
   "tool.call.view.list_agents": SubagentControlCard,

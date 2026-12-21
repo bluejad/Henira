@@ -3,7 +3,7 @@
 import type { AssistantRow, Row, ToolRow } from "@henira/protocol";
 import { useState } from "react";
 import type { WebPartContext } from "../../types.js";
-import { BrainGlyph, CaretGlyph } from "../icons.js";
+import { BrainGlyph, CaretGlyph, TargetGlyph } from "../icons.js";
 import { baseName } from "../tool-cards/shell.js";
 import { categoryGlyph } from "../tool-icons.js";
 import { ToolPreviewContext } from "../tool-preview.js";
@@ -38,6 +38,11 @@ function statsLabel(stats: WorkStats, ctx: WebPartContext, completed: boolean): 
       `${ctx.t(completed ? "tools.groupRun" : "tools.groupRunActive")} ${commands} ${ctx.t("tools.unitCommands")}`,
     );
   }
+  // goal 三工具单列账目段（熔断定标批 2026-12-21）：措辞两态同形「目标操作 N 次」——
+  // 用户逐字拍板；「已目标操作」不成话，不照抄已-前缀通例
+  if (stats.goalOps > 0) {
+    parts.push(`${ctx.t("tools.groupGoal")} ${stats.goalOps} ${ctx.t("tools.unitCalls")}`);
+  }
   if (stats.change > 0) {
     parts.push(
       `${ctx.t(completed ? "tools.groupChange" : "tools.groupChangeActive")} ${stats.change} ${ctx.t("tools.unitFiles")}`,
@@ -64,12 +69,13 @@ function activeItem(rows: readonly Row[]): ToolRow | AssistantRow | undefined {
   return undefined;
 }
 
-/** 代表图标：change > run > explore > web > reasoning（组收起时只露一个图标）。 */
+/** 代表图标：change > run > goal > explore > web > reasoning（组收起时只露一个图标）。 */
 function groupGlyph(rows: readonly Row[]): React.ReactNode {
   let hasExplore = false;
   let hasRun = false;
   let hasChange = false;
   let hasWeb = false;
+  let hasGoal = false;
   for (const row of rows) {
     if (row.kind !== "tool") continue;
     const name = row.name;
@@ -77,9 +83,12 @@ function groupGlyph(rows: readonly Row[]): React.ReactNode {
     else if (name === "bash" || name === "powershell") hasRun = true;
     else if (name === "read" || name === "glob" || name === "grep") hasExplore = true;
     else if (name === "web_search" || name === "web_fetch") hasWeb = true;
+    else if (name === "create_goal" || name === "get_goal" || name === "update_goal")
+      hasGoal = true;
   }
   if (hasChange) return categoryGlyph("change");
   if (hasRun) return categoryGlyph("run");
+  if (hasGoal) return <TargetGlyph size={16} />;
   if (hasExplore) return categoryGlyph("explore");
   if (hasWeb) return categoryGlyph("web");
   return <BrainGlyph size={16} />;

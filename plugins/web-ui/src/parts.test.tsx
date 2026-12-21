@@ -3706,7 +3706,9 @@ describe("行级挂载点（D-057）", () => {
       "sidebar.right.preview.*",
       "tool.call.view.ask_user",
       "tool.call.view.bash",
+      "tool.call.view.create_goal",
       "tool.call.view.edit",
+      "tool.call.view.get_goal",
       "tool.call.view.glob",
       "tool.call.view.grep",
       "tool.call.view.interrupt_agent",
@@ -3716,6 +3718,7 @@ describe("行级挂载点（D-057）", () => {
       "tool.call.view.read",
       "tool.call.view.send_message",
       "tool.call.view.todo_write",
+      "tool.call.view.update_goal",
       "tool.call.view.wait_agent",
       "tool.call.view.web_fetch",
       "tool.call.view.web_search",
@@ -6225,6 +6228,84 @@ describe("生命感（E3）", () => {
     fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
     const groupLabel = `${t("tools.groupWebSearch")} 1 ${t("tools.unitCalls")}，${t("tools.groupWebFetch")} 1 ${t("tools.unitPages")}`;
     expect(screen.getByRole("button", { name: groupLabel })).toBeDefined();
+  });
+
+  it("goal 三工具进过程组（熔断定标批 2026-12-21）：组头单列「目标操作 N 次」+ 中文卡出行", () => {
+    const goalTool = (
+      callId: string,
+      name: "create_goal" | "get_goal" | "update_goal",
+      seq: number,
+      status: "done" | "error",
+      input: Record<string, unknown>,
+    ): Row =>
+      ({
+        kind: "tool",
+        rowId: `t:t-1:1:${callId}`,
+        rowSeq: seq,
+        turn: "t-1",
+        step: 1,
+        callId,
+        name,
+        status,
+        input: JSON.stringify(input),
+        output: { content: "{}", isError: status === "error", durationMs: 2 },
+      }) as Row;
+    const rows: Row[] = [
+      { kind: "user", rowId: "u:1", rowSeq: 1, turn: "t-1", text: "推进目标", source: "send" },
+      goalTool("cg", "get_goal", 2, "done", {}),
+      goalTool("u1", "update_goal", 3, "error", {
+        goal_id: "g",
+        revision: 1,
+        action: "blocked",
+      }),
+      goalTool("u2", "update_goal", 4, "done", {
+        goal_id: "g",
+        revision: 2,
+        action: "blocked",
+      }),
+      {
+        kind: "assistant",
+        rowId: "a:1",
+        rowSeq: 5,
+        turn: "t-1",
+        step: 1,
+        text: "已阻塞",
+        streaming: false,
+      },
+    ];
+    const ctx = ctxWithState(rows, { busy: false });
+    render(<Conversation {...ctx} />);
+    fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
+    const groupLabel = `${t("tools.groupGoal")} 3 ${t("tools.unitCalls")}`;
+    expect(screen.getByRole("button", { name: groupLabel })).toBeDefined();
+    // 展开组：三张中文卡出行（类别词 + 动作摘要 + 失败徽章），裸英文名消失
+    fireEvent.click(screen.getByRole("button", { name: groupLabel }));
+    expect(screen.getByText(t("tool.kind.goalViewed"))).toBeDefined();
+    expect(screen.getAllByText(t("tool.kind.goalUpdated")).length).toBe(2);
+    expect(screen.getAllByText(t("tool.goal.action.blocked")).length).toBe(2);
+    expect(screen.getAllByText(t("row.status.error")).length).toBe(1);
+    expect(screen.queryByText("Get Goal")).toBeNull();
+    expect(screen.queryByText("Update Goal")).toBeNull();
+
+    cleanup();
+    // create_goal 带预算 → 摘要「轮次预算 N 轮」
+    const created: Row[] = [
+      { kind: "user", rowId: "u:1", rowSeq: 1, turn: "t-1", text: "立目标", source: "send" },
+      goalTool("cg", "create_goal", 2, "done", { objective: "x", max_goal_rounds: 3 }),
+      {
+        kind: "assistant",
+        rowId: "a:1",
+        rowSeq: 3,
+        turn: "t-1",
+        step: 1,
+        text: "建好了",
+        streaming: false,
+      },
+    ];
+    const created2 = ctxWithState(created, { busy: false });
+    render(<Conversation {...created2} />);
+    fireEvent.click(screen.getByRole("button", { name: /已处理|已工作/ }));
+    expect(screen.getByText(t("tool.goal.budget").replace("{n}", "3"))).toBeDefined();
   });
 
   it("修改组收起态显示文件名（R179）：多文件统计 + 文件名；展开回统计", () => {

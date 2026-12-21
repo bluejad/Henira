@@ -3,7 +3,7 @@
 // 纯函数、无 React；折叠裁决放 turn.tsx（需要运行态/手动开合）。
 import type { AssistantRow, Row, SubagentRow, ToolRow } from "@henira/protocol";
 
-export type WorkCategory = "explore" | "run" | "change" | "session" | "web";
+export type WorkCategory = "explore" | "run" | "change" | "session" | "web" | "goal";
 
 export interface WorkStats {
   explore: number;
@@ -13,6 +13,8 @@ export interface WorkStats {
   webSearches: number;
   /** web 抓取页数（web_fetch） */
   webFetches: number;
+  /** goal 工具调用次数（create/get/update_goal；熔断定标批 2026-12-21 起入组计数，组头单列「目标操作 N 次」） */
+  goalOps: number;
   /** 修改了但路径未知（计数行显示「修改 N 次（路径未知）」） */
   unresolved: number;
   /** 会话类工具（当前官方工具集无；保留计数以兼容未来件） */
@@ -69,6 +71,9 @@ export function categoryOf(name: string): WorkCategory | null {
   if (name === "edit" || name === "write") return "change";
   // R221：网页搜索/抓取单列一类——此前返回 null 会打断相邻组、也进不了统计（ZCode 汇总组 / dsh 网页阶段组同形）
   if (name === "web_search" || name === "web_fetch") return "web";
+  // goal 三工具单列一类（熔断定标批 2026-12-21）：此前未登记 → null 边界散行，
+  // 目标轮收尾一串裸 Update Goal 出不了组（用户实拍指认）
+  if (name === "create_goal" || name === "get_goal" || name === "update_goal") return "goal";
   return null;
 }
 
@@ -79,6 +84,7 @@ function emptyStats(): WorkStats {
     change: 0,
     webSearches: 0,
     webFetches: 0,
+    goalOps: 0,
     unresolved: 0,
     session: 0,
     files: [],
@@ -151,6 +157,8 @@ export function buildProcessItems(rows: readonly Row[]): TurnItem[] {
         } else if (category === "web") {
           if (row.name === "web_search") stats.webSearches += 1;
           else stats.webFetches += 1;
+        } else if (category === "goal") {
+          stats.goalOps += 1;
         } else if (category !== null) {
           stats[category] += 1;
         }

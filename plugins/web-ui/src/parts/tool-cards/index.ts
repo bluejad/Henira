@@ -9,6 +9,7 @@ export {
   EditCard,
 } from "./diff.js";
 export { ToolView } from "./fallback.js";
+export { GoalToolCard } from "./goal-tools.js";
 export { McpCard } from "./mcp.js";
 export { ReadCard } from "./read.js";
 export { GlobCard, GrepCard } from "./search.js";
