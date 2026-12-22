@@ -117,7 +117,7 @@
 
 **完成判据**：
 
-- [ ] **包格式**：package.json 为唯一清单（name/version/description 兼任 id/版本/描述且 name 必须等于目录 id；`"henira"` 键收槽位声明与 engine/engines 段），plugin.json 形状不再识别；skills / commands / hooks / mcp / agents / ui / engine 七槽语义与校验全链不变有测试；plugin-creator（整包 npm 形状）与 skill-creator（瘦身：单技能，裸放 `.agents/skills` 或包内槽）各自照做真包实测生效
+- [ ] **包格式**：package.json 为唯一清单（name/version/description 兼任 id/版本/描述且 name 必须等于目录 id；`"henira"` 键收槽位声明与 engine/engines 段），plugin.json 形状不再识别；skills / commands / hooks / mcp / agents / ui / engine 七槽语义与校验全链不变有测试；plugin-creator（整包 npm 形状）与 skill-creator（瘦身：单技能，裸放 `.agents/skills` 或包内槽）各自照做真包实测生效；plugin-creator 组织照 D-105 决定 4 方法论落（薄入口按任务分篇 + 一页纸工作流 + 整包可拷模板实测——拷出 workspace 改名即装）
 - [ ] **安装口**：plugin-manager 服务件单一安装端口（v1 只收本地目录，来源接口留扩展缝），两消费者活体——设置页「添加插件」按钮收目录装载；会话内受控安装工具（模型只写 workspace，工具搬运安装、逐次审批，禁手摸 HOME）；管理件自保护（不可被自己停用/卸载/替换）有测试；存量 plugins REST 改薄壳转发
 - [ ] **装配回执**：安装/装配结果经工具回执给模型——`application`（applied / failed / awaiting-confirm…）+ `nextStep` 码表（对齐 dsh tools.ts 静态映射形状：拒装码/失败类/重启原因各一句）；模型装坏包读到失败原因可自述、装好包当前会话真用生效（装了就生效）
 - [ ] **装了就生效**：会话账本与历史不动——内容槽（技能/命令）装完即时可见；引擎件确认卡放行后受影响会话**回合边界重建插件装配**（软重启语义，内核静态装配契约不动）有测试；卸载/停用/崩溃走同一通路回落官方、存量会话不断服
