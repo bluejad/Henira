@@ -115,13 +115,13 @@
 
 **内容**：新建官方服务件 `@henira/plugin-manager`（安装口 + 会话内管理工具 + 装配回执 + 自保护，D-105；dsh boot/plugin-manager 全实现层对照，2026-12-22）· 包格式 npm 工程化（清单 plugin.json → package.json，Henira 字段住 `"henira"` 键，**无双认**）· **装了就生效**（D-016 原话兑现：内容槽即时可见 + 引擎件确认卡放行后受影响会话回合边界重建插件装配——软重启语义，内核静态装配不动；「新会话生效」为 v1 妥协，作废）· 创建知识正名（plugin-creator 整包 + skill-creator 瘦身单技能，ZCode 分工）· 插件的家保持纯目录（pnpm/registry 机器不跟，安装口留「来源可换」缝，市场批以分发形态重判）
 
-**完成判据**：
+**完成判据**（2026-12-22 全销——M7 七笔 653c1b7/7af7a38/a6fa19c/e38a959/fc74fb9/ad92b8a/eb28b67 + 文档 6d7317a；活体真 key 真浏览器 GLM-5.3-Flash，产物 `D:\henira-m7-1222\`：审批卡/确认卡/收官截图三张 + 验收会话 s-mxya7ffo-ffcf95）：
 
-- [ ] **包格式**：package.json 为唯一清单（name/version/description 兼任 id/版本/描述且 name 必须等于目录 id；engines.henira 兼容门住 npm engines 对象（dsh engines.dsh 同款）+ `"henira"` 键收 ui/engine 段），plugin.json 形状不再识别；skills / commands / hooks / mcp / agents / ui / engine 七槽语义与校验全链不变有测试；plugin-creator（整包 npm 形状）与 skill-creator（瘦身：单技能，裸放 `.agents/skills` 或包内槽）各自照做真包实测生效；plugin-creator 组织照 D-105 决定 4 方法论落（薄入口按任务分篇 + 一页纸工作流 + 整包可拷模板实测——拷出 workspace 改名即装）
-- [ ] **安装口**：plugin-manager 服务件单一安装端口（v1 只收本地目录，来源接口留扩展缝），两消费者活体——设置页「添加插件」按钮收目录装载；会话内受控安装工具（模型只写 workspace，工具搬运安装、逐次审批，禁手摸 HOME）；管理件自保护（不可被自己停用/卸载/替换）有测试；存量 plugins REST 改薄壳转发
-- [ ] **装配回执**：安装/装配结果经工具回执给模型——`application`（applied / failed / awaiting-confirm…）+ `nextStep` 码表（对齐 dsh tools.ts 静态映射形状：拒装码/失败类/重启原因各一句）；模型装坏包读到失败原因可自述、装好包当前会话真用生效（装了就生效）
-- [ ] **装了就生效**：会话账本与历史不动——内容槽（技能/命令）装完即时可见；引擎件确认卡放行后受影响会话**回合边界重建插件装配**（软重启语义，内核静态装配契约不动）有测试；卸载/停用/崩溃走同一通路回落官方、存量会话不断服
-- [ ] **全链活体**：真 key 真浏览器——会话内「帮我做个 XX 插件」→ 照 plugin-creator 造 npm 形状包 → 工具安装 → 回执可见 → 当前会话技能/命令真生效（不建新会话）→ 停用/卸载可逆；全程真包真目录（mock 禁入验收叙事）
+- [x] **包格式**：package.json 为唯一清单（name/version/description 兼任 id/版本/描述且 name 必须等于目录 id；engines.henira 兼容门住 npm engines 对象（dsh engines.dsh 同款）+ `"henira"` 键收 ui/engine 段），plugin.json 形状不再识别；skills / commands / hooks / mcp / agents / ui / engine 七槽语义与校验全链不变有测试；plugin-creator（整包 npm 形状）与 skill-creator（瘦身：单技能，裸放 `.agents/skills` 或包内槽）各自照做真包实测生效；plugin-creator 组织照 D-105 决定 4 方法论落（薄入口按任务分篇 + 一页纸工作流 + 整包可拷模板实测——拷出 workspace 改名即装）（✅ 2026-12-22 活体：模型照 plugin-creator 造 poem-daily/quote-collection 两真包全链跑通；skill-creator 瘦身在册；commands.e2e 菜单定位随新技能行锚定修正 757da18）
+- [x] **安装口**：plugin-manager 服务件单一安装端口（v1 只收本地目录，来源接口留扩展缝），两消费者活体——设置页「添加插件」按钮收目录装载；会话内受控安装工具（模型只写 workspace，工具搬运安装、逐次审批，禁手摸 HOME）；管理件自保护（不可被自己停用/卸载/替换）有测试；存量 plugins REST 改薄壳转发（✅ 2026-12-22 活体：ask 档安装卡逐次弹卡实锚 + 设置页「添加插件」UI 装卸全链 marker-pack + 自保护三拒单测；plugin_manager 工具六动作）
+- [x] **装配回执**：安装/装配结果经工具回执给模型——`application`（applied / failed / awaiting-confirm…）+ `nextStep` 码表（对齐 dsh tools.ts 静态映射形状：拒装码/失败类/重启原因各一句）；模型装坏包读到失败原因可自述、装好包当前会话真用生效（装了就生效）（✅ 2026-12-22 活体：evil-shadow 伪装 plugin-goal@9.9.9 被回执 [official-collision] 拒，模型自述「官方 id 保留机制拦下影子替换」；码表 PLUGIN_NEXT_STEP 五句住 protocol）
+- [x] **装了就生效**：会话账本与历史不动——内容槽（技能/命令）装完即时可见；引擎件确认卡放行后受影响会话**回合边界重建插件装配**（软重启语义，内核静态装配契约不动）有测试；卸载/停用/崩溃走同一通路回落官方、存量会话不断服（✅ 2026-12-22 活体：确认卡放行后 serve 日志「插件装配已回合边界重建」机证 + probe_engine 本会话实调成功 `engine-probe alive`——确认当轮不可见、次轮边界注入，与回执语句逐字一致；软重启语义单测锁投影同一）
+- [x] **全链活体**：真 key 真浏览器——会话内「帮我做个 XX 插件」→ 照 plugin-creator 造 npm 形状包 → 工具安装 → 回执可见 → 当前会话技能/命令真生效（不建新会话）→ 停用/卸载可逆；全程真包真目录（mock 禁入验收叙事）（✅ 2026-12-22 活体收官：会话内「帮我做插件」→ 照 plugin-creator 造包 → 工具安装逐次审批 → 回执 → 本会话技能/命令真生效 → 引擎件确认→重挂→probe_engine 实调 → 停用/卸载可逆全链，GLM-5.3-Flash 真 key 真浏览器 1920 视口，产物 D:\henira-m7-1222\）
 
 ## M8 行级覆盖（真替换另案转正）
 
