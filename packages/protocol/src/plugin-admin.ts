@@ -43,21 +43,37 @@ export interface PluginAdminRow {
 
 /** nextStep 静态码表（D-105 决定 3，dsh tools.ts 形状——查表拼装一句，不是生成句）：
  *  协议层为唯一事实源（server / runtime / 工具面 / config-loader 安装口共读，禁漂移）。
- *  appliedContent = 内容槽当前会话即时可见（装了就生效）；appliedChange = 变更生效模型
- *  =回合边界重建插件装配（软重启）；removed = 回落官方；awaitingConfirm = 引擎件人类
- *  唯一放行点；alreadyInstalled = 无变更 */
+ *  appliedContent = 内容槽当前会话即时可见（装了就生效；hooks/MCP 声明走回合边界重挂、
+ *  MCP 另需指纹确认）；appliedChange = 变更生效模型 =回合边界重建插件装配（软重启）；
+ *  removed = 回落官方；awaitingConfirm = 引擎件人类唯一放行点；alreadyInstalled = 无变更。
+ *  *Restart 三键 = 重启生效变体（2026-12-22 整体审查 P2 修正）：SDK 嵌入运行时没有回合
+ *  边界重挂机——管理动作 / hooks·MCP 槽随安装只在**新开会话**生效，回执必须说真话
+ *  （dsh restart-required 同语义；server 补齐 SDK 重挂机后改用无后缀键）。 */
 export const PLUGIN_NEXT_STEP: Readonly<
   Record<
-    "appliedContent" | "appliedChange" | "removed" | "awaitingConfirm" | "alreadyInstalled",
+    | "appliedContent"
+    | "appliedContentRestart"
+    | "appliedChange"
+    | "appliedChangeRestart"
+    | "removed"
+    | "removedRestart"
+    | "awaitingConfirm"
+    | "alreadyInstalled",
     string
   >
 > = {
   appliedContent:
-    "Pack installed. Its skills/commands are usable in this session right away; new sessions pick it up automatically.",
+    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in running sessions at the next turn boundary (MCP also needs one-time confirmation); new sessions pick everything up automatically.",
+  appliedContentRestart:
+    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in newly opened sessions (MCP also needs one-time confirmation).",
   appliedChange:
     "Change applied. Running sessions rebuild their plugin assembly at the next turn boundary; new sessions pick it up automatically.",
+  appliedChangeRestart:
+    "Change applied. It takes effect in newly opened sessions; sessions already running keep their current plugin assembly until reopened.",
   removed:
     "Pack removed. Running sessions fall back to the official implementation at the next turn boundary; new sessions no longer see it.",
+  removedRestart:
+    "Pack removed. Newly opened sessions no longer see it; sessions already running keep their current plugin assembly until reopened.",
   awaitingConfirm:
     "Engine code needs one-time confirmation: open Settings > Plugins, review this pack, and confirm to load it (takes effect at the next turn boundary).",
   alreadyInstalled: "This exact version is already installed; nothing was changed.",

@@ -1186,14 +1186,23 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
 
   /** 安装口（M7 ③，与 server registry.installPluginFromDirectory 同构）：本地目录拷贝进
    *  版本目录（config-loader 同一实现）；失败回执不抛（REST/工具读 application 分支）；
-   *  非失败即广播内容槽刷新并**等完才回执**（两条安装口同权，与 server 同语义） */
+   *  非失败即广播内容槽刷新并**等完才回执**（两条安装口同权，与 server 同语义）。
+   *  nextStep 换 restart 真话变体（2026-12-22 整体审查 P2）：SDK 无回合边界重挂机——
+   *  hooks/MCP 声明只在**新开会话**生效，协议码表 appliedContent 的回合边界句在此不真 */
   const installFromDirectory = async (sourceDir: string): Promise<PluginChangeReceipt> => {
     const receipt = await installPlugin({
       source: { kind: "local-directory", path: sourceDir },
       pluginRoot: path.join(dataDir, "plugins"),
       officialIds: OFFICIAL_PRESET_IDS,
     });
-    if (receipt.application !== "failed") await refreshContentReaders();
+    if (receipt.application !== "failed") {
+      const receiptNow =
+        receipt.application === "applied"
+          ? { ...receipt, nextStep: PLUGIN_NEXT_STEP.appliedContentRestart }
+          : receipt;
+      await refreshContentReaders();
+      return receiptNow;
+    }
     return receipt;
   };
 
@@ -1284,7 +1293,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
               };
             }
-            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChange };
+            // restart 真话变体（整体审查 P2）：SDK 无回合边界重挂机，变更只对新会话生效
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart };
           },
           async removePlugin(id) {
             if (OFFICIAL_PLUGIN_IDS.has(id)) {
@@ -1303,7 +1313,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
               };
             }
-            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removed };
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removedRestart };
           },
           async setVersion(id, version) {
             if (OFFICIAL_PLUGIN_IDS.has(id)) {
@@ -1326,7 +1336,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
               id,
               version,
               application: "applied",
-              nextStep: PLUGIN_NEXT_STEP.appliedChange,
+              nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart,
             };
           },
         };

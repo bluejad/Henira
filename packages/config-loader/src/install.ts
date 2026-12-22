@@ -4,7 +4,8 @@
 // 来源留位，市场批立项时以分发形态重判）。
 // 流程（dsh inspect→门→落盘→回执 同形，pnpm 机器量体裁衣不跟）：
 //   inspect（package.json 解析）→ id 安全段 / 官方保留字拒装 → 同版本在盘判同异 →
-//   暂存拷贝 + 同卷改名（失败不落半包）→ 回执（application + nextStep 静态码表）
+//   符号链接预扫拒装（fail-closed）→ 暂存拷贝 + 同卷改名（失败不落半包）→
+//   回执（application + nextStep 静态码表）
 
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
@@ -20,12 +21,33 @@ export type InstallFailureCode =
   | "unsupported-source"
   | "invalid-manifest"
   | "unsafe-id"
+  | "unsafe-symlink"
   | "official-collision"
   | "version-conflict"
   | "copy-failed";
 
 function failed(code: InstallFailureCode, reason: string): PluginChangeReceipt {
   return { application: "failed", reason: `[${code}] ${reason}` };
+}
+
+/** 源树符号链接预扫（2026-12-22 整体审查 P1，fail-closed）：拷贝语义 = 纯文件包——
+ *  fs.cp 默认不 dereference，链接会原样装进版本目录，装载期读者 deref 即读到**包外**
+ *  文件（技能正文/引擎入口外指 = 数据外泄通道）；版本目录不可变（D-024）也容不下
+ *  「链接指着源目录」的活引用。拒装让作者换真文件。返回首个链接的包内相对路径。 */
+async function firstSymlink(dir: string): Promise<string | undefined> {
+  const walk = async (current: string, prefix: string): Promise<string | undefined> => {
+    const dirents = await fs.readdir(current, { withFileTypes: true });
+    for (const dirent of dirents) {
+      const rel = prefix === "" ? dirent.name : `${prefix}/${dirent.name}`;
+      if (dirent.isSymbolicLink()) return rel;
+      if (dirent.isDirectory()) {
+        const found = await walk(path.join(current, dirent.name), rel);
+        if (found !== undefined) return found;
+      }
+    }
+    return undefined;
+  };
+  return walk(dir, "");
 }
 
 /** 包内目录树对照（同版本在盘判同异的最小判据）：同相对文件集合 + 逐文件字节相等；
@@ -141,21 +163,39 @@ export async function installPlugin(input: {
       `Version ${version} of "${name}" is already installed with different content — version directories are immutable; bump the version to install the change.`,
     );
   }
+  // ── 符号链接拒装（fail-closed，见 firstSymlink）；拷贝 filter 再拦一道（预扫与拷贝
+  //  之间的竞窗——预扫过后源树被并发改出链接时 cp 当场失败，暂存由下方 catch 清理）──
+  const symlinkAt = await firstSymlink(sourceDir);
+  if (symlinkAt !== undefined) {
+    return failed(
+      "unsafe-symlink",
+      `"${symlinkAt}" is a symbolic link — packs install as plain copied files; links can point outside the pack, so replace it with a real file.`,
+    );
+  }
   // ── 暂存拷贝 + 同卷改名：失败不落半包（target 出现 = 全部文件已在盘）──
   const staging = path.join(input.pluginRoot, `.staging-${randomUUID()}`);
   try {
     await fs.mkdir(path.dirname(target), { recursive: true }); // rename 要求目标父目录在册
     await fs.cp(sourceDir, staging, {
       recursive: true,
-      filter: (src) => path.basename(src) !== ".git", // 源工作区常带版本库——历史不进包
+      filter: async (src) => {
+        if (path.basename(src) === ".git") return false; // 源工作区常带版本库——历史不进包
+        const st = await fs.lstat(src);
+        if (st.isSymbolicLink()) throw new Error("[unsafe-symlink] appeared during copy");
+        return true;
+      },
     });
     await fs.rename(staging, target);
   } catch (err) {
     await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
-    return failed(
-      "copy-failed",
-      `Copy failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.startsWith("[unsafe-symlink]")) {
+      return failed(
+        "unsafe-symlink",
+        "The pack gained a symbolic link between inspection and copy — packs install as plain copied files; replace links with real files.",
+      );
+    }
+    return failed("copy-failed", `Copy failed: ${message}`);
   }
   return {
     id: name,

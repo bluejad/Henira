@@ -19,7 +19,7 @@ import type {
   StreamEvent,
   ToolRow,
 } from "@henira/protocol";
-import { WORKSPACE_FILE_MAX_BYTES } from "@henira/protocol";
+import { PLUGIN_NEXT_STEP, WORKSPACE_FILE_MAX_BYTES } from "@henira/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { autoRejectInteraction, createClient, createRuntime } from "./index.js";
 
@@ -1046,6 +1046,33 @@ describe("client 独有：链路字节看门狗（R193）", () => {
     } finally {
       await facade.stop();
     }
+  });
+});
+
+describe("runtime 独有：管理回执 restart 真话变体（SDK 无回合边界重挂机——2026-12-22 整体审查 P2）", () => {
+  it("安装 applied → nextStep=appliedContentRestart：hooks/MCP 句说「新开会话」，不说回合边界", async () => {
+    const { dataDir, globalDir } = await tempDirs();
+    const facade = await createRuntime({ dataDir, globalDir });
+    cleanups.push(async () => {
+      await facade.stop();
+      await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    });
+    const workspace = path.join(dataDir, "workspace", "sdk-pack");
+    await fs.mkdir(path.join(workspace, "skills", "greet"), { recursive: true });
+    await fs.writeFile(
+      path.join(workspace, "package.json"),
+      JSON.stringify({ name: "sdk-pack", version: "1.0.0", description: "greet" }),
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(workspace, "skills", "greet", "SKILL.md"),
+      "---\nname: greet\ndescription: Greet\n---\n\nHi\n",
+      "utf8",
+    );
+    const receipt = await facade.installPlugin(workspace);
+    expect(receipt.application).toBe("applied");
+    expect(receipt.nextStep).toBe(PLUGIN_NEXT_STEP.appliedContentRestart);
+    // 内容槽即时可见照旧（refreshContentReaders 与 server 同构，server.test 已锁）——此处只锁回执真话
   });
 });
 

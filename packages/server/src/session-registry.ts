@@ -493,6 +493,20 @@ export class SessionRegistry {
     if (receipt.application !== "failed") {
       this.#prepared = undefined; // 快照重算（新包进管理面）
       await this.#refreshContentReaders(); // 内容槽即时可见（两条安装口同权，D-105 决定 7）
+      // 非 engine 包带 hooks/ mcp/ 槽（2026-12-22 整体审查补齐）：装配态槽位 refresh() 送
+      // 不到——hooks 馈送 / MCP 声明只随装配重建入会话，装完即挂回合边界重挂（hooks 并入
+      // 馈送；MCP 仍受指纹确认闸，确认卡放行走 confirmPluginMcp 自有重挂）；已装态
+      // （already-installed）无变更不重挂，引擎件 awaiting-confirm 由确认路重挂
+      if (
+        receipt.application === "applied" &&
+        receipt.id !== undefined &&
+        receipt.version !== undefined
+      ) {
+        const installed = path.join(this.#pluginRoot, receipt.id, receipt.version);
+        if (existsSync(path.join(installed, "hooks")) || existsSync(path.join(installed, "mcp"))) {
+          this.#markRemountPending();
+        }
+      }
     }
     return receipt;
   }

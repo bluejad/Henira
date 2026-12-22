@@ -54,7 +54,7 @@
 
 ### 2.1 安装与卸载（M7 / D-105）
 
-- **安装口两消费者，一份实现**（D-105 决定 2，2026-12-22 落码）：①设置页「添加插件」按钮（行内表单收本地目录绝对路径，`POST /api/plugins/install`）；②会话内受控安装工具（`plugin_manager` `action:"install"`，经 pluginAdmin 宿主缝）。两者共用同一安装管线（`packages/config-loader/src/install.ts`）：inspect（package.json 解析）→ id 安全段 / 官方保留字拒装 → 同版本在盘判同异 → **拷贝**进 `<id>/<version>/`（暂存 + 同卷改名，非 link——D-024 版本级不可变，源目录与已装件解耦；`.git` 不进包）→ 回执（`application` + `nextStep` 静态码表，§5）。
+- **安装口两消费者，一份实现**（D-105 决定 2，2026-12-22 落码）：①设置页「添加插件」按钮（行内表单收本地目录绝对路径，`POST /api/plugins/install`）；②会话内受控安装工具（`plugin_manager` `action:"install"`，经 pluginAdmin 宿主缝）。两者共用同一安装管线（`packages/config-loader/src/install.ts`）：inspect（package.json 解析）→ id 安全段 / 官方保留字拒装 → 同版本在盘判同异 → **符号链接预扫拒装**（fail-closed——`fs.cp` 不 dereference，链接外指会在装载期被读者 deref 读到包外文件，2026-12-22 整体审查 P1 补闸）→ **拷贝**进 `<id>/<version>/`（暂存 + 同卷改名，非 link——D-024 版本级不可变，源目录与已装件解耦；`.git` 不进包）→ 回执（`application` + `nextStep` 静态码表，§5）。
 - **AI 只写自己 workspace，工具搬运安装**（dsh 同款铁律）：模型不手摸 `~/.henira/`——盘外手写每次落盘都要单独审批。管理工具不在场（停用 / 嵌入形态）时：把包目录收尾好，引导用户走设置页「添加插件」。
 - **手动放目录仍合法**：用户手动把包拷到 `~/.henira/plugins/<id>/<version>/`（目录内直接是 `package.json` 与各槽位目录）= 同一语义（D-017）；发现层每次现场扫描，装完即进管理面读面。
 - **没有 CLI 安装命令 / 市场 / zip 导入**（D-019 边界不变；D-105 决定 5：来源接口留缝，v1 只收本地目录，市场批立项时以分发形态重判）。
@@ -248,6 +248,7 @@
 - **装配三步**（每次装配执行）：① 基础清单（项目 `henira.config.ts` 写了 `plugins` 听它的，否则出厂清单）② 加已装目录的插件（同 id 不重复算，同名项目盖用户级；**v1 只扫用户级 `~/.henira/plugins/`，项目级随装配②**）③ 去掉 `enabled: false` 的；
 - **装了就生效（D-016 原话兑现；D-105 决定 7，2026-12-22 落码；「新会话生效」v1 妥协作废）**——三档：
   - **内容槽即时可见（两条安装口同权）**：技能 / 命令装完（安装回执非 `failed`）即刷读者件（`SkillsService` / `CommandService` 可选 `refresh()`：根重解 + 重扫）——会话内工具面经 `refreshContent` 刷本会话，设置页 / REST 面由宿主遍历在订**顶层**会话广播 `refresh()`（子会话不刷，同 `#markRemountPending` 口径；槽缺席 / 刷新失败不挡回执）——技能目录块每回合 `loop/pre-step` 重算、下一回合自动带上；命令下一拍 composer 轮询可见；模型当回合即可 `skill` 加载新技能；
+  - **装配态槽位随安装挂重挂（2026-12-22 整体审查补齐）**：非 engine 包带 `hooks/` 或 `mcp/` 槽时，`applied` 安装成功即 `#markRemountPending()`——这两类槽住装配（hooks 馈送 / MCP 声明），`refresh()` 送不到，唯一连接时机 = 装配重建（hooks 下一回合边界并入馈送；MCP 声明重连仍受指纹确认闸，`already-installed` 无变更不挂、引擎件 `awaiting-confirm` 走确认路自有重挂）；
   - **引擎件回合边界重挂**：确认卡放行 / 启停 / 换版 / 卸载后，受影响的运行中会话在下一 `turn/end`（回合收口 = 无在飞工具调用，悬空引用异议以此接掉）**整体重建插件装配**——单会话软重启：会话账本 / 投影 / 身份零接触（`#buildHarness` 复用同一 onAppend 路由；session/created 不重发——SessionStart 钩子每会话生命周期一次）；**拆后建**（session.lock 排他写锁）；启动三闸 = 无在飞回合 + 队列空（冲完再挂）+ 不重入；构建内含 D-048 回落循环（目录件 start 抛错件级剔除重试）；重挂前置 = 管理动作成功点 `#markRemountPending()`（子会话不标——下轮 activation 本就新装配）；
   - **回落走同一通路**：卸载 / 停用 / 崩溃同样重挂、回落官方实现、存量会话不断服（D-048 回落语义搬上活体）；
 - **MCP 槽例外收窄**：插件启用 ≠ MCP 自动连接；首次连接或 `mcp/*.json` 变更需在管理面确认（D-030，✓ 已落码 D-064——指纹存 `settings.plugins.<id>.mcpFingerprint`，不符 = 不 spawn、工具不进注册表；确认后随回合边界重挂自动连接），确认前该 server 的工具不进注册表；

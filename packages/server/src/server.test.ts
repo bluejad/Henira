@@ -3153,6 +3153,65 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("安装口装配态槽位并入（M7 ⑦ 整体审查补齐）：装 hooks/mcp 槽包即挂回合边界重挂——装配重建时 hooks 馈送才入会话", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([
+      [mockText("重挂后"), mockFinish("stop")],
+    ]);
+    try {
+      const id = await createSession(base);
+      const entry = server.registry.get(id);
+      expect(entry).toBeDefined();
+      const harnessBefore = entry?.harness;
+
+      // workspace 造 hooks-only 包（无 engine 槽 → applied 无确认卡）→ REST 安装
+      const workspace = path.join(dataDir, "workspace");
+      const pack = path.join(workspace, "hooked-pack");
+      await fs.mkdir(path.join(pack, "hooks"), { recursive: true });
+      await fs.writeFile(
+        path.join(pack, "package.json"),
+        JSON.stringify({ name: "hooked-pack", version: "1.0.0", description: "hooks only" }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(pack, "hooks", "hooks.json"),
+        JSON.stringify({
+          event: "UserPromptSubmit",
+          type: "command",
+          command: 'node -e "process.exit(0)"',
+        }),
+        "utf8",
+      );
+      const applied = (await (
+        await fetch(`${base}/api/plugins/install`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ source: pack }),
+        })
+      ).json()) as { application: string };
+      expect(applied.application).toBe("applied");
+
+      // 装配态槽位 refresh() 送不到——装完即挂重挂（纯内容槽对照 = 上一用例不挂）
+      expect(server.registry.get(id)?.pendingRemount ?? false).toBe(true);
+
+      // 下一回合边界兑现重挂：harness 换新、挂起位清零
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "装包后首问" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessBefore &&
+        server.registry.get(id)?.pendingRemount === false
+          ? [1]
+          : undefined,
+      );
+      expect(server.registry.get(id)?.remounting).toBeFalsy();
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("装了就生效（M7 ⑦ / D-105 决定 7）：目录件启停后回合边界重挂——harness 换新、投影/账本不动、软重启后照常收发", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([
       [mockText("重启前"), mockFinish("stop")],

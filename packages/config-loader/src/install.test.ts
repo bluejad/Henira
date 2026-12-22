@@ -146,6 +146,39 @@ describe("installPlugin（安装口）", () => {
     await fs.rm(work, { recursive: true, force: true });
   });
 
+  it("符号链接拒装（unsafe-symlink fail-closed）——链接外指不 deref、暂存不残留", async () => {
+    const work = await makeDir("henira-install-");
+    const src = await makePack(
+      work,
+      { name: "linked", version: "1.0.0" },
+      { "skills/a.md": "real file" },
+    );
+    // 本机无 symlink 权限（Windows EPERM）= 跳过断言；CI Linux 实跑（2026-12-22 整体审查 P1）
+    let linked = false;
+    try {
+      await fs.writeFile(path.join(work, "outside.txt"), "secret", "utf8");
+      await fs.symlink(path.join(work, "outside.txt"), path.join(src, "leak.txt"), "file");
+      linked = true;
+    } catch {
+      // 权限缺席：用例不可构造，提前收尾（fail-closed 行为由 CI 实锚）
+    }
+    if (!linked) {
+      await fs.rm(work, { recursive: true, force: true });
+      return;
+    }
+    const pluginRoot = path.join(work, "plugins");
+    const receipt = await install({ kind: "local-directory", path: src }, pluginRoot);
+    expect(receipt.application).toBe("failed");
+    expect(receipt.reason).toContain("[unsafe-symlink]");
+    expect(receipt.reason).toContain("leak.txt");
+    // 拒装不落半包：版本目录与暂存都不残留
+    await expect(fs.access(path.join(pluginRoot, "linked"))).rejects.toThrow();
+    expect(
+      (await fs.readdir(pluginRoot).catch(() => [])).filter((x) => x.startsWith(".staging")),
+    ).toEqual([]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
   it("新版本目录共存（换版本重装 = applied）+ .git 不进包 + 失败不落半包", async () => {
     const work = await makeDir("henira-install-");
     const pluginRoot = path.join(work, "plugins");
