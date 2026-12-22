@@ -95,6 +95,10 @@ export interface ToolsService {
   run(calls: readonly ToolCall[], ctx: ToolContext): Promise<ToolOutcome[]>;
   /** 工具盖核验（M8 / D-106）：宿主在 harness.start() 后调用一次；无补丁计划的服务不实现 */
   verifyPatches?(): ToolPatchOutcome[];
+  /** 管理面读面（2026-12-22 插件详情页引擎段）：已落表工具按注册归属列——owner = 装配件
+   *  id（withToolOwner 归因；无归属的直 注册缺省）。只读现场不执行工具；无归属读面的
+   *  服务不实现（旧实现兼容面） */
+  inventory?(): Array<{ name: string; owner?: string }>;
 }
 
 /** `tools/pre-execute` waterfall 值：监听者经 mergeGateVerdict 合并表态（deny > ask > allow，单调） */

@@ -5471,12 +5471,19 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     const firstSwitch = container.querySelector('button[role="switch"]') as HTMLButtonElement;
     fireEvent.click(firstSwitch);
     await waitFor(() => expect(calls.some((c) => c.startsWith("enabled:bad-pack:"))).toBe(true));
-    // 卸载 → 界面内确认弹窗（不是浏览器原生 confirm）；取消不发请求，确认后才调 removePlugin
+    // 卸载 → 详情页页头（2026-12-22 下沉：列表不给卸载）→ 界面内确认弹窗（不是浏览器原生
+    // confirm）；取消不发请求，确认后才调 removePlugin
+    fireEvent.click(
+      container.querySelector('[data-plugin-id="bad-pack"] .henira-plugin-drill') as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="bad-pack"]')).not.toBeNull(),
+    );
     const nativeConfirm = vi.spyOn(window, "confirm");
     const removeButtons = [...container.querySelectorAll("button")].filter(
       (b) => b.textContent === zh["settings.plugins.remove"],
     );
-    expect(removeButtons.length).toBe(2);
+    expect(removeButtons.length).toBe(1);
     fireEvent.click(removeButtons[0] as HTMLButtonElement);
     const removeDialog = await screen.findByRole("dialog", {
       name: zh["settings.plugins.removeTitle"],
@@ -5618,11 +5625,8 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     // 多版本 → 下拉；单版本 → 纯文本，没有下拉
     expect(multi.querySelector(".henira-plugin-version .henira-select-trigger")).not.toBeNull();
     expect(solo.querySelector(".henira-plugin-version")).toBeNull();
-    // 数据区占用只出现在有数据的行
-    await waitFor(() => expect(multi.textContent).toContain("3 个文件"));
-    expect(multi.textContent).toContain("2.0 KB");
-    expect(solo.querySelector("[data-plugin-data]")).toBeNull();
-    // 切版本 → setPluginVersion
+    // 数据区住详情页（2026-12-22 下沉）：下钻 multi-pack 才见占用
+    // 切版本 → setPluginVersion（版本下拉留在一级行，布局按当前代码）
     fireEvent.click(
       multi.querySelector(".henira-plugin-version .henira-select-trigger") as HTMLElement,
     );
@@ -5632,9 +5636,18 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(option).toBeDefined();
     fireEvent.click(option as HTMLElement);
     await waitFor(() => expect(calls).toContain("version:multi-pack:1.0.0"));
+    fireEvent.click(multi.querySelector(".henira-plugin-drill") as HTMLElement);
+    const detail = await waitFor(() => {
+      const el = container.querySelector('[data-plugin-detail="multi-pack"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    await waitFor(() => expect(detail.textContent).toContain("3 个文件"));
+    expect(detail.textContent).toContain("2.0 KB");
+    expect(solo.querySelector("[data-plugin-data]")).toBeNull();
     // 删除数据 → 界面内确认弹窗（非原生 confirm），文案带占用；确认后 → deletePluginData
     const nativeConfirm = vi.spyOn(window, "confirm");
-    const dataButton = [...multi.querySelectorAll("button")].find(
+    const dataButton = [...detail.querySelectorAll("button")].find(
       (b) => b.textContent === zh["settings.plugins.dataDelete"],
     );
     expect(dataButton).toBeDefined();
@@ -5683,6 +5696,13 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={onClose} />);
     await waitFor(() => expect(container.textContent).toContain("esc-pack"));
+    // 卸载住详情页（2026-12-22 下沉）：先下钻
+    fireEvent.click(
+      container.querySelector('[data-plugin-id="esc-pack"] .henira-plugin-drill') as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="esc-pack"]')).not.toBeNull(),
+    );
     const removeButton = (): HTMLButtonElement =>
       [...container.querySelectorAll("button")].find(
         (b) => b.textContent === zh["settings.plugins.remove"],
@@ -5743,7 +5763,17 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
       },
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
-    await waitFor(() => expect(container.textContent).toContain("3 个文件"));
+    await waitFor(() => expect(container.textContent).toContain("data-pack"));
+    // 卸载与数据区都住详情页（2026-12-22 下沉）：先下钻
+    fireEvent.click(
+      container.querySelector('[data-plugin-id="data-pack"] .henira-plugin-drill') as HTMLElement,
+    );
+    const detailData = await waitFor(() => {
+      const el = container.querySelector('[data-plugin-detail="data-pack"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    await waitFor(() => expect(detailData.textContent).toContain("3 个文件"));
     const removeButton = (): HTMLButtonElement =>
       [...container.querySelectorAll("button")].find(
         (b) => b.textContent === zh["settings.plugins.remove"],
@@ -5838,9 +5868,10 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(sections[0]?.textContent).toContain("plugin-fs");
     expect(sections[0]?.querySelectorAll('button[role="switch"]').length).toBe(1);
     expect(sections[0]?.textContent).not.toContain(zh["settings.plugins.remove"]);
-    // 可管理段 = 目录件（有卸载）
+    // 可管理段 = 目录件（可下钻进详情——卸载住详情页，2026-12-22 下沉：列表无卸载钮）
     expect(sections[1]?.textContent).toContain("user-pack");
-    expect(sections[1]?.textContent).toContain(zh["settings.plugins.remove"]);
+    expect(sections[1]?.querySelector(".henira-plugin-drill")).not.toBeNull();
+    expect(sections[1]?.textContent).not.toContain(zh["settings.plugins.remove"]);
   });
 
   it("创建插件入口（skills.md §5 批 2）：prefill 引导文案 + 关设置弹窗，文案走 locale", async () => {
@@ -5909,6 +5940,11 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
       },
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain("plugin-web"));
+    // 网络源住详情页（2026-12-22 下沉）：下钻 plugin-web
+    fireEvent.click(
+      container.querySelector('[data-plugin-id="plugin-web"] .henira-plugin-drill') as HTMLElement,
+    );
     await waitFor(() =>
       expect(container.querySelector(".henira-plugin-web-sources")).not.toBeNull(),
     );
@@ -6002,6 +6038,27 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
     await waitFor(() => expect(container.textContent).toContain("echo-mcp"));
+    // 一级列表：plugin-mcp 内置外圈件——有停用开关（可关）、归入内置段；卸载住详情页
+    const listSwitches = container.querySelectorAll('button[role="switch"]');
+    const mcpToggle = [...listSwitches].find(
+      (el) => el.closest('[data-plugin-id="plugin-mcp"]') !== null,
+    );
+    expect(mcpToggle).toBeDefined();
+    expect(
+      [...container.querySelectorAll("button")].every(
+        (b) =>
+          b.textContent !== zh["settings.plugins.remove"] ||
+          b.closest('[data-plugin-detail="echo-mcp"]') !== null,
+      ),
+    ).toBe(true);
+    expect(container.textContent).toContain(zh["settings.plugins.builtinSection"]);
+    // MCP 明细住详情页（2026-12-22 下沉）：下钻 echo-mcp
+    fireEvent.click(
+      container.querySelector('[data-plugin-id="echo-mcp"] .henira-plugin-drill') as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="echo-mcp"]')).not.toBeNull(),
+    );
     // server 名 + 目标串可见（§6.4：连接目标必须在详情可见）
     expect(container.textContent).toContain("cred");
     expect(container.textContent).toContain("node stub.js");
@@ -6015,19 +6072,105 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     expect(confirmButton).toBeDefined();
     fireEvent.click(confirmButton as HTMLButtonElement);
     await waitFor(() => expect(calls).toContain("confirmMcp:echo-mcp"));
-    // plugin-mcp：内置外圈件——有停用开关（可关）、无卸载钮（不可卸）、归入内置段
-    const switches = container.querySelectorAll('button[role="switch"]');
-    const mcpToggle = [...switches].find(
-      (el) => el.closest('[data-plugin-id="plugin-mcp"]') !== null,
+  });
+});
+
+describe("插件页两级下转（2026-12-22）", () => {
+  it("一级行带描述与计数摘要、钩子原文不下放列表；下钻详情分段齐全；返回回列表", async () => {
+    const base = fixtureCtx();
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "kitchen-sink",
+              version: "1.2.0",
+              name: "kitchen-sink",
+              source: "managed" as const,
+              description: "啥都有的演示包",
+              forms: ["content"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              skills: [{ name: "greet", description: "打招呼" }],
+              commands: [{ name: "deploy", description: "部署" }],
+              hooks: [
+                {
+                  event: "UserPromptSubmit",
+                  type: "shell" as const,
+                  command: "node -e \"fs.appendFileSync(p, 'UPS')\"",
+                  confirmed: false,
+                },
+              ],
+              mcp: [{ name: "echo", target: "node stub.js", confirmed: true }],
+              ui: { entry: "ui/main.js", slots: ["composer.left"] },
+              tools: ["get_time"],
+              services: ["web"],
+              patches: [{ kind: "tool" as const, name: "read", status: "applied" as const }],
+              warnings: ["老清单告警"],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        setPluginEnabled: async () => {},
+        removePlugin: async () => {},
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain("kitchen-sink"));
+    // 一级：描述一行 + 计数摘要；钩子命令原文是明细，不进列表（用户拍板口径）
+    expect(container.textContent).toContain("啥都有的演示包");
+    expect(container.textContent).toContain("1 项技能");
+    expect(container.textContent).toContain("1 条钩子");
+    expect(container.textContent).not.toContain("node -e");
+    // 下钻 → 详情分段（技能→命令→钩子→MCP→界面件→引擎→覆盖→告警）
+    fireEvent.click(
+      container.querySelector(
+        '[data-plugin-id="kitchen-sink"] .henira-plugin-drill',
+      ) as HTMLElement,
     );
-    expect(mcpToggle).toBeDefined();
-    const removeButtons = [...container.querySelectorAll("button")].filter(
-      (b) => b.textContent === zh["settings.plugins.remove"],
+    const detail = await waitFor(() => {
+      const el = container.querySelector('[data-plugin-detail="kitchen-sink"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    for (const key of [
+      "sectionSkills",
+      "sectionCommands",
+      "sectionHooks",
+      "sectionMcp",
+      "sectionUi",
+      "sectionEngine",
+      "sectionPatches",
+      "sectionWarnings",
+    ]) {
+      expect(detail.textContent).toContain(
+        (zh as Record<string, string>)[`settings.plugins.${key}`],
+      );
+    }
+    // 引擎两小节：工具按归属、服务槽带提供/顶替语义
+    expect(detail.textContent).toContain(zh["settings.plugins.engineTools"]);
+    expect(detail.textContent).toContain("get_time");
+    expect(detail.textContent).toContain(zh["settings.plugins.engineServices"]);
+    expect(detail.textContent).toContain("web");
+    // 钩子命令默认单行截断，展开见全文
+    expect(detail.textContent).toContain("node -e");
+    const toggle = detail.querySelector(".henira-plugin-hook-toggle") as HTMLButtonElement;
+    fireEvent.click(toggle);
+    expect(detail.querySelector(".henira-plugin-item-command")?.textContent).toContain(
+      "appendFileSync",
     );
-    expect(removeButtons.every((b) => b.closest('[data-plugin-id="plugin-mcp"]') === null)).toBe(
-      true,
+    // 返回回列表
+    fireEvent.click(
+      [...detail.querySelectorAll("button")].find(
+        (b) => b.textContent === `← ${zh["settings.plugins.detailBack"]}`,
+      ) as HTMLButtonElement,
     );
-    expect(container.textContent).toContain(zh["settings.plugins.builtinSection"]);
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="kitchen-sink"]')).toBeNull(),
+    );
+    expect(container.textContent).toContain("kitchen-sink");
   });
 });
 

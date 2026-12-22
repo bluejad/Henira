@@ -34,7 +34,8 @@
   },
   "dependencies": {
     "@henira/protocol": "workspace:*",
-    "jiti": "^2.6.0"
+    "jiti": "^2.6.0",
+    "yaml": "^2.6.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

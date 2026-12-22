@@ -286,6 +286,14 @@ export interface HeniraClientLike {
       }>;
       /** 本件被覆盖的贡献点（M8 / D-106 官方件侧；旧服务器缺省 = 未被覆盖） */
       overridden?: Array<{ byId: string; kind: "tool" | "service"; name: string }>;
+      /** 内容槽清单（2026-12-22 详情页；旧服务器缺省 = 无技能 / 命令段） */
+      skills?: Array<{ name: string; description: string }>;
+      commands?: Array<{ name: string; description: string }>;
+      /** 现场工具清单 + 服务槽（2026-12-22 详情页引擎段；旧服务器缺省 = 小节缺省） */
+      tools?: string[];
+      services?: string[];
+      /** UI 段声明（PluginState.ui 直传；旧服务器缺省 = 无界面段） */
+      ui?: { entry: string; title?: string; slots?: string[] };
       warnings: string[];
     }>;
     fingerprint: string;

@@ -5,6 +5,196 @@
   flex-direction: column;
   gap: var(--henira-space-3);
 }
+/* ── 两级下转（2026-12-22）：列表一行一包（身份+开关），点行进详情页分段——
+   此前包内明细（钩子原文/确认钮/MCP/覆盖/数据区）平铺在列表里，包与包边界被冲掉
+   （用户实拍「密密麻麻一团」）。气质守则：留白与段奏取自既有 token，不引入新色新字 ── */
+/* 一级行：可下钻；横内衬让 hover 面不贴边。整行可点由下钻钮 ::after 拉满行实现
+   （真元素是钮——键盘/读屏可达；行内控件 z-index 置顶优先吃点击，a11y 无 div-click） */
+.henira-app .henira-plugin-row.is-drillable {
+  position: relative;
+  padding-left: var(--henira-space-2);
+  padding-right: var(--henira-space-2);
+  border-radius: var(--henira-radius);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.henira-app .henira-plugin-row.is-drillable:hover {
+  background: var(--henira-surface-hover);
+}
+/* 行内描述（用户令「加一句这是啥插件」）：灰、单行截断——细节不进列表 */
+.henira-plugin-desc {
+  margin-top: 2px;
+  font-size: var(--henira-fs-sm);
+  color: var(--henira-text-subtlest);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 行内内容摘要（计数账）：细竖线与版本/形态分组 */
+.henira-plugin-counts {
+  padding-left: var(--henira-space-2);
+  border-left: 1px solid var(--henira-border);
+  font-variant-numeric: tabular-nums;
+}
+/* 下钻钮：整行可点的指针/键盘双保险 */
+.henira-app button.henira-plugin-drill {
+  border: none;
+  background: none;
+  color: var(--henira-text-subtlest);
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+  border-radius: var(--henira-radius);
+}
+.henira-app button.henira-plugin-drill:hover:not(:disabled) {
+  color: var(--henira-text);
+  background: var(--henira-surface-hover);
+}
+.henira-app button.henira-plugin-drill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+/* 详情页：返回钮 / 页头 / 描述段——纵向段奏 space-3，段内 space-1（不密不挤） */
+.henira-plugin-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--henira-space-3);
+}
+.henira-app button.henira-plugin-back {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: var(--henira-text-muted);
+  font: inherit;
+  font-size: var(--henira-fs-sm);
+  cursor: pointer;
+  padding: 4px 8px;
+  margin-left: -8px; /* 视觉左对齐正文（抵消内衬） */
+  border-radius: var(--henira-radius);
+}
+.henira-app button.henira-plugin-back:hover:not(:disabled) {
+  color: var(--henira-text);
+  background: var(--henira-surface-hover);
+}
+.henira-plugin-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-3);
+  flex-wrap: wrap;
+}
+.henira-plugin-detail-id {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  flex: 1;
+  min-width: 0;
+}
+.henira-plugin-detail-id h3 {
+  margin: 0;
+  font-size: var(--henira-fs-base);
+}
+.henira-plugin-detail-desc {
+  margin: 0;
+  color: var(--henira-text-muted);
+  font-size: var(--henira-fs-sm);
+  line-height: 1.6;
+}
+/* 详情分段：段头复用列表段头样式；条目行 = 名（mono）+ 说明（灰）+ 徽章，细线分行 */
+.henira-plugin-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--henira-space-1);
+}
+.henira-plugin-detail-section .henira-ghost {
+  align-self: flex-start;
+}
+.henira-plugin-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--henira-space-2);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--henira-border);
+  font-size: var(--henira-fs-sm);
+  min-width: 0;
+}
+.henira-plugin-item > code,
+.henira-plugin-item-head > code {
+  font-family: var(--henira-mono);
+}
+.henira-plugin-item-head {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  min-width: 0;
+}
+.henira-plugin-item-desc {
+  color: var(--henira-text-subtlest);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.henira-plugin-item-fill {
+  flex: 1;
+}
+.henira-plugin-item-oneline {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--henira-text-subtlest);
+  font-family: var(--henira-mono);
+  font-size: var(--henira-fs-sm);
+}
+.henira-plugin-item-command {
+  flex-basis: 100%;
+  margin: 0;
+  padding: var(--henira-space-2) var(--henira-space-3);
+  background: var(--henira-bg);
+  border: 1px solid var(--henira-border);
+  border-radius: var(--henira-radius);
+  font-family: var(--henira-mono);
+  font-size: var(--henira-fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.henira-app button.henira-plugin-hook-toggle {
+  border: none;
+  background: none;
+  color: var(--henira-text-subtlest);
+  font: inherit;
+  font-size: var(--henira-fs-sm);
+  line-height: 1;
+  padding: 3px 6px;
+  cursor: pointer;
+  border-radius: var(--henira-radius);
+}
+.henira-app button.henira-plugin-hook-toggle:hover:not(:disabled) {
+  color: var(--henira-text);
+  background: var(--henira-surface-hover);
+}
+/* 引擎段两小节（工具 / 服务）：小节签比段头轻一档 */
+.henira-plugin-subgroup {
+  display: flex;
+  flex-direction: column;
+}
+.henira-plugin-subgroup + .henira-plugin-subgroup {
+  margin-top: var(--henira-space-2);
+}
+.henira-plugin-subgroup-label {
+  color: var(--henira-text-muted);
+  font-size: var(--henira-fs-sm);
+  padding: 2px 0;
+}
+/* 详情页卸载常显（列表 hover 浮现规则不适用于详情页头） */
+.henira-app button.henira-plugin-remove.is-static {
+  opacity: 1;
+}
 /* 页头动作行 + 两钮（2026-12-22 用户实拍「样式与主题不符」）：原 .henira-plugins-create
    零规则裸奔吃全局按钮基线、两枚同权重小方块零间距贴靠。收进 flex 动作行；添加插件 =
    主钮（henira-primary 着色），创建插件 = 次钮（surface 底细边，hover 升 strong）——
@@ -174,6 +364,9 @@
   align-items: center;
   gap: var(--henira-space-2);
   flex-shrink: 0;
+  /* 行内控件层：盖过下钻 hit-area（::after 拉满行），开关/版本/确认优先响应 */
+  position: relative;
+  z-index: 1;
 }
 .henira-app button.henira-plugin-remove {
   padding: 2px 6px;

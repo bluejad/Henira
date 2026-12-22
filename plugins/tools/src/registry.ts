@@ -49,6 +49,9 @@ export interface ToolPatchPlan {
 interface RegisteredTool {
   def: ToolDefinition;
   validate: ValidateArgs;
+  /** 注册归属（2026-12-22 管理面 inventory 读面）：装配件 id（withToolOwner 归因）；
+   *  内核直注册无归属时缺省 */
+  owner?: string;
 }
 
 /** 单个被盖工具名的双挂起条目：pending = 两边都挂起；resolved 后转常驻策略
@@ -86,8 +89,8 @@ export class ToolRegistry {
     this.#protectedOwners = patch?.protectedOwners;
   }
 
-  /** 编译 + 落表（绕过双挂起的直接落表路径） */
-  #land(def: ToolDefinition): Disposable {
+  /** 编译 + 落表（绕过双挂起的直接落表路径）；owner = 注册归属（inventory 读面用） */
+  #land(def: ToolDefinition, owner?: string): Disposable {
     if (this.#tools.has(def.name)) throw new DuplicateToolError(def.name);
     if (this.#allow !== undefined && !this.#allow.has(def.name)) {
       return () => {}; // 白名单外：静默不注册（子 harness 工具面裁剪的机制本体）
@@ -99,7 +102,7 @@ export class ToolRegistry {
     } catch (err) {
       throw new InvalidToolSchemaError(def.name, err instanceof Error ? err.message : String(err));
     }
-    this.#tools.set(def.name, { def, validate });
+    this.#tools.set(def.name, { def, validate, ...(owner !== undefined ? { owner } : {}) });
     return () => {
       this.#tools.delete(def.name);
     };
@@ -107,9 +110,9 @@ export class ToolRegistry {
 
   /** #land 的不抛形（M8 裁决期专用）：挂起注册绕过了装载期 schema 校验，坏 def 只能在
    *  裁决期暴露——返回错误不抛，让单条坏补丁转 failed 回放官方，不连坐整个矩阵 */
-  #tryLand(def: ToolDefinition): Error | undefined {
+  #tryLand(def: ToolDefinition, owner?: string): Error | undefined {
     try {
-      this.#land(def);
+      this.#land(def, owner);
       return undefined;
     } catch (err) {
       return err instanceof Error ? err : new Error(String(err));
@@ -118,7 +121,7 @@ export class ToolRegistry {
 
   register(def: ToolDefinition, attribution?: ToolAttribution): Disposable {
     const entry = this.#patches.get(def.name);
-    if (entry === undefined) return this.#land(def);
+    if (entry === undefined) return this.#land(def, attribution?.owner);
     const owner = attribution?.owner;
     const isPatcher = owner === entry.patcherId;
     // 已裁决条目转常驻策略：applied 只许补丁包（重）落表；其余只许官方侧落表
@@ -126,10 +129,10 @@ export class ToolRegistry {
       if (entry.status === "applied") {
         if (!isPatcher) return () => {}; // 被盖后官方/第三方的注册静默吞掉（重连场景如 mcp）
         this.#tools.delete(def.name);
-        return this.#land(def);
+        return this.#land(def, owner);
       }
       if (isPatcher) return () => {}; // patch ≠ add：inert/failed/refused 下补丁包注册永不落表
-      return this.#land(def);
+      return this.#land(def, owner);
     }
     // —— pending：双挂起裁决 ——
     if (isPatcher) {
@@ -140,7 +143,7 @@ export class ToolRegistry {
       // 内圈保护（D-106 决定 2）：目标属内圈件——补丁拒盖，官方工具照常落表
       entry.status = "refused";
       entry.reason = `目标属内圈件（${owner}）——拒盖（D-106 决定 2）`;
-      return this.#land(def);
+      return this.#land(def, owner);
     }
     if (owner !== undefined && this.#officialIds?.has(owner)) {
       if (entry.official !== undefined) {
@@ -169,11 +172,11 @@ export class ToolRegistry {
       }
       const base = { tool, patcherId: entry.patcherId };
       if (entry.official !== undefined && entry.patcher !== undefined) {
-        const err = this.#tryLand(entry.patcher.def); // 官方挂起丢弃，注册表 = 补丁实现
+        const err = this.#tryLand(entry.patcher.def, entry.patcherId); // 官方挂起丢弃，注册表 = 补丁实现
         if (err !== undefined) {
           // 补丁实现上不了表（schema 非法等，D-044 精神：坏 def 不进注册表）——
           // 回放官方防「盖空」；官方回放再炸则该名如实空缺（两件都坏 = 装配错误，告警面见 reason）
-          const officialErr = this.#tryLand(entry.official.def);
+          const officialErr = this.#tryLand(entry.official.def, entry.official.owner);
           entry.status = "failed";
           entry.reason =
             officialErr !== undefined
@@ -187,7 +190,7 @@ export class ToolRegistry {
         continue;
       }
       if (entry.official !== undefined) {
-        const err = this.#tryLand(entry.official.def); // 补丁包没兑现——回放官方（防「盖空」）
+        const err = this.#tryLand(entry.official.def, entry.official.owner); // 补丁包没兑现——回放官方（防「盖空」）
         entry.status = "failed";
         entry.reason =
           err !== undefined
@@ -212,6 +215,14 @@ export class ToolRegistry {
 
   resolve(name: string): RegisteredTool | undefined {
     return this.#tools.get(name);
+  }
+
+  /** 管理面读面（2026-12-22 插件详情页引擎段）：已落表工具按注册归属列，名字码点序；
+   *  只读现场，不执行工具 */
+  inventory(): Array<{ name: string; owner?: string }> {
+    return [...this.#tools.values()]
+      .map((t) => ({ name: t.def.name, ...(t.owner !== undefined ? { owner: t.owner } : {}) }))
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 
   project(filter?: ToolFilter): WireToolSchema[] {

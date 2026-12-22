@@ -231,3 +231,30 @@ describe("ToolRegistry 双挂起（工具盖验证矩阵）", () => {
     expect(reg.resolve("read")).toBeUndefined(); // 两件都坏 = 如实空缺，不落任何一半成品
   });
 });
+
+describe("inventory（管理面读面，2026-12-22 插件详情页引擎段）", () => {
+  it("普通注册带归属 → owner 在表；无归属 → owner 缺省；按名字码点序", () => {
+    const reg = new ToolRegistry();
+    reg.register(stubTool("zeta", "z"), { owner: "pack-b" });
+    reg.register(stubTool("alpha", "a"));
+    reg.register(stubTool("mid", "m"), { owner: "pack-a" });
+    expect(reg.inventory()).toEqual([
+      { name: "alpha" },
+      { name: "mid", owner: "pack-a" },
+      { name: "zeta", owner: "pack-b" },
+    ]);
+  });
+
+  it("applied 补丁落表 owner = 补丁包；failed 回放官方 owner = 官方件", () => {
+    const applied = new ToolRegistry(undefined, patchPlan);
+    applied.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    applied.register(stubTool("read", "patched"), { owner: "my-pack" });
+    applied.verifyPatches();
+    expect(applied.inventory()).toEqual([{ name: "read", owner: "my-pack" }]);
+
+    const replayed = new ToolRegistry(undefined, patchPlan);
+    replayed.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    replayed.verifyPatches(); // 补丁包没兑现 → failed + 回放官方
+    expect(replayed.inventory()).toEqual([{ name: "read", owner: "plugin-fs-tools" }]);
+  });
+});

@@ -236,6 +236,12 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   // 行内填 key 表单展开中的源 id（null = 收起；D-096 续：点缺 key 项打开）
   const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<PluginConfirmTarget | null>(null);
+  // 两级下转（2026-12-22）：列表一行一包，点行进详情页，← 返回——包内明细（钩子原文/MCP/
+  // 覆盖/数据区/网络源/卸载）全部住详情页，列表只留身份与开关（用户拍板「布局按当前代码，
+  // 加描述，该下沉的下沉」）
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 钩子命令全文展开态（键 = event:index；换选中即清——详情页局部视图不跨包残留）
+  const [hookOpen, setHookOpen] = useState<Record<string, boolean>>({});
   // 数据区占用（D-029）：按 managed 行 id 缓存——2s 列表轮询不重拉占用
   const [dataUsage, setDataUsage] = useState<Record<string, PluginDataUsage>>({});
   // 添加插件（M7 ⑤ / D-105 决定 2：安装口两消费者之一）——行内表单收目录路径，
@@ -318,6 +324,18 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
       device.alive = false;
     };
   }, [managedIdsSignature, getPluginData]);
+
+  // 下钻守卫：选中包被卸载（行消失）→ 回列表；换选中清钩子展开态
+  useEffect(() => {
+    if (selectedId !== null && rows !== null && !rows.some((row) => row.id === selectedId)) {
+      setSelectedId(null);
+    }
+  }, [rows, selectedId]);
+  useEffect(() => {
+    // 换选中清钩子展开态——selectedId 须在 body 被引用（biome 依赖闸：纯触发器 dep 不认）
+    if (selectedId === null) return;
+    setHookOpen({});
+  }, [selectedId]);
 
   const act = async (id: string, fn: () => Promise<void>): Promise<void> => {
     setBusy(id);
@@ -409,16 +427,48 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     return <div className="henira-field-hint">{ctx.t("settings.plugins.unsupported")}</div>;
   }
 
+  /** 一级行内容摘要（2026-12-22 下沉后的行内账）：按段计数，空段不出词——扫一眼知道
+   *  「这包里有什么」，细节进详情页 */
+  const rowCounts = (row: PluginRow): string => {
+    const parts: string[] = [];
+    const push = (n: number, key: string): void => {
+      if (n > 0) parts.push(`${n} ${ctx.t(key)}`);
+    };
+    push(row.skills?.length ?? 0, "settings.plugins.countSkills");
+    push(row.commands?.length ?? 0, "settings.plugins.countCommands");
+    push(row.hooks?.length ?? 0, "settings.plugins.countHooks");
+    push(row.mcp?.length ?? 0, "settings.plugins.countMcp");
+    push(
+      row.ui !== undefined ? Math.max(row.ui.slots?.length ?? 0, 1) : 0,
+      "settings.plugins.countUi",
+    );
+    push(row.tools?.length ?? 0, "settings.plugins.countTools");
+    push(row.services?.length ?? 0, "settings.plugins.countServices");
+    push(row.patches?.length ?? 0, "settings.plugins.countPatches");
+    return parts.join(" · ");
+  };
+
+  /** 详情页分段壳（标题 + 计数；复用列表段头样式——同系统同语言） */
+  const detailSection = (label: string, count: number, body: ReactNode): ReactNode => (
+    <section className="henira-plugin-detail-section">
+      <div className="henira-plugin-section-head">
+        {label}
+        <span className="henira-plugin-section-count">{count}</span>
+      </div>
+      {body}
+    </section>
+  );
+
   const renderRow = (row: PluginRow): ReactNode => {
     const officialCore = CORE_PLUGIN_IDS.has(row.id);
     // 外圈官方件（fs / shell / breaker / ask-user / mcp）：可停用，不给卸载
     const builtin = isOfficialRow(row);
     const stateKey = pluginStateKey(row.state);
-    const data = builtin ? undefined : dataUsage[row.id];
+    const summary = rowCounts(row);
     return (
       <div
         key={row.id}
-        className="henira-plugin-row"
+        className="henira-plugin-row is-drillable"
         data-plugin-id={row.id}
         data-state={row.state}
       >
@@ -430,7 +480,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 {ctx.t(`settings.plugins.state.${stateKey}`)}
               </span>
             ) : null}
-            {/* 行级覆盖「被覆盖」徽章（M8 / D-106 判据②：官方件侧来源可见） */}
+            {/* 行级覆盖「被覆盖」徽章（M8 / D-106 判据②：官方件侧来源可见——明细进详情页） */}
             {(row.overridden?.length ?? 0) > 0 ? (
               <span className="henira-plugin-badge" data-state="confirm">
                 {ctx.t("settings.plugins.overriddenBadge")}
@@ -466,182 +516,14 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 {form}
               </span>
             ))}
+            {summary !== "" ? <span className="henira-plugin-counts">{summary}</span> : null}
           </div>
-          {/* 被覆盖明细（判据②原文口径：来源 + 版本；版本取同清单内补丁包行） */}
-          {(row.overridden?.length ?? 0) > 0 ? (
-            <span className="henira-field-hint">
-              {row.overridden?.map((item) => {
-                const version = (rows ?? []).find((p) => p.id === item.byId)?.version;
-                return (
-                  <span key={`${item.kind}:${item.name}`} className="henira-plugin-override">
-                    {`${ctx.t("settings.plugins.overriddenItem")} ${item.byId}${
-                      version !== undefined ? `@v${version}` : ""
-                    } · ${item.kind === "tool" ? ctx.t("settings.plugins.patchTool") : ctx.t("settings.plugins.patchService")} ${item.name}`}
-                  </span>
-                );
-              })}
-            </span>
+          {/* 描述（2026-12-22 用户令：列表加一句「这是啥插件」；空清单缺省不占行） */}
+          {row.description !== undefined && row.description.trim() !== "" ? (
+            <div className="henira-plugin-desc">{row.description}</div>
           ) : null}
           {row.reason !== undefined ? (
             <span className="henira-form-error">{row.reason}</span>
-          ) : null}
-          {row.id === "plugin-web" && webSources !== null ? (
-            <div className="henira-plugin-web-sources">
-              <WebSourceSelect
-                kind="search"
-                sources={webSources}
-                ctx={ctx}
-                onError={setError}
-                onSaved={refetchSources}
-                onFillKey={setKeyFormFor}
-              />
-              <WebSourceSelect
-                kind="fetch"
-                sources={webSources}
-                ctx={ctx}
-                onError={setError}
-                onSaved={refetchSources}
-                onFillKey={setKeyFormFor}
-              />
-              {keyFormFor !== null ? (
-                <WebKeyForm
-                  sourceId={keyFormFor}
-                  ctx={ctx}
-                  onError={setError}
-                  onClose={() => setKeyFormFor(null)}
-                  onSaved={refetchSources}
-                />
-              ) : null}
-              <span className="henira-field-hint">{ctx.t("settings.plugins.webSourceHint")}</span>
-            </div>
-          ) : null}
-          {row.mcp !== undefined && row.mcp.length > 0 ? (
-            <div className="henira-plugin-mcp">
-              {row.mcp.map((server) => (
-                <div key={server.name} className="henira-plugin-mcp-row" data-server={server.name}>
-                  <code>{server.name}</code>
-                  <span className="henira-field-hint">{server.target}</span>
-                  <span
-                    className="henira-plugin-badge"
-                    data-state={server.confirmed ? "loaded" : "confirm"}
-                  >
-                    {ctx.t(
-                      server.confirmed
-                        ? "settings.plugins.mcpConfirmed"
-                        : "settings.plugins.mcpAwaiting",
-                    )}
-                  </span>
-                </div>
-              ))}
-              {!row.mcp.every((server) => server.confirmed) &&
-              ctx.client.confirmPluginMcp !== undefined ? (
-                <button
-                  type="button"
-                  className="henira-ghost"
-                  disabled={busy === row.id}
-                  onClick={() => {
-                    const confirm = ctx.client.confirmPluginMcp;
-                    if (confirm !== undefined) void act(row.id, () => confirm(row.id));
-                  }}
-                >
-                  {ctx.t("settings.plugins.mcpConfirm")}
-                </button>
-              ) : null}
-              <span className="henira-field-hint">{ctx.t("settings.plugins.mcpHint")}</span>
-            </div>
-          ) : null}
-          {row.hooks !== undefined && row.hooks.length > 0 ? (
-            <div className="henira-plugin-hooks" data-plugin-hooks={row.id}>
-              {row.hooks.map((hook, index) => {
-                // 键预计算（钩子清单只读不重排——event 可重复，event+index 唯一且稳定）
-                const rowKey = `${hook.event}:${index}`;
-                return (
-                  <div key={rowKey} className="henira-plugin-hooks-row" data-event={hook.event}>
-                    <code>{hook.event}</code>
-                    {hook.matcher !== undefined ? (
-                      <span className="henira-field-hint">{`/${hook.matcher}/`}</span>
-                    ) : null}
-                    <span className="henira-field-hint">{hook.command}</span>
-                    <span
-                      className="henira-plugin-badge"
-                      data-state={hook.confirmed ? "loaded" : "confirm"}
-                    >
-                      {ctx.t(
-                        hook.confirmed
-                          ? "settings.plugins.hooksConfirmed"
-                          : "settings.plugins.hooksAwaiting",
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
-              {!row.hooks.every((hook) => hook.confirmed) &&
-              ctx.client.confirmPluginHooks !== undefined ? (
-                <button
-                  type="button"
-                  className="henira-ghost"
-                  disabled={busy === row.id}
-                  onClick={() => {
-                    const confirm = ctx.client.confirmPluginHooks;
-                    if (confirm !== undefined) void act(row.id, () => confirm(row.id));
-                  }}
-                >
-                  {ctx.t("settings.plugins.hooksConfirm")}
-                </button>
-              ) : null}
-              <span className="henira-field-hint">{ctx.t("settings.plugins.hooksHint")}</span>
-            </div>
-          ) : null}
-          {/* 行级覆盖（M8 / D-106）：补丁包侧声明与状态（键预计算——kind+name 唯一且稳定，
-             hooks 行同款）；确认卡盖谁清单即本区原文，无独立放行钮（引擎确认卡门已罩） */}
-          {(row.patches?.length ?? 0) > 0 ? (
-            <div className="henira-plugin-hooks" data-plugin-patches={row.id}>
-              {row.patches?.map((patch) => {
-                const rowKey = `${patch.kind}:${patch.name}`;
-                const badge =
-                  patch.status === "applied"
-                    ? "loaded"
-                    : patch.status === "pending"
-                      ? "confirm"
-                      : "failed";
-                return (
-                  <div key={rowKey} className="henira-plugin-hooks-row" data-patch={patch.name}>
-                    <code>
-                      {patch.kind === "tool"
-                        ? ctx.t("settings.plugins.patchTool")
-                        : ctx.t("settings.plugins.patchService")}
-                    </code>
-                    <span>{patch.name}</span>
-                    <span className="henira-plugin-badge" data-state={badge}>
-                      {ctx.t(`settings.plugins.patch_${patch.status}`)}
-                    </span>
-                    {patch.reason !== undefined ? (
-                      <span className="henira-field-hint">{patch.reason}</span>
-                    ) : null}
-                  </div>
-                );
-              })}
-              <span className="henira-field-hint">{ctx.t("settings.plugins.patchesHint")}</span>
-            </div>
-          ) : null}
-          {data?.exists === true ? (
-            <div className="henira-plugin-data" data-plugin-data={row.id}>
-              <span className="henira-plugin-data-usage">
-                {`${ctx.t("settings.plugins.dataLabel")}：${formatPluginData(data, ctx.t)}`}
-              </span>
-              {ctx.client.deletePluginData !== undefined ? (
-                <button
-                  type="button"
-                  className="henira-plugin-data-remove"
-                  disabled={busy === row.id}
-                  onClick={() => {
-                    setConfirmTarget({ kind: "deleteData", id: row.id, usage: data });
-                  }}
-                >
-                  {ctx.t("settings.plugins.dataDelete")}
-                </button>
-              ) : null}
-            </div>
           ) : null}
         </div>
         <div className="henira-plugin-actions">
@@ -677,21 +559,429 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               <span className="henira-switch-knob" />
             </button>
           ) : null}
-          {!builtin && ctx.client.removePlugin !== undefined ? (
-            <button
-              type="button"
-              className="henira-plugin-remove"
-              disabled={busy === row.id}
-              onClick={() => {
-                if (ctx.client.removePlugin !== undefined) {
-                  openRemoveConfirm(row.id);
-                }
-              }}
-            >
-              {ctx.t("settings.plugins.remove")}
-            </button>
-          ) : null}
+          {/* 下钻钮（2026-12-22 两级结构）：hit-area 经 ::after 拉满整行（CSS），指针点行
+              任意空白处即下钻；真元素始终是这枚钮——键盘/读屏走它，行内控件 z-index 置顶
+              优先吃点击 */}
+          <button
+            type="button"
+            className="henira-plugin-drill"
+            aria-label={`${row.name} ${ctx.t("settings.plugins.rowDetail")}`}
+            title={ctx.t("settings.plugins.rowDetail")}
+            onClick={() => setSelectedId(row.id)}
+          >
+            ›
+          </button>
         </div>
+      </div>
+    );
+  };
+
+  /** 详情页（二级，2026-12-22）：段序 = 技能 → 命令 → 钩子 → MCP → 界面件 → 引擎（工具/
+   *  服务两小节）→ 覆盖 → 网络源（plugin-web）→ 数据区 → 告警；没有的段整段不出现——
+   *  分段即包的真实目录结构（用户拍板口径），页头 = 身份 + 开关 + 卸载 */
+  const renderDetail = (row: PluginRow): ReactNode => {
+    const officialCore = CORE_PLUGIN_IDS.has(row.id);
+    const builtin = isOfficialRow(row);
+    const stateKey = pluginStateKey(row.state);
+    const data = builtin ? undefined : dataUsage[row.id];
+    const hooks = row.hooks ?? [];
+    const mcp = row.mcp ?? [];
+    const patches = row.patches ?? [];
+    const overridden = row.overridden ?? [];
+    const packWarnings = row.warnings ?? [];
+    const isWebRow = row.id === "plugin-web";
+    return (
+      <div className="henira-plugin-detail" data-plugin-detail={row.id}>
+        <button type="button" className="henira-plugin-back" onClick={() => setSelectedId(null)}>
+          {`← ${ctx.t("settings.plugins.detailBack")}`}
+        </button>
+        <header className="henira-plugin-detail-head">
+          <div className="henira-plugin-detail-id">
+            <h3>{row.name}</h3>
+            <span className="henira-plugin-meta">
+              <span>v{row.version}</span>
+              {row.forms.map((form) => (
+                <span key={form} className="henira-plugin-form">
+                  {form}
+                </span>
+              ))}
+            </span>
+            {stateKey !== "loaded" ? (
+              <span className="henira-plugin-badge" data-state={stateKey}>
+                {ctx.t(`settings.plugins.state.${stateKey}`)}
+              </span>
+            ) : null}
+          </div>
+          <div className="henira-plugin-actions">
+            {row.state === "awaiting-confirm" && ctx.client.confirmPlugin !== undefined ? (
+              <button
+                type="button"
+                className="henira-ghost"
+                disabled={busy === row.id}
+                onClick={() => {
+                  const confirm = ctx.client.confirmPlugin;
+                  if (confirm !== undefined) void act(row.id, () => confirm(row.id, row.version));
+                }}
+              >
+                {ctx.t("settings.plugins.confirm")}
+              </button>
+            ) : null}
+            {!officialCore ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={row.enabled}
+                aria-label={row.id}
+                title={ctx.t("settings.plugins.enabled")}
+                className={`henira-switch${row.enabled ? " is-on" : ""}`}
+                disabled={busy === row.id || ctx.client.setPluginEnabled === undefined}
+                onClick={() => {
+                  const setEnabled = ctx.client.setPluginEnabled;
+                  if (setEnabled !== undefined) {
+                    void act(row.id, () => setEnabled(row.id, !row.enabled));
+                  }
+                }}
+              >
+                <span className="henira-switch-knob" />
+              </button>
+            ) : null}
+            {!builtin && ctx.client.removePlugin !== undefined ? (
+              <button
+                type="button"
+                className="henira-plugin-remove is-static"
+                disabled={busy === row.id}
+                onClick={() => {
+                  if (ctx.client.removePlugin !== undefined) {
+                    openRemoveConfirm(row.id);
+                  }
+                }}
+              >
+                {ctx.t("settings.plugins.remove")}
+              </button>
+            ) : null}
+          </div>
+        </header>
+        {row.description !== undefined && row.description.trim() !== "" ? (
+          <p className="henira-plugin-detail-desc">{row.description}</p>
+        ) : null}
+        {row.reason !== undefined ? <span className="henira-form-error">{row.reason}</span> : null}
+        {(row.skills?.length ?? 0) > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionSkills"),
+              row.skills?.length ?? 0,
+              (row.skills ?? []).map((skill) => (
+                <div key={skill.name} className="henira-plugin-item" data-skill={skill.name}>
+                  <code>{skill.name}</code>
+                  <span className="henira-plugin-item-desc">{skill.description}</span>
+                </div>
+              )),
+            )
+          : null}
+        {(row.commands?.length ?? 0) > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionCommands"),
+              row.commands?.length ?? 0,
+              (row.commands ?? []).map((command) => (
+                <div key={command.name} className="henira-plugin-item" data-command={command.name}>
+                  <code>/{command.name}</code>
+                  <span className="henira-plugin-item-desc">{command.description}</span>
+                </div>
+              )),
+            )
+          : null}
+        {hooks.length > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionHooks"),
+              hooks.length,
+              <>
+                {hooks.map((hook, index) => {
+                  // 键预计算（钩子清单只读不重排——event 可重复，event+index 唯一且稳定）
+                  const rowKey = `${hook.event}:${index}`;
+                  const open = hookOpen[rowKey] === true;
+                  return (
+                    <div key={rowKey} className="henira-plugin-item" data-event={hook.event}>
+                      <div className="henira-plugin-item-head">
+                        <code>{hook.event}</code>
+                        {hook.matcher !== undefined ? (
+                          <span className="henira-plugin-item-desc">{`/${hook.matcher}/`}</span>
+                        ) : null}
+                        <span className="henira-plugin-item-fill" />
+                        <span
+                          className="henira-plugin-badge"
+                          data-state={hook.confirmed ? "loaded" : "confirm"}
+                        >
+                          {ctx.t(
+                            hook.confirmed
+                              ? "settings.plugins.hooksConfirmed"
+                              : "settings.plugins.hooksAwaiting",
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          className="henira-plugin-hook-toggle"
+                          aria-label={ctx.t(
+                            open ? "settings.plugins.hookCollapse" : "settings.plugins.hookExpand",
+                          )}
+                          title={ctx.t(
+                            open ? "settings.plugins.hookCollapse" : "settings.plugins.hookExpand",
+                          )}
+                          onClick={() => setHookOpen((prev) => ({ ...prev, [rowKey]: !open }))}
+                        >
+                          {open ? "▾" : "▸"}
+                        </button>
+                      </div>
+                      {open ? (
+                        <pre className="henira-plugin-item-command">{hook.command}</pre>
+                      ) : (
+                        <code className="henira-plugin-item-oneline">{hook.command}</code>
+                      )}
+                    </div>
+                  );
+                })}
+                {hooks.some((hook) => !hook.confirmed) &&
+                ctx.client.confirmPluginHooks !== undefined ? (
+                  <button
+                    type="button"
+                    className="henira-ghost"
+                    disabled={busy === row.id}
+                    onClick={() => {
+                      const confirm = ctx.client.confirmPluginHooks;
+                      if (confirm !== undefined) void act(row.id, () => confirm(row.id));
+                    }}
+                  >
+                    {ctx.t("settings.plugins.hooksConfirm")}
+                  </button>
+                ) : null}
+                <span className="henira-field-hint">{ctx.t("settings.plugins.hooksHint")}</span>
+              </>,
+            )
+          : null}
+        {mcp.length > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionMcp"),
+              mcp.length,
+              <>
+                <div className="henira-plugin-mcp">
+                  {mcp.map((server) => (
+                    <div
+                      key={server.name}
+                      className="henira-plugin-mcp-row"
+                      data-server={server.name}
+                    >
+                      <code>{server.name}</code>
+                      <span className="henira-field-hint">{server.target}</span>
+                      <span
+                        className="henira-plugin-badge"
+                        data-state={server.confirmed ? "loaded" : "confirm"}
+                      >
+                        {ctx.t(
+                          server.confirmed
+                            ? "settings.plugins.mcpConfirmed"
+                            : "settings.plugins.mcpAwaiting",
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {!mcp.every((server) => server.confirmed) &&
+                ctx.client.confirmPluginMcp !== undefined ? (
+                  <button
+                    type="button"
+                    className="henira-ghost"
+                    disabled={busy === row.id}
+                    onClick={() => {
+                      const confirm = ctx.client.confirmPluginMcp;
+                      if (confirm !== undefined) void act(row.id, () => confirm(row.id));
+                    }}
+                  >
+                    {ctx.t("settings.plugins.mcpConfirm")}
+                  </button>
+                ) : null}
+                <span className="henira-field-hint">{ctx.t("settings.plugins.mcpHint")}</span>
+              </>,
+            )
+          : null}
+        {row.ui !== undefined
+          ? detailSection(
+              ctx.t("settings.plugins.sectionUi"),
+              Math.max(row.ui.slots?.length ?? 0, 1),
+              <>
+                {row.ui.slots !== undefined && row.ui.slots.length > 0 ? (
+                  row.ui.slots.map((slot) => (
+                    <div key={slot} className="henira-plugin-item" data-slot={slot}>
+                      <code>{slot}</code>
+                    </div>
+                  ))
+                ) : (
+                  <div className="henira-plugin-item">
+                    <code>{row.ui.entry}</code>
+                  </div>
+                )}
+              </>,
+            )
+          : null}
+        {(row.tools?.length ?? 0) > 0 || (row.services?.length ?? 0) > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionEngine"),
+              (row.tools?.length ?? 0) + (row.services?.length ?? 0),
+              <>
+                {(row.tools?.length ?? 0) > 0 ? (
+                  <div className="henira-plugin-subgroup">
+                    <span className="henira-plugin-subgroup-label">
+                      {ctx.t("settings.plugins.engineTools")}
+                    </span>
+                    {(row.tools ?? []).map((name) => (
+                      <div key={name} className="henira-plugin-item" data-tool={name}>
+                        <code>{name}</code>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {(row.services?.length ?? 0) > 0 ? (
+                  <div className="henira-plugin-subgroup">
+                    <span className="henira-plugin-subgroup-label">
+                      {ctx.t("settings.plugins.engineServices")}
+                    </span>
+                    {(row.services ?? []).map((slot) => (
+                      <div key={slot} className="henira-plugin-item" data-service={slot}>
+                        <code>{slot}</code>
+                        <span className="henira-plugin-item-desc">
+                          {ctx.t(
+                            builtin
+                              ? "settings.plugins.engineSlotProvides"
+                              : "settings.plugins.engineSlotReplaces",
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </>,
+            )
+          : null}
+        {patches.length > 0 || overridden.length > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionPatches"),
+              patches.length + overridden.length,
+              <>
+                {/* 补丁包侧声明与状态（键预计算——kind+name 唯一且稳定）；确认卡盖谁清单
+                    即本区原文，无独立放行钮（引擎确认卡门已罩） */}
+                {patches.map((patch) => {
+                  const rowKey = `${patch.kind}:${patch.name}`;
+                  const badge =
+                    patch.status === "applied"
+                      ? "loaded"
+                      : patch.status === "pending"
+                        ? "confirm"
+                        : "failed";
+                  return (
+                    <div key={rowKey} className="henira-plugin-item" data-patch={patch.name}>
+                      <div className="henira-plugin-item-head">
+                        <code>
+                          {patch.kind === "tool"
+                            ? ctx.t("settings.plugins.patchTool")
+                            : ctx.t("settings.plugins.patchService")}
+                        </code>
+                        <span>{patch.name}</span>
+                        <span className="henira-plugin-item-fill" />
+                        <span className="henira-plugin-badge" data-state={badge}>
+                          {ctx.t(`settings.plugins.patch_${patch.status}`)}
+                        </span>
+                      </div>
+                      {patch.reason !== undefined ? (
+                        <span className="henira-plugin-item-desc">{patch.reason}</span>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                {/* 被覆盖明细（判据②原文口径：来源 + 版本；版本取同清单内补丁包行） */}
+                {overridden.map((item) => {
+                  const version = (rows ?? []).find((p) => p.id === item.byId)?.version;
+                  return (
+                    <div
+                      key={`${item.kind}:${item.name}`}
+                      className="henira-plugin-item"
+                      data-overridden={item.name}
+                    >
+                      <code>{item.name}</code>
+                      <span className="henira-plugin-item-desc">
+                        {`${ctx.t("settings.plugins.overriddenItem")} ${item.byId}${
+                          version !== undefined ? `@v${version}` : ""
+                        } · ${item.kind === "tool" ? ctx.t("settings.plugins.patchTool") : ctx.t("settings.plugins.patchService")}`}
+                      </span>
+                    </div>
+                  );
+                })}
+                <span className="henira-field-hint">{ctx.t("settings.plugins.patchesHint")}</span>
+              </>,
+            )
+          : null}
+        {isWebRow && webSources !== null
+          ? detailSection(
+              ctx.t("settings.plugins.webSourcesSection"),
+              2,
+              <div className="henira-plugin-web-sources">
+                <WebSourceSelect
+                  kind="search"
+                  sources={webSources}
+                  ctx={ctx}
+                  onError={setError}
+                  onSaved={refetchSources}
+                  onFillKey={setKeyFormFor}
+                />
+                <WebSourceSelect
+                  kind="fetch"
+                  sources={webSources}
+                  ctx={ctx}
+                  onError={setError}
+                  onSaved={refetchSources}
+                  onFillKey={setKeyFormFor}
+                />
+                {keyFormFor !== null ? (
+                  <WebKeyForm
+                    sourceId={keyFormFor}
+                    ctx={ctx}
+                    onError={setError}
+                    onClose={() => setKeyFormFor(null)}
+                    onSaved={refetchSources}
+                  />
+                ) : null}
+                <span className="henira-field-hint">{ctx.t("settings.plugins.webSourceHint")}</span>
+              </div>,
+            )
+          : null}
+        {data?.exists === true
+          ? detailSection(
+              ctx.t("settings.plugins.sectionData"),
+              data.files,
+              <div className="henira-plugin-data" data-plugin-data={row.id}>
+                <span className="henira-plugin-data-usage">{formatPluginData(data, ctx.t)}</span>
+                {ctx.client.deletePluginData !== undefined ? (
+                  <button
+                    type="button"
+                    className="henira-plugin-data-remove"
+                    disabled={busy === row.id}
+                    onClick={() => {
+                      setConfirmTarget({ kind: "deleteData", id: row.id, usage: data });
+                    }}
+                  >
+                    {ctx.t("settings.plugins.dataDelete")}
+                  </button>
+                ) : null}
+              </div>,
+            )
+          : null}
+        {packWarnings.length > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionWarnings"),
+              packWarnings.length,
+              packWarnings.map((line) => (
+                <div key={line} className="henira-plugin-warnings-line">
+                  {line}
+                </div>
+              )),
+            )
+          : null}
       </div>
     );
   };
@@ -699,171 +989,180 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const builtinRows = (rows ?? []).filter(isOfficialRow);
   const managedRows = (rows ?? []).filter((row) => !isOfficialRow(row));
 
+  // 两级下转（2026-12-22）：选中即详情页接管本页；返回 / 包被卸载回落列表
+  const selected =
+    selectedId !== null ? (rows ?? []).find((row) => row.id === selectedId) : undefined;
   return (
     <div className="henira-settings-page henira-plugins-page">
-      <header className="henira-settings-page-head">
-        <h2>{ctx.t("settings.plugins.pageTitle")}</h2>
-        <p>{ctx.t("settings.plugins.pageHint")}</p>
-        {/* 页头动作行（2026-12-22 按钮修形）：添加插件 = 主钮（安装口两消费者之一，M7 ⑤ /
+      {selected !== undefined ? (
+        renderDetail(selected)
+      ) : (
+        <>
+          <header className="henira-settings-page-head">
+            <h2>{ctx.t("settings.plugins.pageTitle")}</h2>
+            <p>{ctx.t("settings.plugins.pageHint")}</p>
+            {/* 页头动作行（2026-12-22 按钮修形）：添加插件 = 主钮（安装口两消费者之一，M7 ⑤ /
             D-105；另一消费者 = 会话内 plugin_manager 工具，同一安装实现；收本地目录 → 拷贝装
             非引用），创建插件 = 次钮（skills.md §5 批 2 入口——不是安装器，prefill 引导交给
             AI，发送由用户点，D-092 口径；点击关设置弹窗回输入框） */}
-        <div className="henira-plugins-head-actions">
-          <button
-            type="button"
-            className="henira-plugins-create"
-            title={ctx.t("settings.plugins.createPluginHint")}
-            onClick={() => {
-              ctx.host.prefill({ text: ctx.t("settings.plugins.createPluginDraft") });
-              ctx.closeSettings?.();
-            }}
-          >
-            {ctx.t("settings.plugins.createPlugin")}
-          </button>
-          <button
-            type="button"
-            className="henira-plugins-create henira-primary"
-            title={ctx.t("settings.plugins.addPackHint")}
-            onClick={() => {
-              setInstallOpen((open) => !open);
-              setInstallNotice(null);
-            }}
-          >
-            {ctx.t("settings.plugins.addPack")}
-          </button>
-        </div>
-        {rows !== null ? (
-          <div className="henira-plugin-summary">
-            <span>
-              {ctx.t("settings.plugins.installed")} {rows.length}
-            </span>
-            <span>
-              {ctx.t("settings.plugins.builtin")} {builtinRows.length}
-            </span>
-          </div>
-        ) : null}
-      </header>
-      {installOpen ? (
-        <form
-          className="henira-plugins-install"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const install = ctx.client.installPlugin;
-            const source = installSource.trim();
-            if (install === undefined || source === "" || installBusy) return;
-            setInstallBusy(true);
-            setInstallNotice(null);
-            install(source)
-              .then((receipt) => {
-                if (receipt.application === "failed") {
-                  setInstallNotice({
-                    kind: "error",
-                    text: `${ctx.t("settings.plugins.addPackFailed")}${receipt.reason !== undefined ? `：${receipt.reason}` : ""}`,
-                  });
-                  return;
-                }
-                const target =
-                  receipt.id !== undefined
-                    ? `${receipt.id}${receipt.version !== undefined ? `@${receipt.version}` : ""}`
-                    : "";
-                setInstallNotice({
-                  kind:
-                    receipt.application === "awaiting-confirm"
-                      ? "warn"
-                      : receipt.application === "already-installed"
-                        ? "warn"
-                        : "ok",
-                  text:
-                    receipt.application === "awaiting-confirm"
-                      ? ctx.t("settings.plugins.addPackConfirm")
-                      : receipt.application === "already-installed"
-                        ? ctx.t("settings.plugins.addPackAlready")
-                        : `${ctx.t("settings.plugins.addPackOk")}${target !== "" ? ` ${target}` : ""}`,
-                });
-                setInstallSource("");
-              })
-              .catch((err: unknown) => {
-                setInstallNotice({
-                  kind: "error",
-                  text: `${ctx.t("settings.plugins.addPackFailed")}：${err instanceof Error ? err.message : String(err)}`,
-                });
-              })
-              .finally(() => setInstallBusy(false));
-          }}
-        >
-          <input
-            className="henira-plugins-install-input"
-            type="text"
-            value={installSource}
-            placeholder={ctx.t("settings.plugins.addPackPlaceholder")}
-            disabled={installBusy}
-            onChange={(event) => setInstallSource(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="henira-ghost"
-            disabled={installBusy || installSource.trim() === ""}
-          >
-            {installBusy
-              ? ctx.t("settings.plugins.addPackBusy")
-              : ctx.t("settings.plugins.addPackGo")}
-          </button>
-          <button
-            type="button"
-            className="henira-ghost"
-            disabled={installBusy}
-            onClick={() => {
-              setInstallOpen(false);
-              setInstallNotice(null);
-            }}
-          >
-            {ctx.t("settings.plugins.addPackCancel")}
-          </button>
-        </form>
-      ) : null}
-      {installNotice !== null ? (
-        <div
-          className={installNotice.kind === "error" ? "henira-form-error" : "henira-field-hint"}
-          role="status"
-        >
-          {installNotice.text}
-        </div>
-      ) : null}
-      {error !== null ? <div className="henira-form-error">{error}</div> : null}
-      {warnings.length > 0 ? (
-        <div className="henira-plugin-warnings" role="status">
-          <div className="henira-plugin-warnings-title">
-            {ctx.t("settings.plugins.warningsTitle")}
-          </div>
-          {warnings.map((line) => (
-            <div key={line} className="henira-plugin-warnings-line">
-              {line}
+            <div className="henira-plugins-head-actions">
+              <button
+                type="button"
+                className="henira-plugins-create"
+                title={ctx.t("settings.plugins.createPluginHint")}
+                onClick={() => {
+                  ctx.host.prefill({ text: ctx.t("settings.plugins.createPluginDraft") });
+                  ctx.closeSettings?.();
+                }}
+              >
+                {ctx.t("settings.plugins.createPlugin")}
+              </button>
+              <button
+                type="button"
+                className="henira-plugins-create henira-primary"
+                title={ctx.t("settings.plugins.addPackHint")}
+                onClick={() => {
+                  setInstallOpen((open) => !open);
+                  setInstallNotice(null);
+                }}
+              >
+                {ctx.t("settings.plugins.addPack")}
+              </button>
             </div>
-          ))}
-        </div>
-      ) : null}
-      {rows === null ? <div className="henira-field-hint">{ctx.t("dirs.loading")}</div> : null}
-      {rows !== null && rows.length === 0 ? (
-        <div className="henira-field-empty">{ctx.t("settings.plugins.empty")}</div>
-      ) : null}
-      {builtinRows.length > 0 ? (
-        <section className="henira-plugin-section">
-          <div className="henira-plugin-section-head">
-            {ctx.t("settings.plugins.builtinSection")}
-            <span className="henira-plugin-section-count">{builtinRows.length}</span>
-          </div>
-          {builtinRows.map(renderRow)}
-        </section>
-      ) : null}
-      {managedRows.length > 0 ? (
-        <section className="henira-plugin-section">
-          <div className="henira-plugin-section-head">
-            {ctx.t("settings.plugins.managedSection")}
-            <span className="henira-plugin-section-count">{managedRows.length}</span>
-          </div>
-          {managedRows.map(renderRow)}
-        </section>
-      ) : null}
+            {rows !== null ? (
+              <div className="henira-plugin-summary">
+                <span>
+                  {ctx.t("settings.plugins.installed")} {rows.length}
+                </span>
+                <span>
+                  {ctx.t("settings.plugins.builtin")} {builtinRows.length}
+                </span>
+              </div>
+            ) : null}
+          </header>
+          {installOpen ? (
+            <form
+              className="henira-plugins-install"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const install = ctx.client.installPlugin;
+                const source = installSource.trim();
+                if (install === undefined || source === "" || installBusy) return;
+                setInstallBusy(true);
+                setInstallNotice(null);
+                install(source)
+                  .then((receipt) => {
+                    if (receipt.application === "failed") {
+                      setInstallNotice({
+                        kind: "error",
+                        text: `${ctx.t("settings.plugins.addPackFailed")}${receipt.reason !== undefined ? `：${receipt.reason}` : ""}`,
+                      });
+                      return;
+                    }
+                    const target =
+                      receipt.id !== undefined
+                        ? `${receipt.id}${receipt.version !== undefined ? `@${receipt.version}` : ""}`
+                        : "";
+                    setInstallNotice({
+                      kind:
+                        receipt.application === "awaiting-confirm"
+                          ? "warn"
+                          : receipt.application === "already-installed"
+                            ? "warn"
+                            : "ok",
+                      text:
+                        receipt.application === "awaiting-confirm"
+                          ? ctx.t("settings.plugins.addPackConfirm")
+                          : receipt.application === "already-installed"
+                            ? ctx.t("settings.plugins.addPackAlready")
+                            : `${ctx.t("settings.plugins.addPackOk")}${target !== "" ? ` ${target}` : ""}`,
+                    });
+                    setInstallSource("");
+                  })
+                  .catch((err: unknown) => {
+                    setInstallNotice({
+                      kind: "error",
+                      text: `${ctx.t("settings.plugins.addPackFailed")}：${err instanceof Error ? err.message : String(err)}`,
+                    });
+                  })
+                  .finally(() => setInstallBusy(false));
+              }}
+            >
+              <input
+                className="henira-plugins-install-input"
+                type="text"
+                value={installSource}
+                placeholder={ctx.t("settings.plugins.addPackPlaceholder")}
+                disabled={installBusy}
+                onChange={(event) => setInstallSource(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="henira-ghost"
+                disabled={installBusy || installSource.trim() === ""}
+              >
+                {installBusy
+                  ? ctx.t("settings.plugins.addPackBusy")
+                  : ctx.t("settings.plugins.addPackGo")}
+              </button>
+              <button
+                type="button"
+                className="henira-ghost"
+                disabled={installBusy}
+                onClick={() => {
+                  setInstallOpen(false);
+                  setInstallNotice(null);
+                }}
+              >
+                {ctx.t("settings.plugins.addPackCancel")}
+              </button>
+            </form>
+          ) : null}
+          {installNotice !== null ? (
+            <div
+              className={installNotice.kind === "error" ? "henira-form-error" : "henira-field-hint"}
+              role="status"
+            >
+              {installNotice.text}
+            </div>
+          ) : null}
+          {error !== null ? <div className="henira-form-error">{error}</div> : null}
+          {warnings.length > 0 ? (
+            <div className="henira-plugin-warnings" role="status">
+              <div className="henira-plugin-warnings-title">
+                {ctx.t("settings.plugins.warningsTitle")}
+              </div>
+              {warnings.map((line) => (
+                <div key={line} className="henira-plugin-warnings-line">
+                  {line}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {rows === null ? <div className="henira-field-hint">{ctx.t("dirs.loading")}</div> : null}
+          {rows !== null && rows.length === 0 ? (
+            <div className="henira-field-empty">{ctx.t("settings.plugins.empty")}</div>
+          ) : null}
+          {builtinRows.length > 0 ? (
+            <section className="henira-plugin-section">
+              <div className="henira-plugin-section-head">
+                {ctx.t("settings.plugins.builtinSection")}
+                <span className="henira-plugin-section-count">{builtinRows.length}</span>
+              </div>
+              {builtinRows.map(renderRow)}
+            </section>
+          ) : null}
+          {managedRows.length > 0 ? (
+            <section className="henira-plugin-section">
+              <div className="henira-plugin-section-head">
+                {ctx.t("settings.plugins.managedSection")}
+                <span className="henira-plugin-section-count">{managedRows.length}</span>
+              </div>
+              {managedRows.map(renderRow)}
+            </section>
+          ) : null}
+        </>
+      )}
       {confirmTarget !== null ? (
         <ConfirmDialog
           ctx={ctx}

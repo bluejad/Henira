@@ -146,6 +146,9 @@ importers:
       jiti:
         specifier: ^2.6.0
         version: 2.7.0
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
     devDependencies:
       '@henira/kernel':
         specifier: workspace:*

@@ -42,6 +42,8 @@ export function toolsPlugin(options: ToolsPluginOptions = {}): ServiceDefinition
         ...(options.toolPatch !== undefined
           ? { verifyPatches: () => registry.verifyPatches() }
           : {}),
+        // 管理面读面（2026-12-22 插件详情页引擎段）：按归属列已落表工具——只读，恒实现
+        inventory: () => registry.inventory(),
       };
       return service;
     },

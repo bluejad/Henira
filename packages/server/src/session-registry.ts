@@ -422,11 +422,37 @@ export class SessionRegistry {
       list.push({ byId: outcome.patcherId, kind: "tool", name: outcome.tool });
       overridesByEntry.set(outcome.officialOwner, list);
     }
+    // 现场工具清单 + 服务槽（2026-12-22 插件详情页引擎段）：工具 = 装配会话注册表现场按
+    // 归属归并（ToolsService.inventory，M8 withToolOwner 归因；多会话并集——同装配同表，
+    // 名字冲突取先见）；服务 = 官方件供槽（#officialSlotByEntry）+ managed 换位表顶替槽。
+    // prepare 不填（运行期事实）；无在订父会话 / 旧 tools 服务 = 两字段缺省（读面兼容面）
+    const toolsByOwner = new Map<string, Set<string>>();
+    for (const [, entry] of this.#entries) {
+      if (entry.childOf !== undefined) continue; // 子代理子会话不并（深度 1 裁剪面不同）
+      // 自定义清单可无 tools 槽（ctx 类型标必填是标准装配形状）——运行期守卫
+      const tools = entry.ctx.get("tools") as ToolsService | undefined;
+      for (const item of tools?.inventory?.() ?? []) {
+        const owner = item.owner ?? "";
+        if (owner === "") continue; // 无归属（内核直注册）不进插件行——详情页按件分组
+        const set = toolsByOwner.get(owner) ?? new Set<string>();
+        set.add(item.name);
+        toolsByOwner.set(owner, set);
+      }
+    }
+    const servicesByOwner = new Map<string, string[]>();
+    for (const sub of prepared.patches?.serviceSubstitutions ?? []) {
+      const list = servicesByOwner.get(sub.patcherId) ?? [];
+      list.push(sub.slot);
+      servicesByOwner.set(sub.patcherId, list);
+    }
     // 官方件 = 清单来源（source official，不可卸载；内圈五件恒启用；plugin-mcp 外圈可停用——
     // 停用后快照照列（管理面可见），装配侧 create 跳过）
     const official: PluginState[] = defaultPreset.map((entry) => {
       const enabled = isPluginEnabled(settings, entry.id);
       const overridden = overridesByEntry.get(entry.id);
+      const tools = [...(toolsByOwner.get(entry.id) ?? [])].sort();
+      const slot = this.#officialSlotByEntry.get(entry.id);
+      const services = slot !== undefined ? [slot] : [];
       return {
         id: entry.id,
         version: serverVersion(),
@@ -439,8 +465,17 @@ export class SessionRegistry {
         inject: [],
         warnings: [],
         ...(overridden !== undefined && overridden.length > 0 ? { overridden } : {}),
+        ...(tools.length > 0 ? { tools } : {}),
+        ...(services.length > 0 ? { services } : {}),
       };
     });
+    // managed 行同接（详情页引擎段：tools = 现场归属归并；services = 换位表顶替槽）
+    for (const state of prepared.states) {
+      const tools = [...(toolsByOwner.get(state.id) ?? [])].sort();
+      const services = servicesByOwner.get(state.id);
+      if (tools.length > 0) state.tools = tools;
+      if (services !== undefined && services.length > 0) state.services = services;
+    }
     const plugins = [...official, ...prepared.states];
     const fingerprint = createHash("sha1")
       .update(JSON.stringify(plugins.map((p) => [p.id, p.version, p.state, p.enabled])))

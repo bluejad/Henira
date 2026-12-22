@@ -1049,3 +1049,80 @@ describe("hooks 槽装载（hooks.md §2 校验矩阵，hooks 批 2026-12-17）"
     expect(result.hooks).toEqual([]); // 馈送不收集
   });
 });
+
+describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插件详情页）", () => {
+  const SKILL_BODY = "---\nname: greet\ndescription: Greet people politely\n---\n\nHi there\n";
+
+  it("目录包 + 扁平技能、命令都收：进 PluginState 且名字码点序", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "content-pack",
+      "1.0.0",
+      { name: "content-pack", description: "demo" },
+      {
+        "skills/greet/SKILL.md": SKILL_BODY,
+        "skills/alpha.md": "---\nname: alpha\ndescription: flat form\n---\n\nBody\n",
+        "commands/deploy.md": "---\ndescription: Deploy the service\n---\n\nRun deploy\n",
+      },
+    );
+    const out = await preparePlugins({ pluginRoot: root, engineAlias: {}, hostVersion: "0.1.0" });
+    const state = out.states.find((p) => p.id === "content-pack");
+    expect(state?.skills).toEqual([
+      { name: "alpha", description: "flat form" },
+      { name: "greet", description: "Greet people politely" },
+    ]);
+    expect(state?.commands).toEqual([{ name: "deploy", description: "Deploy the service" }]);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("不合格项不列且零新告警：坏名目录 / name 不一致 / 缺 description / 空正文 / 超大命令", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "sloppy-pack",
+      "1.0.0",
+      { name: "sloppy-pack" },
+      {
+        "skills/Bad_Name/SKILL.md": SKILL_BODY.replace("greet", "x"), // 目录名非 kebab
+        "skills/mismatch/SKILL.md": SKILL_BODY, // name 与目录名不一致
+        "skills/nodesc/SKILL.md": "---\nname: nodesc\n---\n\nBody\n",
+        "skills/empty.md": "---\nname: empty\ndescription: d\n---\n\n   \n",
+        "commands/big.md": `---\ndescription: d\n---\n\n${"字".repeat(40_000)}\n`, // >64KB UTF-8
+        "commands/ok.md": "---\ndescription: fine\n---\n\nRun\n",
+      },
+    );
+    const warningsBefore = (
+      await preparePlugins({ pluginRoot: root, engineAlias: {}, hostVersion: "0.1.0" })
+    ).warnings.length;
+    const out = await preparePlugins({ pluginRoot: root, engineAlias: {}, hostVersion: "0.1.0" });
+    const state = out.states.find((p) => p.id === "sloppy-pack");
+    expect(state?.skills).toBeUndefined(); // 全军覆没 = 字段缺省
+    expect(state?.commands).toEqual([{ name: "ok", description: "fine" }]);
+    expect(out.warnings.length).toBe(warningsBefore); // 清单投影零告警（读者件才是告警面）
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("disabled 件清单照列（管理面看包里有什么不问开关）；无槽件字段缺省", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "off-pack",
+      "1.0.0",
+      { name: "off-pack", engine: {} },
+      { "skills/greet/SKILL.md": SKILL_BODY },
+    );
+    await writePlugin(root, "bare-pack", "1.0.0", { name: "bare-pack" });
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: { plugins: { "off-pack": { enabled: false } } },
+      engineAlias: {},
+      hostVersion: "0.1.0",
+    });
+    const off = out.states.find((p) => p.id === "off-pack");
+    expect(off?.state).toBe("disabled");
+    expect(off?.skills).toEqual([{ name: "greet", description: "Greet people politely" }]);
+    expect(out.states.find((p) => p.id === "bare-pack")?.skills).toBeUndefined();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});

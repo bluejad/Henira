@@ -9,6 +9,7 @@ import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { HOOK_EVENTS, type HookConfig, type HookFeed } from "@henira/protocol";
 import { createJiti } from "jiti";
+import { parse as parseYaml } from "yaml";
 import { defaultPreset } from "./preset.js";
 
 /** 出厂清单 id（preset.ts defaultPreset）：目录件保留字——同 id 整件拒装（P1，见 preparePlugins）。
@@ -548,6 +549,10 @@ export interface PluginState {
   mcpFingerprint?: string;
   /** hooks 槽摘要（详情明示区数据源，D-030——hooks 批 2026-12-17） */
   hooks?: HookSlotInfo[];
+  /** 内容槽清单（技能 / 命令；2026-12-22 插件详情页分段数据源——display-grade 投影，
+   *  读者件才是装载权威，见 readContentInventory） */
+  skills?: ContentInventoryEntry[];
+  commands?: ContentInventoryEntry[];
   /** 当前 hooks 槽指纹（confirm-hooks 端点写回 settings 用；无 hooks 槽 = 缺省；
    *  2026-12-22 审查批，与 mcpFingerprint 同形） */
   hooksFingerprint?: string;
@@ -557,6 +562,12 @@ export interface PluginState {
   /** 本件被覆盖的贡献点（官方件侧读面，判据②「被覆盖（来源+版本）」；服务盖 = 换位表
    *  现算、工具盖 = 宿主核验台账合并——prepare 只填服务盖，工具盖由宿主补） */
   overridden?: PluginOverrideInfo[];
+  /** 现场工具清单（2026-12-22 详情页引擎段；server 合并——装配会话注册表按归属归并，
+   *  工具是运行期事实，prepare 不填；无现场会话 / SDK 内嵌运行时缺省 = 小节缺省） */
+  tools?: string[];
+  /** 服务槽（2026-12-22 详情页引擎段；server 合并——官方件 = 提供的具名槽 #officialSlotByEntry，
+   *  managed = 换位表顶替的槽；prepare 不填） */
+  services?: string[];
   inject: string[];
   warnings: string[];
 }
@@ -938,6 +949,128 @@ async function readHooksSlots(input: {
   return { infos, hooks: confirmed ? hooks : [], fingerprint };
 }
 
+/** ── 内容槽清单（技能 / 命令；2026-12-22 插件详情页分段数据源）──
+ *  display-grade：校验口径镜像 plugin-skills / plugin-commands 读者（skills.md §1 /
+ *  commands.md §1——name kebab 且与目录名 / 文件 stem 一致、description 非空 ≤1024、正文
+ *  非空、命令 ≤64KB UTF-8；插件包 skills/ 槽扁平形态同收）——不合格项不列。零告警：
+ *  读者件才是装载权威，本清单 = 「会装载的那批」的投影，坏项在读者侧照旧告警，两边账实
+ *  一致（列出的 = 会生效的）。config-loader 在读者层之下不 import 读者包——frontmatter
+ *  切分同口径复制（含 BOM 剥离）。 */
+export interface ContentInventoryEntry {
+  name: string;
+  description: string;
+}
+
+const INVENTORY_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const INVENTORY_MAX_DESCRIPTION = 1024;
+const INVENTORY_MAX_COMMAND_BYTES = 64 * 1024;
+
+/** frontmatter 切分（skills splitSkillFile / commands splitCommandFile 同口径复制，含
+ *  BOM 剥离——Windows 记事本 / PowerShell 默认产 UTF-8 BOM）；坏 YAML = 无 frontmatter */
+function splitInventoryFrontmatter(
+  raw: string,
+): { data: Record<string, unknown>; body: string } | undefined {
+  const source = raw.replace(/^\uFEFF/, "");
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
+  if (match === null) return undefined;
+  let data: unknown;
+  try {
+    data = parseYaml(match[1]);
+  } catch {
+    return undefined;
+  }
+  if (data === null || typeof data !== "object" || Array.isArray(data)) return undefined;
+  return { data: data as Record<string, unknown>, body: source.slice(match[0].length).trim() };
+}
+
+/** 收一条：name kebab 且与 expectedName 一致（大小写折叠，Windows 同口径）+ description
+ *  非空 ≤1024 + 正文非空；任一不过 = 不列（undefined）。frontmatterName：技能 frontmatter
+ *  必带 name 且与 expectedName 一致（skills.md §1）；命令 frontmatter 无 name 键——名字即
+ *  文件 stem（commands.md §1） */
+function inventoryEntry(
+  expectedName: string,
+  raw: string,
+  frontmatterName: boolean,
+): ContentInventoryEntry | undefined {
+  if (INVENTORY_NAME.test(expectedName) !== true) return undefined;
+  const split = splitInventoryFrontmatter(raw);
+  if (split === undefined) return undefined;
+  const { data, body } = split;
+  let name = expectedName;
+  if (frontmatterName) {
+    if (typeof data.name !== "string" || data.name.toLowerCase() !== expectedName.toLowerCase()) {
+      return undefined;
+    }
+    name = data.name;
+  }
+  const description = data.description;
+  if (typeof description !== "string" || description.trim() === "") return undefined;
+  if (description.length > INVENTORY_MAX_DESCRIPTION) return undefined;
+  if (body === "") return undefined;
+  return { name, description };
+}
+
+async function readContentInventory(manifest: { versionDir: string }): Promise<{
+  skills: ContentInventoryEntry[];
+  commands: ContentInventoryEntry[];
+}> {
+  const skills: ContentInventoryEntry[] = [];
+  const commands: ContentInventoryEntry[] = [];
+  // 技能槽：目录包 `<名>/SKILL.md` + 扁平 `<名>.md`（插件包根 allowFlat，skills.md §2）
+  const skillsDir = path.join(manifest.versionDir, "skills");
+  let dirents: import("node:fs").Dirent[] = [];
+  try {
+    dirents = await fs.readdir(skillsDir, { withFileTypes: true });
+  } catch {
+    dirents = []; // 无该槽 = 没有该槽位，不告警（§3 槽位口径，mcp/hooks 同款）
+  }
+  for (const dirent of dirents) {
+    if (dirent.isDirectory()) {
+      try {
+        const raw = await fs.readFile(path.join(skillsDir, dirent.name, "SKILL.md"), "utf8");
+        const entry = inventoryEntry(dirent.name, raw, true);
+        if (entry !== undefined) skills.push(entry);
+      } catch {
+        // 无 SKILL.md / 不可读 = 该目录包不成立，读者侧同判——跳过
+      }
+      continue;
+    }
+    if (dirent.isFile() && dirent.name.toLowerCase().endsWith(".md")) {
+      const stem = dirent.name.slice(0, -3);
+      try {
+        const raw = await fs.readFile(path.join(skillsDir, dirent.name), "utf8");
+        const entry = inventoryEntry(stem, raw, true);
+        if (entry !== undefined) skills.push(entry);
+      } catch {
+        // 不可读 = 跳过（读者侧同判）
+      }
+    }
+  }
+  // 命令槽：扁平 `<名>.md`（commands.md §1）
+  const commandsDir = path.join(manifest.versionDir, "commands");
+  let commandFiles: import("node:fs").Dirent[] = [];
+  try {
+    commandFiles = await fs.readdir(commandsDir, { withFileTypes: true });
+  } catch {
+    commandFiles = [];
+  }
+  for (const dirent of commandFiles) {
+    if (!dirent.isFile() || dirent.name.toLowerCase().endsWith(".md") !== true) continue;
+    const stem = dirent.name.slice(0, -3);
+    try {
+      const raw = await fs.readFile(path.join(commandsDir, dirent.name), "utf8");
+      if (Buffer.byteLength(raw, "utf8") > INVENTORY_MAX_COMMAND_BYTES) continue;
+      const entry = inventoryEntry(stem, raw, false);
+      if (entry !== undefined) commands.push(entry);
+    } catch {
+      // 不可读 = 跳过（读者侧同判）
+    }
+  }
+  skills.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  commands.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { skills, commands };
+}
+
 /**
  * 装配前置（§5 装配三步的②+③ + 确认门 + 预检；宿主每次会话装配调用）：
  * 扫描 → settings 过滤（缺省启用）→ engines 兼容门 → 确认门（fail-closed）→
@@ -1008,6 +1141,11 @@ export async function preparePlugins(opts: {
       state.hooks = hookSlots.infos;
       state.hooksFingerprint = hookSlots.fingerprint;
     }
+    // 内容槽清单（2026-12-22 插件详情页）：技能/命令 display-grade 投影——disabled 件也列
+    // （管理面看「包里有什么」不问开关；hooks/mcp infos 同位同款）
+    const inventory = await readContentInventory(manifest);
+    if (inventory.skills.length > 0) state.skills = inventory.skills;
+    if (inventory.commands.length > 0) state.commands = inventory.commands;
     let slotsAllowed = enabled;
     if (!enabled) {
       state.state = "disabled";
