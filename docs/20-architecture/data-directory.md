@@ -58,7 +58,7 @@
 │       ├─ objects/<2hex>/<sha256>    # 内容寻址 blob
 │       ├─ sessions/<sessionId>/<stepId>.json
 │       └─ scan-cache.json
-├─ plugins/<id>/<version>/          # 插件（AI 创建；版本级不可变；不得存凭据，D-030；
+├─ plugins/<id>/<version>/          # 插件（安装口拷贝落位 / 手动放目录；版本级不可变；不得存凭据，D-030；
 │                                   #   engine/ 槽可带 package.json + node_modules + lockfile，D-048）
 ├─ plugins-data/<id>/               # 插件可变数据（D-029；管理面展示/显式删除已落码，
 │                                   #   卸载默认保留；仍无生产写者）
@@ -130,7 +130,7 @@
 - `ui`：界面偏好，宿主消费——`theme` / `locale` 为字符串 id：官方 `light` / `dark` / `zh` 或已装语言包/主题包 id（D-059；安全模式回落官方默认）；
 - 同一项若项目 `henira.config.ts` 也写了，**听项目的**。
 
-**装配三步**（每次新会话执行，D-016）：① 基础清单 = 项目 `henira.config.ts` 写了 `plugins` 听它的，否则官方出厂清单（config-loader 导出）；② 加上已装目录里的插件（`~/.henira/plugins/` 与项目 `.henira/plugins/`，同 id 不重复算，同名项目盖用户级；用户包 id 撞官方且带 `engine/` → 经确认卡替换官方，D-048；**v1 只扫用户级，项目级随装配②**）；③ 去掉 `enabled: false` 的。对**新会话**立即生效，运行中的会话不变；内圈 5 槽位不给关。插件目录格式与槽位见 [plugins.md](./plugins.md)。
+**装配三步**（每次装配执行，D-016）：① 基础清单 = 项目 `henira.config.ts` 写了 `plugins` 听它的，否则官方出厂清单（config-loader 导出）；② 加上已装目录里的插件（`~/.henira/plugins/` 与项目 `.henira/plugins/`，同 id 不重复算，同名项目盖用户级；同 id 撞官方 = 整件拒装（保留字，d72ddb5——真替换随 M8 行级覆盖，D-105）；**v1 只扫用户级，项目级随装配②**）；③ 去掉 `enabled: false` 的。**装了就生效**（D-105 决定 7）：内容槽装完即时可见；引擎件确认卡放行 / 启停 / 换版 / 卸载后运行中会话回合边界重挂（软重启，账本 / 投影零接触）；内圈 6 件不给关（含 plugin-manager）。插件目录格式与槽位见 [plugins.md](./plugins.md)。
 
 ## 3. 项目内树
 

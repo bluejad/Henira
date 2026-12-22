@@ -39,7 +39,7 @@ _无。M1 开工前的阻塞项已全部定稿。_
 - [ ] 移动端层次：**倾向远程客户端先行**（复用①栈；第一步响应式网页 / PWA，原生壳后置）；proot 手机本地执行为执行环境课题单独立项；发布后按需求定稿（移动 UI 词表已随 D-033 推迟）
 - [ ] 本地沙箱插件设计：**倾向暂缓 + 容器过渡**（`henira serve` 跑进容器 / devcontainer 即得隔离；需 SandboxService 新槽位，开工时立 ADR）；与云已定不共用（D-036）
 - [ ] **bundle 分层（dsh 式产品组装）**——**2026-12-01 拍板：v0.1.0 不做**。dsh 的 base / web-app / headless / sdk-app / sdk-minimal 是同一内核的装配套餐（YAML patch 树）；我们的 `henira.config.ts` + defaultPreset 已能表达同一内核的不同组合，首发期加分层 = 多一层分发壳、零消费者。重开条件：出现第二种真实发行形态（headless-only / SDK 最小安装）或 1.0 后拆组时再评估（与版本拆组同议）。
-- [ ] **`henira plugin add` 最小安装口**——**2026-12-01 拍板：v0.1.0 不做**；《插件规范》写「手动安装」章（`~/.henira/plugins/<id>/<version>/` 放入即用、新会话生效），不做命令。理由：安装器要跑 postinstall / 拉依赖树，是新的安全面（信任闸 / 版本目录 / 失败回滚），值得独立 ADR；且 D-019 已定首发「无导入 / 市场入口」，跟市场 / registry 一起做才自洽。重开条件：M6 市场 / registry 设计时同批定（安装源 npm / git / path、信任门、目录布局）。
+- [x] ~~**`henira plugin add` 最小安装口**~~ **→ M7 安装口落码（2026-12-22，D-105 决定 2，翻案留痕：原「v0.1.0 不做」按 D-029/D-017 旧口径废止）**——CLI 安装命令仍不做；安装口 = 服务端单一实现两消费者（设置页「添加插件」按钮 + 会话内 `plugin_manager` 工具，`POST /api/plugins/install` 同源），v1 只收本地目录、**拷贝**装（非 link，D-024），来源接口留远程缝；市场 / registry / zip 导入仍不做（D-019 边界不变，市场批以分发形态重判）。见 plugins.md §2.1。
 - [ ] CI 矩阵（node 20/22/24 × win/linux/mac？）
 - [ ] 文档英文版时机（M4 判据已含 README 英文，docs 是否全翻）
 - [ ] 发布后的 backlog 排期（评测闭环、沙箱、ACP 等协议接入、进程边界 SDK、conformance 守护套件的再评估）
@@ -89,7 +89,7 @@ _已定稿归档区（勾掉的问题在这里留一行结论 + 指向）_
 - ✅ **官方随包技能**——官方 npm 包内 `skills/` 作第五级来源（最低优先级）；创建技能随 plugin-skills 发布（2026-11-12，D-026，修订 D-020）
 - ✅ **事件缝命名统一**——工具缝 `tools/pre-execute` / `tools/post-execute`；审批钩子缝 `approval/request`；loop 缝 `loop/pre-step` / `loop/request` / `loop/turn-stopping`（2026-11-12，D-027，loop.md §4、tools-approval.md §2/§3）
 - ✅ **插件 UI 宿主门面**——C 档 12 方法（对话 / 数据 / 宿主三组）；单向阀（UI→中柱仅 `sendPrompt`，AI→UI 无事件流）；`useResource` 数据泵（2026-11-12，D-028，interfaces.md、plugins.md §4）
-- ✅ **插件管理面**——列表 / 详情 / 版本 / 启停 / 卸载 / 数据区；安装 = AI 创建版本目录，不建导入 / 市场（2026-11-12，D-029，plugins.md §6.4、data-directory.md §7）
+- ✅ **插件管理面**——列表 / 详情 / 版本 / 启停 / 卸载 / 数据区；安装 = AI 创建版本目录，不建导入 / 市场（2026-11-12，D-029，plugins.md §6.4、data-directory.md §7）；**M7 续账（2026-12-22，D-105）**：增「添加插件」按钮 + 会话内 plugin_manager 工具（安装口两消费者一份实现）+ 管理件自保护（内圈六件）+ 装了就生效（内容槽装后即刷 / 引擎件回合边界重挂，D-016 原话兑现）+ 双创建技能（plugin-creator / skill-creator）
 - ✅ **插件安全基线**——凭据不进插件文件、静态资源 CSP sandbox、MCP 变更确认、hooks 明示（2026-11-12，D-030，plugins.md §4、data-directory.md §8）
 - ✅ **插件硬缺口**——槽位校验与失败语义、UI 更新生效、创建技能工作流（2026-11-12，plugins.md §4/§6）
 - ✅ **UI 位置静态申报**——可选 `ui.slots` + 运行时 `registerSlot` 权威；声明与注册不一致告警不阻断（2026-11-12，D-031，plugins.md §3/§4）

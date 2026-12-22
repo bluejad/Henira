@@ -36,9 +36,10 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │                                              C1 薄客户端连本地 server，终端自身不起服务
 ├── plugins\                        ← 全部官方插件（与社区插件同权、同一条注册路径，
 │   │                                  任何包可被整包替换——位置即宣言，D-012③）；
-│   │                                  当前共 26 个，全部已落码（M6 读者 4：skills / mcp /
+│   │                                  当前共 27 个，全部已落码（M6 读者 4：skills / mcp /
 │   │                                  hooks / commands 2026-12-17 落码收口；subagent-tools
-│   │                                  2026-12-05 服务化拆出，此前漏登记，2026-12-21 补账）
+│   │                                  2026-12-05 服务化拆出，此前漏登记，2026-12-21 补账；
+│   │                                  plugin-manager 2026-12-22 随 M7 落码，D-105）
 │   ├── session\          @henira/plugin-session       事件溯源会话（官方默认实现）
 │   ├── llm\              @henira/plugin-llm           StreamEvent 实现 + AI SDK 适配器
 │   ├── tools\            @henira/plugin-tools         工具注册表 + 五段执行管线
@@ -72,6 +73,8 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │   ├── mcp\              @henira/plugin-mcp           MCP 读者（按 mcp/ 起进程 / 连远程，工具转接进注册表）
 │   ├── hooks\            @henira/plugin-hooks         钩子读者（事件上执行插件包 hooks/ 声明的外部命令）
 │   ├── commands\         @henira/plugin-commands      命令收集（扫 commands/，占 commands 槽位，宿主消费）
+│   ├── plugin-manager\   @henira/plugin-manager       插件管理件（M7 / D-105）：plugin_manager 工具面——
+│   │                                  能力住宿主 pluginAdmin 缝，内圈第六件自保护
 │   └── web-ui\           @henira/plugin-web-ui        官方默认界面套件（D-043）：布局 + 会话列表 / 对话面板 /
 │                                                    输入框 / 审批卡 / 右栏 tab 框架与预览体（R190 预览缝通配兜底）各件各占槽；真插件，M3 随 web 诞生
 ├── test-support\                   ← 测试支撑件（假模型 / 假 server / 测试夹具）——目录即宣言：
@@ -105,7 +108,7 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
       ▲                       ▲
       └───────────┬───────────┘
                   │ 一切插件与宿主只依赖这两层
-plugins/*（当前 22 个已实现官方插件；目标 25 个——D-099 裁剪后，其余 3 个随 M6 落地：skills / hooks / commands——服务件 + 工具件按族分包，D-049 / D-058 / R184 / D-099）
+plugins/*（当前 27 个已实现官方插件——目标 26 + M7 plugin-manager，D-099 裁剪 + D-105；服务件 + 工具件按族分包，D-049 / D-058 / R184 / D-099 / D-105）
    · 插件彼此【禁止 import 对方实现】——运行时通过槽位（ctx.session / ctx.loop …）互相消费
    · 工具件注入服务件（ctx.get，D-049）——能力共享唯一通道；服务件被关 / 换 → 注入它的工具件不装载 + 告警
    · 需要共享的类型/纯函数 → 下沉 protocol，不允许插件间直接依赖
@@ -145,6 +148,7 @@ plugins/*（当前 22 个已实现官方插件；目标 25 个——D-099 裁剪
 | `plugin-mcp`                                 | MCP 读者：按插件包 `mcp/` 定义起进程 / 连远程（标准 MCP 协议，兼容 `.mcp.json` 生态写法），把工具转接进注册表（坏服务器退避重连）。**✓ 已落码（D-064，批 C 收尾）**——官方 SDK、确认指纹、${credential:} 宿主注入、McpService + useResource 同批                                                                        | 不做循环；不做导入 / 同步管线（D-019）                                                      |
 | `plugin-hooks`                               | 钩子读者：事件上执行插件包 `hooks/` 声明的外部命令（stdin 灌事件、退出码裁决、fail-open；兼认生态聚合 `hooks.json` 写法）                                                                                                                                                                                              | 不做审批策略（approval 的事）；拦截语义经测试锁定                                           |
 | `plugin-commands`                            | 命令收集：扫插件包 `commands/`（md 模板 + `$ARGUMENTS`），占 `commands` 槽位（`CommandService.list / expand`，D-025）；宿主把展开后的文本放进输入框                                                                                                                                                                    | 不渲染界面（宿主的事）                                                                      |
+| `plugin-manager` ✓ 已落码（M7 2026-12-22）   | 插件管理件（D-105）：`plugin_manager` 工具面（list / install / enable / disable / remove / set_version，逐次审批 dsh 同形含 list；回执 application + nextStep 静态码表住 protocol）；能力全部住宿主 pluginAdmin 缝（server registry / sdk runtime 同一实现伺候 REST 与工具两调用面）；内圈第六件自保护（不可被自己停用/卸载/换版）；子 harness 不装配 | 不含安装实现（config-loader install.ts 的事）；不做市场 / 远程来源（D-019 / D-105 决定 5） |
 | `plugin-web-ui`                              | 官方默认界面套件（D-043）：布局 + 会话列表 / 对话面板 / 输入框 / 审批卡 / 右栏 tab 框架与预览体（R190 预览缝通配兜底）各件各占槽；宿主标准件出口（import map）的同版本来源；安全模式（双击 Alt / URL `?ui=safe`）由 web 宿主实现、此包供默认组合                                                                       | 不含引擎逻辑；不做非 web 宿主界面                                                           |
 | `server`                                     | Hono HTTP + SSE、会话注册表、投影器消费（组装逻辑住 @henira/protocol 双形态共用——ServerEvent 词表行模型核心与 ZCode 同构，interfaces.md server 段）、审批端点、设置端点、插件管理端点（M4，D-029）；回环三件套——只绑 127.0.0.1 / 随机端口 / Host 校验＋可选 token 位（D-035）                                          | 不含业务策略                                                                                |
 | `sdk`                                        | 进程内 createRuntime + 远程 createClient，同一 HeniraFacade 门面吐同一 ServerEvent 词表（双形态行为一致测试锁定）；纯 TS，零 React / 界面依赖（D-037）                                                                                                                                                                 | 不实现引擎逻辑；不携带界面                                                                  |
