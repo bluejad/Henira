@@ -113,14 +113,14 @@
 
 ## M7 AI 创建插件工作流（plugin-manager）
 
-**内容**：新建官方服务件 `@henira/plugin-manager`（安装口 + 会话内管理工具 + 装配回执 + 自保护，D-105；dsh boot/plugin-manager 全实现层对照，2026-12-22）· 包格式 npm 工程化（清单 plugin.json → package.json，Henira 字段住 `"henira"` 键，**无双认**）· **装了就生效**（D-016 原话兑现：内容槽即时可见 + 引擎件确认卡放行后回合边界活体重挂；「新会话生效」为 v1 妥协，作废）· 创建知识正名（plugin-creator 整包 + skill-creator 瘦身单技能，ZCode 分工）· 插件的家保持纯目录（pnpm/registry 机器不跟，安装口留「来源可换」缝，市场批以分发形态重判）
+**内容**：新建官方服务件 `@henira/plugin-manager`（安装口 + 会话内管理工具 + 装配回执 + 自保护，D-105；dsh boot/plugin-manager 全实现层对照，2026-12-22）· 包格式 npm 工程化（清单 plugin.json → package.json，Henira 字段住 `"henira"` 键，**无双认**）· **装了就生效**（D-016 原话兑现：内容槽即时可见 + 引擎件确认卡放行后受影响会话回合边界重建插件装配——软重启语义，内核静态装配不动；「新会话生效」为 v1 妥协，作废）· 创建知识正名（plugin-creator 整包 + skill-creator 瘦身单技能，ZCode 分工）· 插件的家保持纯目录（pnpm/registry 机器不跟，安装口留「来源可换」缝，市场批以分发形态重判）
 
 **完成判据**：
 
 - [ ] **包格式**：package.json 为唯一清单（name/version/description 兼任 id/版本/描述且 name 必须等于目录 id；`"henira"` 键收槽位声明与 engine/engines 段），plugin.json 形状不再识别；skills / commands / hooks / mcp / agents / ui / engine 七槽语义与校验全链不变有测试；plugin-creator（整包 npm 形状）与 skill-creator（瘦身：单技能，裸放 `.agents/skills` 或包内槽）各自照做真包实测生效
 - [ ] **安装口**：plugin-manager 服务件单一安装端口（v1 只收本地目录，来源接口留扩展缝），两消费者活体——设置页「添加插件」按钮收目录装载；会话内受控安装工具（模型只写 workspace，工具搬运安装、逐次审批，禁手摸 HOME）；管理件自保护（不可被自己停用/卸载/替换）有测试；存量 plugins REST 改薄壳转发
 - [ ] **装配回执**：安装/装配结果经工具回执给模型——`application`（applied / failed / awaiting-confirm…）+ `nextStep` 码表（对齐 dsh tools.ts 静态映射形状：拒装码/失败类/重启原因各一句）；模型装坏包读到失败原因可自述、装好包当前会话真用生效（装了就生效）
-- [ ] **装了就生效**：当前会话不重建——内容槽（技能/命令）装完即时可见；引擎件确认卡放行后**活体重挂**（回合边界应用，不在回合中拔插件）有测试；卸载/停用/崩溃活体回落官方、存量会话不断服
+- [ ] **装了就生效**：会话账本与历史不动——内容槽（技能/命令）装完即时可见；引擎件确认卡放行后受影响会话**回合边界重建插件装配**（软重启语义，内核静态装配契约不动）有测试；卸载/停用/崩溃走同一通路回落官方、存量会话不断服
 - [ ] **全链活体**：真 key 真浏览器——会话内「帮我做个 XX 插件」→ 照 plugin-creator 造 npm 形状包 → 工具安装 → 回执可见 → 当前会话技能/命令真生效（不建新会话）→ 停用/卸载可逆；全程真包真目录（mock 禁入验收叙事）
 
 ## M8 行级覆盖（真替换另案转正）
