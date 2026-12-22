@@ -27,17 +27,17 @@ boundary and the capability goes live. You cannot and must not try to bypass thi
 
 ## Failure triage (read the receipt or the manager warnings, then fix the named cause)
 
-| Symptom | Cause | Fix |
-| --- | --- | --- |
-| `[invalid-manifest]` | package.json missing/unreadable at the source root, or missing `name`/`version` | restore the npm shape; version is required at install time |
-| `[official-collision]` | pack id matches an official plugin id | pick another id — official ids are reserved, there is no override |
-| `[version-conflict]` | same `<id>/<version>` already installed with different content | version directories are immutable — bump `version` and install again |
-| row `failed`: name ≠ directory id | manifest `name` disagrees with the pack directory id | make them equal |
-| row `failed`: 引擎版本不兼容 | `engines.henira` rejects the running host version | read the running version, fix the range (widen it; never ask for an exemption) |
-| row `failed`: 注入的服务无提供者 | `inject` names a slot nobody provides | drop the slot or provide it; optional services should not be injected |
-| row `failed`: 装载失败 | entry file missing / syntax error / forbidden `@henira/*` dep | fix the engine entry |
-| row `awaiting-confirm` | engine code not yet confirmed by the user | tell the user; it is one click in Settings > Plugins |
-| warnings about skipped items | slot items failing validation | the rest of the pack still works; fix or explain each skipped item |
+| Symptom                           | Cause                                                                           | Fix                                                                            |
+| --------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `[invalid-manifest]`              | package.json missing/unreadable at the source root, or missing `name`/`version` | restore the npm shape; version is required at install time                     |
+| `[official-collision]`            | pack id matches an official plugin id                                           | pick another id — official ids are reserved, there is no override              |
+| `[version-conflict]`              | same `<id>/<version>` already installed with different content                  | version directories are immutable — bump `version` and install again           |
+| row `failed`: name ≠ directory id | manifest `name` disagrees with the pack directory id                            | make them equal                                                                |
+| row `failed`: 引擎版本不兼容      | `engines.henira` rejects the running host version                               | read the running version, fix the range (widen it; never ask for an exemption) |
+| row `failed`: 注入的服务无提供者  | `inject` names a slot nobody provides                                           | drop the slot or provide it; optional services should not be injected          |
+| row `failed`: 装载失败            | entry file missing / syntax error / forbidden `@henira/*` dep                   | fix the engine entry                                                           |
+| row `awaiting-confirm`            | engine code not yet confirmed by the user                                       | tell the user; it is one click in Settings > Plugins                           |
+| warnings about skipped items      | slot items failing validation                                                   | the rest of the pack still works; fix or explain each skipped item             |
 
 ## Version gate methodology
 

@@ -3096,6 +3096,61 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("安装口内容槽即时可见（M7 ⑦ 轻档·两条安装口同权）：REST 装包后不发回合、不重挂——活会话当拍 commands/skills 立即可见", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([]);
+    try {
+      const id = await createSession(base);
+      expect(server.registry.get(id)).toBeDefined();
+      // 基线：新包不在活会话目录里
+      const before = (await (await fetch(`${base}/api/sessions/${id}/commands`)).json()) as {
+        commands: { name: string }[];
+        skills: { name: string }[];
+      };
+      expect(before.commands.some((c) => c.name === "instant-hi")).toBe(false);
+      expect(before.skills.some((s) => s.name === "instant-skill")).toBe(false);
+
+      // workspace 造包（命令 + 技能两槽）→ REST 安装；全程不发回合、不触发重挂
+      const workspace = path.join(dataDir, "workspace");
+      const pack = path.join(workspace, "instant-pack");
+      await fs.mkdir(path.join(pack, "commands"), { recursive: true });
+      await fs.mkdir(path.join(pack, "skills", "instant-skill"), { recursive: true });
+      await fs.writeFile(
+        path.join(pack, "package.json"),
+        JSON.stringify({ name: "instant-pack", version: "1.0.0", description: "instant" }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(pack, "commands", "instant-hi.md"),
+        "---\ndescription: Instant greeting\n---\n\nSay hi to $ARGUMENTS\n",
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(pack, "skills", "instant-skill", "SKILL.md"),
+        "---\nname: instant-skill\ndescription: Instant skill\n---\n\nBody\n",
+        "utf8",
+      );
+      const applied = (await (
+        await fetch(`${base}/api/plugins/install`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ source: pack }),
+        })
+      ).json()) as { application: string };
+      expect(applied.application).toBe("applied");
+
+      // 当拍可见：无重挂（pendingRemount 不置位——重挂是引擎/启停族通路，不是内容槽的）
+      expect(server.registry.get(id)?.pendingRemount ?? false).toBe(false);
+      const after = (await (await fetch(`${base}/api/sessions/${id}/commands`)).json()) as {
+        commands: { name: string }[];
+        skills: { name: string }[];
+      };
+      expect(after.commands.some((c) => c.name === "instant-hi")).toBe(true);
+      expect(after.skills.some((s) => s.name === "instant-skill")).toBe(true);
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("装了就生效（M7 ⑦ / D-105 决定 7）：目录件启停后回合边界重挂——harness 换新、投影/账本不动、软重启后照常收发", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([
       [mockText("重启前"), mockFinish("stop")],

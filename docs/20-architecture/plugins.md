@@ -247,7 +247,7 @@
 - 开关存 `~/.henira/config/settings.json` 的 `plugins.<id>.enabled`：**缺 key = 启用**，显式 `false` 才停用（形状见 [data-directory.md](./data-directory.md) §2.3）；
 - **装配三步**（每次装配执行）：① 基础清单（项目 `henira.config.ts` 写了 `plugins` 听它的，否则出厂清单）② 加已装目录的插件（同 id 不重复算，同名项目盖用户级；**v1 只扫用户级 `~/.henira/plugins/`，项目级随装配②**）③ 去掉 `enabled: false` 的；
 - **装了就生效（D-016 原话兑现；D-105 决定 7，2026-12-22 落码；「新会话生效」v1 妥协作废）**——三档：
-  - **内容槽即时可见**：技能 / 命令装完（安装回执 `applied`）即刷读者件（`SkillsService` / `CommandService` 可选 `refresh()`：根重解 + 重扫）——技能目录块每回合 `loop/pre-step` 重算、下一回合自动带上；命令下一拍 composer 轮询可见；模型当回合即可 `skill` 加载新技能；
+  - **内容槽即时可见（两条安装口同权）**：技能 / 命令装完（安装回执非 `failed`）即刷读者件（`SkillsService` / `CommandService` 可选 `refresh()`：根重解 + 重扫）——会话内工具面经 `refreshContent` 刷本会话，设置页 / REST 面由宿主遍历在订**顶层**会话广播 `refresh()`（子会话不刷，同 `#markRemountPending` 口径；槽缺席 / 刷新失败不挡回执）——技能目录块每回合 `loop/pre-step` 重算、下一回合自动带上；命令下一拍 composer 轮询可见；模型当回合即可 `skill` 加载新技能；
   - **引擎件回合边界重挂**：确认卡放行 / 启停 / 换版 / 卸载后，受影响的运行中会话在下一 `turn/end`（回合收口 = 无在飞工具调用，悬空引用异议以此接掉）**整体重建插件装配**——单会话软重启：会话账本 / 投影 / 身份零接触（`#buildHarness` 复用同一 onAppend 路由；session/created 不重发——SessionStart 钩子每会话生命周期一次）；**拆后建**（session.lock 排他写锁）；启动三闸 = 无在飞回合 + 队列空（冲完再挂）+ 不重入；构建内含 D-048 回落循环（目录件 start 抛错件级剔除重试）；重挂前置 = 管理动作成功点 `#markRemountPending()`（子会话不标——下轮 activation 本就新装配）；
   - **回落走同一通路**：卸载 / 停用 / 崩溃同样重挂、回落官方实现、存量会话不断服（D-048 回落语义搬上活体）；
 - **MCP 槽例外收窄**：插件启用 ≠ MCP 自动连接；首次连接或 `mcp/*.json` 变更需在管理面确认（D-030，✓ 已落码 D-064——指纹存 `settings.plugins.<id>.mcpFingerprint`，不符 = 不 spawn、工具不进注册表；确认后随回合边界重挂自动连接），确认前该 server 的工具不进注册表；

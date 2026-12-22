@@ -243,9 +243,10 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [installOpen, setInstallOpen] = useState(false);
   const [installSource, setInstallSource] = useState("");
   const [installBusy, setInstallBusy] = useState(false);
-  const [installNotice, setInstallNotice] = useState<{ kind: "ok" | "warn" | "error"; text: string } | null>(
-    null,
-  );
+  const [installNotice, setInstallNotice] = useState<{
+    kind: "ok" | "warn" | "error";
+    text: string;
+  } | null>(null);
   const listPlugins = ctx.client.listPlugins;
   const canManage = listPlugins !== undefined;
 
@@ -719,8 +720,14 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             disabled={installBusy}
             onChange={(event) => setInstallSource(event.target.value)}
           />
-          <button type="submit" className="henira-ghost" disabled={installBusy || installSource.trim() === ""}>
-            {installBusy ? ctx.t("settings.plugins.addPackBusy") : ctx.t("settings.plugins.addPackGo")}
+          <button
+            type="submit"
+            className="henira-ghost"
+            disabled={installBusy || installSource.trim() === ""}
+          >
+            {installBusy
+              ? ctx.t("settings.plugins.addPackBusy")
+              : ctx.t("settings.plugins.addPackGo")}
           </button>
           <button
             type="button"

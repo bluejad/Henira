@@ -78,15 +78,24 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     // 锚定正则：随包技能 /plugin-creator（M7 ⑥）与内建 /plugin 共前缀——模糊 getByText 撞
     // strict mode、exact 又被 action 徽章内嵌破坏（行名 span = "/plugin回车执行"），
     // 行级锚定 ^\/plugin(?!-) 才是唯一内建行；技能行 ^\/plugin-creator
-    const pluginRow = page.locator(MENU).locator(".henira-command-menu-row").filter({
-      hasText: /^\/plugin(?![\-A-Za-z0-9])/,
-    });
+    const pluginRow = page
+      .locator(MENU)
+      .locator(".henira-command-menu-row")
+      .filter({
+        hasText: /^\/plugin(?![\-A-Za-z0-9])/,
+      });
     await expect(pluginRow).toBeVisible();
     await expect(
-      page.locator(MENU).locator(".henira-command-menu-row").filter({ hasText: /^\/deploy/ }),
+      page
+        .locator(MENU)
+        .locator(".henira-command-menu-row")
+        .filter({ hasText: /^\/deploy/ }),
     ).toBeVisible();
     await expect(
-      page.locator(MENU).locator(".henira-command-menu-row").filter({ hasText: /^\/plugin-creator/ }),
+      page
+        .locator(MENU)
+        .locator(".henira-command-menu-row")
+        .filter({ hasText: /^\/plugin-creator/ }),
     ).toBeVisible();
     await expect(page.locator(MENU).getByText(zh["commandMenu.commands"] ?? "命令")).toBeVisible();
     await page.screenshot({ path: "artifacts/commands-menu-open.png" });
@@ -95,7 +104,10 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     await area.fill("/dep");
     await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
     await expect(
-      page.locator(MENU).locator(".henira-command-menu-row").filter({ hasText: /^\/plugin/ }),
+      page
+        .locator(MENU)
+        .locator(".henira-command-menu-row")
+        .filter({ hasText: /^\/plugin/ }),
     ).toHaveCount(0);
 
     // 部分名 Enter = 选中回填（/deploy + 空格），不开回合
@@ -199,7 +211,10 @@ test("action command /plugin opens settings plugins section; Esc keeps draft (cr
     // 草稿 "/plugin" 时内建行与 /plugin-creator 技能行同屏（commands 区在前、highlight 首行
     // = 内建，Enter 语义不变）；断言只锁内建行在场（锚定正则同上）
     await expect(
-      page.locator(MENU).locator(".henira-command-menu-row").filter({ hasText: /^\/plugin(?![\-A-Za-z0-9])/ }),
+      page
+        .locator(MENU)
+        .locator(".henira-command-menu-row")
+        .filter({ hasText: /^\/plugin(?![\-A-Za-z0-9])/ }),
     ).toBeVisible();
     await area.press("Enter");
     await expect(page.locator(".henira-overlay")).toBeVisible({ timeout: 10_000 });

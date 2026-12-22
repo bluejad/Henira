@@ -490,8 +490,34 @@ export class SessionRegistry {
       pluginRoot: this.#pluginRoot,
       officialIds: OFFICIAL_PRESET_IDS,
     });
-    if (receipt.application !== "failed") this.#prepared = undefined; // 快照重算（新包进管理面）
+    if (receipt.application !== "failed") {
+      this.#prepared = undefined; // 快照重算（新包进管理面）
+      await this.#refreshContentReaders(); // 内容槽即时可见（两条安装口同权，D-105 决定 7）
+    }
     return receipt;
+  }
+
+  /** ⑦ 内容槽即时刷（D-105 决定 7 轻档；设置页 / REST 面补齐工具面既有语义——两条安装口
+   *  同权）：安装成功后遍历在订顶层会话刷 skills / commands 读者件并**等完才回执**（回执
+   *  说「当拍可用」即真当拍可用，工具面 refreshContent 同为 await）；可选服务尽力而为——
+   *  槽缺席 / 刷新失败不挡回执（#restoreContext 软机制同款）；子会话跳过（下轮 activation
+   *  本就新装配，与 #markRemountPending 同口径）。 */
+  async #refreshContentReaders(): Promise<void> {
+    const refreshing: Promise<void>[] = [];
+    for (const entry of this.#entries.values()) {
+      if (entry.childOf !== undefined) continue;
+      for (const slot of ["skills", "commands"] as const) {
+        try {
+          const refreshed = entry.ctx?.get(slot).refresh?.();
+          if (refreshed instanceof Promise) {
+            refreshing.push(refreshed.catch(() => {})); // 刷新失败不外逃
+          }
+        } catch {
+          // 无该槽（自定义清单没挂读者件）= 静默跳过
+        }
+      }
+    }
+    await Promise.all(refreshing);
   }
 
   /** 显式删除数据区（卸载默认保留，只有这个动作才清；D-029） */

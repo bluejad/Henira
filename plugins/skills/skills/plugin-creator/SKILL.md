@@ -1,4 +1,5 @@
 ---
+
 name: plugin-creator
 description: Build a complete Henira plugin pack from a user request — author the npm-shaped package.json manifest, content slots (skills / commands / hooks / mcp / agents / ui), or engine code, install it, and verify it live. Use when the user wants a plugin built, installed, enabled, or debugged, or asks what a pack can contain. For authoring a single standalone skill file only, prefer the skill-creator skill.
 whenToUse: user asks to create/build/install/fix a Henira plugin or plugin pack
@@ -35,13 +36,13 @@ toggling happen only when the user asked for the change.
 The table below is the complete list — read single files on demand, do not enumerate the
 directory. Paths are relative to this skill's base directory (the `skill` tool reports it).
 
-| Task | File |
-| --- | --- |
-| The delivery workflow, step by step | `references/workflow.md` |
-| Manifest and the seven slot directories, with validation rules | `references/pack-format.md` |
-| Pre-delivery checklist, failure triage, engine confirmation card | `references/checklist.md` |
-| Minimal runnable content pack (skills + commands) | `templates/content-pack/` |
-| Minimal engine pack skeleton | `templates/engine-pack/` |
+| Task                                                             | File                        |
+| ---------------------------------------------------------------- | --------------------------- |
+| The delivery workflow, step by step                              | `references/workflow.md`    |
+| Manifest and the seven slot directories, with validation rules   | `references/pack-format.md` |
+| Pre-delivery checklist, failure triage, engine confirmation card | `references/checklist.md`   |
+| Minimal runnable content pack (skills + commands)                | `templates/content-pack/`   |
+| Minimal engine pack skeleton                                     | `templates/engine-pack/`    |
 
 Copy template files into one workspace directory and adapt them there; never install a
 template in place. After installing, `plugin_manager` `action: "list"` shows the pack's

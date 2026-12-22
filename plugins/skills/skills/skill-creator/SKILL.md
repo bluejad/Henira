@@ -1,4 +1,5 @@
 ---
+
 name: skill-creator
 description: Author one standalone agent skill — a single SKILL.md file with frontmatter and instructions. Use when the user wants a skill written for them (a reusable instruction file), not a whole plugin. For complete plugin packs (manifest plus slots plus engine code), use the plugin-creator skill instead.
 whenToUse: user asks to write/create a single skill file
@@ -24,9 +25,10 @@ plugin-creator skill.
 
 ```markdown
 ---
-name: <kebab-name>        # must equal the directory name, exactly
-description: one line telling the model when to use this skill   # required, ≤1024 chars
-license: MIT              # optional; extra frontmatter keys pass through untouched
+
+name: <kebab-name> # must equal the directory name, exactly
+description: one line telling the model when to use this skill # required, ≤1024 chars
+license: MIT # optional; extra frontmatter keys pass through untouched
 ---
 
 Instructions for the model, in the language of the skill's audience.

@@ -1185,13 +1185,38 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   };
 
   /** 安装口（M7 ③，与 server registry.installPluginFromDirectory 同构）：本地目录拷贝进
-   *  版本目录（config-loader 同一实现）；失败回执不抛（REST/工具读 application 分支） */
-  const installFromDirectory = (sourceDir: string): Promise<PluginChangeReceipt> =>
-    installPlugin({
+   *  版本目录（config-loader 同一实现）；失败回执不抛（REST/工具读 application 分支）；
+   *  非失败即广播内容槽刷新并**等完才回执**（两条安装口同权，与 server 同语义） */
+  const installFromDirectory = async (sourceDir: string): Promise<PluginChangeReceipt> => {
+    const receipt = await installPlugin({
       source: { kind: "local-directory", path: sourceDir },
       pluginRoot: path.join(dataDir, "plugins"),
       officialIds: OFFICIAL_PRESET_IDS,
     });
+    if (receipt.application !== "failed") await refreshContentReaders();
+    return receipt;
+  };
+
+  /** ⑦ 内容槽即时刷（D-105 决定 7 轻档）：遍历在订顶层会话刷 skills / commands 读者件
+   *  并等完（可选服务尽力而为——槽缺席 / 刷新失败静默，#restoreContext 软机制同款）；
+   *  子会话跳过（下轮 activation 本就新装配，与 server #markRemountPending 同口径）。 */
+  const refreshContentReaders = async (): Promise<void> => {
+    const refreshing: Promise<void>[] = [];
+    for (const session of sessions.values()) {
+      if (session.childOf !== undefined) continue;
+      for (const slot of ["skills", "commands"] as const) {
+        try {
+          const refreshed = session.ctx?.get(slot).refresh?.();
+          if (refreshed instanceof Promise) {
+            refreshing.push(refreshed.catch(() => {})); // 刷新失败不外逃
+          }
+        } catch {
+          // 无该槽（自定义清单没挂读者件）= 静默跳过
+        }
+      }
+    }
+    await Promise.all(refreshing);
+  };
 
   /** 启停 / 卸载 / 版本钉（M7 ④ 抽出：facade 方法与 pluginAdmin 缝共用实现——一操作
    *  两调用者；内圈官方件抛错由本缝转 [protected] 回执，facade 侧保持既有抛错形状） */
