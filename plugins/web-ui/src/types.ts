@@ -292,6 +292,15 @@ export interface HeniraClientLike {
   setPluginVersion?(id: string, version: string): Promise<void>;
   /** 卸载插件（可选——删 plugins/<id>；plugins-data 保留；官方件拒绝） */
   removePlugin?(id: string): Promise<void>;
+  /** 安装本地目录包（可选——M7 ⑤ / D-105：安装口两消费者之一；拷贝进版本目录；
+   *  回执权威 application + nextStep 静态码表，失败也是回执不抛） */
+  installPlugin?(sourceDir: string): Promise<{
+    application: "applied" | "awaiting-confirm" | "already-installed" | "failed";
+    id?: string;
+    version?: string;
+    reason?: string;
+    nextStep?: string;
+  }>;
   /** 插件数据区占用（可选——D-029：plugins-data/<id>/ 文件数/字节数；旧服务器无此能力） */
   getPluginData?(id: string): Promise<PluginDataUsage>;
   /** 显式删除插件数据区（可选——卸载默认保留，只有这个动作才清；D-029） */

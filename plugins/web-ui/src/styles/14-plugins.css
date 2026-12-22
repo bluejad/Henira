@@ -227,3 +227,16 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* 添加插件行内表单（M7 ⑤ / D-105：安装口两消费者之一——收本地目录路径，拷贝装） */
+.henira-plugins-install {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.henira-plugins-install-input {
+  flex: 1;
+  min-width: 0;
+}
