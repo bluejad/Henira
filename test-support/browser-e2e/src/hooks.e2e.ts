@@ -3,9 +3,9 @@
 // 拦/注入（首回合）→ PreToolUse 拦截 → PostToolUse 改写 → Stop 续跑。
 // 断言走 mock 捕获的 LlmRequest.messages + 会话账本（hook/* 不投影成行，界面只做补证）。
 
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type MockLlm, mockFinish, mockLlm, mockText, mockToolCall } from "@henira/llm-mock";
