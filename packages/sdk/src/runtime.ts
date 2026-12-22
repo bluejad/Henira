@@ -14,6 +14,7 @@ import {
   defaultPreset,
   expandMcpServers,
   globalPermissionsPath,
+  installPlugin,
   type PluginEntry,
   type PluginSettingsEntry,
   type PluginState,
@@ -93,6 +94,7 @@ import {
   type PermissionRulesView,
   type PermissionSnapshot,
   type PluginAdminService,
+  type PluginChangeReceipt,
   Projection,
   type QueuedPrompt,
   type ResourceReply,
@@ -193,6 +195,10 @@ const CORE_SLOT_NAMES = new Set([
   "agentHost",
   "pluginAdmin",
 ]);
+
+/** 出厂清单 id（保留字）：安装口拒装同 id 目录件（与 server 同源派生——defaultPreset 加件
+ *  两边自动生效） */
+const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
 
 /** 官方清单条目 → 内置工厂（与 server #builtinDefinition 同构；llm 替换经入参传递） */
 function builtinDefinition(
@@ -1176,10 +1182,19 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     return { plugins, fingerprint, warnings: [...current.warnings] };
   };
 
+  /** 安装口（M7 ③，与 server registry.installPluginFromDirectory 同构）：本地目录拷贝进
+   *  版本目录（config-loader 同一实现）；失败回执不抛（REST/工具读 application 分支） */
+  const installFromDirectory = (sourceDir: string): Promise<PluginChangeReceipt> =>
+    installPlugin({
+      source: { kind: "local-directory", path: sourceDir },
+      pluginRoot: path.join(dataDir, "plugins"),
+      officialIds: OFFICIAL_PRESET_IDS,
+    });
+
   /** 宿主管理缝 pluginAdmin（M7 / D-105，与 server #pluginAdminDefinition 同构）：插件
-   *  管理件（plugin-manager）的唯一能力通道——操作逻辑一份住 runtime（pluginSnapshot），
-   *  facade.listPlugins 与本缝两调用方共用同一实现。自保护由 OFFICIAL_PLUGIN_IDS 承担；
-   *  安装与变更动作随 M7 ③④ 扩入本缝。 */
+   *  管理件（plugin-manager）的唯一能力通道——操作逻辑一份住 runtime（pluginSnapshot /
+   *  installFromDirectory），facade.listPlugins 与本缝两调用方共用同一实现。自保护由
+   *  OFFICIAL_PLUGIN_IDS 承担；启停/卸载/换版随 ④ 回执化扩入本缝。 */
   const pluginAdminDefinition = (): ServiceDefinition<PluginAdminService> => {
     return {
       name: "pluginAdmin",
@@ -1188,6 +1203,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           async snapshot() {
             const snap = await pluginSnapshot();
             return { plugins: snap.plugins, warnings: snap.warnings };
+          },
+          async installFromDirectory(sourceDir) {
+            return installFromDirectory(sourceDir);
           },
         };
         return service;
@@ -1851,6 +1869,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       // 每次现场发现（与 server 同语义：目录/开关变化即反映；装载走模块缓存）——
       // 快照实现住 pluginSnapshot（与 pluginAdmin 缝共用，一操作两调用者）
       return pluginSnapshot();
+    },
+
+    async installPlugin(sourceDir) {
+      // 安装口（M7 ③）：与 pluginAdmin 缝共用 installFromDirectory（一操作两调用者）
+      return installFromDirectory(sourceDir);
     },
 
     async confirmPlugin(id, version) {

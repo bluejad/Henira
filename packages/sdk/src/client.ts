@@ -437,6 +437,13 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       return requestJson("/api/plugins");
     },
 
+    async installPlugin(sourceDir: string) {
+      return requestJson("/api/plugins/install", {
+        method: "POST",
+        body: JSON.stringify({ source: sourceDir }),
+      });
+    },
+
     async confirmPlugin(id, version) {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}/confirm`, {
         method: "POST",

@@ -15,6 +15,7 @@ import {
   createConfigService,
   defaultPreset,
   expandMcpServers,
+  installPlugin,
   type PluginDataUsage,
   type PluginEntry,
   type PluginSettingsEntry,
@@ -70,6 +71,7 @@ import type {
   McpServerSpec,
   McpService,
   PluginAdminService,
+  PluginChangeReceipt,
   QueuedPrompt,
 } from "@henira/protocol";
 import {
@@ -165,6 +167,10 @@ const OFFICIAL_PLUGIN_IDS = new Set([
   "plugin-loop",
   "plugin-manager",
 ]);
+
+/** 出厂清单 id（保留字）：安装口拒装同 id 目录件（与 config-loader preparePlugins 同源
+ *  派生——defaultPreset 加件两边自动生效） */
+const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
 
 const CORE_SLOT_NAMES = new Set([
   "session",
@@ -458,6 +464,19 @@ export class SessionRegistry {
   /** 数据区占用（D-029 管理面：plugins-data/<id>/ 的文件数/字节数；不跟 symlink） */
   async pluginDataUsage(id: string): Promise<PluginDataUsage> {
     return readPluginDataUsage(this.#opts.dataDir, id);
+  }
+
+  /** 安装口（M7 ③ / D-105 决定 2）：本地目录**拷贝**进版本目录（非 link，D-024）——
+   *  settings 零改动（发现层每次现场扫描，装完即进管理面读面）；失败不落半包（暂存 +
+   *  改名）；回执权威 application + nextStep 静态码表。REST 与会话内工具两消费者共用。 */
+  async installPluginFromDirectory(sourceDir: string): Promise<PluginChangeReceipt> {
+    const receipt = await installPlugin({
+      source: { kind: "local-directory", path: sourceDir },
+      pluginRoot: this.#pluginRoot,
+      officialIds: OFFICIAL_PRESET_IDS,
+    });
+    if (receipt.application !== "failed") this.#prepared = undefined; // 快照重算（新包进管理面）
+    return receipt;
   }
 
   /** 显式删除数据区（卸载默认保留，只有这个动作才清；D-029） */
@@ -1692,7 +1711,7 @@ export class SessionRegistry {
   /** 宿主管理缝 pluginAdmin（M7 / D-105 决定 2+3）：插件管理件（plugin-manager）的唯一
    *  能力通道——操作逻辑一份住宿主，REST（/api/plugins*）与本缝两调用方共用同一实现
    *  （user-actions 方法论：一操作两调用者，不养两份）。自保护由 OFFICIAL_PLUGIN_IDS
-   *  承担；安装与变更动作随 M7 ③④ 扩入本缝。第三方宿主同权实现。 */
+   *  承担；启停/卸载/换版随 ④ 回执化扩入本缝。第三方宿主同权实现。 */
   #pluginAdminDefinition(): ServiceDefinition<PluginAdminService> {
     const registry = this;
     return {
@@ -1702,6 +1721,9 @@ export class SessionRegistry {
           async snapshot() {
             const snap = await registry.pluginSnapshot();
             return { plugins: snap.plugins, warnings: snap.warnings };
+          },
+          async installFromDirectory(sourceDir) {
+            return registry.installPluginFromDirectory(sourceDir);
           },
         };
         return service;

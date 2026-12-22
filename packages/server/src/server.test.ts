@@ -3002,6 +3002,99 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       await cleanup();
     }
   });
+
+  it("安装口 REST（M7 ③ / D-105）：本地目录拷贝回执两态 + 官方拒装 + 同版本判同异 + 快照跟手", async () => {
+    const { base, dataDir, cleanup } = await makeServer([]);
+    try {
+      const post = (source: string) =>
+        fetch(`${base}/api/plugins/install`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ source }),
+        });
+      // 源包住 workspace（模型只写 workspace、安装口搬运的同构形状）
+      const workspace = path.join(dataDir, "workspace");
+      const pack = path.join(workspace, "greeter");
+      await fs.mkdir(path.join(pack, "skills", "greet"), { recursive: true });
+      await fs.writeFile(
+        path.join(pack, "package.json"),
+        JSON.stringify({ name: "greeter", version: "1.0.0", description: "greet" }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(pack, "skills", "greet", "SKILL.md"),
+        "---\nname: greet\ndescription: Greet\n---\n\nHi\n",
+        "utf8",
+      );
+
+      // 内容包 → applied（拷贝进版本目录，非 link——源与已装件解耦）+ nextStep 静态句
+      const applied = (await (await post(pack)).json()) as {
+        application: string;
+        id: string;
+        version: string;
+        nextStep?: string;
+      };
+      expect(applied.application).toBe("applied");
+      expect(applied).toMatchObject({ id: "greeter", version: "1.0.0" });
+      expect(applied.nextStep).toContain("usable in this session");
+      await expect(
+        fs.access(path.join(dataDir, "plugins", "greeter", "1.0.0", "package.json")),
+      ).resolves.toBeUndefined();
+
+      // 同版本重装 → already-installed；同版本异内容 → version-conflict（已装内容不被污染）
+      expect(((await (await post(pack)).json()) as { application: string }).application).toBe(
+        "already-installed",
+      );
+      await fs.writeFile(path.join(pack, "skills", "greet", "SKILL.md"), "changed\n", "utf8");
+      const conflict = (await (await post(pack)).json()) as {
+        application: string;
+        reason?: string;
+      };
+      expect(conflict.application).toBe("failed");
+      expect(conflict.reason).toContain("[version-conflict]");
+
+      // 官方保留字 → failed official-collision（与 preparePlugins 同口径）
+      const shadow = path.join(workspace, "goal-shadow");
+      await fs.mkdir(shadow, { recursive: true });
+      await fs.writeFile(
+        path.join(shadow, "package.json"),
+        JSON.stringify({ name: "plugin-goal", version: "1.0.0" }),
+        "utf8",
+      );
+      const coll = (await (await post(shadow)).json()) as { application: string; reason?: string };
+      expect(coll.application).toBe("failed");
+      expect(coll.reason).toContain("[official-collision]");
+
+      // 引擎件 → awaiting-confirm（henira.engine 在场 = 确认卡语义）
+      const enginePack = path.join(workspace, "prober");
+      await fs.mkdir(path.join(enginePack, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(enginePack, "package.json"),
+        JSON.stringify({ name: "prober", version: "1.0.0", henira: { engine: {} } }),
+        "utf8",
+      );
+      const awaiting = (await (await post(enginePack)).json()) as { application: string };
+      expect(awaiting.application).toBe("awaiting-confirm");
+
+      // 坏请求 400（source 缺席）；快照跟手（新包进管理面读面）
+      expect(
+        (
+          await fetch(`${base}/api/plugins/install`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{}",
+          })
+        ).status,
+      ).toBe(400);
+      const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: { id: string; state: string }[];
+      };
+      expect(snap.plugins.find((p) => p.id === "greeter")).toBeDefined();
+      expect(snap.plugins.find((p) => p.id === "prober")?.state).toBe("awaiting-confirm");
+    } finally {
+      await cleanup();
+    }
+  });
 });
 
 describe("MCP 读者（D-064：确认门 / stdio 全链 / useResource / 凭据注入）", () => {

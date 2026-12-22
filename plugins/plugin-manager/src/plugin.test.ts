@@ -9,13 +9,17 @@ import { describe, expect, it } from "vitest";
 import { pluginManagerPlugin } from "./index.js";
 import { pluginManagerTool, renderSnapshot } from "./tool.js";
 
-/** pluginAdmin 桩：宿主缝的实现形状就是「装配快照投影」（registry/runtime 侧同源） */
+/** pluginAdmin 桩：宿主缝的实现形状 =「装配快照投影 + 安装口转发」（registry/runtime 侧同源） */
 function adminStub(plugins: PluginAdminRow[], warnings: string[] = []): ServiceDefinition {
   return {
     name: "pluginAdmin",
     async start() {
       return {
         snapshot: async () => ({ plugins, warnings }),
+        installFromDirectory: async () => ({
+          application: "failed",
+          reason: "[stub] install is covered by config-loader install.test + server REST test",
+        }),
       };
     },
   };
@@ -122,7 +126,10 @@ describe("pluginManagerPlugin（M7 骨架）", () => {
     expect(schema.result.isError).toBe(true);
     expect(schema.result.content).toContain("inputSchema validation");
     // 直调工具函数（绕过 schema）时 execute 守卫兜底
-    const tool = pluginManagerTool({ snapshot: async () => ({ plugins: [], warnings: [] }) });
+    const tool = pluginManagerTool({
+      snapshot: async () => ({ plugins: [], warnings: [] }),
+      installFromDirectory: async () => ({ application: "failed", reason: "stub" }),
+    });
     const direct = await tool.execute({ action: "install" }, pipelineCtx());
     expect(direct.isError).toBe(true);
     expect(direct.content).toContain("unknown action");

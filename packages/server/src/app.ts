@@ -1574,9 +1574,21 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(await scanUiAssets(deps.pluginRoot));
   });
 
-  // ── 插件清单（批 C：plugins.md §5 状态模型；官方五件 + 目录件；指纹供 UI 轮询重装）──
+  // ── 插件清单（批 C：plugins.md §5 状态模型；官方件 + 目录件；指纹供 UI 轮询重装）──
   app.get("/api/plugins", async (c) => {
     return c.json(await deps.registry.pluginSnapshot());
+  });
+
+  // ── 安装口（M7 ③ / D-105 决定 2）：两消费者之一（设置页「添加插件」按钮；另一消费者
+  //    = 会话内 plugin_manager 工具经 pluginAdmin 缝共用同一实现）。v1 只收本地目录
+  //    （来源缝给远程留位）；拷贝进版本目录（非 link）；回执权威 application + nextStep
+  //    静态码表（失败也 200 带回执——模型/页面读 application 分支，不猜 HTTP 码）。
+  app.post("/api/plugins/install", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { source?: unknown };
+    if (typeof body.source !== "string" || body.source.trim() === "") {
+      return c.json({ error: "invalid source (absolute local directory path required)" }, 400);
+    }
+    return c.json(await deps.registry.installPluginFromDirectory(body.source.trim()));
   });
 
   // 确认卡放行（engine 件首次生效 / 版本升级，§4 安全规则）：写 settings.plugins.<id>.confirmedVersion

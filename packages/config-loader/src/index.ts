@@ -29,6 +29,11 @@ export {
   preparePlugins,
   scanPlugins,
 } from "./discovery.js";
+export {
+  type InstallFailureCode,
+  installPlugin,
+  type PluginSource,
+} from "./install.js";
 export { type HeniraConfig, loadConfig } from "./load.js";
 export {
   expandMcpServers,

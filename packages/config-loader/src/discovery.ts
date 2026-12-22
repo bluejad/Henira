@@ -14,8 +14,9 @@ import { defaultPreset } from "./preset.js";
 /** 出厂清单 id（preset.ts defaultPreset）：目录件保留字——同 id 整件拒装（P1，见 preparePlugins） */
 const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
 
-/** 安全段：插件 id / 版本目录名 / 入口路径段（data-directory 实测口径，ASCII 起步） */
-const SAFE_SEG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** 安全段：插件 id / 版本目录名 / 入口路径段（data-directory 实测口径，ASCII 起步；
+ *  安装口（install.ts）同用——导出复用，禁双源漂移） */
+export const SAFE_SEG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** 清单 ui 段（plugins.md §3：entry 缺省 ui/main.js；title/slots 可选——slots 只做展示校验） */
 export interface PluginUiManifest {
@@ -210,6 +211,7 @@ export async function scanPlugins(
     return { plugins, versions: versionsByPlugin, warnings }; // 无插件根 = 空
   }
   for (const id of ids) {
+    if (id.startsWith(".")) continue; // 安装暂存（.staging-*）等内部目录——静默跳过不告警
     if (!SAFE_SEG.test(id)) {
       warnings.push(`${id}: 插件 id 非法字符——跳过`);
       continue;

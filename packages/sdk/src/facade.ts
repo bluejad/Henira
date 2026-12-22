@@ -17,6 +17,7 @@ import type {
   PermissionRule,
   PermissionRulesView,
   PermissionSnapshot,
+  PluginChangeReceipt,
   PreviewOpenSettings,
   PromptOptions,
   PromptReceipt,
@@ -279,6 +280,9 @@ export interface HeniraFacade {
   /** 插件清单（批 C：GET /api/plugins 同源——状态 enabled≠loaded + 指纹；UI 宿主轮询重装用；
    *  M7 补 warnings 上屏——与 server pluginSnapshot 同源三件套） */
   listPlugins(): Promise<{ plugins: PluginState[]; fingerprint: string; warnings: string[] }>;
+  /** 安装本地目录包（M7 ③ / D-105：POST /api/plugins/install 同源；拷贝进版本目录；
+   *  回执权威 application + nextStep 静态码表——失败也是回执不抛） */
+  installPlugin(sourceDir: string): Promise<PluginChangeReceipt>;
   /** 确认卡放行（engine 件首次生效 / 版本升级；写 settings.plugins.<id>.confirmedVersion） */
   confirmPlugin(id: string, version: string): Promise<void>;
   /** 插件启停（settings.plugins.<id>.enabled；官方件拒绝——§5 :222） */
