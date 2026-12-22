@@ -82,7 +82,7 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
       .locator(MENU)
       .locator(".henira-command-menu-row")
       .filter({
-        hasText: /^\/plugin(?![\-A-Za-z0-9])/,
+        hasText: /^\/plugin(?![-A-Za-z0-9])/,
       });
     await expect(pluginRow).toBeVisible();
     await expect(
@@ -214,7 +214,7 @@ test("action command /plugin opens settings plugins section; Esc keeps draft (cr
       page
         .locator(MENU)
         .locator(".henira-command-menu-row")
-        .filter({ hasText: /^\/plugin(?![\-A-Za-z0-9])/ }),
+        .filter({ hasText: /^\/plugin(?![-A-Za-z0-9])/ }),
     ).toBeVisible();
     await area.press("Enter");
     await expect(page.locator(".henira-overlay")).toBeVisible({ timeout: 10_000 });

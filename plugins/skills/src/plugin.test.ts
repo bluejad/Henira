@@ -167,7 +167,8 @@ describe("目录注入（skills.md §9 判据 4）", () => {
     await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t2" });
     expect(catalogBlocks(appended)).toHaveLength(1);
-    const content = (catalogBlocks(appended)[0]?.data as { content?: string }).content ?? "";
+    const content =
+      (catalogBlocks(appended)[0]?.data as { content?: string } | undefined)?.content ?? "";
     expect(content).toContain("<available_skills>");
     expect(content).toContain("`deploy`");
     expect(content).toContain("Deploy the service.");
@@ -320,7 +321,7 @@ describe("skill 工具（skills.md §9 判据 5 / 7）", () => {
     await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     const blocks = catalogBlocks(appended);
     expect(blocks).toHaveLength(1);
-    const content = (blocks[0]?.data as { content?: string }).content ?? "";
+    const content = (blocks[0]?.data as { content?: string } | undefined)?.content ?? "";
     expect(content.match(/<available_skills>/g)).toHaveLength(1);
     expect(content.match(/<\/available_skills>/g)).toHaveLength(1);
     // 伪条目防的是行首结构：换行折断后注入文本与原文同行，不再是独立清单条目
@@ -334,7 +335,8 @@ describe("skill 工具（skills.md §9 判据 5 / 7）", () => {
       skills: [{ name: "long", description: "x".repeat(600) }],
     });
     await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
-    const content = (catalogBlocks(appended)[0]?.data as { content?: string }).content ?? "";
+    const content =
+      (catalogBlocks(appended)[0]?.data as { content?: string } | undefined)?.content ?? "";
     expect(content).toContain("…");
     expect(content).not.toContain("x".repeat(600));
   });
@@ -402,7 +404,7 @@ describe("工种 skills 白名单（skills.md §9 判据 11，§7 定稿）", ()
     await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     const blocks = catalogBlocks(appended, SKILLS_CATALOG_SUBAGENT_KEY);
     expect(blocks).toHaveLength(1);
-    const content = (blocks[0]?.data as { content?: string }).content ?? "";
+    const content = (blocks[0]?.data as { content?: string } | undefined)?.content ?? "";
     expect(content).toContain("`deploy`");
     expect(content).not.toContain("`audit`");
     expect(content).toContain("only load the following skills");
@@ -469,7 +471,7 @@ describe("工种 skills 白名单（skills.md §9 判据 11，§7 定稿）", ()
     await ctx.events.waterfall("loop/pre-step", { messages: [], turn: "t1" });
     const trimmed = catalogBlocks(appended, SKILLS_CATALOG_SUBAGENT_KEY);
     expect(trimmed).toHaveLength(1);
-    const content = (trimmed[0]?.data as { content?: string }).content ?? "";
+    const content = (trimmed[0]?.data as { content?: string } | undefined)?.content ?? "";
     expect(content).toContain("`deploy`");
     expect(content).not.toContain("`audit`");
     expect(content).toContain("only load the following skills");
@@ -491,7 +493,7 @@ describe("工种 skills 白名单（skills.md §9 判据 11，§7 定稿）", ()
     await ctx.events.serial("compaction/applied", {});
     const blocks = catalogBlocks(appended, SKILLS_CATALOG_SUBAGENT_KEY);
     expect(blocks).toHaveLength(1);
-    const content = (blocks[0]?.data as { content?: string }).content ?? "";
+    const content = (blocks[0]?.data as { content?: string } | undefined)?.content ?? "";
     expect(content).toContain("`deploy`");
     expect(content).not.toContain("`audit`");
     expect(content).toContain("only load the following skills");

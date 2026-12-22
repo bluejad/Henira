@@ -308,7 +308,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
       latest.current.persistDraft?.(next); // 显式缝：主会话写 uiState；子会话缺席不持久
       setCaretState(caretNext);
     },
-    [draft, caret, slashSegment, ctx, inputRef, setDraftState],
+    [draft, caret, slashSegment, inputRef, setDraftState],
   );
   /** 按 item 执行选中（鼠标点选走这个——高亮指针属于键盘流，两者共享同一执行体） */
   const acceptItem = useCallback(

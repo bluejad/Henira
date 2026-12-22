@@ -69,6 +69,7 @@ export const SubagentDock: WebPart = (ctx: WebPartContext) => {
       </button>
       {open ? (
         // role=group：胶囊的展开体（disclosure）——不接管焦点、不做模态（todo/goal 同款）
+        // biome-ignore lint/a11y/useSemanticElements: 面板是 disclosure 展开体——fieldset 会引入表单语义与默认边框（appearance.tsx 分段控件同款豁免）
         <div
           className="henira-subagent-popup"
           id={panelId}

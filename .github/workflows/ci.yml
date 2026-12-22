@@ -22,6 +22,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # 写法体检（biome）：错误级清零后入闸（2026-12-22 清偿批）——格式与坏味道在提交口把关
+      - run: pnpm lint
+
       - run: pnpm typecheck
 
       - run: pnpm build

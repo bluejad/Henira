@@ -531,19 +531,19 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           ) : null}
           {row.hooks !== undefined && row.hooks.length > 0 ? (
             <div className="henira-plugin-hooks" data-plugin-hooks={row.id}>
-              {row.hooks.map((hook, index) => (
-                <div
-                  key={`${hook.event}:${index}`}
-                  className="henira-plugin-hooks-row"
-                  data-event={hook.event}
-                >
-                  <code>{hook.event}</code>
-                  {hook.matcher !== undefined ? (
-                    <span className="henira-field-hint">{`/${hook.matcher}/`}</span>
-                  ) : null}
-                  <span className="henira-field-hint">{hook.command}</span>
-                </div>
-              ))}
+              {row.hooks.map((hook, index) => {
+                // 键预计算（钩子清单只读不重排——event 可重复，event+index 唯一且稳定）
+                const rowKey = `${hook.event}:${index}`;
+                return (
+                  <div key={rowKey} className="henira-plugin-hooks-row" data-event={hook.event}>
+                    <code>{hook.event}</code>
+                    {hook.matcher !== undefined ? (
+                      <span className="henira-field-hint">{`/${hook.matcher}/`}</span>
+                    ) : null}
+                    <span className="henira-field-hint">{hook.command}</span>
+                  </div>
+                );
+              })}
               <span className="henira-field-hint">{ctx.t("settings.plugins.hooksHint")}</span>
             </div>
           ) : null}

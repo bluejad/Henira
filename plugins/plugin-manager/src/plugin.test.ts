@@ -142,7 +142,7 @@ describe("pluginManagerPlugin（M7 工具面）", () => {
   it("变更动作回执渲染：applied 带 nextStep 静态句；failed reason 带类因码（工具只渲染不造句）", async () => {
     const receipts: Record<string, PluginChangeReceipt> = {};
     const ctx = await mount([], [], {
-      installFromDirectory: async (source) => {
+      installFromDirectory: async (_source) => {
         receipts.install = {
           id: "greeter",
           version: "1.0.0",

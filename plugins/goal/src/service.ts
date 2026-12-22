@@ -13,7 +13,6 @@ import {
   asHeniraContext,
   GOAL_BLOCKED_THRESHOLD_DEFAULT,
   GOAL_MAX_ROUNDS_DEFAULT,
-  type GoalActor,
   type GoalBanner,
   type GoalChangeEventData,
   GoalError,

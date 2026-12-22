@@ -2735,7 +2735,9 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       expect(snap.warnings?.some((w) => w.includes("plugin-goal"))).toBe(true);
       const mounted = server.registry.get(created.id);
       expect(mounted).toBeDefined();
-      const goalService = (mounted?.ctx as unknown as { get(name: string): unknown }).get("goal");
+      const goalService = (
+        mounted?.ctx as unknown as { get(name: string): unknown } | undefined
+      )?.get("goal");
       expect(goalService).toBeDefined();
       expect(goalService).not.toEqual({ shadow: true });
     } finally {

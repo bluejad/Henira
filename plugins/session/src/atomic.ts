@@ -38,14 +38,12 @@ export async function renameWithRetry(
   const delaysMs = opts.delaysMs ?? [50, 100, 200, 400, 800, 1600];
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const rename = opts.rename ?? ((f: string, t: string) => fs.rename(f, t));
-  let lastError: unknown;
   try {
     for (let attempt = 0; ; attempt++) {
       try {
         await rename(from, to);
         return;
       } catch (err) {
-        lastError = err;
         if (attempt >= delaysMs.length) throw err;
         await sleep(delaysMs[attempt]);
       }

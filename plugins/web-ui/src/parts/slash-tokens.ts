@@ -174,7 +174,7 @@ export async function composeExpandedMessage(
       replacement = deps.skillSentence(token.name, args);
     }
     // 参数段吃掉的尾随空白以一个分隔空格归还（合成末尾统一 trim 兜底）
-    composed = composed.slice(0, token.start) + replacement + " " + composed.slice(token.argsEnd);
+    composed = `${composed.slice(0, token.start) + replacement} ${composed.slice(token.argsEnd)}`;
   }
   const trimmed = composed.trim();
   if (trimmed === "") return actions.length > 0 ? null : { text: composed, actions };

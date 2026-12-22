@@ -47,7 +47,6 @@ async function mount(opts?: {
   })) as SessionEvent[];
   const queue = [...(opts?.queue ?? [])];
   const sends: Array<{ prompt: string; opts: Record<string, unknown> }> = [];
-  const removed: string[] = [];
   const busy = { value: false };
   const paused = { value: false };
   const calls = { cancels: 0, resumes: 0, interrupts: 0 };
@@ -75,7 +74,7 @@ async function mount(opts?: {
       sends.push({ prompt, opts: sendOpts ?? {} });
       const entry: QueuedPrompt = {
         id: `q${sends.length}`,
-        kind: sendOpts?.["source"] === "goal-round" ? "goal-round" : "prompt",
+        kind: sendOpts?.source === "goal-round" ? "goal-round" : "prompt",
         text: prompt,
         steer: false,
         ...(sendOpts as Record<string, never> | undefined),
@@ -256,9 +255,9 @@ describe("plugin-goal 生命周期（goal.md §10 判据 1）", () => {
     // 落账：goal/change op=create（ignorable: true）
     const change = fixture.appended.find((e) => e.type === "goal/change");
     expect(change?.ignorable).toBe(true);
-    expect((change?.data as { op?: string }).op).toBe("create");
+    expect((change?.data as { op?: string } | undefined)?.op).toBe("create");
     // 广播：banner 含 activation（armed）——宿主桥的 SessionState.goal 数据源
-    const armed = banners.find((b) => b !== null && b["activation"] === "armed");
+    const armed = banners.find((b) => b !== null && b.activation === "armed");
     expect(armed).toBeDefined();
   });
 
@@ -276,10 +275,10 @@ describe("plugin-goal 生命周期（goal.md §10 判据 1）", () => {
     fixture.ctx.events.emit("loop/idle", {});
     await vi.waitFor(() => expect(fixture.sends.length).toBe(1));
     const send = fixture.sends[0];
-    expect(send.opts["source"]).toBe("goal-round");
-    expect(send.opts["goalId"]).toBe(view?.goalId);
-    expect(send.opts["round"]).toBe(1);
-    expect(send.opts["goalRevision"]).toBe(1);
+    expect(send.opts.source).toBe("goal-round");
+    expect(send.opts.goalId).toBe(view?.goalId);
+    expect(send.opts.round).toBe(1);
+    expect(send.opts.goalRevision).toBe(1);
     expect(send.prompt).toContain("<goal_round>");
     expect(send.prompt).toContain("把 X 迁移完");
     // 轮进场（loop 冲刷落账）→ session/appended 折算 rounds=1
@@ -634,8 +633,8 @@ describe("plugin-goal 投轮档位快照（promptOptions 注入）", () => {
     await endTurn(fixture, "t-h1");
     fixture.ctx.events.emit("loop/idle", {});
     await vi.waitFor(() => expect(fixture.sends.length).toBe(1));
-    expect(fixture.sends[0]?.opts["modelId"]).toBe("opencode-go/glm-5.3");
-    expect(fixture.sends[0]?.opts["permissionMode"]).toBe("full");
+    expect(fixture.sends[0]?.opts.modelId).toBe("opencode-go/glm-5.3");
+    expect(fixture.sends[0]?.opts.permissionMode).toBe("full");
   });
 });
 

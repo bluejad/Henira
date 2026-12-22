@@ -126,6 +126,7 @@ export const TodoDock: WebPart = (ctx: WebPartContext) => {
       {open ? (
         // role=group 而非 dialog：这是胶囊的展开体（disclosure）——不接管焦点、不做模态；
         // dialog 语义要求焦点进入与 Esc 归位，我们只做外点/Esc 收起，用 dialog 是谎报语义
+        // biome-ignore lint/a11y/useSemanticElements: 面板是 disclosure 展开体——fieldset 会引入表单语义与默认边框（appearance.tsx 分段控件同款豁免）
         <div
           className="henira-todo-panel"
           id={panelId}

@@ -7864,6 +7864,7 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
     const inputRef = { current: null } as { current: null };
     const setDraftState = vi.fn();
     let face: ReturnType<typeof useCommandFace> | undefined;
+    // biome-ignore lint/correctness/noComponentHookFactories: 测试夹具单次渲染取 face 引用——无重渲染语义，规则针对的子树销毁担忧不适用
     function Harness(): null {
       face = useCommandFace({
         ctx,
@@ -8450,7 +8451,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     expect(container.textContent).toContain("把 X 迁移完并全量过测");
     // 只读：胶囊上没有任何动作钮（面板才有）
     expect(container.querySelector(".henira-goal-panel-foot")).toBeNull();
-    expect(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')).toBeNull();
+    expect(container.querySelector(`[aria-label="${t("goal.action.edit")}"]`)).toBeNull();
   });
 
   it("点开面板：aria-expanded=true + 目标全文 + 三动作钮；再点收起", () => {
@@ -8495,7 +8496,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     const pause = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const armed = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
     fireEvent.click(
-      openPanel(armed.container).querySelector('[aria-label="' + t("goal.action.pause") + '"]')!,
+      openPanel(armed.container).querySelector(`[aria-label="${t("goal.action.pause")}"]`)!,
     );
     await waitFor(() => expect(pause).toHaveBeenCalled());
     cleanup();
@@ -8505,9 +8506,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     );
     expect(disarmed.container.textContent).toContain(t("goal.phase.active.disarmed"));
     fireEvent.click(
-      openPanel(disarmed.container).querySelector(
-        '[aria-label="' + t("goal.action.resume") + '"]',
-      )!,
+      openPanel(disarmed.container).querySelector(`[aria-label="${t("goal.action.resume")}"]`)!,
     );
     await waitFor(() => expect(resume).toHaveBeenCalled());
   });
@@ -8518,15 +8517,15 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     );
     const panel = openPanel(container);
     expect(
-      (panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]') as HTMLButtonElement)
+      (panel.querySelector(`[aria-label="${t("goal.action.edit")}"]`) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     expect(
-      (panel.querySelector('[aria-label="' + t("goal.action.pause") + '"]') as HTMLButtonElement)
+      (panel.querySelector(`[aria-label="${t("goal.action.pause")}"]`) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     expect(
-      (panel.querySelector('[aria-label="' + t("goal.action.clear") + '"]') as HTMLButtonElement)
+      (panel.querySelector(`[aria-label="${t("goal.action.clear")}"]`) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
   });
@@ -8535,7 +8534,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     const edit = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
     const panel = openPanel(container);
-    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    fireEvent.click(panel.querySelector(`[aria-label="${t("goal.action.edit")}"]`)!);
     const input = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
     expect(input).not.toBeNull();
     expect(input.tagName).toBe("TEXTAREA"); // 多行编辑区（单行窄框是用户实拍指认的痛点）
@@ -8552,7 +8551,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     await waitFor(() => expect(container.querySelector(".henira-goal-edit")).toBeNull());
     expect(container.querySelector(".henira-goal-panel")).not.toBeNull();
     // 再进编辑 → Esc 取消编辑：编辑区退场、面板不关（dismiss 在编辑态不生效）
-    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    fireEvent.click(panel.querySelector(`[aria-label="${t("goal.action.edit")}"]`)!);
     const input2 = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
     fireEvent.keyDown(input2, { key: "Escape" });
     expect(container.querySelector(".henira-goal-edit")).toBeNull();
@@ -8562,7 +8561,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
   it("goalId 变化重置面板态（编辑草稿 + 展开态一并作废——防旧草稿写进新目标）", () => {
     const { container, rerender } = render(<GoalDock {...goalCtx(goalState())} />);
     const panel = openPanel(container);
-    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    fireEvent.click(panel.querySelector(`[aria-label="${t("goal.action.edit")}"]`)!);
     expect(container.querySelector(".henira-goal-edit")).not.toBeNull();
     rerender(<GoalDock {...goalCtx(goalState({ goalId: "g-2", text: "新目标" }))} />);
     expect(container.querySelector(".henira-goal-edit")).toBeNull();
@@ -8576,7 +8575,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     const clear = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalClear: clear })} />);
     fireEvent.click(
-      openPanel(container).querySelector('[aria-label="' + t("goal.action.clear") + '"]')!,
+      openPanel(container).querySelector(`[aria-label="${t("goal.action.clear")}"]`)!,
     );
     const dialog = await screen.findByRole("dialog", { name: t("goal.action.clear") });
     expect(dialog.textContent).toContain(t("goal.clear.confirm"));
@@ -8600,9 +8599,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
         }),
     );
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
-    const btn = openPanel(container).querySelector(
-      '[aria-label="' + t("goal.action.pause") + '"]',
-    )!;
+    const btn = openPanel(container).querySelector(`[aria-label="${t("goal.action.pause")}"]`)!;
     fireEvent.click(btn);
     fireEvent.click(btn); // 同渲染窗口第二击——ref 关掉
     fireEvent.click(btn);
@@ -8652,7 +8649,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     const edit = vi.fn(async (): Promise<GoalActionResult> => ({ ok: true }));
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
     const panel = openPanel(container);
-    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    fireEvent.click(panel.querySelector(`[aria-label="${t("goal.action.edit")}"]`)!);
     const input = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
     const budget = container.querySelector(".henira-goal-edit-budget") as HTMLInputElement;
     expect(budget).not.toBeNull();
@@ -8661,16 +8658,16 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     expect(budget.getAttribute("aria-label")).toBe(t("goal.edit.maxRounds"));
     fireEvent.change(input, { target: { value: "改后的目标" } });
     fireEvent.change(budget, { target: { value: "300" } });
-    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.save") + '"]')!);
+    fireEvent.click(container.querySelector(`[aria-label="${t("goal.action.save")}"]`)!);
     await waitFor(() =>
       expect(edit).toHaveBeenCalledWith("s-1", { text: "改后的目标", maxRounds: 300 }),
     );
     await waitFor(() => expect(container.querySelector(".henira-goal-edit")).toBeNull());
     // 再进编辑：非法预算（0 / 小数）禁保存 + aria-invalid；合法值恢复可保存
-    fireEvent.click(panel.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    fireEvent.click(panel.querySelector(`[aria-label="${t("goal.action.edit")}"]`)!);
     const budget2 = container.querySelector(".henira-goal-edit-budget") as HTMLInputElement;
     const save2 = container.querySelector(
-      '[aria-label="' + t("goal.action.save") + '"]',
+      `[aria-label="${t("goal.action.save")}"]`,
     ) as HTMLButtonElement;
     expect(budget2.value).toBe("256"); // 重新进入编辑 = 当前目标预算
     fireEvent.change(budget2, { target: { value: "0" } });
@@ -8692,7 +8689,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalPause: pause })} />);
     openPanel(container);
     const pauseBtn = () =>
-      container.querySelector('[aria-label="' + t("goal.action.pause") + '"]') as HTMLButtonElement;
+      container.querySelector(`[aria-label="${t("goal.action.pause")}"]`) as HTMLButtonElement;
     fireEvent.click(pauseBtn());
     await waitFor(() => {
       const alert = container.querySelector(".henira-goal-panel-error");
@@ -8715,10 +8712,10 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
     );
     const { container } = render(<GoalDock {...goalCtx(goalState(), { goalEdit: edit })} />);
     openPanel(container);
-    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.edit") + '"]')!);
+    fireEvent.click(container.querySelector(`[aria-label="${t("goal.action.edit")}"]`)!);
     const input = container.querySelector(".henira-goal-edit") as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "失败草稿" } });
-    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.save") + '"]')!);
+    fireEvent.click(container.querySelector(`[aria-label="${t("goal.action.save")}"]`)!);
     await waitFor(() => {
       const alert = container.querySelector(".henira-goal-panel-error");
       expect(alert?.textContent).toContain("stale goal ref");
@@ -8748,7 +8745,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
       <GoalDock {...goalCtx({ broken: "stop" }, { goalClear: clear })} />,
     );
     openPanel(container);
-    fireEvent.click(container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]')!);
+    fireEvent.click(container.querySelector(`[aria-label="${t("goal.action.rebuild")}"]`)!);
     const dialog = await screen.findByRole("dialog", { name: t("goal.action.rebuild") });
     expect(nativeConfirm).not.toHaveBeenCalled();
     fireEvent.click(
@@ -8762,9 +8759,7 @@ describe("GoalDock（目标胶囊 + 面板，goal.md §8 v1.5）", () => {
       expect(alert?.textContent).toContain("disk full");
       expect(alert?.textContent).toContain("GOAL_APPEND_FAILED");
     });
-    expect(
-      container.querySelector('[aria-label="' + t("goal.action.rebuild") + '"]'),
-    ).not.toBeNull();
+    expect(container.querySelector(`[aria-label="${t("goal.action.rebuild")}"]`)).not.toBeNull();
     nativeConfirm.mockRestore();
   });
 });

@@ -57,10 +57,11 @@ async function mount(
   if (prior !== undefined) builder = builder.use(prior);
   const harness = builder.use(todoPlugin(pluginOptions));
   await harness.start();
+  if (captured.tool === undefined) throw new Error("todo tool not registered by plugin");
   const fixture: Fixture = {
     ctx: asHeniraContext(harness.context),
     appended,
-    tool: captured.tool!,
+    tool: captured.tool,
   };
   // 真实运行时工具必在回合内执行：默认把夹具放进一个回合（turn/start 即游标来源）
   if (withTurn) fixture.ctx.events.emit("turn/start", { turn: "t-1" });
@@ -311,7 +312,9 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
     // P3 复审 2026-12-18：补写挪进站 gate waterfall——await 语义，落地即返回（不再轮询）
     await fireGate(fixture, "t-1");
     expect(policyBlocks()).toHaveLength(1);
-    expect((policyBlocks()[0]?.data as { content: string }).content).toContain("todo_write");
+    expect((policyBlocks()[0]?.data as { content: string } | undefined)?.content).toContain(
+      "todo_write",
+    );
     await fireGate(fixture, "t-2");
     expect(policyBlocks()).toHaveLength(1); // 账本已有 → 不重复注
   });
@@ -347,7 +350,7 @@ describe("plugin-todo 催更与重注入（todo.md §5）", () => {
     expect(injected[0]?.ignorable).toBe(true);
     expect(injected[0]?.data).toMatchObject({ turn: "t-3", reason: "turn-reinject" });
     // 账本里的原文 = 真正发给模型的那段（逐字）
-    expect((injected[0]?.data as { text: string }).text).toBe(messages[0]?.content);
+    expect((injected[0]?.data as { text: string } | undefined)?.text).toBe(messages[0]?.content);
   });
 
   it("催更同样记账（reason=reminder）", async () => {

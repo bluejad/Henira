@@ -16,6 +16,7 @@ export function CommandMenu(props: {
   const commands = props.items.filter((item) => item.kind === "command");
   const skills = props.items.filter((item) => item.kind === "skill");
   const listRef = useRef<HTMLDivElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: props.highlight 是信号不是读取值——高亮变化即滚动跟随（目标行现场 query，无需读 highlight 本身）
   useEffect(() => {
     // 键盘移动高亮 → 滚动跟随（commands.md §3.7）：技能区长列表高亮行落在折叠区不可见 =
     // 「上下键不能选」体感；nearest 只把高亮行带进可见区，不动用户视口。

@@ -15,7 +15,6 @@ export class SkillsRegistry implements SkillsService {
   /** 根重解闭包（M7 ⑦ refresh 用）：插件包根在 start 期枚举（每包钉最高版本），新装包
    *  不在旧根里——刷新必须重枚举（commands 同款） */
   private readonly refreshRoots: () => Promise<readonly SkillRootSpec[]>;
-  private scanned: ScanResult | undefined;
   /** 首扫 promise 缓存（盲审 P3-5）：并发首调共享同一次扫描，不双份全盘 + 双份告警 */
   private scanning: Promise<ScanResult> | undefined;
   /** 会话级缓存：name → 定义 + 内容 hash（get 装载即登记；工具层据此去重） */
@@ -40,7 +39,6 @@ export class SkillsRegistry implements SkillsService {
   async refresh(): Promise<void> {
     this.roots = await this.refreshRoots();
     this.scanning = undefined;
-    this.scanned = undefined;
     await this.ensureScan();
   }
 
@@ -94,7 +92,6 @@ export class SkillsRegistry implements SkillsService {
       }
     })();
     const result = await this.scanning;
-    this.scanned = result;
     for (const warning of result.warnings) this.warn(warning);
     return result;
   }

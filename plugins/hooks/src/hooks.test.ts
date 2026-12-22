@@ -415,7 +415,7 @@ describe("plugin-hooks 七缝接线（真实 spawn）", () => {
     const fakeSession = {
       header: () => ({ id: "s-hooks" }),
       directory: cwd,
-      append: async (input: SessionEventInput) => ({ seq: 1 }) as never,
+      append: async (_input: SessionEventInput) => ({ seq: 1 }) as never,
     } as unknown as SessionService;
     const fakeConfig = { cwd, get: async () => undefined };
     const spawnEnv = Object.fromEntries(

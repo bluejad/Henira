@@ -1,8 +1,9 @@
 // goal 三工具卡（熔断定标批 2026-12-21）：create/get/update_goal 的 keyed 卡——一行摘要卡
 // （类别词 + 动作/预算）+ 可展开参数/结果体（首版丢了展开体被用户打回：失败行看不到
 // 模型发了什么、错在哪）。目标详情本体住 GoalDock/横幅，卡不重复铺 JSON。
-import { ToolRow } from "../row-chrome.js";
+
 import { TargetGlyph } from "../icons.js";
+import { ToolRow } from "../row-chrome.js";
 import { type CardProps, failureTitle, parseInput, toolFailure, tryFormatJson } from "./shell.js";
 
 function displayValue(value: unknown): string {

@@ -102,6 +102,7 @@ export function QueuePanel({
         </span>
       </button>
       {open ? (
+        // biome-ignore lint/a11y/useSemanticElements: 面板是 disclosure 展开体——fieldset 会引入表单语义与默认边框（appearance.tsx 分段控件同款豁免）
         <div
           className="henira-queue-panel"
           id={panelId}

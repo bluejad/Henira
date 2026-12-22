@@ -33,12 +33,13 @@ describe("todo/write 基础事件注册（I-11：停用插件后账本照常打�
   it("校验器已注册；合法形状通过", () => {
     const validator = validatorFor("todo/write");
     expect(validator).toBeDefined();
-    const parsed = validator!.safeParse({ turn: "t-1", step: 1, todos: VALID_TODOS });
-    expect(parsed.success).toBe(true);
+    const parsed = validator?.safeParse({ turn: "t-1", step: 1, todos: VALID_TODOS });
+    expect(parsed?.success).toBe(true);
   });
 
   it("拒绝：空清单 / 非法状态 / 空 content / 缺 turn", () => {
-    const validator = validatorFor("todo/write")!;
+    const validator = validatorFor("todo/write");
+    if (validator === undefined) throw new Error("todo/write validator not registered");
     expect(validator.safeParse({ turn: "t-1", step: 1, todos: [] }).success).toBe(false);
     expect(
       validator.safeParse({

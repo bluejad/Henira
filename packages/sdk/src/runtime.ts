@@ -1603,7 +1603,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return { queued: receipt.id !== "", id: receipt.id === "" ? null : receipt.id };
     },
 
-    async commands(sessionId, opts) {
+    async commands(sessionId, _opts) {
       // 子会话键（commands.md §4 整体审查批）：runId 直查 children——runtime 形态无顶层
       // 注册表；parentHint 形参收下但进程内形态 children 即唯一父，无歧义不需 hint
       const childSession = children.get(sessionId)?.session;
@@ -2328,7 +2328,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return { ok: true };
     },
 
-    async compactSubagent(sessionId, runId, instructions) {
+    async compactSubagent(_sessionId, runId, instructions) {
       const child = children.get(runId)?.session;
       if (child === undefined) throw new Error(`subagent session not mounted: ${runId}`);
       let service: CompactionService;

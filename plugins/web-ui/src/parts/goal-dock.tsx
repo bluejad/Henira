@@ -58,6 +58,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
   const goalId = goal === undefined || "broken" in goal ? undefined : goal.goalId;
   // 新目标身份（clear / complete / 换目标）重置面板态：编辑草稿 + 展开态一并作废
   // （dsh GoalBar:53-58 编辑态纪律的超集——面板是本仓自造面，一并重置才不漏旧状态）
+  // biome-ignore lint/correctness/useExhaustiveDependencies: goalId 是重置信号——换/清/完成目标才重置；goal 对象每渲染新引用不得进 deps
   useEffect(() => {
     setEditing(false);
     setOpen(false);
@@ -65,11 +66,14 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
     setConfirming(null);
   }, [goalId]);
   // 编辑区随草稿长高（dsh InlineEditor「随多行目标生长」同向）——单行 input 装不下长目标
+  // biome-ignore lint/correctness/useExhaustiveDependencies: draft/editing 是信号——变化即重算高度（高度现场读 scrollHeight）
   useEffect(() => {
     const el = editRef.current;
     if (el === null) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
+    // 进入编辑态即聚焦（原 autoFocus 属性迁此——a11y/noAutofocus 闸禁属性不禁程序聚焦）
+    if (editing) el.focus();
   }, [draft, editing]);
   if (goal === undefined || ctx.sessionId === null) return null;
   const sessionId = ctx.sessionId as string;
@@ -134,6 +138,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
           </span>
         </button>
         {open ? (
+          // biome-ignore lint/a11y/useSemanticElements: 面板是 disclosure 展开体——fieldset 会引入表单语义与默认边框（appearance.tsx 分段控件同款豁免）
           <div
             className="henira-goal-panel"
             id={panelId}
@@ -243,6 +248,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
       </button>
       {open ? (
         // role=group 而非 dialog：胶囊的展开体（disclosure）——不接管焦点、不做模态（todo 同款）
+        // biome-ignore lint/a11y/useSemanticElements: 面板是 disclosure 展开体——fieldset 会引入表单语义与默认边框（appearance.tsx 分段控件同款豁免）
         <div
           className="henira-goal-panel"
           id={panelId}
@@ -266,7 +272,6 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
                 ref={editRef}
                 value={draft}
                 rows={3}
-                autoFocus={true}
                 aria-label={ctx.t("goal.action.edit")}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {

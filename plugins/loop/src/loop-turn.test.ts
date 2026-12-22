@@ -377,7 +377,10 @@ describe("turn/step 状态机（loop.md §1）", () => {
     expect(headers).toHaveLength(2);
     const hashOf = (e: { data: unknown }): unknown =>
       (e.data as { systemPromptHash?: unknown }).systemPromptHash;
-    expect(hashOf(headers[0]!)).toBe(hashOf(headers[1]!));
+    if (headers[0] === undefined || headers[1] === undefined) {
+      throw new Error("expected two system-prompt-hash headers");
+    }
+    expect(hashOf(headers[0])).toBe(hashOf(headers[1]));
     await harness.dispose();
   });
 
