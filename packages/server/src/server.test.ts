@@ -3142,12 +3142,14 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         body: JSON.stringify({ text: "第二问" }),
       });
       await waitFor(() =>
-        server.registry.get(id) !== undefined && server.registry.get(id)?.harness !== harnessBefore
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessBefore &&
+        server.registry.get(id)?.pendingRemount === false
           ? [1]
           : undefined,
       );
       const after = server.registry.get(id);
-      expect(after?.pendingRemount).toBeFalsy();
+      expect(after?.remounting).toBeFalsy();
       // 软重启语义：投影对象同一（账本/历史/身份零接触）——行只增不清
       expect(after?.projection).toBe(projectionRef);
       expect(after?.projection.rows.length ?? 0).toBeGreaterThanOrEqual(rowsBefore);

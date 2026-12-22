@@ -359,8 +359,13 @@ describe("subagent server integration（M5 批 1）", () => {
       expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
       await waitFor(async () => (await listSubagents(base, id))[0]?.status === "cancelled");
       const parentDir = (await server.registry.resolveSessionDir(id)) as string;
-      const events = await ledger(parentDir);
-      const settled = events.find((e) => e.type === "subagent/settled");
+      // 等账本事实本身（投影 cancelled 可先于父账本 settled 落账——CI 慢机窗口放大，本地永不复现）
+      let settled: { data?: unknown } | undefined;
+      await waitFor(async () => {
+        const events = await ledger(parentDir);
+        settled = events.find((e) => e.type === "subagent/settled");
+        return settled !== undefined;
+      });
       expect(settled?.data).toMatchObject({ status: "cancelled", stoppedBy: "user" });
     } finally {
       await close();
