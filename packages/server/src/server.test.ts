@@ -2923,6 +2923,45 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         404,
       );
 
+      // M7 管理件自保护（D-105 决定 2）：plugin-manager 入内圈六件——快照在列
+      // （source official / loaded），不给关、不给钉、不可卸载
+      expect(listed.plugins.find((plugin) => plugin.id === "plugin-manager")).toMatchObject({
+        source: "official",
+        state: "loaded",
+      });
+      expect(
+        (await putJson("/api/plugins/plugin-manager/enabled", { enabled: false })).status,
+      ).toBe(404);
+      expect(
+        (await putJson("/api/plugins/plugin-manager/version", { version: "1.0.0" })).status,
+      ).toBe(404);
+      expect((await fetch(`${base}/api/plugins/plugin-manager`, { method: "DELETE" })).status).toBe(
+        403,
+      );
+
+      // 同 id 目录件拒装（OFFICIAL_PRESET_IDS 保留字派生自 defaultPreset——新件自动在册）
+      const shadow = path.join(dataDir, "plugins", "plugin-manager", "1.0.0");
+      await fs.mkdir(shadow, { recursive: true });
+      await fs.writeFile(
+        path.join(shadow, "plugin.json"),
+        JSON.stringify({ name: "plugin-manager", version: "1.0.0" }),
+        "utf8",
+      );
+      const shadowSnap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{ id: string; state: string; source: string; reason?: string }>;
+        warnings: string[];
+      };
+      const shadowRow = shadowSnap.plugins.find(
+        (plugin) => plugin.id === "plugin-manager" && plugin.source === "managed",
+      );
+      expect(shadowRow?.state).toBe("failed");
+      expect(shadowRow?.reason).toContain("同 id 撞官方插件");
+      expect(shadowSnap.warnings.some((w) => w.includes("拒装"))).toBe(true);
+      await fs.rm(path.join(dataDir, "plugins", "plugin-manager"), {
+        recursive: true,
+        force: true,
+      });
+
       // 卸载：官方件 403；删 plugins/<id> 整目录；plugins-data 保留；重复卸载 404
       const pluginData = path.join(dataDir, "plugins-data", "admin-pack");
       await fs.mkdir(path.join(pluginData, "sub"), { recursive: true });
@@ -3442,7 +3481,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
     };
   }
 
-  it("默认装配：fs / shell 槽在场 + 八工具注册（含 ask_user）+ breaker 无名件 + /api/plugins 官方 24 条可见（外圈官方件，M6 skills / commands 入列）", async () => {
+  it("默认装配：fs / shell 槽在场 + 八工具注册（含 ask_user）+ breaker 无名件 + /api/plugins 官方 25 条可见（外圈官方件，M6 skills / commands 入列 + M7 plugin-manager）", async () => {
     const { server, dataDir, base, cleanup } = await makeServer([]);
     try {
       const entry = await server.registry.create({ cwd: dataDir });
@@ -3469,7 +3508,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(25); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks（M6）
+      expect(list.plugins).toHaveLength(26); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks（M6）+ plugin-manager（M7 / D-105）
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",
@@ -3487,6 +3526,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
         "plugin-skills",
         "plugin-commands",
         "plugin-hooks",
+        "plugin-manager",
       ]) {
         expect(ids).toContain(id);
       }

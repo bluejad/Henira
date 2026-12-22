@@ -12,6 +12,7 @@ export * from "./hooks.js";
 export * from "./interaction.js";
 export * from "./llm.js";
 export * from "./loop.js";
+export * from "./plugin-admin.js";
 export * from "./preview.js";
 export * from "./projection.js";
 export * from "./reasoning.js";

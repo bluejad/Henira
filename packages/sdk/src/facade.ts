@@ -276,8 +276,9 @@ export interface HeniraFacade {
   putCredential(providerId: string, key: string): Promise<void>;
   /** 界面资产清单（D-059 语言包/主题包；runtime 进程内直扫 globalDir、client 走 /api/ui-assets） */
   listUiAssets(): Promise<UiAssets>;
-  /** 插件清单（批 C：GET /api/plugins 同源——状态 enabled≠loaded + 指纹；UI 宿主轮询重装用） */
-  listPlugins(): Promise<{ plugins: PluginState[]; fingerprint: string }>;
+  /** 插件清单（批 C：GET /api/plugins 同源——状态 enabled≠loaded + 指纹；UI 宿主轮询重装用；
+   *  M7 补 warnings 上屏——与 server pluginSnapshot 同源三件套） */
+  listPlugins(): Promise<{ plugins: PluginState[]; fingerprint: string; warnings: string[] }>;
   /** 确认卡放行（engine 件首次生效 / 版本升级；写 settings.plugins.<id>.confirmedVersion） */
   confirmPlugin(id: string, version: string): Promise<void>;
   /** 插件启停（settings.plugins.<id>.enabled；官方件拒绝——§5 :222） */

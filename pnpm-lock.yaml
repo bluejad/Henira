@@ -213,6 +213,9 @@ importers:
       '@henira/plugin-loop':
         specifier: workspace:*
         version: link:../../plugins/loop
+      '@henira/plugin-manager':
+        specifier: workspace:*
+        version: link:../../plugins/plugin-manager
       '@henira/plugin-mcp':
         specifier: workspace:*
         version: link:../../plugins/mcp
@@ -298,6 +301,9 @@ importers:
       '@henira/plugin-loop':
         specifier: workspace:*
         version: link:../../plugins/loop
+      '@henira/plugin-manager':
+        specifier: workspace:*
+        version: link:../../plugins/plugin-manager
       '@henira/plugin-mcp':
         specifier: workspace:*
         version: link:../../plugins/mcp
@@ -631,6 +637,28 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
+
+  plugins/plugin-manager:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@henira/plugin-tools':
+        specifier: workspace:*
+        version: link:../tools
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.2
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@25.0.0)(yaml@2.9.1)
 
   plugins/session:
     dependencies:

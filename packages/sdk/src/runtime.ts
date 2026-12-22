@@ -43,6 +43,7 @@ import { bannerOf, goalPlugin } from "@henira/plugin-goal";
 import { hooksPlugin } from "@henira/plugin-hooks";
 import { llmPlugin } from "@henira/plugin-llm";
 import { loopPlugin } from "@henira/plugin-loop";
+import { pluginManagerPlugin } from "@henira/plugin-manager";
 import { mcpPlugin } from "@henira/plugin-mcp";
 import {
   atomicWriteFile,
@@ -91,6 +92,7 @@ import {
   type PermissionRule,
   type PermissionRulesView,
   type PermissionSnapshot,
+  type PluginAdminService,
   Projection,
   type QueuedPrompt,
   type ResourceReply,
@@ -165,13 +167,15 @@ export interface RuntimeOptions {
   defaultModel?: string;
 }
 
-/** 官方五件 id：不给关/不给版本钉/不可卸载（§5 :222 / §6.4） */
+/** 官方六件 id：不给关/不给版本钉/不可卸载（§5 :222 / §6.4；plugin-manager 随 M7 / D-105
+ *  加入——管理件自保护=不可被自己停用/卸载/换版） */
 const OFFICIAL_PLUGIN_IDS = new Set([
   "plugin-session",
   "plugin-tools",
   "plugin-llm",
   "plugin-approval",
   "plugin-loop",
+  "plugin-manager",
 ]);
 
 const CORE_SLOT_NAMES = new Set([
@@ -187,6 +191,7 @@ const CORE_SLOT_NAMES = new Set([
   "shell",
   "subagents",
   "agentHost",
+  "pluginAdmin",
 ]);
 
 /** 官方清单条目 → 内置工厂（与 server #builtinDefinition 同构；llm 替换经入参传递） */
@@ -348,6 +353,10 @@ function builtinDefinition(
           ...(ctx.dataDir !== undefined ? { heniraHome: ctx.dataDir } : {}),
         })
       );
+    case "plugin-manager":
+      // 插件管理件（M7 / D-105 决定 2）：plugin_manager 工具面（能力住宿主 pluginAdmin
+      // 缝，server #pluginAdminDefinition 同构）。子 harness 不装配（child 排除）——装配侧无差别
+      return entry.definition ?? pluginManagerPlugin();
     default:
       if (entry.definition !== undefined) return entry.definition;
       console.warn(`[sdk] 插件：清单条目 "${entry.id}" 无 definition——跳过`);
@@ -722,11 +731,13 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
       // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
+      // 也不装长时目标与插件管理件（goal 批 / M7 D-105：子代理不管理插件）
       if (
         ctx.child !== undefined &&
         (entry.id === "plugin-subagent" ||
           entry.id === "plugin-subagent-tools" ||
-          entry.id === "plugin-goal")
+          entry.id === "plugin-goal" ||
+          entry.id === "plugin-manager")
       ) {
         continue;
       }
@@ -744,7 +755,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     // D-049 装配层预检（官方 preset 条目同规，目录件已在 preparePlugins 做过）：
     // 声明注入的槽位无提供者 → 该件不装载 + 告警，不挡其他件（kernel start() 是最后防线）
     const provided = new Set<string>(
-      ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost"],
+      ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost", "pluginAdmin"],
     ); // createSession 随后挂载的宿主槽
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
@@ -878,6 +889,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       harness.use(opts.interaction ?? autoRejectInteraction());
       // 宿主能力缝 agentHost（M5 批 1）：父会话才有（子 harness 不装子代理族——深度 1）
       harness.use(agentHostDefinition({ id, directory }));
+      // 宿主管理缝 pluginAdmin（M7 / D-105）：父会话才有——子代理不管理插件
+      harness.use(pluginAdminDefinition());
     }
     harness.use({
       name: "config",
@@ -1129,6 +1142,58 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     "- Work inside your working directory; use paths relative to it.",
     "- Finish with a clear final report as your last assistant message.",
   ].join("\n");
+
+  /** 插件装配快照（listPlugins 与 pluginAdmin 缝共用——一操作两调用者，user-actions 方法
+   *  论）：现场发现 + 官方清单映射 + 引擎回落 memo 落账（P1-B：start 失败过的件按 failed
+   *  露出）+ 装配告警（此前 runtime 侧丢弃，server 同源上屏——M7 补齐） */
+  const pluginSnapshot = async (): Promise<{
+    plugins: PluginState[];
+    fingerprint: string;
+    warnings: string[];
+  }> => {
+    const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
+    const settings = await readSettings(globalDir);
+    const official: PluginState[] = defaultPreset.map((entry) => {
+      const enabled = isPluginEnabled(settings, entry.id);
+      return {
+        id: entry.id,
+        version: sdkVersion(),
+        versions: [],
+        name: entry.id,
+        source: "official",
+        forms: ["engine"],
+        enabled,
+        state: enabled ? "loaded" : "disabled",
+        inject: [],
+        warnings: [],
+      };
+    });
+    const plugins = [...official, ...current.states];
+    const fingerprint = createHash("sha1")
+      .update(JSON.stringify(plugins.map((p) => [p.id, p.version, p.state, p.enabled])))
+      .digest("hex")
+      .slice(0, 12);
+    return { plugins, fingerprint, warnings: [...current.warnings] };
+  };
+
+  /** 宿主管理缝 pluginAdmin（M7 / D-105，与 server #pluginAdminDefinition 同构）：插件
+   *  管理件（plugin-manager）的唯一能力通道——操作逻辑一份住 runtime（pluginSnapshot），
+   *  facade.listPlugins 与本缝两调用方共用同一实现。自保护由 OFFICIAL_PLUGIN_IDS 承担；
+   *  安装与变更动作随 M7 ③④ 扩入本缝。 */
+  const pluginAdminDefinition = (): ServiceDefinition<PluginAdminService> => {
+    return {
+      name: "pluginAdmin",
+      async start() {
+        const service: PluginAdminService = {
+          async snapshot() {
+            const snap = await pluginSnapshot();
+            return { plugins: snap.plugins, warnings: snap.warnings };
+          },
+        };
+        return service;
+      },
+    };
+  };
 
   /** 宿主能力缝 agentHost（与 server #agentHostDefinition 同构）：装配子 harness、写
    *  spawn 前导、跑子 loop、维护活动快照；结算提取两形态共用 plugin-subagent 出口 */
@@ -1783,31 +1848,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     },
 
     async listPlugins() {
-      // 每次现场发现（与 server 同语义：目录/开关变化即反映；装载走模块缓存）
-      // + 引擎回落 memo 落账（P1-B：start 失败过的件按 failed 露出）
-      const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
-      const settings = await readSettings(globalDir);
-      const official: PluginState[] = defaultPreset.map((entry) => {
-        const enabled = isPluginEnabled(settings, entry.id);
-        return {
-          id: entry.id,
-          version: sdkVersion(),
-          versions: [],
-          name: entry.id,
-          source: "official",
-          forms: ["engine"],
-          enabled,
-          state: enabled ? "loaded" : "disabled",
-          inject: [],
-          warnings: [],
-        };
-      });
-      const plugins = [...official, ...current.states];
-      const fingerprint = createHash("sha1")
-        .update(JSON.stringify(plugins.map((p) => [p.id, p.version, p.state, p.enabled])))
-        .digest("hex")
-        .slice(0, 12);
-      return { plugins, fingerprint };
+      // 每次现场发现（与 server 同语义：目录/开关变化即反映；装载走模块缓存）——
+      // 快照实现住 pluginSnapshot（与 pluginAdmin 缝共用，一操作两调用者）
+      return pluginSnapshot();
     },
 
     async confirmPlugin(id, version) {

@@ -64,6 +64,11 @@ export const defaultPreset: PluginEntry[] = [
   // 钩子读者件（M6 / hooks.md v1.2）：hooks/ 槽发现 + 七缝接线（生态事件 → 本仓缝）；
   // 外圈可停用（停用后带 hook/* 事件的账本照常打开，I-11 同款——session 包注册为基础事件）
   { id: "plugin-hooks" },
+  // 插件管理件（M7 / D-105 决定 2）：会话内受控管理工具面——能力住宿主 pluginAdmin 缝，
+  // 本件只做工具面；子 harness 不装配（#baseDefinitions child 排除，子代理不管理插件）。
+  // 内圈保护（不可停用/卸载/换版，先例=内圈五件）；目录件同 id 拒装由 OFFICIAL_PRESET_IDS
+  // 保留字自动覆盖（discovery 派生自本清单）
+  { id: "plugin-manager" },
 ];
 
 /** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），

@@ -40,6 +40,7 @@ import { bannerOf, goalPlugin } from "@henira/plugin-goal";
 import { hooksPlugin } from "@henira/plugin-hooks";
 import { llmPlugin } from "@henira/plugin-llm";
 import { loopPlugin } from "@henira/plugin-loop";
+import { pluginManagerPlugin } from "@henira/plugin-manager";
 import { mcpPlugin } from "@henira/plugin-mcp";
 import {
   forkSession,
@@ -68,6 +69,7 @@ import type {
   LlmService,
   McpServerSpec,
   McpService,
+  PluginAdminService,
   QueuedPrompt,
 } from "@henira/protocol";
 import {
@@ -153,13 +155,15 @@ function engineAlias(): Record<string, string> {
 }
 
 /** 内圈槽位名：目录件不得占用（§7.1 撞官方 = 跳过 + 告警；同 id 替换随 D-048 挂账） */
-/** 官方五件 id（defaultPreset）：不给关、不给版本钉、不可卸载（§5 :222 / §6.4） */
+/** 官方六件 id（defaultPreset）：不给关、不给版本钉、不可卸载（§5 :222 / §6.4；
+ *  plugin-manager 随 M7 / D-105 加入——管理件自保护=不可被自己停用/卸载/替换） */
 const OFFICIAL_PLUGIN_IDS = new Set([
   "plugin-session",
   "plugin-tools",
   "plugin-llm",
   "plugin-approval",
   "plugin-loop",
+  "plugin-manager",
 ]);
 
 const CORE_SLOT_NAMES = new Set([
@@ -175,6 +179,7 @@ const CORE_SLOT_NAMES = new Set([
   "shell",
   "subagents",
   "agentHost",
+  "pluginAdmin",
 ]);
 
 /** useResource 数据泵单跳的截断上限（plugins.md §4：200 × 1024 字符） */
@@ -497,11 +502,13 @@ export class SessionRegistry {
       seen.add(entry.id);
       // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
       // 也不装长时目标（goal 批：自动续跑只属顶层会话——子 harness 由父驱动，无续跑语义）
+      // 与插件管理件（M7 / D-105：子代理不管理插件）
       if (
         ctx.child !== undefined &&
         (entry.id === "plugin-subagent" ||
           entry.id === "plugin-subagent-tools" ||
-          entry.id === "plugin-goal")
+          entry.id === "plugin-goal" ||
+          entry.id === "plugin-manager")
       ) {
         continue;
       }
@@ -519,7 +526,7 @@ export class SessionRegistry {
     // D-049 装配层预检（官方 preset 条目同规，目录件已在 preparePlugins 做过）：
     // 声明注入的槽位无提供者 → 该件不装载 + 告警，不挡其他件（kernel start() 静态检查是最后防线）
     const provided = new Set<string>(
-      ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost"],
+      ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost", "pluginAdmin"],
     ); // #mount 随后挂载的宿主槽
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
@@ -615,6 +622,9 @@ export class SessionRegistry {
     if (child === undefined) {
       // 宿主能力缝 agentHost（M5 批 1）：父会话才有——子 harness 不装子代理族（深度 1）
       harness.use(this.#agentHostDefinition({ id, directory }));
+      // 宿主管理缝 pluginAdmin（M7 / D-105）：父会话才有——子代理不管理插件（child 排除
+      // 与本行同口径）
+      harness.use(this.#pluginAdminDefinition());
     }
     for (const item of input.engines) {
       if (excluded.has(item.id)) continue;
@@ -828,6 +838,10 @@ export class SessionRegistry {
         // 命令读者件（M6 / commands.md §4，D-102）：commands 服务槽（list/expand +
         // builtin /plugin）。子代理空表是服务件自查（header.subagent）——装配侧无差别
         return entry.definition ?? commandsPlugin({ heniraHome: this.#opts.dataDir });
+      case "plugin-manager":
+        // 插件管理件（M7 / D-105 决定 2）：plugin_manager 工具面（能力住宿主 pluginAdmin
+        // 缝）。子 harness 不装配（child 排除，见 #baseDefinitions）——装配侧无差别
+        return entry.definition ?? pluginManagerPlugin();
       default:
         if (entry.definition !== undefined) return entry.definition;
         console.warn(`[server] 插件：清单条目 "${entry.id}" 无 definition——跳过`);
@@ -1674,6 +1688,26 @@ export class SessionRegistry {
     "- Work inside your working directory; use paths relative to it.",
     "- Finish with a clear final report as your last assistant message.",
   ].join("\n");
+
+  /** 宿主管理缝 pluginAdmin（M7 / D-105 决定 2+3）：插件管理件（plugin-manager）的唯一
+   *  能力通道——操作逻辑一份住宿主，REST（/api/plugins*）与本缝两调用方共用同一实现
+   *  （user-actions 方法论：一操作两调用者，不养两份）。自保护由 OFFICIAL_PLUGIN_IDS
+   *  承担；安装与变更动作随 M7 ③④ 扩入本缝。第三方宿主同权实现。 */
+  #pluginAdminDefinition(): ServiceDefinition<PluginAdminService> {
+    const registry = this;
+    return {
+      name: "pluginAdmin",
+      async start() {
+        const service: PluginAdminService = {
+          async snapshot() {
+            const snap = await registry.pluginSnapshot();
+            return { plugins: snap.plugins, warnings: snap.warnings };
+          },
+        };
+        return service;
+      },
+    };
+  }
 
   /** 宿主能力缝 agentHost：子代理插件的唯一装配通道。建子会话目录/账本（subagents/<runId>/
    *  一目录一会话）、装配同一官方 preset（settings.plugins 过滤；不装 plugin-subagent(-tools)

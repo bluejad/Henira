@@ -4,7 +4,9 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2022"],
+    "lib": [
+      "ES2022"
+    ],
     "strict": true,
     "declaration": true,
     "declarationMap": true,
@@ -73,7 +75,12 @@
     },
     {
       "path": "../../plugins/hooks"
+    },
+    {
+      "path": "../../plugins/plugin-manager"
     }
   ],
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }

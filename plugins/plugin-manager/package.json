@@ -1,0 +1,32 @@
+{
+  "name": "@henira/plugin-manager",
+  "version": "0.2.0",
+  "description": "插件管理件：会话内受控管理工具面（pluginAdmin 宿主缝 + 装配回执）——能力住宿主，本件只做工具面（M7 / D-105）",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "tools"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@henira/plugin-tools": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.0.0"
+  }
+}
