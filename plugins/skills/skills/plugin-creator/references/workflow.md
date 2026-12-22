@@ -1,0 +1,33 @@
+# Delivery workflow
+
+One page, six steps. The pack must reach "installed and exercised" — a pack that merely
+exists on disk is not a delivery.
+
+1. **Restate and classify.** Restate the need in one line. Ask at most one combined
+   question, and only for real preference ambiguity (naming, scope, shape) or private
+   parameters (URLs, tokens — never invent placeholder values). Strong signals
+   ("a commit helper" → skill; "run this on save" → hook) need no questions.
+2. **Plan the slots.** Pick the smallest set of slot directories that delivers the result
+   (`references/pack-format.md` is the catalog). Pure content packs cover most requests;
+   `engine/` is for registering tools, services, or events and carries extra disclosure
+   duties (`references/checklist.md`).
+3. **Author in the workspace.** Copy the matching template from `templates/` into one
+   workspace directory, or write `package.json` and the slot files fresh. Complete the
+   manifest checklist in `references/pack-format.md` before installing.
+4. **Install with the tool.** `plugin_manager` `action: "install"`, `source` = the
+   absolute workspace directory. Read the receipt:
+   - `applied` — content slots are usable in this session right away; the skills catalog
+     refreshes at the next turn, slash commands appear on the next composer poll.
+   - `awaiting-confirm` — engine code; tell the user to confirm in Settings > Plugins
+     (`references/checklist.md` explains what the card shows). You cannot confirm it
+     yourself — that gate belongs to the user.
+   - `failed` — the reason names the class (`[invalid-manifest]`, `[official-collision]`,
+     `[version-conflict]`, …). Fix the named cause and reinstall; bump the version when
+     the class is `version-conflict`.
+5. **Exercise the capability.** Use it as the installed pack: load the shipped skill via
+   the `skill` tool, run the slash command, call the registered tool. The installed pack
+   is the first preview — no mock shells, no preview pages, no screenshot tooling.
+6. **Finish on working.** Fix observed defects in the same pack (bump version, reinstall).
+   When it works, stop — no speculative variants, no unrelated extras. End with the
+   delivery report: pack id and version, what you verified and how, and a plain reason
+   for every checklist item you skipped.

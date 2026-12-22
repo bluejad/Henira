@@ -1,0 +1,8 @@
+{
+  "name": "my-engine-pack",
+  "version": "1.0.0",
+  "description": "Engine pack skeleton — registers a probe tool; adapt before installing",
+  "henira": {
+    "engine": { "entry": "engine/main.js" }
+  }
+}

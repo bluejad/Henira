@@ -1,0 +1,47 @@
+# Checklist, confirmation card, and failure triage
+
+## Pre-delivery checklist
+
+Verify every line before installing; each item you skip needs a one-line reason in the
+delivery report (skipping silently = not a delivery):
+
+- [ ] `package.json` parses; `name` is kebab-safe and equals the intended pack id; `version` matches the intended version directory.
+- [ ] Every skill frontmatter: `name` equals its directory name, `description` present.
+- [ ] Every command: `description` present, `$ARGUMENTS` spelled exactly, stem kebab-case.
+- [ ] Hook files: events on the whitelist, matchers compile, commands non-empty.
+- [ ] MCP declarations reference credentials by name — zero secrets in pack files.
+- [ ] Engine packs: `henira.engine` present; the entry file exports a plugin definition
+      (`export default { name, start(ctx) {...} }` with optional `export const inject`);
+      `inject` names only slots that exist in a default assembly; `engine/package.json`
+      lists no `@henira/*` dependency (the host forbids kernel copies).
+- [ ] Engine packs: your message to the user already states what it registers, whether it
+      replaces an official implementation, and which third-party npm packages it needs —
+      before the confirmation card appears.
+
+## The engine confirmation card
+
+Engine code takes effect only after the user confirms it once per version (the card
+appears in Settings > Plugins; the pack row shows `awaiting-confirm` until then). After
+the user confirms, running sessions rebuild their plugin assembly at the next turn
+boundary and the capability goes live. You cannot and must not try to bypass this gate.
+
+## Failure triage (read the receipt or the manager warnings, then fix the named cause)
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `[invalid-manifest]` | package.json missing/unreadable at the source root, or missing `name`/`version` | restore the npm shape; version is required at install time |
+| `[official-collision]` | pack id matches an official plugin id | pick another id — official ids are reserved, there is no override |
+| `[version-conflict]` | same `<id>/<version>` already installed with different content | version directories are immutable — bump `version` and reinstall |
+| row `failed`: name ≠ directory id | manifest `name` disagrees with the pack directory id | make them equal |
+| row `failed`: 引擎版本不兼容 | `engines.henira` rejects the running host version | read the running version, fix the range (widen it; never ask for an exemption) |
+| row `failed`: 注入的服务无提供者 | `inject` names a slot nobody provides | drop the slot or provide it; optional services should not be injected |
+| row `failed`: 装载失败 | entry file missing / syntax error / forbidden `@henira/*` dep | fix the engine entry |
+| row `awaiting-confirm` | engine code not yet confirmed by the user | tell the user; it is one click in Settings > Plugins |
+| warnings about skipped items | slot items failing validation | the rest of the pack still works; fix or explain each skipped item |
+
+## Version gate methodology
+
+Read the running host version before writing `engines.henira` (ask `plugin_manager`
+`action:"list"` — official rows show the host version). A pack without the gate loads on
+any version; a wrong gate is the most common self-inflicted failure. Fix the range, never
+look for a bypass.
