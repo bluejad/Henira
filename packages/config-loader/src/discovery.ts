@@ -1069,11 +1069,13 @@ export async function preparePlugins(opts: {
     states.push(state);
   }
   // 行级覆盖解析（M8 / D-106 决定 1–3）：只对 loaded 件生效（停用/待确认/失败件补丁整体
-  // inert——官方照供）；服务盖先裁决（换位/拒盖/inert/声明未兑现/两家争盖），坏包整件
-  // failed 剔出装载；工具盖进计划 pending（运行期双挂起核验裁决，D-106 决定 4）
+  // inert——官方照供）；服务盖与工具盖都在装配前裁决两家争盖（先到赢，第二家整包 failed
+  // 剔出装载，坏包已入表条目整包回收）；工具盖存活条目进计划 pending（运行期双挂起核验
+  // 裁决，D-106 决定 4）
   const serviceSubstitutions: Array<{ slot: string; patcherId: string }> = [];
   const toolPatches: Array<{ tool: string; patcherId: string }> = [];
   const serviceClaims = new Map<string, string>(); // 槽名 → 先到补丁包 id（两家争盖裁决）
+  const toolClaims = new Map<string, string>(); // 工具名 → 先到补丁包 id（同上，2026-12-22 审查 P2 补齐）
   for (const manifest of discovery.plugins) {
     const decls = manifest.patches;
     if (decls === undefined || decls.length === 0) continue;
@@ -1136,16 +1138,68 @@ export async function preparePlugins(opts: {
           });
           continue;
         }
+        if (prior === manifest.id) {
+          // 同包重复声明同一点：幂等跳过（重复换位条目会让「被覆盖」投影行翻倍）
+          infos.push({
+            kind: "service",
+            name: decl.name,
+            status: "inert",
+            reason: "重复声明同一点——忽略",
+          });
+          continue;
+        }
         serviceClaims.set(decl.name, manifest.id);
         serviceSubstitutions.push({ slot: decl.name, patcherId: manifest.id });
         infos.push({ kind: "service", name: decl.name, status: "applied" });
         continue;
       }
+      const priorTool = toolClaims.get(decl.name);
+      if (priorTool !== undefined && priorTool !== manifest.id) {
+        // 两家争盖同一名工具（D-106 决定 3 与服务盖同规）：第二家整包 failed + 剔出装载
+        packFailed = true;
+        failReason = `补丁目标 "${decl.name}" 已被 ${priorTool} 盖——整包拒装`;
+        infos.push({
+          kind: "tool",
+          name: decl.name,
+          status: "failed",
+          reason: `目标已被 ${priorTool} 盖`,
+        });
+        continue;
+      }
+      if (priorTool === manifest.id) {
+        // 同包重复声明同一点：幂等跳过（双挂起计划重复条目会被 Map 覆盖，读面行翻倍）
+        infos.push({
+          kind: "tool",
+          name: decl.name,
+          status: "inert",
+          reason: "重复声明同一点——忽略",
+        });
+        continue;
+      }
+      toolClaims.set(decl.name, manifest.id);
       toolPatches.push({ tool: decl.name, patcherId: manifest.id });
       infos.push({ kind: "tool", name: decl.name, status: "pending" });
     }
     state.patches = infos;
     if (packFailed && loadedItem !== undefined) {
+      // 整包回收已入表条目（2026-12-22 审查 P2）：悬挂的换位/工具条目 = 官方件被退位而
+      // 补丁包缺席，槽位运行期空缺连坐注入方——回收后官方照供；早前 infos 同步转 failed
+      for (let i = serviceSubstitutions.length - 1; i >= 0; i--) {
+        if (serviceSubstitutions[i].patcherId !== manifest.id) continue;
+        serviceClaims.delete(serviceSubstitutions[i].slot);
+        serviceSubstitutions.splice(i, 1);
+      }
+      for (let i = toolPatches.length - 1; i >= 0; i--) {
+        if (toolPatches[i].patcherId !== manifest.id) continue;
+        toolClaims.delete(toolPatches[i].tool);
+        toolPatches.splice(i, 1);
+      }
+      for (const info of infos) {
+        if (info.status === "applied" || info.status === "pending") {
+          info.status = "failed";
+          info.reason = failReason;
+        }
+      }
       state.state = "failed";
       state.reason = failReason;
       const index = loaded.indexOf(loadedItem);

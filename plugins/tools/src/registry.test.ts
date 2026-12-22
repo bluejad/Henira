@@ -161,4 +161,73 @@ describe("ToolRegistry 双挂起（工具盖验证矩阵）", () => {
     reg.register(readTool);
     expect(() => reg.register(readTool)).toThrow(DuplicateToolError);
   });
+
+  // 2026-12-22 落码审查 P1：挂起注册绕过 D-044 装载期 schema 校验，坏 def 只能在裁决期
+  // 暴露——逐条兜错转 failed 回放官方，不得一条坏补丁连坐整个矩阵（更不得静默吞掉丢工具）
+  it("补丁实现 schema 非法 → failed + 回放官方：工具不消失（裁决期兜错）", () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    reg.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    // 挂起路径不编译——坏 schema 在 register 时不炸，裁决期才暴露
+    reg.register(
+      {
+        ...stubTool("read", "patched"),
+        inputSchema: { type: "not-a-json-schema-type" },
+      },
+      { owner: "my-pack" },
+    );
+    const outcomes = reg.verifyPatches();
+    expect(outcomes[0]?.status).toBe("failed");
+    expect(outcomes[0]?.reason).toContain("装载失败");
+    const tool = reg.resolve("read");
+    if (tool === undefined) throw new Error("read 未落表");
+    expect(tool.def.description).toBe("read stub"); // 官方实现回放——不是补丁版
+  });
+
+  it("坏补丁不连坐矩阵：plan 两目标、补丁包一坏一好 → read failed 回放 + write applied", async () => {
+    const plan = {
+      plan: [
+        { tool: "read", patcherId: "my-pack" },
+        { tool: "write", patcherId: "my-pack" },
+      ],
+      officialIds: new Set(["plugin-fs-tools"]),
+      protectedOwners: new Set(["plugin-manager"]),
+    };
+    const reg = new ToolRegistry(undefined, plan);
+    reg.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    reg.register(stubTool("write", "official"), { owner: "plugin-fs-tools" });
+    reg.register(
+      { ...stubTool("read", "patched"), inputSchema: { type: "not-a-json-schema-type" } },
+      { owner: "my-pack" },
+    );
+    reg.register(stubTool("write", "patched"), { owner: "my-pack" });
+    const outcomes = reg.verifyPatches();
+    const byTool = new Map(outcomes.map((o) => [o.tool, o]));
+    expect(byTool.get("read")?.status).toBe("failed");
+    expect(byTool.get("write")?.status).toBe("applied");
+    // write 落表的是补丁实现（execute 内容判别），read 是官方回放
+    const write = reg.resolve("write");
+    if (write === undefined) throw new Error("write 未落表");
+    const writeResult = await (write.def.execute as () => Promise<{ content: string }>)();
+    expect(writeResult.content).toBe("patched");
+    const read = reg.resolve("read");
+    if (read === undefined) throw new Error("read 未落表");
+    const readResult = await (read.def.execute as () => Promise<{ content: string }>)();
+    expect(readResult.content).toBe("official");
+  });
+
+  it("官方回放也炸（防御路）→ 合并 reason 如实告警，该名空缺不假成功", () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    reg.register(
+      { ...stubTool("read", "official-broken"), inputSchema: { type: "not-a-json-schema-type" } },
+      { owner: "plugin-fs-tools" },
+    );
+    reg.register(
+      { ...stubTool("read", "patched"), inputSchema: { type: "not-a-json-schema-type" } },
+      { owner: "my-pack" },
+    );
+    const outcomes = reg.verifyPatches();
+    expect(outcomes[0]?.status).toBe("failed");
+    expect(outcomes[0]?.reason).toContain("官方回放亦失败");
+    expect(reg.resolve("read")).toBeUndefined(); // 两件都坏 = 如实空缺，不落任何一半成品
+  });
 });

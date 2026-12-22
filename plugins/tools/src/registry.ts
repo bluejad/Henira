@@ -105,6 +105,17 @@ export class ToolRegistry {
     };
   }
 
+  /** #land 的不抛形（M8 裁决期专用）：挂起注册绕过了装载期 schema 校验，坏 def 只能在
+   *  裁决期暴露——返回错误不抛，让单条坏补丁转 failed 回放官方，不连坐整个矩阵 */
+  #tryLand(def: ToolDefinition): Error | undefined {
+    try {
+      this.#land(def);
+      return undefined;
+    } catch (err) {
+      return err instanceof Error ? err : new Error(String(err));
+    }
+  }
+
   register(def: ToolDefinition, attribution?: ToolAttribution): Disposable {
     const entry = this.#patches.get(def.name);
     if (entry === undefined) return this.#land(def);
@@ -158,15 +169,30 @@ export class ToolRegistry {
       }
       const base = { tool, patcherId: entry.patcherId };
       if (entry.official !== undefined && entry.patcher !== undefined) {
-        this.#land(entry.patcher.def); // 官方挂起丢弃，注册表 = 补丁实现
+        const err = this.#tryLand(entry.patcher.def); // 官方挂起丢弃，注册表 = 补丁实现
+        if (err !== undefined) {
+          // 补丁实现上不了表（schema 非法等，D-044 精神：坏 def 不进注册表）——
+          // 回放官方防「盖空」；官方回放再炸则该名如实空缺（两件都坏 = 装配错误，告警面见 reason）
+          const officialErr = this.#tryLand(entry.official.def);
+          entry.status = "failed";
+          entry.reason =
+            officialErr !== undefined
+              ? `补丁实现装载失败（${err.message}），官方回放亦失败——该名空缺`
+              : `补丁实现装载失败——官方实现回放：${err.message}`;
+          outcomes.push({ ...base, status: "failed", reason: entry.reason });
+          continue;
+        }
         entry.status = "applied";
         outcomes.push({ ...base, status: "applied", officialOwner: entry.official.owner });
         continue;
       }
       if (entry.official !== undefined) {
-        this.#land(entry.official.def); // 补丁包没兑现——回放官方（防「盖空」）
+        const err = this.#tryLand(entry.official.def); // 补丁包没兑现——回放官方（防「盖空」）
         entry.status = "failed";
-        entry.reason = "声明未兑现：补丁包未注册该工具——官方实现回放";
+        entry.reason =
+          err !== undefined
+            ? `声明未兑现：补丁包未注册该工具，官方回放亦失败——该名空缺`
+            : "声明未兑现：补丁包未注册该工具——官方实现回放";
         outcomes.push({ ...base, status: "failed", reason: entry.reason });
         continue;
       }

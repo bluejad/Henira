@@ -138,14 +138,19 @@ export async function installPlugin(input: {
   const hasEngine = henira?.engine !== undefined;
   // 盖谁清单（M8 / D-106 决定 5）：patches 声明现读进回执（"tool:web_fetch" 形）——模型与
   // 确认卡同源；坏项就地跳过（解析宽容口径与 discovery readManifest 同精神，两处独立读）
+  // 口径与 readManifest 归一对齐（2026-12-22 审查 P3：SAFE_SEG + 双声明拒）——确认卡
+  // 承诺的盖谁清单必须与装配解析认得的条目一致，否则装后坏条无声蒸发
   const overrides = Array.isArray(henira?.patches)
     ? (henira.patches as unknown[])
         .map((item) => {
           if (item === null || typeof item !== "object" || Array.isArray(item)) return undefined;
           const row = item as Record<string, unknown>;
-          if (typeof row.tool === "string" && row.tool !== "") return `tool:${row.tool}`;
-          if (typeof row.service === "string" && row.service !== "")
-            return `service:${row.service}`;
+          const toolOk = typeof row.tool === "string" && row.tool !== "" && SAFE_SEG.test(row.tool);
+          const serviceOk =
+            typeof row.service === "string" && row.service !== "" && SAFE_SEG.test(row.service);
+          if (toolOk && serviceOk) return undefined; // 双声明拒——readManifest 同条丢弃
+          if (toolOk) return `tool:${row.tool}`;
+          if (serviceOk) return `service:${row.service}`;
           return undefined;
         })
         .filter((v): v is string => v !== undefined)

@@ -61,6 +61,9 @@ export function renderSnapshot(snapshot: {
     reason?: string;
     description?: string;
     enabled: boolean;
+    /** M8 / D-106 行级覆盖（PluginAdminRow 镜像）：补丁行盖谁 + 官方行被覆盖 */
+    patches?: Array<{ kind: string; name: string; status: string }>;
+    overridden?: Array<{ byId: string; kind: string; name: string }>;
   }>;
   warnings: string[];
 }): string {

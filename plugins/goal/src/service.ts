@@ -25,7 +25,6 @@ import {
   type PromptOptions,
   type SessionEvent,
   type SessionService,
-  type ToolsService,
   type UserPromptGateValue,
 } from "@henira/protocol";
 import { installDriver, sweepStaleGoalRounds } from "./driver.js";

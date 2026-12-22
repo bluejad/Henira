@@ -835,14 +835,15 @@ export class SessionRegistry {
    *  非 applied 同文进 serve 日志（装配告警面） */
   #verifyToolPatches(harness: ReturnType<typeof createHarness>, prepared: PrepareResult): void {
     if (prepared.patches === undefined || prepared.patches.toolPatches.length === 0) return;
-    let outcomes: ToolPatchOutcome[] | undefined;
+    let tools: ToolsService;
     try {
-      const tools = harness.context.get("tools") as ToolsService;
-      outcomes = tools.verifyPatches?.();
+      tools = harness.context.get("tools") as ToolsService;
     } catch {
       return; // tools 槽缺席（异常装配）——不挡挂载，无补丁读面
     }
-    for (const outcome of outcomes ?? []) {
+    // verifyPatches 自身不抛（registry 逐条兜错，坏 def 转 failed 回放官方）——
+    // 不再整段吞异常：吞掉会让挂起注册的官方工具静默消失且无告警（2026-12-22 审查 P1）
+    for (const outcome of tools.verifyPatches?.() ?? []) {
       this.#patchLedger.set(outcome.tool, outcome);
       if (outcome.status !== "applied") {
         console.warn(

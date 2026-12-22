@@ -997,14 +997,15 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     prepared: PrepareResult,
   ): void => {
     if (prepared.patches === undefined || prepared.patches.toolPatches.length === 0) return;
-    let outcomes: import("@henira/protocol").ToolPatchOutcome[] | undefined;
+    let tools: import("@henira/protocol").ToolsService;
     try {
-      const tools = harness.context.get("tools") as import("@henira/protocol").ToolsService;
-      outcomes = tools.verifyPatches?.();
+      tools = harness.context.get("tools") as import("@henira/protocol").ToolsService;
     } catch {
       return; // tools 槽缺席（异常装配）——不挡挂载
     }
-    for (const outcome of outcomes ?? []) {
+    // verifyPatches 自身不抛（registry 逐条兜错）——整段吞异常会让挂起注册的官方工具
+    // 静默消失且无告警（2026-12-22 审查 P1，server 同修）
+    for (const outcome of tools.verifyPatches?.() ?? []) {
       if (outcome.status !== "applied") {
         console.warn(
           `[sdk] 补丁：${outcome.patcherId} 盖工具 "${outcome.tool}" → ${outcome.status}${

@@ -473,6 +473,92 @@ export default { name: "off-patch", start() { return {}; } };
     await fs.rm(root, { recursive: true, force: true });
   });
 
+  // 2026-12-22 落码审查 P2：整包拒装必须回收本包已入表条目——悬挂换位 = 官方退位而
+  // 补丁包缺席，槽位运行期空缺连坐注入方。可达形状 = 工具声明撞别家（服务第二条先死于
+  // 「声明未兑现」检查，单引擎包撞不开服务争盖），回收面同时盖服务换位与工具计划
+  it("一家多声明包第二条撞工具名 → 整包 failed 且早前换位条目回收（官方照供）", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "first-pack",
+      "1.0.0",
+      { name: "first-pack", engine: {}, patches: [{ tool: "write" }] },
+      {
+        "engine/main.js": `export const inject = ["tools"];
+export default { name: "first-pack", start() { return {}; } };
+`,
+      },
+    );
+    await writePlugin(
+      root,
+      "multi-pack",
+      "1.0.0",
+      { name: "multi-pack", engine: {}, patches: [{ service: "goal" }, { tool: "write" }] },
+      { "engine/main.js": `export default { name: "goal", start() { return {}; } };\n` },
+    );
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: {
+          "first-pack": { confirmedVersion: "1.0.0" },
+          "multi-pack": { confirmedVersion: "1.0.0" },
+        },
+      },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+      officialSlots: new Set(["goal"]),
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("multi-pack")?.state).toBe("failed");
+    expect(byId.get("multi-pack")?.reason).toContain("已被 first-pack 盖");
+    // 换位表空（multi-pack 的 goal 条目已回收）；工具计划只剩 first-pack
+    expect(out.patches?.serviceSubstitutions).toEqual([]);
+    expect(out.patches?.toolPatches).toEqual([{ tool: "write", patcherId: "first-pack" }]);
+    // 早前 applied 的 info 同步转 failed（读面不再挂「failed 但补丁已生效」矛盾态）
+    const infos = byId.get("multi-pack")?.patches ?? [];
+    expect(infos.every((info) => info.status === "failed")).toBe(true);
+    // multi-pack 不进装配；first-pack 照常供货
+    expect(out.definitions.some((d) => d.id === "multi-pack")).toBe(false);
+    expect(out.definitions.some((d) => d.id === "first-pack")).toBe(true);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("两家争盖同一名工具 → 第二家整包 failed 剔出装载（工具盖与服务盖同规，D-106 决定 3）", async () => {
+    const root = await makeRoot();
+    for (const id of ["first-pack", "second-pack"]) {
+      await writePlugin(
+        root,
+        id,
+        "1.0.0",
+        { name: id, engine: {}, patches: [{ tool: "read" }] },
+        {
+          "engine/main.js": `export const inject = ["tools"];
+export default { name: "tool-pack", start() { return {}; } };
+`,
+        },
+      );
+    }
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: {
+          "first-pack": { confirmedVersion: "1.0.0" },
+          "second-pack": { confirmedVersion: "1.0.0" },
+        },
+      },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("first-pack")?.state).toBe("loaded");
+    expect(byId.get("second-pack")?.state).toBe("failed");
+    expect(byId.get("second-pack")?.reason).toContain("已被 first-pack 盖");
+    // 双挂起计划只剩 first-pack 的条目——second-pack 不再以「第三方撞名」坠机收场
+    expect(out.patches?.toolPatches).toEqual([{ tool: "read", patcherId: "first-pack" }]);
+    expect(out.definitions.some((d) => d.id === "second-pack")).toBe(false);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
   it("withToolOwner 归因：经 ctx 取 tools 的 register 自带 owner；同件多次 get 共享同一代理", async () => {
     const captured: Array<{ def: unknown; attribution: unknown }> = [];
     const fakeTools = {

@@ -210,4 +210,30 @@ describe("installPlugin（安装口）", () => {
     ).toEqual([]);
     await fs.rm(work, { recursive: true, force: true });
   });
+
+  // 2026-12-22 落码审查 P3：回执盖谁清单与 readManifest 归一同口径（SAFE_SEG + 双声明拒）——
+  // 确认卡承诺的条目必须与装配解析认得的一致，坏名不得「卡上照列、装后蒸发」
+  it("回执盖谁清单：好条照列；坏名 / 双声明条目不进清单（口径同 readManifest）", async () => {
+    const work = await makeDir("henira-install-");
+    const src = await makePack(work, {
+      name: "patcher",
+      version: "1.0.0",
+      henira: {
+        engine: {},
+        patches: [
+          { tool: "read" }, // 好
+          { service: "web" }, // 好
+          { tool: "../evil" }, // 名字非法（SAFE_SEG 不过）
+          { tool: "x", service: "y" }, // 双声明拒
+          { tool: 42 }, // 非字符串
+          "nope", // 非对象
+        ],
+      },
+    });
+    const pluginRoot = path.join(work, "plugins");
+    const receipt = await install({ kind: "local-directory", path: src }, pluginRoot);
+    expect(receipt.application).toBe("awaiting-confirm"); // 引擎件走确认门
+    expect(receipt.overrides).toEqual(["tool:read", "service:web"]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
 });
