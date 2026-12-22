@@ -497,6 +497,10 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}/confirm-mcp`, { method: "POST" });
     },
 
+    async confirmPluginHooks(id) {
+      await requestJson(`/api/plugins/${encodeURIComponent(id)}/confirm-hooks`, { method: "POST" });
+    },
+
     async executeResource(sessionId, pluginId, address) {
       return requestJson(`/api/sessions/${sessionId}/resource`, {
         method: "POST",

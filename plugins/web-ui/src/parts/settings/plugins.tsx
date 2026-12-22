@@ -541,9 +541,33 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                       <span className="henira-field-hint">{`/${hook.matcher}/`}</span>
                     ) : null}
                     <span className="henira-field-hint">{hook.command}</span>
+                    <span
+                      className="henira-plugin-badge"
+                      data-state={hook.confirmed ? "loaded" : "confirm"}
+                    >
+                      {ctx.t(
+                        hook.confirmed
+                          ? "settings.plugins.hooksConfirmed"
+                          : "settings.plugins.hooksAwaiting",
+                      )}
+                    </span>
                   </div>
                 );
               })}
+              {!row.hooks.every((hook) => hook.confirmed) &&
+              ctx.client.confirmPluginHooks !== undefined ? (
+                <button
+                  type="button"
+                  className="henira-ghost"
+                  disabled={busy === row.id}
+                  onClick={() => {
+                    const confirm = ctx.client.confirmPluginHooks;
+                    if (confirm !== undefined) void act(row.id, () => confirm(row.id));
+                  }}
+                >
+                  {ctx.t("settings.plugins.hooksConfirm")}
+                </button>
+              ) : null}
               <span className="henira-field-hint">{ctx.t("settings.plugins.hooksHint")}</span>
             </div>
           ) : null}

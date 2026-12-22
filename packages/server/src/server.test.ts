@@ -2,7 +2,7 @@
 // ⑤回环三件套，另锁 REST 面 / 设置与凭据 / 文件围栏 / 握手文件生命周期 / 中断冻结。
 
 import { spawn } from "node:child_process";
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -3153,9 +3153,11 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
-  it("安装口装配态槽位并入（M7 ⑦ 整体审查补齐）：装 hooks/mcp 槽包即挂回合边界重挂——装配重建时 hooks 馈送才入会话", async () => {
+  it("安装口装配态槽位并入 + hooks 确认闸（M7 ⑦ / 2026-12-22 审查批）：装 hooks 槽包即挂重挂；重挂后钩子仍待确认不馈送，confirm-hooks 后随重挂并入", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([
-      [mockText("重挂后"), mockFinish("stop")],
+      [mockText("重挂一"), mockFinish("stop")],
+      [mockText("重挂二"), mockFinish("stop")],
+      [mockText("确认后"), mockFinish("stop")],
     ]);
     try {
       const id = await createSession(base);
@@ -3163,9 +3165,11 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       expect(entry).toBeDefined();
       const harnessBefore = entry?.harness;
 
-      // workspace 造 hooks-only 包（无 engine 槽 → applied 无确认卡）→ REST 安装
+      // workspace 造 hooks-only 包（无 engine 槽 → applied 无确认卡）→ REST 安装；
+      // 钩子命令带副作用（写 proof 文件）——馈送与否用文件存在性实锚
       const workspace = path.join(dataDir, "workspace");
       const pack = path.join(workspace, "hooked-pack");
+      const proofPath = path.join(dataDir, "hook-proof.txt");
       await fs.mkdir(path.join(pack, "hooks"), { recursive: true });
       await fs.writeFile(
         path.join(pack, "package.json"),
@@ -3177,7 +3181,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         JSON.stringify({
           event: "UserPromptSubmit",
           type: "command",
-          command: 'node -e "process.exit(0)"',
+          command: `node -e "require('fs').appendFileSync('${proofPath.replace(/\\/g, "/")}', 'x')"`,
         }),
         "utf8",
       );
@@ -3193,7 +3197,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       // 装配态槽位 refresh() 送不到——装完即挂重挂（纯内容槽对照 = 上一用例不挂）
       expect(server.registry.get(id)?.pendingRemount ?? false).toBe(true);
 
-      // 下一回合边界兑现重挂：harness 换新、挂起位清零
+      // 下一回合边界兑现重挂：harness 换新、挂起位清零——但钩子「待确认」仍未馈送（无副作用）
       await fetch(`${base}/api/sessions/${id}/prompt`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -3207,6 +3211,61 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
           : undefined,
       );
       expect(server.registry.get(id)?.remounting).toBeFalsy();
+      await expect(fs.access(proofPath)).rejects.toThrow();
+      const snapAfterInstall = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{
+          id: string;
+          hooks?: Array<{ confirmed: boolean }>;
+          hooksFingerprint?: string;
+        }>;
+      };
+      const hookRow = snapAfterInstall.plugins.find((p) => p.id === "hooked-pack");
+      expect(hookRow?.hooks?.[0]?.confirmed).toBe(false);
+      expect(hookRow?.hooksFingerprint).toBeDefined();
+
+      // confirm-hooks 放行 → 挂重挂 → 下一回合边界重建（该拍自身跑旧装配）→ 再下一拍才
+      // 触发已确认馈送（proof 文件实锚）
+      const confirmed = (await (
+        await fetch(`${base}/api/plugins/hooked-pack/confirm-hooks`, { method: "POST" })
+      ).json()) as { ok: boolean };
+      expect(confirmed.ok).toBe(true);
+      expect(server.registry.get(id)?.pendingRemount ?? false).toBe(true);
+      const harnessMid = server.registry.get(id)?.harness;
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "确认后过渡拍（旧装配，钩子不馈送）" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessMid &&
+        server.registry.get(id)?.pendingRemount === false
+          ? [1]
+          : undefined,
+      );
+      await expect(fs.access(proofPath)).rejects.toThrow(); // 过渡拍跑在重建前，仍无副作用
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "重建后首问（钩子应馈送）" }),
+      });
+      await waitFor(() => (existsSync(proofPath) ? [1] : undefined));
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("选项写入也挂重挂（2026-12-22 审查批）：setPluginOptions 成功即 pendingRemount——与确认/启停/换版/卸载/装包五动作齐平（dsh HMR 配置活体刷新对齐）", async () => {
+    const { server, base, cleanup } = await makeServer([]);
+    try {
+      const id = await createSession(base);
+      expect(server.registry.get(id)).toBeDefined();
+      expect(server.registry.get(id)?.pendingRemount ?? false).toBe(false);
+      const ok = await server.registry.setPluginOptions("plugin-web", {
+        searchProvider: "deepseek",
+      });
+      expect(ok).toBe(true);
+      expect(server.registry.get(id)?.pendingRemount).toBe(true);
     } finally {
       await cleanup();
     }

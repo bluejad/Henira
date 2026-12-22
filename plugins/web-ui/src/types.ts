@@ -268,13 +268,14 @@ export interface HeniraClientLike {
       state: "loaded" | "disabled" | "failed" | "awaiting-confirm";
       reason?: string;
       mcp?: Array<{ name: string; target: string; confirmed: boolean }>;
-      /** hooks 槽摘要（D-030 明示：event+命令可见——hooks 批 2026-12-17） */
+      /** hooks 槽摘要（D-030 明示：event+命令可见；2026-12-22 审查批确认态——未确认不执行） */
       hooks?: Array<{
         event: string;
         matcher?: string;
         type: "shell" | "process";
         command: string;
         statusMessage?: string;
+        confirmed: boolean;
       }>;
       warnings: string[];
     }>;
@@ -286,6 +287,9 @@ export interface HeniraClientLike {
   confirmPlugin?(id: string, version: string): Promise<void>;
   /** MCP 变更确认放行（可选——D-030/D-064：mcp/*.json 首次连接或变更后） */
   confirmPluginMcp?(id: string): Promise<void>;
+  /** hooks 变更确认放行（可选——2026-12-22 审查批：hooks/*.json 首次生效或变更后；
+   *  未确认 = 钩子明示但不执行） */
+  confirmPluginHooks?(id: string): Promise<void>;
   /** 插件启停（可选——官方件拒绝；新会话生效） */
   setPluginEnabled?(id: string, enabled: boolean): Promise<void>;
   /** 插件版本钉（可选——官方件拒绝；新会话生效） */

@@ -90,17 +90,10 @@ type Args = Record<string, unknown>;
 const asId = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 
-/** 装后内容槽刷新钩（⑦ 装了就生效轻档）：skills/commands 读者件重发现——由装配侧
- *  （index.ts）注入会话上下文，工具面只调不看 */
-export interface PluginManagerToolHooks {
-  refreshContent?: () => Promise<void>;
-}
-
-/** plugin_manager 工具（动作面：list / install / enable / disable / remove / set_version） */
-export function pluginManagerTool(
-  admin: PluginAdminService,
-  hooks?: PluginManagerToolHooks,
-): ToolDefinition {
+/** plugin_manager 工具（动作面：list / install / enable / disable / remove / set_version）。
+ *  内容槽刷新职责住宿主 pluginAdmin 缝（装成功宿主刷全部在订会话并等完才回执——
+ *  2026-12-22 审查批双刷收口：工具面不再自刷，避免同一条目录扫两遍 + 两路漂移） */
+export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
   return {
     name: "plugin_manager",
     description:
@@ -147,9 +140,7 @@ export function pluginManagerTool(
             };
           }
           const receipt = await admin.installFromDirectory(source);
-          // ⑦ 轻档：装成功（含 awaiting-confirm / already-installed——技能/命令可随包在）
-          // 即刷内容槽；刷新失败不挡回执
-          if (receipt.application !== "failed") await hooks?.refreshContent?.();
+          // 内容槽刷新在宿主缝内已完成并等完（协议缝契约）——工具面只透传回执
           return { content: renderReceipt("install", receipt) };
         }
         case "enable":

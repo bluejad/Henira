@@ -1675,6 +1675,18 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ ok: true });
   });
 
+  // hooks 变更确认放行（2026-12-22 审查批，D-064 同形）：写 settings.plugins.<id>.hooksFingerprint
+  //（确认后钩子馈送随回合边界重挂并入运行中会话）
+  app.post("/api/plugins/:id/confirm-hooks", async (c) => {
+    const id = c.req.param("id");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
+      return c.json({ error: "invalid plugin id" }, 400);
+    }
+    const ok = await deps.registry.confirmPluginHooks(id);
+    if (!ok) return c.json({ error: "plugin not found or has no hooks" }, 404);
+    return c.json({ ok: true });
+  });
+
   // ── web 源设置（D-096：搜索源 / 抓取源下拉数据源 + 写入口）──
   // 读 = 已配置值（settings.plugins."plugin-web".options）+ provider 清单与可用性
   //（任一已挂载会话的 web 服务；凭据在场 = available）+ resolved（UI 显示用的解析值）；

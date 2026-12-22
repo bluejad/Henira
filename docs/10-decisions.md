@@ -1487,6 +1487,7 @@
 - **理由**：单主消除四家搅动（结构分歧逐条消失）；七名与缝映射全部有 D-027 既有缝对位，唯一缺口 SessionStart 立缝补全结构；现状打假三处（tools 两缝已发射、hooks 详情区不存在、shell 无凭据擦洗）全部以码为准修正并落进批次工作项。
 - **非目标**：PermissionRequest / PostToolUseFailure 生态名、async / http / prompt / agent 钩子类型、信任审核流 / 内容级 digest 绑定、执行明细界面、续跑上限（hooks.md §9 十九条差异登记 + §10.5 十一条挂账）。
 - **备注**：落点 = hooks.md 全文、interfaces.md（protocol 段增补 + fs/shell 段三通道 + `## hooks` 小节）、plugins.md §4 hooks 行与执行语义段修订、session.md §2.2 词表 +23、40-roadmap M6 判据细化、50-open serial 复评销账 + 批 C hooks 详情更正 + 新挂账、INDEX.md 加行；判据 = hooks.md §11（1–11）。
+- **后续修订（2026-12-22，M7 整体审查批）**：**hooks 确认闸落地**——「信任审核流 / 内容级 digest 绑定」从非目标转正（v1 简形）：`hooks/*.json` 首次生效或内容变更须管理面「确认执行」放行（`settings.plugins.<id>.hooksFingerprint` 声明指纹，D-064 同形；未确认 = 明示区照列但**钩子不馈送、永不执行**，fail-closed；确认后随回合边界重挂并入；内容一变指纹失配自动重闸）。依据 = M7 安装口让钩子从「用户手写配置」（dsh 形状：钩子住 profile 指路的 hooks.json，非包内容，plugin-manager 无钩子审批）变成「AI 一次审批即可装进来的可分发内容」——暴露面变了；参照 ZCode workspace 钩子默认 pending_trust + 声明摘要信任库（workspace-hook-trust-cli.ts:41,118）。落点 = discovery.readHooksSlots 指纹闸 / server confirmPluginHooks + POST confirm-hooks / sdk facade+client / web-ui 插件详情确认钮（hooksConfirmed/Awaiting/Confirm 词三键）/ plugins.md §4 安全规则修订。
 
 ## D-103 钩子进站步改判 `step === 1`：首回合 UserPromptSubmit 漏触发（2026-12-17 活体补丁）
 

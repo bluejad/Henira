@@ -307,6 +307,9 @@ export interface HeniraFacade {
   deletePluginData(id: string): Promise<void>;
   /** MCP 变更确认放行（D-030/D-064：写 settings.plugins.<id>.mcpFingerprint，新会话 spawn） */
   confirmPluginMcp(id: string): Promise<void>;
+  /** hooks 变更确认放行（2026-12-22 审查批：写 settings.plugins.<id>.hooksFingerprint，
+   *  新会话钩子馈送生效——SDK 无回合边界重挂机） */
+  confirmPluginHooks(id: string): Promise<void>;
   /** useResource 数据泵单跳（plugins.md §4：地址 = henira-data://<pluginId>/<server>/<tool>?args=…；
    *  所有权闸越权 403、30s 超时、200 × 1024 字符截断；执行失败 200 + {ok:false}——失败保旧数据由宿主泵负责） */
   executeResource(sessionId: string, pluginId: string, address: string): Promise<ResourceReply>;

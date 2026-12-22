@@ -1654,7 +1654,8 @@ interface HeniraFacade {
   setPluginVersion(id: string, version: string): Promise<void>; // 版本钉（新会话生效；官方件拒绝）
   removePlugin(id: string): Promise<void>; // 卸载（删 plugins/<id> 整目录；plugins-data 保留；官方件拒绝）
   confirmPluginMcp(id: string): Promise<void>; // MCP 变更确认放行（写 mcpFingerprint，新会话 spawn）
-  setPluginOptions(id: string, options: Record<string, unknown>): Promise<void>; // 插件 options 整对象替换（D-096 web 源选择写链；新会话生效）
+  confirmPluginHooks(id: string): Promise<void>; // hooks 变更确认放行（2026-12-22 审查批：写 hooksFingerprint，server 回合边界重挂生效 / SDK 新会话生效）
+  setPluginOptions(id: string, options: Record<string, unknown>): Promise<void>; // 插件 options 整对象替换（D-096 web 源选择写链；2026-12-22 审查批起回合边界重挂生效——与确认/启停/换版/卸载/装包五动作齐平）
   getWebSources(): Promise<{
     configured: { searchProvider: string | null; fetchProvider: string | null };
     resolved: { searchProvider: string | null; fetchProvider: string | null };

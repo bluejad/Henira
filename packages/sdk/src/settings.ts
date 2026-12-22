@@ -19,6 +19,8 @@ export interface SettingsFile {
       confirmedVersion?: string;
       /** MCP 变更确认记录（D-030/D-064：mcp/*.json 内容指纹，不符 = 不 spawn） */
       mcpFingerprint?: string;
+      /** hooks 变更确认记录（2026-12-22 审查批：hooks/*.json 内容指纹，不符 = 不馈送） */
+      hooksFingerprint?: string;
       options?: Record<string, unknown>;
     }
   >;
@@ -147,7 +149,8 @@ export async function writeModelsFile(globalDir: string, file: ModelsFile): Prom
   await fs.rename(tmp, target);
 }
 
-/** 深合并单个插件设置（enabled/version/confirmedVersion；与 server 同构各自实现——规则 3） */
+/** 深合并单个插件设置（enabled/version/confirmedVersion/mcpFingerprint/hooksFingerprint；
+ *  与 server 同构各自实现——规则 3） */
 export async function setPluginSetting(
   globalDir: string,
   id: string,
@@ -156,6 +159,7 @@ export async function setPluginSetting(
     version?: string;
     confirmedVersion?: string;
     mcpFingerprint?: string;
+    hooksFingerprint?: string;
     options?: Record<string, unknown>;
   },
 ): Promise<void> {

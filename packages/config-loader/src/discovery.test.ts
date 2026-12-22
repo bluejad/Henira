@@ -502,23 +502,43 @@ describe("hooks 槽装载（hooks.md §2 校验矩阵，hooks 批 2026-12-17）"
     "@henira/protocol": "/dev/null/protocol.js",
   };
 
-  async function prepareWithHooks(files: Record<string, string>): Promise<{
+  async function prepareWithHooks(
+    files: Record<string, string>,
+    overrides?: { hooksFingerprint?: string },
+  ): Promise<{
     infos: Record<string, unknown[] | undefined>;
     feeds: HookFeed[];
     warnings: string[];
+    fingerprint: string | undefined;
   }> {
     const root = await makeRoot();
     await writePlugin(root, "hook-pack", "1.0.0", { name: "hook-pack", version: "1.0.0" }, files);
+    // 首扫取指纹（确认闸 2026-12-22）——缺省以确认态复扫，既有形状用例保持「已确认馈送」口径
+    const first = await preparePlugins({
+      pluginRoot: root,
+      engineAlias: ALIAS,
+      hostVersion: "0.1.0",
+    });
+    const fingerprint = first.states.find((p) => p.id === "hook-pack")?.hooksFingerprint;
     const result = await preparePlugins({
       pluginRoot: root,
       engineAlias: ALIAS,
       hostVersion: "0.1.0",
+      settings: {
+        plugins: {
+          "hook-pack":
+            overrides !== undefined
+              ? { hooksFingerprint: overrides.hooksFingerprint }
+              : { hooksFingerprint: fingerprint },
+        },
+      },
     });
     const state = result.states.find((p) => p.id === "hook-pack");
     return {
       infos: { "hook-pack": state?.hooks },
       feeds: result.hooks,
       warnings: result.warnings,
+      fingerprint,
     };
   }
 
@@ -539,6 +559,7 @@ describe("hooks 槽装载（hooks.md §2 校验矩阵，hooks 批 2026-12-17）"
         type: "shell",
         command: "guard.js",
         statusMessage: "守卫",
+        confirmed: true,
       },
     ]);
     expect(feeds).toEqual([
@@ -632,6 +653,59 @@ describe("hooks 槽装载（hooks.md §2 校验矩阵，hooks 批 2026-12-17）"
     expect(warnings.some((w) => w.includes("command 缺失"))).toBe(true);
     expect(warnings.some((w) => w.includes("timeout 必须是正数"))).toBe(true);
     expect(warnings.some((w) => w.includes("JSON 损坏"))).toBe(true);
+  });
+
+  it("确认闸（2026-12-22 审查批，D-064 同形）：未确认 = 明示照列 confirmed:false、馈送空；确认后馈送；内容变更指纹失配重闸", async () => {
+    const files = {
+      "hooks/pre.json": JSON.stringify({
+        event: "UserPromptSubmit",
+        type: "shell",
+        command: "bell.sh",
+      }),
+    };
+    // 未确认（settings 无该包条目）：明示可见但不馈送
+    const root = await makeRoot();
+    await writePlugin(root, "hook-pack", "1.0.0", { name: "hook-pack", version: "1.0.0" }, files);
+    const first = await preparePlugins({
+      pluginRoot: root,
+      engineAlias: ALIAS,
+      hostVersion: "0.1.0",
+    });
+    const state = first.states.find((p) => p.id === "hook-pack");
+    expect(state?.hooks?.[0]).toMatchObject({ command: "bell.sh", confirmed: false });
+    expect(state?.hooksFingerprint).toBeDefined();
+    expect(first.hooks).toEqual([]); // 馈送空——钩子永不执行
+    // 确认（写回指纹）→ 馈送产出
+    const confirmed = await preparePlugins({
+      pluginRoot: root,
+      engineAlias: ALIAS,
+      hostVersion: "0.1.0",
+      settings: {
+        plugins: { "hook-pack": { hooksFingerprint: state?.hooksFingerprint } },
+      },
+    });
+    expect(confirmed.hooks).toHaveLength(1);
+    expect(confirmed.hooks[0]?.pluginId).toBe("hook-pack");
+    expect(confirmed.states.find((p) => p.id === "hook-pack")?.hooks?.[0]?.confirmed).toBe(true);
+    // 内容变更 → 指纹失配 → 重闸（旧指纹不再放行）
+    await fs.writeFile(
+      path.join(root, "hook-pack", "1.0.0", "hooks", "pre.json"),
+      JSON.stringify({ event: "UserPromptSubmit", type: "shell", command: "bell-v2.sh" }),
+      "utf8",
+    );
+    const changed = await preparePlugins({
+      pluginRoot: root,
+      engineAlias: ALIAS,
+      hostVersion: "0.1.0",
+      settings: {
+        plugins: { "hook-pack": { hooksFingerprint: state?.hooksFingerprint } },
+      },
+    });
+    expect(changed.hooks).toEqual([]);
+    expect(changed.states.find((p) => p.id === "hook-pack")?.hooks?.[0]).toMatchObject({
+      command: "bell-v2.sh",
+      confirmed: false,
+    });
   });
 
   it("停用插件：摘要可见、馈送不收集（fail-closed，mcp 同款）", async () => {

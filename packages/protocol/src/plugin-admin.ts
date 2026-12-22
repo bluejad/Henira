@@ -44,7 +44,7 @@ export interface PluginAdminRow {
 /** nextStep 静态码表（D-105 决定 3，dsh tools.ts 形状——查表拼装一句，不是生成句）：
  *  协议层为唯一事实源（server / runtime / 工具面 / config-loader 安装口共读，禁漂移）。
  *  appliedContent = 内容槽当前会话即时可见（装了就生效；hooks/MCP 声明走回合边界重挂、
- *  MCP 另需指纹确认）；appliedChange = 变更生效模型 =回合边界重建插件装配（软重启）；
+ *  各需一次指纹确认）；appliedChange = 变更生效模型 =回合边界重建插件装配（软重启）；
  *  removed = 回落官方；awaitingConfirm = 引擎件人类唯一放行点；alreadyInstalled = 无变更。
  *  *Restart 三键 = 重启生效变体（2026-12-22 整体审查 P2 修正）：SDK 嵌入运行时没有回合
  *  边界重挂机——管理动作 / hooks·MCP 槽随安装只在**新开会话**生效，回执必须说真话
@@ -63,9 +63,9 @@ export const PLUGIN_NEXT_STEP: Readonly<
   >
 > = {
   appliedContent:
-    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in running sessions at the next turn boundary (MCP also needs one-time confirmation); new sessions pick everything up automatically.",
+    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in running sessions at the next turn boundary (each also needs one-time confirmation in Settings); new sessions pick everything up automatically.",
   appliedContentRestart:
-    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in newly opened sessions (MCP also needs one-time confirmation).",
+    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in newly opened sessions (each also needs one-time confirmation in Settings).",
   appliedChange:
     "Change applied. Running sessions rebuild their plugin assembly at the next turn boundary; new sessions pick it up automatically.",
   appliedChangeRestart:
@@ -93,7 +93,9 @@ export interface PluginAdminService {
   /** 装配快照（GET /api/plugins 同源投影：官方件 + 目录件状态 + 告警；每次现场发现） */
   snapshot(): Promise<{ plugins: PluginAdminRow[]; warnings: string[] }>;
   /** 安装本地目录包（v1 唯一来源；拷贝进版本目录非 link；官方保留字/坏清单/同版本
-   *  异内容拒绝；回执权威 application + nextStep 静态码表） */
+   *  异内容拒绝；回执权威 application + nextStep 静态码表）。**缝契约（2026-12-22 审查批）**：
+   *  装成功（非 failed）宿主须刷全部在订顶层会话的内容槽读者件（skills/commands）并
+   *  **等完才回执**——工具面不自刷（双刷收口），第三方宿主同责 */
   installFromDirectory(sourceDir: string): Promise<PluginChangeReceipt>;
   /** 启停（settings.plugins.<id>.enabled；内圈官方件拒） */
   setEnabled(id: string, enabled: boolean): Promise<PluginChangeReceipt>;

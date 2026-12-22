@@ -351,12 +351,14 @@ const CORE_SLOTS = [
 ] as const;
 
 /** settings.plugins.<id> 形状（data-directory §2.3；confirmedVersion = 引擎确认卡记录，批 C；
- *  mcpFingerprint = MCP 变更确认记录，D-030/D-064——指纹不符 = 不 spawn） */
+ *  mcpFingerprint = MCP 变更确认记录，D-030/D-064——指纹不符 = 不 spawn；
+ *  hooksFingerprint = hooks 变更确认记录，2026-12-22 审查批——指纹不符 = 不馈送，同口径） */
 export interface PluginSettingsEntry {
   enabled?: boolean;
   version?: string;
   confirmedVersion?: string;
   mcpFingerprint?: string;
+  hooksFingerprint?: string;
   options?: Record<string, unknown>;
 }
 
@@ -383,13 +385,15 @@ export interface McpServerDecl {
 }
 
 /** hooks 槽摘要（详情明示区数据源，D-030——hooks 批 2026-12-17）：command 展示原文
- *  （明示口径：event + 命令可见；模板替换由读者件做，此处原样） */
+ *  （明示口径：event + 命令可见；模板替换由读者件做，此处原样）；confirmed = 指纹确认态
+ *  （2026-12-22 审查批：未确认 = 明示但不执行，与 MCP server 确认态同形） */
 export interface HookSlotInfo {
   event: string;
   matcher?: string;
   type: "shell" | "process";
   command: string;
   statusMessage?: string;
+  confirmed: boolean;
 }
 
 /** 装载期归一前的松散条目（聚合 hooks.json / 扁平单钩子共用） */
@@ -424,6 +428,9 @@ export interface PluginState {
   mcpFingerprint?: string;
   /** hooks 槽摘要（详情明示区数据源，D-030——hooks 批 2026-12-17） */
   hooks?: HookSlotInfo[];
+  /** 当前 hooks 槽指纹（confirm-hooks 端点写回 settings 用；无 hooks 槽 = 缺省；
+   *  2026-12-22 审查批，与 mcpFingerprint 同形） */
+  hooksFingerprint?: string;
   inject: string[];
   warnings: string[];
 }
@@ -559,25 +566,46 @@ async function readMcpSlots(input: {
 }
 
 /**
- * hooks 槽扫描（hooks.md §2，hooks 批 2026-12-17）：读 `<versionDir>/hooks/*.json`。
- * 三形状都收（dsh CC-c:81-84 同构）：扁平单钩子 / 聚合包裹 `{hooks:{事件:[{matcher,hooks:[…]}]}}`
- * / 聚合裸事件表；归一 = matcher 逐条继承、多 hooks 拆条、type command↔shell 同义。
- * 校验矩阵：白名单外事件 / 坏 type / 空 command / 非正数 timeout → 跳过该条 + 告警；
- * 坏 matcher（三态判别下非法正则）→ **拒整份文件** + 告警（dsh CC-c:112-113 同构、粒度=文件）；
- * 无 hooks 槽 = 静默（§3）。
+ * hooks 槽扫描（hooks.md §2，hooks 批 2026-12-17；确认闸 2026-12-22 审查批）：读
+ * `<versionDir>/hooks/*.json`。三形状都收（dsh CC-c:81-84 同构）：扁平单钩子 / 聚合包裹
+ * `{hooks:{事件:[{matcher,hooks:[…]}]}}` / 聚合裸事件表；归一 = matcher 逐条继承、多 hooks
+ * 拆条、type command↔shell 同义。校验矩阵：白名单外事件 / 坏 type / 空 command / 非正数
+ * timeout → 跳过该条 + 告警；坏 matcher（三态判别下非法正则）→ **拒整份文件** + 告警
+ * （dsh CC-c:112-113 同构、粒度=文件）；无 hooks 槽 = 静默（§3）。
+ * **确认闸（fail-closed，D-064 同形）**：指纹 = 目录内全部文件内容 sha1（任何变更即需重新
+ * 确认）——指纹不符 = 明示区照列（confirmed:false）但**钩子不馈送**（shell 命令永不执行），
+ * 管理面「确认执行」写回 settings 后随回合边界重挂生效。依据：M7 安装口让钩子从「用户手写
+ * 配置」（dsh 形状）变成「AI 一次审批即可装进来的可分发内容」，而参照系里 ZCode 对 workspace
+ * 钩子默认 pending_trust + 声明摘要信任库（workspace-hook-trust-cli.ts）——暴露面变了闸跟上。
  */
-async function readHooksSlots(
-  manifest: PluginManifest,
-  warnings: string[],
-): Promise<{ infos: HookSlotInfo[]; hooks: HookConfig[] }> {
+async function readHooksSlots(input: {
+  manifest: PluginManifest;
+  fingerprintConfirmed?: string;
+  warnings: string[];
+}): Promise<{ infos: HookSlotInfo[]; hooks: HookConfig[]; fingerprint: string }> {
+  const { manifest, warnings } = input;
   const hooksDir = path.join(manifest.versionDir, "hooks");
   let files: string[] = [];
   try {
     files = (await fs.readdir(hooksDir)).filter((f) => f.endsWith(".json")).sort();
   } catch {
-    return { infos: [], hooks: [] }; // 无 hooks 槽 = 没有该槽位，不告警（§3）
+    return { infos: [], hooks: [], fingerprint: "" }; // 无 hooks 槽 = 没有该槽位，不告警（§3）
   }
   const prefix0 = `${manifest.id}@${manifest.version}`;
+  // 第一遍：读全文算指纹（读成功的文件全计入——部分损坏也进指纹，修复后再确认）
+  const raws: Array<{ file: string; raw: string }> = [];
+  const hash = createHash("sha1");
+  for (const file of files) {
+    const raw = await fs.readFile(path.join(hooksDir, file), "utf8").catch(() => undefined);
+    if (raw === undefined) {
+      warnings.push(`${prefix0}/${file}: 读取失败——跳过该文件`);
+      continue;
+    }
+    raws.push({ file, raw });
+    hash.update(`${file}\u0000${raw}\u0000`);
+  }
+  const fingerprint = hash.digest("hex");
+  const confirmed = raws.length > 0 && input.fingerprintConfirmed === fingerprint;
   const infos: HookSlotInfo[] = [];
   const hooks: HookConfig[] = [];
   // matcher 三态判别（dsh HP-matcher.ts:37-44 matcherDiagnostic 同构）：字面集恒合法，
@@ -592,15 +620,8 @@ async function readHooksSlots(
       return `非法 matcher 正则 ${JSON.stringify(matcher)}`;
     }
   };
-  for (const file of files) {
+  for (const { file, raw } of raws) {
     const prefix = `${prefix0}/${file}`;
-    let raw: string;
-    try {
-      raw = await fs.readFile(path.join(hooksDir, file), "utf8");
-    } catch {
-      warnings.push(`${prefix}: 读取失败——跳过该文件`);
-      continue;
-    }
     let cfg: unknown;
     try {
       cfg = JSON.parse(raw);
@@ -768,6 +789,7 @@ async function readHooksSlots(
         type: hook.type,
         command: hook.command,
         ...(hook.statusMessage !== undefined ? { statusMessage: hook.statusMessage } : {}),
+        confirmed,
       });
     }
     if (fileRejected) {
@@ -776,7 +798,9 @@ async function readHooksSlots(
       infos.length = infosBefore;
     }
   }
-  return { infos, hooks };
+  // 确认闸（fail-closed）：未确认 = 明示照列、馈送为空（钩子永不执行）；确认写回后随
+  // 回合边界重挂生效——与 MCP「指纹不符不 spawn」同口径
+  return { infos, hooks: confirmed ? hooks : [], fingerprint };
 }
 
 /**
@@ -834,10 +858,18 @@ export async function preparePlugins(opts: {
       state.mcp = mcp.infos;
       state.mcpFingerprint = mcp.fingerprint;
     }
-    // hooks 槽（读面与馈送；hooks.md §2）：馈送只在「启用且引擎语义通过」时收集——
-    // 插件 disabled / awaiting-confirm / failed 时钩子一不装载（fail-closed，mcp 同款）
-    const hookSlots = await readHooksSlots(manifest, warnings);
-    if (hookSlots.infos.length > 0) state.hooks = hookSlots.infos;
+    // hooks 槽（读面与馈送；hooks.md §2 + 2026-12-22 审查批确认闸）：馈送只在「启用且引擎
+    // 语义通过且指纹已确认」时产出——插件 disabled / awaiting-confirm / failed 时钩子一不
+    // 装载，指纹不符时明示照列但不馈送（fail-closed，mcp「不符不 spawn」同口径）
+    const hookSlots = await readHooksSlots({
+      manifest,
+      fingerprintConfirmed: pref?.hooksFingerprint,
+      warnings,
+    });
+    if (hookSlots.infos.length > 0) {
+      state.hooks = hookSlots.infos;
+      state.hooksFingerprint = hookSlots.fingerprint;
+    }
     let slotsAllowed = enabled;
     if (!enabled) {
       state.state = "disabled";

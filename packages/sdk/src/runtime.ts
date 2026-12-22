@@ -2026,6 +2026,20 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       await setPluginSetting(globalDir, id, { mcpFingerprint: target.mcpFingerprint });
     },
 
+    async confirmPluginHooks(id) {
+      const current = await prepareRuntimePlugins(dataDir, globalDir);
+      const target = current.states.find((p) => p.id === id);
+      if (
+        target === undefined ||
+        target.hooks === undefined ||
+        target.hooks.length === 0 ||
+        target.hooksFingerprint === undefined
+      ) {
+        throw new Error("plugin not found or has no hooks");
+      }
+      await setPluginSetting(globalDir, id, { hooksFingerprint: target.hooksFingerprint });
+    },
+
     async executeResource(sessionId, pluginId, address): Promise<ResourceReply> {
       const now = Date.now();
       const parsed = parseResourceAddress(address);

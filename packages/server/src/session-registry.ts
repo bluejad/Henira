@@ -395,6 +395,25 @@ export class SessionRegistry {
     return true;
   }
 
+  /** hooks 变更确认放行（2026-12-22 审查批，D-064 同形）：写 settings.plugins.<id>.hooksFingerprint
+   *  并挂回合边界重挂——确认后钩子馈送随重挂并入运行中会话；只对带 hooks 槽的插件生效 */
+  async confirmPluginHooks(id: string): Promise<boolean> {
+    const prepared = this.#prepared ?? (await this.#prepare());
+    const target = prepared.states.find((p) => p.id === id);
+    if (
+      target === undefined ||
+      target.hooks === undefined ||
+      target.hooks.length === 0 ||
+      target.hooksFingerprint === undefined
+    ) {
+      return false;
+    }
+    await setPluginSetting(this.#opts.globalDir, id, { hooksFingerprint: target.hooksFingerprint });
+    this.#prepared = undefined; // 确认后状态要重算（snapshot/下一会话读到已确认）
+    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：钩子馈送随重挂并入
+    return true;
+  }
+
   /** 启停（§6.4：写 settings.plugins.<id>.enabled；缺 key = 启用）。官方件不给关（§5 :222）；
    *  外圈官方件（defaultPreset 中非内圈五件：plugin-mcp D-064 / fs 族 / shell 族 / breaker，D-065）
    *  可停用——不占内圈槽位，停用后新会话不装配 */
@@ -414,7 +433,8 @@ export class SessionRegistry {
   }
 
   /** 插件 options 写入（D-096 设置页搜索源 / 抓取源下拉）：整对象替换 options
-   *  （settings-store setPluginSetting 语义）；新会话生效（装配每会话执行）。
+   *  （settings-store setPluginSetting 语义）；**回合边界重挂生效**（2026-12-22 审查批——
+   *  dsh 配置变更走 HMR 活体刷新，我们对齐「管理动作当场生效」家族，不再只对新会话生效）。
    *  目标 = 官方清单件或盘上已装载件；未知 id 拒 */
   async setPluginOptions(id: string, options: Record<string, unknown>): Promise<boolean> {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) return false;
@@ -423,6 +443,7 @@ export class SessionRegistry {
       if (!prepared.states.some((p) => p.id === id)) return false;
     }
     await setPluginSetting(this.#opts.globalDir, id, { options });
+    this.#markRemountPending(); // 选项随回合边界重挂生效（与其他五个管理动作齐平）
     return true;
   }
 

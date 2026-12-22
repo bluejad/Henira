@@ -64,7 +64,8 @@ export async function writeSettings(
   return next;
 }
 
-/** 深合并单个插件设置（enabled/version/confirmedVersion/mcpFingerprint）——管理面与确认卡写入口 */
+/** 深合并单个插件设置（enabled/version/confirmedVersion/mcpFingerprint/hooksFingerprint）
+ *  ——管理面与确认卡写入口 */
 export async function setPluginSetting(
   globalDir: string,
   id: string,
@@ -73,6 +74,7 @@ export async function setPluginSetting(
     version?: string;
     confirmedVersion?: string;
     mcpFingerprint?: string;
+    hooksFingerprint?: string;
     options?: Record<string, unknown>;
   },
 ): Promise<SettingsFile> {

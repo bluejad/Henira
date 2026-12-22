@@ -185,6 +185,15 @@ describe("pluginManagerPlugin（M7 工具面）", () => {
     expect(removed.content).toContain("remove old-pack → applied");
   });
 
+  it("装成功即回执透传，内容槽刷新不再自刷（⑦ 职责住宿主缝——2026-12-22 审查批双刷收口）", async () => {
+    // 无 skills 槽的 mount：装成功照常回执不抛（刷新职责住宿主缝——server.test 锁宿主路）
+    const bare = await mount([], [], {
+      installFromDirectory: async () => ({ application: "applied" }),
+    });
+    const bareResult = await callTool(bare, '{"action":"install","source":"/tmp/ws/q"}');
+    expect(bareResult.content).toContain("install → applied");
+  });
+
   it("缺参 = 结构化错误（install 缺 source / enable 缺 id）；未知动作双拦（schema enum 先拦 + 直调守卫兜底）", async () => {
     const ctx = await mount([]);
     const noSource = await callTool(ctx, '{"action":"install"}');
@@ -206,50 +215,6 @@ describe("pluginManagerPlugin（M7 工具面）", () => {
     const direct = await tool.execute({ action: "uninstall" }, pipelineCtx());
     expect(direct.isError).toBe(true);
     expect(direct.content).toContain("unknown action");
-  });
-
-  it("装成功即刷内容槽（⑦ 轻档）：refresh 钩经读者件缝触发；读者件缺席不挡回执", async () => {
-    let refreshed = 0;
-    const skillsStub: ServiceDefinition = {
-      name: "skills",
-      async start() {
-        return {
-          list: async () => [],
-          get: async () => undefined,
-          loadedHash: () => undefined,
-          invalidateLoaded: () => undefined,
-          refresh: async () => {
-            refreshed += 1;
-          },
-        };
-      },
-    };
-    // 带读者件：装成功（applied）→ refresh 恰一次
-    const harness = createHarness()
-      .use(toolsPlugin())
-      .use(skillsStub)
-      .use(
-        adminStub([], [], {
-          installFromDirectory: async () => ({
-            id: "p",
-            version: "1.0.0",
-            application: "applied",
-            nextStep: "ok",
-          }),
-        }),
-      )
-      .use(pluginManagerPlugin());
-    await harness.start();
-    const ctx = asHeniraContext(harness.context);
-    const result = await callTool(ctx, '{"action":"install","source":"/tmp/ws/p"}');
-    expect(result.content).toContain("install p@1.0.0 → applied");
-    expect(refreshed).toBe(1);
-    // 读者件缺席（无 skills 槽的 mount）：装成功照常回执，不抛
-    const bare = await mount([], [], {
-      installFromDirectory: async () => ({ application: "applied" }),
-    });
-    const bareResult = await callTool(bare, '{"action":"install","source":"/tmp/ws/q"}');
-    expect(bareResult.content).toContain("install → applied");
   });
 
   it("set_version 缺 version = 结构化错误；齐参走缝", async () => {
