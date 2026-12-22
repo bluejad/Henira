@@ -75,15 +75,17 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     // `/` 起手 → 菜单两区：命令区（builtin plugin + 包命令 deploy）
     await area.fill("/");
     await expect(page.locator(MENU)).toBeVisible();
-    await expect(page.locator(MENU).getByText("/plugin")).toBeVisible();
-    await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
+    // 精确匹配：随包技能 /plugin-creator（M7 ⑥）含 "/plugin" 子串——模糊 getByText 会撞 strict mode
+    await expect(page.locator(MENU).getByText("/plugin", { exact: true })).toBeVisible();
+    await expect(page.locator(MENU).getByText("/deploy", { exact: true })).toBeVisible();
+    await expect(page.locator(MENU).getByText("/plugin-creator", { exact: true })).toBeVisible();
     await expect(page.locator(MENU).getByText(zh["commandMenu.commands"] ?? "命令")).toBeVisible();
     await page.screenshot({ path: "artifacts/commands-menu-open.png" });
 
     // 前缀过滤收窄：/dep → deploy 在、plugin 不在
     await area.fill("/dep");
     await expect(page.locator(MENU).getByText("/deploy")).toBeVisible();
-    await expect(page.locator(MENU).getByText("/plugin")).toHaveCount(0);
+    await expect(page.locator(MENU).getByText("/plugin", { exact: true })).toHaveCount(0);
 
     // 部分名 Enter = 选中回填（/deploy + 空格），不开回合
     await area.press("Enter");
@@ -183,7 +185,7 @@ test("action command /plugin opens settings plugins section; Esc keeps draft (cr
 
     // /plugin（action）：菜单行标「回车执行」，Enter → 设置弹窗开在插件页（不发送）
     await area.fill("/plugin");
-    await expect(page.locator(MENU).getByText("/plugin")).toBeVisible();
+    await expect(page.locator(MENU).getByText("/plugin", { exact: true })).toBeVisible();
     await area.press("Enter");
     await expect(page.locator(".henira-overlay")).toBeVisible({ timeout: 10_000 });
     await expect(
