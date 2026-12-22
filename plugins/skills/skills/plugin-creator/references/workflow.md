@@ -22,12 +22,12 @@ exists on disk is not a delivery.
      (`references/checklist.md` explains what the card shows). You cannot confirm it
      yourself — that gate belongs to the user.
    - `failed` — the reason names the class (`[invalid-manifest]`, `[official-collision]`,
-     `[version-conflict]`, …). Fix the named cause and reinstall; bump the version when
+     `[version-conflict]`, …). Fix the named cause and install again; bump the version when
      the class is `version-conflict`.
 5. **Exercise the capability.** Use it as the installed pack: load the shipped skill via
    the `skill` tool, run the slash command, call the registered tool. The installed pack
    is the first preview — no mock shells, no preview pages, no screenshot tooling.
-6. **Finish on working.** Fix observed defects in the same pack (bump version, reinstall).
+6. **Finish on working.** Fix observed defects in the same pack (bump the version, install again).
    When it works, stop — no speculative variants, no unrelated extras. End with the
    delivery report: pack id and version, what you verified and how, and a plain reason
    for every checklist item you skipped.
