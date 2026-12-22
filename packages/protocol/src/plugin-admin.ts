@@ -41,13 +41,48 @@ export interface PluginAdminRow {
   warnings: string[];
 }
 
-/** 宿主管理缝（M7）：操作逻辑一份住宿主，REST 与会话内工具两调用方共用。
- *  ③ 起含安装（本地目录拷贝，config-loader installPlugin 同一实现）；启停/卸载/换版
- *  随 ④ 扩入（回执化）。 */
+/** nextStep 静态码表（D-105 决定 3，dsh tools.ts 形状——查表拼装一句，不是生成句）：
+ *  协议层为唯一事实源（server / runtime / 工具面 / config-loader 安装口共读，禁漂移）。
+ *  appliedContent = 内容槽当前会话即时可见（装了就生效）；appliedChange = 变更生效模型
+ *  =回合边界重建插件装配（软重启）；removed = 回落官方；awaitingConfirm = 引擎件人类
+ *  唯一放行点；alreadyInstalled = 无变更 */
+export const PLUGIN_NEXT_STEP: Readonly<
+  Record<
+    "appliedContent" | "appliedChange" | "removed" | "awaitingConfirm" | "alreadyInstalled",
+    string
+  >
+> = {
+  appliedContent:
+    "Pack installed. Its skills/commands are usable in this session right away; new sessions pick it up automatically.",
+  appliedChange:
+    "Change applied. Running sessions rebuild their plugin assembly at the next turn boundary; new sessions pick it up automatically.",
+  removed:
+    "Pack removed. Running sessions fall back to the official implementation at the next turn boundary; new sessions no longer see it.",
+  awaitingConfirm:
+    "Engine code needs one-time confirmation: open Settings > Plugins, review this pack, and confirm to load it (takes effect at the next turn boundary).",
+  alreadyInstalled: "This exact version is already installed; nothing was changed.",
+};
+
+/** 变更动作的失败原因静态句（protected = 内圈官方件不可动；notFound = 盘上无此件）——
+ *  两宿主同文，禁各自措辞 */
+export const PLUGIN_ACTION_FAILURE: Readonly<Record<"protected" | "notFound", string>> = {
+  protected:
+    "Official core plugins cannot be disabled, pinned, or removed (the plugin manager protects itself the same way).",
+  notFound: "No such plugin is installed on disk.",
+};
+
+/** 宿主管理缝（M7）：操作逻辑一份住宿主，REST 与会话内工具两调用方共用（user-actions
+ *  方法论「一操作两调用者」）。自保护由宿主 OFFICIAL 集承担（回执 [protected]）。 */
 export interface PluginAdminService {
   /** 装配快照（GET /api/plugins 同源投影：官方件 + 目录件状态 + 告警；每次现场发现） */
   snapshot(): Promise<{ plugins: PluginAdminRow[]; warnings: string[] }>;
   /** 安装本地目录包（v1 唯一来源；拷贝进版本目录非 link；官方保留字/坏清单/同版本
    *  异内容拒绝；回执权威 application + nextStep 静态码表） */
   installFromDirectory(sourceDir: string): Promise<PluginChangeReceipt>;
+  /** 启停（settings.plugins.<id>.enabled；内圈官方件拒） */
+  setEnabled(id: string, enabled: boolean): Promise<PluginChangeReceipt>;
+  /** 卸载（删版本目录整树；内圈官方件拒） */
+  removePlugin(id: string): Promise<PluginChangeReceipt>;
+  /** 版本钉（settings.plugins.<id>.version；目标版本必须在盘上；内圈官方件拒） */
+  setVersion(id: string, version: string): Promise<PluginChangeReceipt>;
 }

@@ -93,6 +93,8 @@ import {
   type PermissionRule,
   type PermissionRulesView,
   type PermissionSnapshot,
+  PLUGIN_ACTION_FAILURE,
+  PLUGIN_NEXT_STEP,
   type PluginAdminService,
   type PluginChangeReceipt,
   Projection,
@@ -1191,10 +1193,43 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       officialIds: OFFICIAL_PRESET_IDS,
     });
 
+  /** 启停 / 卸载 / 版本钉（M7 ④ 抽出：facade 方法与 pluginAdmin 缝共用实现——一操作
+   *  两调用者；内圈官方件抛错由本缝转 [protected] 回执，facade 侧保持既有抛错形状） */
+  const changePluginEnabled = async (id: string, enabled: boolean): Promise<void> => {
+    if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not toggleable");
+    if (defaultPreset.some((entry) => entry.id === id)) {
+      // 外圈官方件可停用（D-064 plugin-mcp / D-065 fs 族 / shell 族 / breaker，与 server 同语义）
+      await setPluginSetting(globalDir, id, { enabled });
+      return;
+    }
+    if (!existsSync(path.join(dataDir, "plugins", id))) throw new Error("plugin not found");
+    await setPluginSetting(globalDir, id, { enabled });
+  };
+  const removePluginDir = async (id: string): Promise<void> => {
+    if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not removable");
+    const dir = path.join(dataDir, "plugins", id);
+    if (!existsSync(dir)) throw new Error("plugin not found");
+    await fs.rm(dir, { recursive: true, force: true });
+    const settings = await readSettings(globalDir);
+    if (settings?.plugins?.[id] !== undefined) {
+      const plugins = { ...settings.plugins };
+      delete plugins[id];
+      await writeSettings(globalDir, { plugins });
+    }
+  };
+  const pinPluginVersion = async (id: string, version: string): Promise<void> => {
+    if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not pinnable");
+    if (!existsSync(path.join(dataDir, "plugins", id, version, "package.json"))) {
+      throw new Error("plugin or version not found");
+    }
+    await setPluginSetting(globalDir, id, { version });
+  };
+
   /** 宿主管理缝 pluginAdmin（M7 / D-105，与 server #pluginAdminDefinition 同构）：插件
    *  管理件（plugin-manager）的唯一能力通道——操作逻辑一份住 runtime（pluginSnapshot /
-   *  installFromDirectory），facade.listPlugins 与本缝两调用方共用同一实现。自保护由
-   *  OFFICIAL_PLUGIN_IDS 承担；启停/卸载/换版随 ④ 回执化扩入本缝。 */
+   *  installFromDirectory + 既存启停/卸载/换版方法的回执化包装），facade.listPlugins 与
+   *  本缝两调用方共用同一实现。自保护由 OFFICIAL_PLUGIN_IDS 承担（回执 [protected]）；
+   *  回执码表住 protocol（PLUGIN_NEXT_STEP 静态映射）。 */
   const pluginAdminDefinition = (): ServiceDefinition<PluginAdminService> => {
     return {
       name: "pluginAdmin",
@@ -1206,6 +1241,68 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           },
           async installFromDirectory(sourceDir) {
             return installFromDirectory(sourceDir);
+          },
+          async setEnabled(id, enabled) {
+            if (OFFICIAL_PLUGIN_IDS.has(id)) {
+              return {
+                id,
+                application: "failed",
+                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
+              };
+            }
+            try {
+              await changePluginEnabled(id, enabled);
+            } catch {
+              return {
+                id,
+                application: "failed",
+                reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
+              };
+            }
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChange };
+          },
+          async removePlugin(id) {
+            if (OFFICIAL_PLUGIN_IDS.has(id)) {
+              return {
+                id,
+                application: "failed",
+                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
+              };
+            }
+            try {
+              await removePluginDir(id);
+            } catch {
+              return {
+                id,
+                application: "failed",
+                reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
+              };
+            }
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removed };
+          },
+          async setVersion(id, version) {
+            if (OFFICIAL_PLUGIN_IDS.has(id)) {
+              return {
+                id,
+                application: "failed",
+                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
+              };
+            }
+            try {
+              await pinPluginVersion(id, version);
+            } catch {
+              return {
+                id,
+                application: "failed",
+                reason: "[not-found] No such plugin/version pair is installed on disk.",
+              };
+            }
+            return {
+              id,
+              version,
+              application: "applied",
+              nextStep: PLUGIN_NEXT_STEP.appliedChange,
+            };
           },
         };
         return service;
@@ -1925,14 +2022,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     },
 
     async setPluginEnabled(id, enabled) {
-      if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not toggleable");
-      if (defaultPreset.some((entry) => entry.id === id)) {
-        // 外圈官方件可停用（D-064 plugin-mcp / D-065 fs 族 / shell 族 / breaker，与 server 同语义）
-        await setPluginSetting(globalDir, id, { enabled });
-        return;
-      }
-      if (!existsSync(path.join(dataDir, "plugins", id))) throw new Error("plugin not found");
-      await setPluginSetting(globalDir, id, { enabled });
+      // 体住 changePluginEnabled（M7 ④ 抽出——与 pluginAdmin 缝共用实现）
+      await changePluginEnabled(id, enabled);
     },
 
     async setPluginOptions(id, options) {
@@ -1987,24 +2078,13 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     },
 
     async setPluginVersion(id, version) {
-      if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not pinnable");
-      if (!existsSync(path.join(dataDir, "plugins", id, version, "package.json"))) {
-        throw new Error("plugin or version not found");
-      }
-      await setPluginSetting(globalDir, id, { version });
+      // 体住 pinPluginVersion（M7 ④ 抽出——与 pluginAdmin 缝共用实现）
+      await pinPluginVersion(id, version);
     },
 
     async removePlugin(id) {
-      if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not removable");
-      const dir = path.join(dataDir, "plugins", id);
-      if (!existsSync(dir)) throw new Error("plugin not found");
-      await fs.rm(dir, { recursive: true, force: true });
-      const settings = await readSettings(globalDir);
-      if (settings?.plugins?.[id] !== undefined) {
-        const plugins = { ...settings.plugins };
-        delete plugins[id];
-        await writeSettings(globalDir, { plugins });
-      }
+      // 体住 removePluginDir（M7 ④ 抽出——与 pluginAdmin 缝共用实现）
+      await removePluginDir(id);
     },
 
     async getPluginData(id) {

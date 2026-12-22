@@ -1,9 +1,18 @@
-// plugin_manager 工具定义（M7 / D-105）：插件管理动作的会话内入口。能力住宿主
+// plugin_manager 工具面（M7 / D-105 决定 2+3）：插件管理动作的会话内入口。能力住宿主
 // （pluginAdmin 缝），本件只做形状与输出（D-049 工具件形状，fs-tools 同款纯适配器）。
 // 权限类：非只读——每个动作逐次审批（dsh 同形：无 Full access 时含 list 在内每动作弹卡，
-// 「只在结果决定下一步时才调用」）；输出有界（行数与告警封顶 + 截断注记）。
+// 「只在结果决定下一步时才调用」）；输出有界；回执 = application + nextStep 静态码表
+// （protocol PLUGIN_NEXT_STEP，查表拼装不是生成句）。
+// 铁律随工具走（dsh plugin-development 同精神）：模型只写自己 workspace，安装由本工具
+// 搬运——直接手写 Henira 家目录的每一次落盘都要单独审批，别那么干。
 
-import type { PluginAdminService, ToolContext, ToolDefinition, ToolResult } from "@henira/protocol";
+import type {
+  PluginAdminService,
+  PluginChangeReceipt,
+  ToolContext,
+  ToolDefinition,
+  ToolResult,
+} from "@henira/protocol";
 
 /** 行数 / 告警 / 描述截断上限（有界输出：摘要 + 截断注记，不倾全量） */
 const MAX_ROWS = 100;
@@ -63,31 +72,103 @@ export function renderSnapshot(snapshot: {
   return out.join("\n");
 }
 
-/** plugin_manager 工具（v1 动作面 = list 读快照；安装/启停/卸载/换版随 ③④ 扩入枚举） */
+/** 变更回执 → 模型可见文本（application 权威 + nextStep 一句；失败 reason 带类因码） */
+export function renderReceipt(action: string, receipt: PluginChangeReceipt): string {
+  const target =
+    receipt.id !== undefined
+      ? `${receipt.id}${receipt.version !== undefined ? `@${receipt.version}` : ""}`
+      : "";
+  const head = `${action}${target !== "" ? ` ${target}` : ""} → ${receipt.application}`;
+  if (receipt.application === "failed") {
+    return `${head}\nreason: ${receipt.reason ?? "unknown"}`;
+  }
+  return receipt.nextStep !== undefined ? `${head}\nnext: ${receipt.nextStep}` : head;
+}
+
+type Args = Record<string, unknown>;
+
+const asId = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+
+/** plugin_manager 工具（动作面：list / install / enable / disable / remove / set_version） */
 export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
   return {
     name: "plugin_manager",
     description:
-      "Inspect installed Henira plugins: id, version, source (official or installed pack), " +
-      "lifecycle state, and assembly warnings. Read-only inspection; every call needs user approval.",
+      "Manage installed Henira plugins: list them (id, version, source, lifecycle state, " +
+      "assembly warnings), install a pack from a local directory, enable or disable one, " +
+      "remove one, or pin its version. Author packs only inside your workspace and install " +
+      "them with the install action — never write into the Henira home directory yourself. " +
+      "Every call needs user approval; call it only when the result decides your next step.",
     inputSchema: {
       type: "object",
       properties: {
         action: {
           type: "string",
-          enum: ["list"],
+          enum: ["list", "install", "enable", "disable", "remove", "set_version"],
           description: "Management action to perform.",
+        },
+        source: {
+          type: "string",
+          description:
+            "Absolute path of the pack directory to install (install only). The pack root is " +
+            "the directory holding package.json; the tool copies it into the Henira home.",
+        },
+        id: { type: "string", description: "Plugin id (enable / disable / remove / set_version)." },
+        version: {
+          type: "string",
+          description: "Version to pin (set_version only); it must already be installed on disk.",
         },
       },
       required: ["action"],
     },
-    execute: async (args: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> => {
+    execute: async (args: Args, _ctx: ToolContext): Promise<ToolResult> => {
       const action = args.action;
-      if (action !== "list") {
-        return { content: `[error] unknown action "${String(action)}"`, isError: true };
+      switch (action) {
+        case "list": {
+          const snapshot = await admin.snapshot();
+          return { content: renderSnapshot(snapshot) };
+        }
+        case "install": {
+          const source = asId(args.source);
+          if (source === undefined) {
+            return {
+              content: '[error] install requires "source" (absolute pack directory)',
+              isError: true,
+            };
+          }
+          return { content: renderReceipt("install", await admin.installFromDirectory(source)) };
+        }
+        case "enable":
+        case "disable": {
+          const id = asId(args.id);
+          if (id === undefined) {
+            return { content: `[error] ${action} requires "id"`, isError: true };
+          }
+          return {
+            content: renderReceipt(action, await admin.setEnabled(id, action === "enable")),
+          };
+        }
+        case "remove": {
+          const id = asId(args.id);
+          if (id === undefined) {
+            return { content: '[error] remove requires "id"', isError: true };
+          }
+          return { content: renderReceipt("remove", await admin.removePlugin(id)) };
+        }
+        case "set_version": {
+          const id = asId(args.id);
+          const version = asId(args.version);
+          if (id === undefined || version === undefined) {
+            return { content: '[error] set_version requires "id" and "version"', isError: true };
+          }
+          return {
+            content: renderReceipt("set_version", await admin.setVersion(id, version)),
+          };
+        }
+        default:
+          return { content: `[error] unknown action "${String(action)}"`, isError: true };
       }
-      const snapshot = await admin.snapshot();
-      return { content: renderSnapshot(snapshot) };
     },
   };
 }

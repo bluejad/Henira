@@ -1,26 +1,42 @@
-// plugin-manager 装配测试（M7 判据「安装口：管理件自保护」的服务侧地基）：
-// ① 工具注册与 list 快照形状（真实 harness + 真 tools 件 + pluginAdmin 桩）；
-// ② 输出有界（行/告警封顶 + 截断注记）；③ 未知动作结构化错误。
+// plugin-manager 工具面测试（M7 判据「安装口 / 装配回执」的工具侧）：
+// ① list 快照形状（真实 harness + 真 tools 件 + pluginAdmin 桩）+ 有界输出；
+// ② 变更动作回执渲染（application + nextStep 静态句 / failed reason 带类因码）；
+// ③ 注册面非只读（逐次审批）+ 未知动作双拦 + 缺参结构化错误。
 
 import { createHarness, type ServiceDefinition } from "@henira/kernel";
 import { toolsPlugin } from "@henira/plugin-tools";
-import { asHeniraContext, type PluginAdminRow } from "@henira/protocol";
+import {
+  asHeniraContext,
+  type PluginAdminRow,
+  type PluginAdminService,
+  type PluginChangeReceipt,
+} from "@henira/protocol";
 import { describe, expect, it } from "vitest";
 import { pluginManagerPlugin } from "./index.js";
 import { pluginManagerTool, renderSnapshot } from "./tool.js";
 
-/** pluginAdmin 桩：宿主缝的实现形状 =「装配快照投影 + 安装口转发」（registry/runtime 侧同源） */
-function adminStub(plugins: PluginAdminRow[], warnings: string[] = []): ServiceDefinition {
+/** pluginAdmin 桩：宿主缝实现形状 = 快照投影 + 安装/启停/卸载/钉版转发（registry/runtime
+ *  侧同源；动作面行为归 config-loader install.test 与 server REST 测试锁，这里锁渲染） */
+function adminStub(
+  plugins: PluginAdminRow[],
+  warnings: string[] = [],
+  overrides: Partial<PluginAdminService> = {},
+): ServiceDefinition {
   return {
     name: "pluginAdmin",
     async start() {
-      return {
+      const service: PluginAdminService = {
         snapshot: async () => ({ plugins, warnings }),
         installFromDirectory: async () => ({
           application: "failed",
           reason: "[stub] install is covered by config-loader install.test + server REST test",
         }),
+        setEnabled: async () => ({ application: "failed", reason: "[stub]" }),
+        removePlugin: async () => ({ application: "failed", reason: "[stub]" }),
+        setVersion: async () => ({ application: "failed", reason: "[stub]" }),
+        ...overrides,
       };
+      return service;
     },
   };
 }
@@ -47,16 +63,30 @@ function pipelineCtx(): never {
   } as never;
 }
 
-async function mount(plugins: PluginAdminRow[], warnings: string[] = []) {
+async function mount(
+  plugins: PluginAdminRow[],
+  warnings: string[] = [],
+  overrides: Partial<PluginAdminService> = {},
+) {
   const harness = createHarness()
     .use(toolsPlugin())
-    .use(adminStub(plugins, warnings))
+    .use(adminStub(plugins, warnings, overrides))
     .use(pluginManagerPlugin());
   await harness.start();
   return asHeniraContext(harness.context);
 }
 
-describe("pluginManagerPlugin（M7 骨架）", () => {
+async function callTool(
+  ctx: ReturnType<typeof asHeniraContext>,
+  argsText: string,
+): Promise<{ isError?: boolean; content: string }> {
+  const outcome = await ctx
+    .get("tools")
+    .execute({ callId: "c1", name: "plugin_manager", argsText }, pipelineCtx());
+  return outcome.result;
+}
+
+describe("pluginManagerPlugin（M7 工具面）", () => {
   it("list 动作经 pluginAdmin 缝回快照（行 = id@version [来源] 状态 + 告警段）", async () => {
     const ctx = await mount(
       [
@@ -71,29 +101,24 @@ describe("pluginManagerPlugin（M7 骨架）", () => {
           id: "bad-pack",
           state: "failed",
           enabled: false,
-          reason: "清单缺少 name（必填）——跳过该版本",
+          reason: "package.json 缺失或损坏——跳过该版本",
         }),
       ],
-      ["bad-pack: 清单缺少 name（必填）——跳过该版本"],
+      ["bad-pack: package.json 缺失或损坏——跳过该版本"],
     );
-    const outcome = await ctx
-      .get("tools")
-      .execute(
-        { callId: "c1", name: "plugin_manager", argsText: '{"action":"list"}' },
-        pipelineCtx(),
-      );
-    expect(outcome.result.isError).toBeUndefined();
-    const lines = outcome.result.content.split("\n");
+    const result = await callTool(ctx, '{"action":"list"}');
+    expect(result.isError).toBeUndefined();
+    const lines = result.content.split("\n");
     expect(lines[0]).toBe("3 plugin(s):");
     expect(lines[1]).toContain("plugin-session@");
     expect(lines[1]).toContain("[official]");
     expect(lines[2]).toContain("commit-helper@1.0.0 [managed] loaded — Draft commit messages");
     expect(lines[3]).toContain(
-      "bad-pack@1.0.0 [managed] failed（清单缺少 name（必填）——跳过该版本）",
+      "bad-pack@1.0.0 [managed] failed（package.json 缺失或损坏——跳过该版本）",
     );
     expect(lines[3]).toContain("[disabled]");
-    expect(outcome.result.content).toContain("warnings (1):");
-    expect(outcome.result.content).toContain("- bad-pack: 清单缺少 name（必填）——跳过该版本");
+    expect(result.content).toContain("warnings (1):");
+    expect(result.content).toContain("- bad-pack: package.json 缺失或损坏——跳过该版本");
   });
 
   it("工具注册面在册且非只读（未标 isConcurrencySafe = 判定链不自动放行，逐次审批 dsh 同形含 list）", async () => {
@@ -114,24 +139,99 @@ describe("pluginManagerPlugin（M7 骨架）", () => {
     expect(rendered.split("\n").filter((l) => l.startsWith("- pack-")).length).toBe(100);
   });
 
-  it("未知动作 = 结构化错误结果（拒执行不抛穿；schema enum 先拦，直调守卫兜底）", async () => {
+  it("变更动作回执渲染：applied 带 nextStep 静态句；failed reason 带类因码（工具只渲染不造句）", async () => {
+    const receipts: Record<string, PluginChangeReceipt> = {};
+    const ctx = await mount([], [], {
+      installFromDirectory: async (source) => {
+        receipts.install = {
+          id: "greeter",
+          version: "1.0.0",
+          application: "applied",
+          nextStep: "Pack installed. Its skills/commands are usable in this session right away.",
+        };
+        return receipts.install;
+      },
+      setEnabled: async (id) => {
+        receipts[id] =
+          id === "plugin-loop"
+            ? {
+                id,
+                application: "failed",
+                reason: "[protected] Official core plugins cannot be disabled, pinned, or removed.",
+              }
+            : { id, application: "applied", nextStep: "Change applied." };
+        return receipts[id];
+      },
+      removePlugin: async (id) => ({
+        id,
+        application: "applied",
+        nextStep: "Pack removed.",
+      }),
+    });
+    // install → applied + nextStep
+    const installed = await callTool(ctx, '{"action":"install","source":"/tmp/ws/greeter"}');
+    expect(installed.content).toBe(
+      "install greeter@1.0.0 → applied\nnext: Pack installed. Its skills/commands are usable in this session right away.",
+    );
+    // enable 内圈官方件 → failed + [protected]
+    const protectedRow = await callTool(ctx, '{"action":"enable","id":"plugin-loop"}');
+    expect(protectedRow.content).toContain("enable plugin-loop → failed");
+    expect(protectedRow.content).toContain("[protected]");
+    // disable 普通件 → applied
+    const disabled = await callTool(ctx, '{"action":"disable","id":"commit-helper"}');
+    expect(disabled.content).toContain("disable commit-helper → applied");
+    // remove → applied
+    const removed = await callTool(ctx, '{"action":"remove","id":"old-pack"}');
+    expect(removed.content).toContain("remove old-pack → applied");
+  });
+
+  it("缺参 = 结构化错误（install 缺 source / enable 缺 id）；未知动作双拦（schema enum 先拦 + 直调守卫兜底）", async () => {
     const ctx = await mount([]);
-    // 走管线的形状错误被 inputSchema enum 拦（parseArgs 段）
+    const noSource = await callTool(ctx, '{"action":"install"}');
+    expect(noSource.isError).toBe(true);
+    expect(noSource.content).toContain("requires");
+    const noId = await callTool(ctx, '{"action":"enable"}');
+    expect(noId.isError).toBe(true);
+    expect(noId.content).toContain('requires "id"');
+    // schema enum 拦在 parseArgs（install 是合法枚举，缺参错误走 execute）
     const schema = await ctx
       .get("tools")
       .execute(
-        { callId: "c2", name: "plugin_manager", argsText: '{"action":"install"}' },
+        { callId: "c2", name: "plugin_manager", argsText: '{"action":"uninstall"}' },
         pipelineCtx(),
       );
     expect(schema.result.isError).toBe(true);
     expect(schema.result.content).toContain("inputSchema validation");
-    // 直调工具函数（绕过 schema）时 execute 守卫兜底
-    const tool = pluginManagerTool({
-      snapshot: async () => ({ plugins: [], warnings: [] }),
-      installFromDirectory: async () => ({ application: "failed", reason: "stub" }),
-    });
-    const direct = await tool.execute({ action: "install" }, pipelineCtx());
+    const tool = pluginManagerTool(await adminServiceStub());
+    const direct = await tool.execute({ action: "uninstall" }, pipelineCtx());
     expect(direct.isError).toBe(true);
     expect(direct.content).toContain("unknown action");
   });
+
+  it("set_version 缺 version = 结构化错误；齐参走缝", async () => {
+    const ctx = await mount([], [], {
+      setVersion: async (id, version) => ({
+        id,
+        version,
+        application: "applied",
+        nextStep: "Change applied.",
+      }),
+    });
+    const missing = await callTool(ctx, '{"action":"set_version","id":"pack-a"}');
+    expect(missing.isError).toBe(true);
+    expect(missing.content).toContain('"version"');
+    const ok = await callTool(ctx, '{"action":"set_version","id":"pack-a","version":"1.0.0"}');
+    expect(ok.content).toContain("set_version pack-a@1.0.0 → applied");
+  });
 });
+
+/** 直调用最小服务桩（execute 守卫测试不吃装配桩） */
+async function adminServiceStub(): Promise<PluginAdminService> {
+  return {
+    snapshot: async () => ({ plugins: [], warnings: [] }),
+    installFromDirectory: async () => ({ application: "failed", reason: "stub" }),
+    setEnabled: async () => ({ application: "failed", reason: "stub" }),
+    removePlugin: async () => ({ application: "failed", reason: "stub" }),
+    setVersion: async () => ({ application: "failed", reason: "stub" }),
+  };
+}

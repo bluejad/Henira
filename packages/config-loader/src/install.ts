@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { PluginChangeReceipt } from "@henira/protocol";
+import { PLUGIN_NEXT_STEP, type PluginChangeReceipt } from "@henira/protocol";
 import { SAFE_SEG } from "./discovery.js";
 
 /** 安装来源（判别联合——v1 只有本地目录；registry / zip / 市场来源随市场批按分发形态入场） */
@@ -23,17 +23,6 @@ export type InstallFailureCode =
   | "official-collision"
   | "version-conflict"
   | "copy-failed";
-
-/** nextStep 静态码表（D-105 决定 3，dsh tools.ts 形状——查表拼装一句，不是生成句）：
- *  applied = 内容槽当前会话即时可见（装了就生效，⑦ 通路兑现本句）；awaiting-confirm =
- *  引擎件确认卡放行（人类唯一放行点，确认后回合边界重挂）；already-installed = 无变更 */
-const NEXT_STEP: Readonly<Record<"applied" | "awaiting-confirm" | "already-installed", string>> = {
-  applied:
-    "Pack installed. Its skills/commands are usable in this session right away; new sessions pick it up automatically.",
-  "awaiting-confirm":
-    "Engine code needs one-time confirmation: open Settings > Plugins, review this pack, and confirm to load it (takes effect at the next turn boundary).",
-  "already-installed": "This exact version is already installed; nothing was changed.",
-};
 
 function failed(code: InstallFailureCode, reason: string): PluginChangeReceipt {
   return { application: "failed", reason: `[${code}] ${reason}` };
@@ -144,7 +133,7 @@ export async function installPlugin(input: {
         id: name,
         version,
         application: "already-installed",
-        nextStep: NEXT_STEP["already-installed"],
+        nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
       };
     }
     return failed(
@@ -172,6 +161,6 @@ export async function installPlugin(input: {
     id: name,
     version,
     application: hasEngine ? "awaiting-confirm" : "applied",
-    nextStep: hasEngine ? NEXT_STEP["awaiting-confirm"] : NEXT_STEP.applied,
+    nextStep: hasEngine ? PLUGIN_NEXT_STEP.awaitingConfirm : PLUGIN_NEXT_STEP.appliedContent,
   };
 }

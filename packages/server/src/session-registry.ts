@@ -80,6 +80,8 @@ import {
   formatSessionTitle,
   type LoopEvent,
   type PermissionRule,
+  PLUGIN_ACTION_FAILURE,
+  PLUGIN_NEXT_STEP,
   Projection,
   type Row,
   rebuildProjection,
@@ -1711,7 +1713,7 @@ export class SessionRegistry {
   /** 宿主管理缝 pluginAdmin（M7 / D-105 决定 2+3）：插件管理件（plugin-manager）的唯一
    *  能力通道——操作逻辑一份住宿主，REST（/api/plugins*）与本缝两调用方共用同一实现
    *  （user-actions 方法论：一操作两调用者，不养两份）。自保护由 OFFICIAL_PLUGIN_IDS
-   *  承担；启停/卸载/换版随 ④ 回执化扩入本缝。第三方宿主同权实现。 */
+   *  承担（回执 [protected]）；回执码表住 protocol（PLUGIN_NEXT_STEP 静态映射）。 */
   #pluginAdminDefinition(): ServiceDefinition<PluginAdminService> {
     const registry = this;
     return {
@@ -1724,6 +1726,65 @@ export class SessionRegistry {
           },
           async installFromDirectory(sourceDir) {
             return registry.installPluginFromDirectory(sourceDir);
+          },
+          async setEnabled(id, enabled) {
+            if (OFFICIAL_PLUGIN_IDS.has(id)) {
+              return {
+                id,
+                application: "failed",
+                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
+              };
+            }
+            const ok = await registry.setPluginEnabled(id, enabled);
+            if (!ok) {
+              return {
+                id,
+                application: "failed",
+                reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
+              };
+            }
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChange };
+          },
+          async removePlugin(id) {
+            const result = await registry.removePlugin(id);
+            if (result === "official") {
+              return {
+                id,
+                application: "failed",
+                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
+              };
+            }
+            if (result === "missing") {
+              return {
+                id,
+                application: "failed",
+                reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
+              };
+            }
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removed };
+          },
+          async setVersion(id, version) {
+            if (OFFICIAL_PLUGIN_IDS.has(id)) {
+              return {
+                id,
+                application: "failed",
+                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
+              };
+            }
+            const ok = await registry.setPluginVersion(id, version);
+            if (!ok) {
+              return {
+                id,
+                application: "failed",
+                reason: "[not-found] No such plugin/version pair is installed on disk.",
+              };
+            }
+            return {
+              id,
+              version,
+              application: "applied",
+              nextStep: PLUGIN_NEXT_STEP.appliedChange,
+            };
           },
         };
         return service;
