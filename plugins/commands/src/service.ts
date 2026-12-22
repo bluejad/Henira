@@ -12,14 +12,31 @@ const BUILTIN_COMMANDS: CommandInfo[] = [
 ];
 
 export class CommandsRegistry implements CommandService {
-  private readonly roots: readonly CommandRootSpec[];
+  private roots: readonly CommandRootSpec[];
   private readonly warn: (message: string) => void;
+  /** 根重解闭包（M7 ⑦ refresh 用）：插件包根在 start 期枚举（每包钉最高版本），新装包
+   *  不在旧根里——刷新必须重枚举（skills 同款） */
+  private readonly refreshRoots: () => Promise<readonly CommandRootSpec[]>;
   private scanning: Promise<LoadedCommand[]> | undefined;
   private scanned: LoadedCommand[] | undefined;
 
-  constructor(roots: readonly CommandRootSpec[], warn: (message: string) => void) {
+  constructor(
+    roots: readonly CommandRootSpec[],
+    warn: (message: string) => void,
+    refreshRoots: () => Promise<readonly CommandRootSpec[]> = async () => this.roots,
+  ) {
     this.roots = roots;
     this.warn = warn;
+    this.refreshRoots = refreshRoots;
+  }
+
+  /** 重新发现（M7 ⑦ 装了就生效轻档，D-105 决定 7）：根重解 + 扫描缓存作废 + 立即重扫
+   *  ——REST 轮询下一拍即见新命令；永不 reject（ensureScan 结构性兜底同款） */
+  async refresh(): Promise<void> {
+    this.roots = await this.refreshRoots();
+    this.scanning = undefined;
+    this.scanned = undefined;
+    await this.ensureScan();
   }
 
   list(): CommandInfo[] {

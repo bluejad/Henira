@@ -132,6 +132,33 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("refresh（M7 ⑦ 装了就生效轻档）", () => {
+  it("根重解 + 重扫：挂载后新装的插件包技能立即可见，且目录块下一回合带上（pre-step 重算）", async () => {
+    const fixture = await mount({ skills: [{ name: "alpha", description: "Alpha skill" }] });
+    expect((await fixture.ctx.get("skills").list()).map((x) => x.name)).toEqual(["alpha"]);
+    // 挂载后新装包（根在 start 期枚举——新包不在旧根里，refresh 必须重解根）
+    const packSkills = path.join(
+      fixture.root,
+      "henira",
+      "plugins",
+      "packer",
+      "1.0.0",
+      "skills",
+      "beta",
+    );
+    await fs.mkdir(packSkills, { recursive: true });
+    await fs.writeFile(
+      path.join(packSkills, "SKILL.md"),
+      '---\nname: beta\ndescription: "Beta skill"\n---\n\nBeta body.\n',
+      "utf8",
+    );
+    await fixture.ctx.get("skills").refresh?.();
+    expect((await fixture.ctx.get("skills").list()).map((x) => x.name)).toEqual(["alpha", "beta"]);
+    // 目录块随下一回合 pre-step 重算（turn/start 已由既有注入路径处理；这里锁服务面）
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  });
+});
+
 describe("目录注入（skills.md §9 判据 4）", () => {
   it("pre-step waterfall 注入恰一次 skills/catalog 块；后续 pre-step 不重复（await 挡在请求构建前——活体实锚 race 修复）", async () => {
     const { ctx, appended } = await mount({

@@ -25,4 +25,7 @@ export interface CommandService {
   /** 文本展开：$ARGUMENTS 全部替换为 args（trim 后；可空）；未知命令 / action 命令 →
    *  undefined（调用方兜「未命中当消息发」；undefined 替代 reject 与 skills get() 同形） */
   expand(name: string, args: string): string | undefined;
+  /** 重新发现命令源（M7 ⑦ 装了就生效轻档：内容包装后即刷——根重解 + 重扫，下轮 REST
+   *  轮询可见）；可选——官方读者件实现，替换实现可不给（调用方缺席静默跳过） */
+  refresh?(): Promise<void>;
 }

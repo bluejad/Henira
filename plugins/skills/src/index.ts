@@ -53,7 +53,9 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         process.env[BUNDLED_DIR_ENV] ??
         path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "skills");
       const roots = await resolveRoots({ cwd, agentsHome, heniraHome, bundledDir });
-      const registry = new SkillsRegistry(roots, warn);
+      const registry = new SkillsRegistry(roots, warn, () =>
+        resolveRoots({ cwd, agentsHome, heniraHome, bundledDir }),
+      );
       // 停机标记：关店竞态下 turn/start 的 fire-and-forget 注入不再撞已关账本（告警静音）。
       // effect(fn) 的 fn 是资源创建器（注册即执行），teardown 走返回的 Disposable
       let stopped = false;
@@ -154,6 +156,7 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         get: (name) => registry.get(name),
         loadedHash: (name: string) => registry.loadedHash(name),
         invalidateLoaded: () => registry.invalidateLoaded(),
+        refresh: () => registry.refresh(),
       };
     },
   };

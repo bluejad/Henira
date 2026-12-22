@@ -43,6 +43,36 @@ describe("commandsPlugin（判据 8 / 4 服务侧）", () => {
     expect(commands.expand("ghost", "x")).toBeUndefined();
   });
 
+  it("refresh（M7 ⑦ 装了就生效轻档）：根重解 + 重扫——挂载后新装的包命令立即可见", async () => {
+    const root = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-refresh-"));
+    const harness = createHarness().use(commandsPlugin({ heniraHome: root }));
+    await harness.start();
+    const ctx = asHeniraContext(harness.context);
+    expect(
+      ctx
+        .get("commands")
+        .list()
+        .some((c) => c.name === "deploy"),
+    ).toBe(false);
+    // 挂载后新装包（根在 start 期枚举——新包不在旧根里，refresh 必须重解根）
+    const dir = path.join(root, "plugins", "deployer", "1.0.0", "commands");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "deploy.md"),
+      "---\ndescription: Deploy the service\n---\n\nDeploy to $ARGUMENTS.\n",
+      "utf8",
+    );
+    await ctx.get("commands").refresh?.();
+    expect(
+      ctx
+        .get("commands")
+        .list()
+        .some((c) => c.name === "deploy"),
+    ).toBe(true);
+    expect(ctx.get("commands").expand("deploy", "prod")).toBe("Deploy to prod.");
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
   it("引号 argument-hint 原样透传（推荐写法）", async () => {
     const root = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-hint-"));
     const dir = path.join(root, "plugins", "hinter", "1.0.0", "commands");

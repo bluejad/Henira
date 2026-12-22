@@ -118,6 +118,13 @@ export interface SessionEntry {
   createdAt: number;
   /** 子代理子会话标记（M5 批 1）：父会话 id + 深度恒 1 的身份块 */
   childOf?: { parentSessionId: string };
+  /** M7 ⑦ 装了就生效（D-105 决定 7）：回合边界重挂机内部态——账本路由闭包（#mount 定义，
+   *  跨重挂复用同一条投影/扇出路由）+ 重挂挂起/进行中标记 + 回合运行标记（重挂只在回合
+   *  边界 = 无在飞回合时启动，悬空引用异议以此接掉） */
+  onAppend?: (event: SessionEvent) => void;
+  pendingRemount?: boolean;
+  remounting?: boolean;
+  turnRunning?: boolean;
 }
 
 export interface RegistryOptions {
@@ -365,6 +372,7 @@ export class SessionRegistry {
     if (target === undefined || !target.forms.includes("engine")) return false;
     await setPluginSetting(this.#opts.globalDir, id, { confirmedVersion: version });
     this.#prepared = undefined; // 确认后状态要重算（snapshot/下一会话读到 loaded）
+    this.#markRemountPending(); // ⑦ 装了就生效：在订会话回合边界重建插件装配（D-105）
     return true;
   }
 
@@ -383,6 +391,7 @@ export class SessionRegistry {
     }
     await setPluginSetting(this.#opts.globalDir, id, { mcpFingerprint: target.mcpFingerprint });
     this.#prepared = undefined; // 确认后状态要重算（snapshot/下一会话读到可连接）
+    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：MCP 声明随重挂重连
     return true;
   }
 
@@ -394,11 +403,13 @@ export class SessionRegistry {
     if (defaultPreset.some((entry) => entry.id === id)) {
       // 外圈官方件：开关直接写 settings（无盘上目录可查，快照侧 defaultPreset 映射已反映）
       await setPluginSetting(this.#opts.globalDir, id, { enabled });
+      this.#markRemountPending(); // ⑦ 装了就生效（D-105）：外圈官方件启停回合边界生效
       return true;
     }
     const prepared = await this.#prepare();
     if (!prepared.states.some((p) => p.id === id)) return false;
     await setPluginSetting(this.#opts.globalDir, id, { enabled });
+    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：目录件启停回合边界生效
     return true;
   }
 
@@ -442,6 +453,7 @@ export class SessionRegistry {
     const manifestPath = path.join(this.#pluginRoot, id, version, "package.json");
     if (!existsSync(manifestPath)) return false;
     await setPluginSetting(this.#opts.globalDir, id, { version });
+    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：版本切换回合边界生效
     return true;
   }
 
@@ -460,6 +472,7 @@ export class SessionRegistry {
       await writeSettings(this.#opts.globalDir, { plugins });
     }
     this.#prepared = undefined;
+    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：卸载回合边界回落官方
     return "ok";
   }
 
@@ -1222,9 +1235,46 @@ export class SessionRegistry {
           (pendingBefore?.count ?? 0) !== (pendingAfter?.count ?? 0);
         if (changed) this.#opts.fanout.sessionsChanged();
       }
+      // M7 ⑦（D-105 决定 7）：回合生命周期标记 + 回合边界重挂触发——turn/end = 回合收口
+      // （无在飞工具调用），挂起重挂在此刻兑现（软重启，账本/投影/身份零接触）
+      if (event.type === "turn/start") entry.turnRunning = true;
+      if (event.type === "turn/end") {
+        entry.turnRunning = false;
+        if (entry.pendingRemount && !entry.remounting) void this.#remountEntry(entry);
+      }
     };
+    entry.onAppend = onAppend;
 
-    // 装配三步（§5：①基础清单 ②目录件 ③enabled 由 prepare 过滤）+ 宿主两件
+    await this.#buildHarness(entry, input, onAppend, true);
+    return entry;
+  }
+
+  /** 装配 + 监听接线（#mount 与 ⑦ 回合边界重挂共用）：投影/扇出路由（onAppend）跨重挂
+   *  复用——账本是事实源，投影是派生缓存，重建只换插件装配不换投影。交互面复用
+   *  entry.interaction（重挂不换实例——挂起审批卡住原实例）。emitCreated = session/created
+   *  只在真开档发射（重挂不发——SessionStart 生态钩子每会话生命周期一次，软重启不重跑）。 */
+  async #buildHarness(
+    entry: SessionEntry,
+    input: {
+      id: string;
+      cwd: string;
+      directory: string;
+      source: "startup" | "resume" | "fork";
+      child?: {
+        parentSession: string;
+        parentToolCallId: string;
+        subagent: { name: string; agent: string; model: string; depth: 1; skills?: string[] };
+        registerAllow: readonly string[];
+        maxTurns?: number;
+        delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
+      };
+    },
+    onAppend: (event: SessionEvent) => void,
+    emitCreated: boolean,
+  ): Promise<void> {
+    const { id, cwd, directory } = input;
+    const child = input.child;
+    const interaction = child === undefined ? entry.interaction : undefined;
     const prepared = await this.#prepare();
     const settings = await readSettings(this.#opts.globalDir);
     // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）
@@ -1283,7 +1333,7 @@ export class SessionRegistry {
     entry.ctx.events.on("loop/event", (payload: unknown) => {
       const event = payload as LoopEvent;
       if (event.type !== "text-delta" && event.type !== "reasoning-delta") return;
-      const deltas = projection.applyStreamDelta({
+      const deltas = entry.projection.applyStreamDelta({
         field: event.type === "text-delta" ? "text" : "reasoning",
         text: event.text,
       });
@@ -1294,14 +1344,14 @@ export class SessionRegistry {
     // 同流式碎片模式；载荷取 loop.pending() 权威快照，事件只当触发信号）
     entry.ctx.events.on("queue/changed", () => {
       this.#opts.fanout.publish(id, [
-        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+        { op: "state.updated", state: this.#stateWithQueue(entry, entry.projection.state) },
       ]);
     });
 
     // 余量读数（每步重算，compaction.md §4.11）→ state.updated 推余量入口
     entry.ctx.events.on("context/changed", () => {
       this.#opts.fanout.publish(id, [
-        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+        { op: "state.updated", state: this.#stateWithQueue(entry, entry.projection.state) },
       ]);
     });
 
@@ -1309,32 +1359,32 @@ export class SessionRegistry {
     // 由投影收口为「已中断」），随进程存亡
     entry.ctx.events.on("compaction/active", (payload) => {
       const active = (payload as { active?: unknown }).active === true;
-      projection.state.compacting = active || undefined;
-      if (active) projection.state.compactionNotice = undefined; // 新压缩开始：上一条「已跳过」回执退场
+      entry.projection.state.compacting = active || undefined;
+      if (active) entry.projection.state.compactionNotice = undefined; // 新压缩开始：上一条「已跳过」回执退场
       this.#opts.fanout.publish(id, [
-        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+        { op: "state.updated", state: this.#stateWithQueue(entry, entry.projection.state) },
       ]);
     });
 
     // 手动压缩被跳过的即时回执（D-092）：消费时历史不足才知道——受理响应早已返回，走活态
     entry.ctx.events.on("compaction/skipped", (payload) => {
       const notice = payload as { id?: unknown };
-      projection.state.compactionNotice =
+      entry.projection.state.compactionNotice =
         typeof notice.id === "string"
           ? { id: notice.id, reason: "history-insufficient" }
           : undefined;
       this.#opts.fanout.publish(id, [
-        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+        { op: "state.updated", state: this.#stateWithQueue(entry, entry.projection.state) },
       ]);
     });
 
     // 自动压缩熔断（F-7/F-8）→ 常驻横幅数据源；手动压缩成功由插件广播 reason:null 解除
     entry.ctx.events.on("compaction/breaker", (payload) => {
       const reason = (payload as { reason?: unknown }).reason;
-      projection.state.compactionBreaker =
+      entry.projection.state.compactionBreaker =
         reason === "failures" || reason === "refill" ? reason : undefined;
       this.#opts.fanout.publish(id, [
-        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+        { op: "state.updated", state: this.#stateWithQueue(entry, entry.projection.state) },
       ]);
     });
 
@@ -1342,9 +1392,9 @@ export class SessionRegistry {
     // plugin-goal 广播 banner 摘要（或 null = 无目标 / 损坏）；durable 相位以账本为准
     entry.ctx.events.on("goal/changed", (payload) => {
       const goal = (payload as { goal?: unknown }).goal;
-      projection.state.goal = (goal ?? undefined) as SessionState["goal"];
+      entry.projection.state.goal = (goal ?? undefined) as SessionState["goal"];
       this.#opts.fanout.publish(id, [
-        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+        { op: "state.updated", state: this.#stateWithQueue(entry, entry.projection.state) },
       ]);
     });
 
@@ -1355,20 +1405,65 @@ export class SessionRegistry {
       const view = goalService.get();
       const broken = goalService.broken();
       // M-9：损坏占位（get() undefined 且 broken() 非空）与「无目标」区分
-      projection.state.goal =
+      entry.projection.state.goal =
         view !== undefined ? bannerOf(view) : broken !== null ? { broken } : undefined;
       this.#opts.fanout.publish(id, [
-        { op: "state.updated", state: this.#stateWithQueue(entry, projection.state) },
+        { op: "state.updated", state: this.#stateWithQueue(entry, entry.projection.state) },
       ]);
     } catch {
       // goal 槽不在册（停用 / 子 harness / 自定义清单）——横幅不显示，不猜
     }
 
     // session/created（hooks 批 2026-12-17，interfaces hooks 段）：会话开启 emit 缝——
-    // 无扩展点等待（detached 语义归读者件）；SessionStart 生态钩子在此触发，不落 hook/* 账
-    entry.ctx.events.emit("session/created", { sessionId: id, source: input.source });
+    // 无扩展点等待（detached 语义归读者件）；SessionStart 生态钩子在此触发，不落 hook/* 账。
+    // ⑦ 重挂不发射（emitCreated=false）——SessionStart 每会话生命周期一次，软重启不重跑
+    if (emitCreated) {
+      entry.ctx.events.emit("session/created", { sessionId: id, source: input.source });
+    }
+  }
 
-    return entry;
+  /** ⑦ 重挂挂起（D-105 决定 7）：确认卡放行 / 启停 / 换版 / 卸载后调用——所有在订顶层
+   *  会话在下一回合边界重建插件装配（软重启）；子会话不标记（下轮 activation 本就新装配）。 */
+  #markRemountPending(): void {
+    for (const entry of this.#entries.values()) {
+      if (entry.childOf === undefined) entry.pendingRemount = true;
+    }
+  }
+
+  /** ⑦ 回合边界重挂（软重启，D-105 决定 7）：**拆后建**——session.lock 是排他写锁
+   *  （一目录一活写者），先建后建两活 harness 必撞锁；dispose 释放锁后重建（构建内含
+   *  D-048 回落循环：目录件 start 抛错件级剔除重试——插件崩溃不砖化重挂）；环境性失败
+   *  （锁/盘）= 本会话断装、日志如实（下一挂起边界随 markRemountPending 再试）。
+   *  启动前置三闸 = 无在飞回合（onAppend turn/end 只在收口触发 + 本函数再核 turnRunning）
+   *  + 队列空（冲完再挂）+ 不重入（remounting）。账本/投影/身份零接触。 */
+  async #remountEntry(entry: SessionEntry): Promise<void> {
+    entry.remounting = true;
+    try {
+      if (entry.turnRunning) return; // 回合又开起来了（排队项续冲）——下一 turn/end 再试
+      try {
+        if (entry.ctx.get("loop").pending().length > 0) return; // 队列非空——冲完再挂
+      } catch {
+        // 无 loop 槽（自定义清单）= 无队列概念，照挂
+      }
+      await entry.harness.dispose(); // 释放 session.lock（重挂构建要在同目录开档）
+      await this.#buildHarness(
+        entry,
+        { id: entry.id, cwd: entry.cwd, directory: entry.directory, source: "resume" },
+        entry.onAppend as (event: SessionEvent) => void,
+        false,
+      );
+      await this.#restoreContext(entry);
+      console.warn(`[server] 插件：会话 ${entry.id} 插件装配已回合边界重建（装了就生效，D-105）`);
+    } catch (err) {
+      console.warn(
+        `[server] 插件：会话 ${entry.id} 重挂失败（下一挂起边界随管理动作再试）：${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    } finally {
+      entry.pendingRemount = false;
+      entry.remounting = false;
+    }
   }
 
   /** 余量恢复（compaction.md §4.11）：增强项——缺 loop / 查不到模型时静默跳过，

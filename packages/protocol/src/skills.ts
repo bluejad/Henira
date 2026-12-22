@@ -45,4 +45,7 @@ export interface SkillsService {
   invalidateLoaded(): void;
   /** 工具层去重判据（只读）：本会话该技能已装载（内容 hash 在场）→ 简短回执不再贴全文 */
   loadedHash(name: string): string | undefined;
+  /** 重新发现技能源（M7 ⑦ 装了就生效轻档）：根重解 + 重扫清缓存——目录块每回合
+   *  loop/pre-step 重算，刷新后下一回合目录自动带上新技能；可选（同 commands） */
+  refresh?(): Promise<void>;
 }

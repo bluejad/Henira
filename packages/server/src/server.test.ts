@@ -3095,6 +3095,82 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       await cleanup();
     }
   });
+
+  it("装了就生效（M7 ⑦ / D-105 决定 7）：目录件启停后回合边界重挂——harness 换新、投影/账本不动、软重启后照常收发", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([
+      [mockText("重启前"), mockFinish("stop")],
+      [mockText("重启后"), mockFinish("stop")],
+      [mockText("三回合照常"), mockFinish("stop")],
+    ]);
+    try {
+      const id = await createSession(base);
+      const entry = server.registry.get(id);
+      expect(entry).toBeDefined();
+      const harnessBefore = entry?.harness;
+      // 第一回合（重挂前基线：投影里落了 user + assistant 行）
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "第一问" }),
+      });
+      const live = server.registry.get(id);
+      await waitFor(() =>
+        live !== undefined &&
+        live.projection.rows.some((r) => r.kind === "assistant" && r.text?.includes("重启前"))
+          ? [1]
+          : undefined,
+      );
+      const rowsBefore = live?.projection.rows.length ?? 0;
+      const projectionRef = live?.projection;
+      expect(live?.pendingRemount ?? false).toBe(false);
+
+      // 装一个内容包并停用 → setPluginEnabled 成功 = 重挂挂起标记
+      const pack = path.join(dataDir, "plugins", "remount-pack", "1.0.0");
+      await fs.mkdir(pack, { recursive: true });
+      await fs.writeFile(
+        path.join(pack, "package.json"),
+        JSON.stringify({ name: "remount-pack", version: "1.0.0" }),
+        "utf8",
+      );
+      expect(await server.registry.setPluginEnabled("remount-pack", false)).toBe(true);
+      expect(live?.pendingRemount).toBe(true);
+
+      // 第二回合 → turn/end 触发回合边界重挂（先建后拆，异步完成）
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "第二问" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined && server.registry.get(id)?.harness !== harnessBefore
+          ? [1]
+          : undefined,
+      );
+      const after = server.registry.get(id);
+      expect(after?.pendingRemount).toBeFalsy();
+      // 软重启语义：投影对象同一（账本/历史/身份零接触）——行只增不清
+      expect(after?.projection).toBe(projectionRef);
+      expect(after?.projection.rows.length ?? 0).toBeGreaterThanOrEqual(rowsBefore);
+      // 第二回合的回复仍在（重挂不吞在途回复——先建后拆，投影续账）
+      expect(
+        after?.projection.rows.some((r) => r.kind === "assistant" && r.text?.includes("重启后")),
+      ).toBe(true);
+      // 重挂后的第三回合照常收发（软重启不断服）
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "第三问" }),
+      });
+      await waitFor(() =>
+        after !== undefined &&
+        after.projection.rows.some((r) => r.kind === "user" && r.text?.includes("第三问"))
+          ? [1]
+          : undefined,
+      );
+    } finally {
+      await cleanup();
+    }
+  });
 });
 
 describe("MCP 读者（D-064：确认门 / stdio 全链 / useResource / 凭据注入）", () => {

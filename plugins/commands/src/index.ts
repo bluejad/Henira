@@ -27,11 +27,14 @@ export function commandsPlugin(
       const heniraHome =
         options.heniraHome ?? process.env.HENIRA_HOME ?? path.join(homedir(), ".henira");
       const roots = await resolveCommandRoots(heniraHome, warn);
-      const registry = new CommandsRegistry(roots, warn);
+      const registry = new CommandsRegistry(roots, warn, () =>
+        resolveCommandRoots(heniraHome, warn),
+      );
       await registry.ensureScan(); // 装配期扫描恰一次——list() 同步面要求扫描先落定
       const service: CommandService = {
         list: () => registry.list(),
         expand: (name, args) => registry.expand(name, args),
+        refresh: () => registry.refresh(),
       };
       return service;
     },

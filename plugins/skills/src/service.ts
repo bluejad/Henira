@@ -10,8 +10,11 @@ import { type ScanResult, type SkillRootSpec, scanSkills } from "./discovery.js"
 import { splitSkillFile } from "./frontmatter.js";
 
 export class SkillsRegistry implements SkillsService {
-  private readonly roots: readonly SkillRootSpec[];
+  private roots: readonly SkillRootSpec[];
   private readonly warn: (message: string) => void;
+  /** 根重解闭包（M7 ⑦ refresh 用）：插件包根在 start 期枚举（每包钉最高版本），新装包
+   *  不在旧根里——刷新必须重枚举（commands 同款） */
+  private readonly refreshRoots: () => Promise<readonly SkillRootSpec[]>;
   private scanned: ScanResult | undefined;
   /** 首扫 promise 缓存（盲审 P3-5）：并发首调共享同一次扫描，不双份全盘 + 双份告警 */
   private scanning: Promise<ScanResult> | undefined;
@@ -20,9 +23,25 @@ export class SkillsRegistry implements SkillsService {
   /** 装载失败标记（盲审 P3-4）：目录在册但文件被删 / 无权限——工具层区分 unknown 与 failed */
   private readonly failed = new Set<string>();
 
-  constructor(roots: readonly SkillRootSpec[], warn: (message: string) => void) {
+  constructor(
+    roots: readonly SkillRootSpec[],
+    warn: (message: string) => void,
+    refreshRoots: () => Promise<readonly SkillRootSpec[]> = async () => this.roots,
+  ) {
     this.roots = roots;
     this.warn = warn;
+    this.refreshRoots = refreshRoots;
+  }
+
+  /** 重新发现（M7 ⑦ 装了就生效轻档，D-105 决定 7）：根重解 + 扫描缓存作废 + 立即重扫
+   *  ——目录块每回合 loop/pre-step 重算，下一回合自动带上新技能；会话级内容缓存不清
+   *  （已装载技能的去重判据仍为真，新技能不在缓存里照常可 get）。永不 reject（结构性
+   *  兜底同 ensureScan） */
+  async refresh(): Promise<void> {
+    this.roots = await this.refreshRoots();
+    this.scanning = undefined;
+    this.scanned = undefined;
+    await this.ensureScan();
   }
 
   /** 永不 reject：扫描失败降级为告警 + 上次结果 / 空表（fail-soft，契约口径） */

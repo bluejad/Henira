@@ -90,8 +90,17 @@ type Args = Record<string, unknown>;
 const asId = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 
+/** 装后内容槽刷新钩（⑦ 装了就生效轻档）：skills/commands 读者件重发现——由装配侧
+ *  （index.ts）注入会话上下文，工具面只调不看 */
+export interface PluginManagerToolHooks {
+  refreshContent?: () => Promise<void>;
+}
+
 /** plugin_manager 工具（动作面：list / install / enable / disable / remove / set_version） */
-export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
+export function pluginManagerTool(
+  admin: PluginAdminService,
+  hooks?: PluginManagerToolHooks,
+): ToolDefinition {
   return {
     name: "plugin_manager",
     description:
@@ -137,7 +146,11 @@ export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
               isError: true,
             };
           }
-          return { content: renderReceipt("install", await admin.installFromDirectory(source)) };
+          const receipt = await admin.installFromDirectory(source);
+          // ⑦ 轻档：装成功（含 awaiting-confirm / already-installed——技能/命令可随包在）
+          // 即刷内容槽；刷新失败不挡回执
+          if (receipt.application !== "failed") await hooks?.refreshContent?.();
+          return { content: renderReceipt("install", receipt) };
         }
         case "enable":
         case "disable": {
