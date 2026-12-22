@@ -129,6 +129,11 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
   const inFlightRef = useRef<{ key: string; promise: Promise<void> } | undefined>(undefined);
   // 请求代次（整体审查 P3-1）：同键回切/重拉时旧请求晚到不得覆盖新快照
   const generationRef = useRef(0);
+  // 命令起手沿检测（2026-12-22）：每次从无 slash 词段 → 有 的上升沿作废目录缓存重拉。
+  // 非空快照此前整段会话缓存不更新——装完插件菜单永远旧表（服务端读者件已刷新也无人
+  // 来取，活体实锚）；每次起手一拍 GET 换永远新表（commands.md §3「每次需要时重拉」
+  // 的完整体）。切作用域由预热 effect 归零。
+  const hadSlashRef = useRef(false);
   const ensureCatalog = useCallback((): Promise<void> => {
     const { ctx: current, sessionId: sid, parentSessionId: parent } = latest.current;
     if (current.client.commands === undefined || sid === null) {
@@ -181,6 +186,7 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     generationRef.current += 1; // 旧代次请求作废（整体审查 P3-1）
     cacheRef.current = { key: sessionId, data: null };
     inFlightRef.current = undefined;
+    hadSlashRef.current = false; // 起手沿归零（新作用域首敲 `/` 也是上升沿）
     setCommandCatalog(null);
     if (sessionId !== null) void ensureCatalog();
   }, [sessionId, ensureCatalog, client]);
@@ -190,12 +196,18 @@ export function useCommandFace(input: CommandFaceInput): CommandFace {
     // `/` 起手时表仍空 → 补拉（commands.md §3「每次需要时重拉」）：预热撞上装配窗口
     //（硬刷新进已有会话，GET 只读在册 → 未装配空表是真话）后，空表态若无出口则
     // 「无匹配命令」永久死路——2026-12-16 活体实锤；提交路径已有对称补拉（composeForSubmit）
-    // 词段触发（三次修订）下任意位置的 `/词段` 也要补拉——旧判据只认整稿 `/` 起手
-    if (
-      activeSlashSegment(draft, caret) !== undefined &&
-      sessionId !== null &&
-      cacheRef.current.data === null
-    ) {
+    // 词段触发（三次修订）下任意位置的 `/词段` 也要补拉——旧判据只认整稿 `/` 起手；
+    // 另：命令起手上升沿（无词段 → 有词段）作废缓存重拉——非空快照此前整段会话缓存
+    // 不更新，装完插件菜单永远旧表（2026-12-22 活体实锚），每次起手一拍 GET 换永远新表
+    const hasSlash = activeSlashSegment(draft, caret) !== undefined;
+    const rising = hasSlash && !hadSlashRef.current;
+    hadSlashRef.current = hasSlash;
+    if (hasSlash && sessionId !== null && (rising || cacheRef.current.data === null)) {
+      if (rising) {
+        generationRef.current += 1; // 旧代次作废（整体审查 P3-1 同口径）
+        cacheRef.current = { key: sessionId, data: null };
+        inFlightRef.current = undefined;
+      }
       void ensureCatalog();
     }
   }, [draft, caret, ensureCatalog, sessionId, client]);

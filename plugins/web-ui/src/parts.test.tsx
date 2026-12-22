@@ -7291,6 +7291,33 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
     expect(commands).toHaveBeenCalledWith("s-1");
   });
 
+  it("命令起手上升沿重拉：装完插件的命令当拍进菜单（非空快照不再整段会话缓存，2026-12-22）", async () => {
+    const catalog = {
+      commands: [
+        { name: "plugin", description: "打开插件管理", kind: "action" as const, source: "builtin" },
+      ],
+      skills: [],
+    };
+    const commands = vi.fn(async () => catalog);
+    const { ctx } = commandCtx({ commands });
+    const view = renderComposer(ctx);
+    const area = areaOf(view.container);
+    // 旧表基线：/hel 无匹配（hello 还没装）
+    await typeInto(area, "/hel");
+    await waitFor(() => expect(screen.getByText("无匹配命令")).not.toBeNull());
+    // 装完插件（服务端读者件已刷、目录已变）：清空草稿再起手 = 上升沿 → 必须重拉出新表
+    catalog.commands.push({
+      name: "hello",
+      description: "即时验收",
+      kind: "prompt" as const,
+      source: "instant",
+    } as never); // 基线数组字面量只推了 action 一项——宽入档（同文件 partial 测试 as never 口径）
+    await typeInto(area, "");
+    await typeInto(area, "/hel");
+    await waitFor(() => expect(screen.getByText("/hello")).not.toBeNull());
+    expect(commands.mock.calls.length).toBeGreaterThanOrEqual(3); // 预热 + 首起手 + 重起手
+  });
+
   it("选中 prompt 命令 → 回填 /deploy + 空格；技能 → 回填 /名（§3.4 三次修订）", async () => {
     const commands = vi.fn(async () => COMMAND_CATALOG);
     const { ctx } = commandCtx({ commands });
@@ -7549,20 +7576,23 @@ describe("命令菜单与提交（commands.md §9 判据 5–7 / 10 / 11，D-102
 
   it("预热空表（装配窗口）→ 重开菜单补拉出真表（commands.md §3 每次需要时重拉）", async () => {
     // 活体实锤（2026-12-16）：硬刷新进已有会话，预热 GET 只读在册 → 未装配空表是真话；
-    // 空表态唯一出口 = `/` 起手补拉，否则「无匹配命令」永久死路（提交路径已有对称补拉）
+    // 空表态唯一出口 = `/` 起手补拉，否则「无匹配命令」永久死路（提交路径已有对称补拉）。
+    // 2026-12-22 起手上升沿语义：预热与首次起手各拉一拍（起手沿作废重拉），仍空 →
+    // 无匹配兜底；下一拍装配落定后再起手 → 出真表。
     const empty = { commands: [], skills: [] };
     const commands = vi
       .fn()
       .mockResolvedValueOnce(empty) // 预热：会话未装配完成
-      .mockResolvedValue(COMMAND_CATALOG); // 补拉：装配已落
+      .mockResolvedValueOnce(empty) // 首次起手重拉：仍未装配（真话）
+      .mockResolvedValue(COMMAND_CATALOG); // 再次起手：装配已落
     const { ctx } = commandCtx({ commands });
     const view = renderComposer(ctx);
     await typeInto(areaOf(view.container), "/");
     await waitFor(() => expect(screen.getByText("无匹配命令")).not.toBeNull()); // 空表态兜底
     await typeInto(areaOf(view.container), ""); // 收起草稿
-    await typeInto(areaOf(view.container), "/"); // 重开菜单 = 需要目录 → 补拉
+    await typeInto(areaOf(view.container), "/"); // 重开菜单 = 需要目录 → 起手重拉
     await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull());
-    expect(commands).toHaveBeenCalledTimes(2);
+    expect(commands).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -7810,12 +7840,15 @@ describe("子会话续聊命令面（command-face 复用批）", () => {
         { name: "code-review", description: "审查代码", source: "user", path: "/x" } as never,
       ],
     };
-    commands.mockImplementationOnce(async () => partial).mockImplementationOnce(async () => full);
+    commands
+      .mockImplementationOnce(async () => partial) // 预热
+      .mockImplementationOnce(async () => partial) // 首次起手重拉（起手沿语义）：残表展示不缓存
+      .mockResolvedValue(full); // 再次起手：装配已落全表
     const { container } = render(<SubagentSessionView ctx={ctx} runId="child-1" />);
     const area = await waitFor(() => areaOf(container));
     await typeComposer(area, "/");
     await waitFor(() => expect(screen.getByText("部署服务")).not.toBeNull()); // 残表也展示命令区
-    // 残表不缓存：离开词段即触发重拉（cacheRef.data 仍 null）
+    // 残表不缓存（cacheRef.data 仍 null）
     await typeComposer(area, " done");
     await waitFor(() => expect(commands).toHaveBeenCalledTimes(2));
     // 第二次全表：菜单再开出现技能区
