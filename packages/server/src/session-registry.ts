@@ -431,7 +431,7 @@ export class SessionRegistry {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version)) {
       return false;
     }
-    const manifestPath = path.join(this.#pluginRoot, id, version, "plugin.json");
+    const manifestPath = path.join(this.#pluginRoot, id, version, "package.json");
     if (!existsSync(manifestPath)) return false;
     await setPluginSetting(this.#opts.globalDir, id, { version });
     return true;

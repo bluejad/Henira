@@ -1,7 +1,7 @@
 ---
 
 name: skill-creator
-description: Create a Henira plugin pack or skill from a user request — plan slots, author plugin.json and content, verify in a fresh session, and report what to say next. Use when the user wants a plugin, a skill, hooks, commands, MCP wiring, or a UI extension built for them.
+description: Create a Henira plugin pack or skill from a user request — plan slots, author package.json and content, verify in a fresh session, and report what to say next. Use when the user wants a plugin, a skill, hooks, commands, MCP wiring, or a UI extension built for them.
 whenToUse: user asks to create/build a plugin or skill
 license: MIT
 vendor-note: extra frontmatter keys must pass through untouched
@@ -23,25 +23,28 @@ market). Everything below is the whole contract — you do not need other docs.
 - Pack data (`plugins-data/<pack-id>/`) survives uninstall by default — never store
   anything into the pack directory at runtime.
 
-## plugin.json (required)
+## package.json (required)
 
-Minimal manifest at the pack root. **`name` must equal the pack directory id
-exactly** — the loader skips any version directory where `name` differs from `id`:
+Minimal npm-shaped manifest at the pack root (M7 / D-105). **`name` must equal the
+pack directory id exactly** — the loader skips any version directory where `name`
+differs from the directory id:
 
 ```json
 {
-  "id": "my-pack",
-  "version": "1.0.0",
   "name": "my-pack",
+  "version": "1.0.0",
   "description": "one line"
 }
 ```
 
-Manifest fields are `id` / `version` / `name` / `description` plus optional `engines`,
-`ui`, `engine` sections (what the pack ships is expressed by which directories exist:
-`skills/`, `commands/`, `hooks/`, `mcp/`, `agents/`, `ui/`, `engine/` — pure content
-packs need nothing beyond the four fields above). `name` here is the pack id, not a
-display label.
+`name` / `version` / `description` are the standard npm fields and double as the pack
+id / version / description. Henira-specific fields live in two places: the engine
+compatibility gate goes in the standard npm `engines` object as `engines.henira`
+(e.g. `{ "engines": { "henira": "^0.2" } }`), and the `ui` / `engine` sections live
+under the `"henira"` key (`"henira": { "ui": { ... }, "engine": { ... } }`). What the
+pack ships is expressed by which directories exist (`skills/`, `commands/`, `hooks/`,
+`mcp/`, `agents/`, `ui/`, `engine/`) — pure content packs need nothing beyond the
+three fields above. `name` here is the pack id, not a display label.
 
 ## Content slots (any combination, none required)
 
@@ -76,9 +79,9 @@ path rules come for free; a genuinely new capability may ship as its own service
 
 1. **Read the input** — restate the need in one line; classify into the three levels above.
 2. **Plan slots + confirm shape** (only if level 2/3 requires it).
-3. **Create** — write `plugin.json` + the slot files directly into
+3. **Create** — write `package.json` + the slot files directly into
    `~/.henira/plugins/<id>/<version>/` (user level; project level is not scanned in v1).
-4. **Self-check** — `plugin.json` parses; `name` equals the pack directory id (loader
+4. **Self-check** — `package.json` parses; `name` equals the pack directory id (loader
    skips the version otherwise); every skill/command/hook file passes the
    validation rules above; engine packs declare dependencies and register nothing the
    user did not agree to.

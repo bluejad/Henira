@@ -28,8 +28,8 @@ async function writeUiPlugin(
   const dir = path.join(dataDir, "plugins", id, version);
   await fs.mkdir(path.join(dir, "ui"), { recursive: true });
   await fs.writeFile(
-    path.join(dir, "plugin.json"),
-    JSON.stringify({ name: id, version, ui: { title: id } }),
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: id, version, henira: { ui: { title: id } } }),
     "utf8",
   );
   await fs.writeFile(
@@ -54,8 +54,8 @@ async function writeCrashPlugin(dataDir: string): Promise<void> {
   const dir = path.join(dataDir, "plugins", "crash-pack", "1.0.0");
   await fs.mkdir(path.join(dir, "ui"), { recursive: true });
   await fs.writeFile(
-    path.join(dir, "plugin.json"),
-    JSON.stringify({ name: "crash-pack", version: "1.0.0", ui: { title: "crash" } }),
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "crash-pack", version: "1.0.0", henira: { ui: { title: "crash" } } }),
     "utf8",
   );
   await fs.writeFile(

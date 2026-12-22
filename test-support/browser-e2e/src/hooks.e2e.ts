@@ -88,7 +88,7 @@ async function writeHookPack(dataDir: string): Promise<void> {
   await fs.mkdir(path.join(dir, "hooks"), { recursive: true });
   await fs.mkdir(path.join(dir, "scripts"), { recursive: true });
   await fs.writeFile(
-    path.join(dir, "plugin.json"),
+    path.join(dir, "package.json"),
     JSON.stringify({ name: "hook-e2e", version: "1.0.0", description: "hooks e2e pack" }),
     "utf8",
   );

@@ -1185,7 +1185,7 @@ process.stdin.on("end", () => process.exit(0));
         "utf8",
       );
       await fs.writeFile(
-        path.join(v, "plugin.json"),
+        path.join(v, "package.json"),
         JSON.stringify({ name: "echo-mcp", version: "1.0.0" }),
         "utf8",
       );
@@ -1568,11 +1568,10 @@ describe.each(forms.map((f) => [f.name, f] as const))(
       const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
       await fs.mkdir(cmdDir, { recursive: true });
       await fs.writeFile(
-        path.join(dataDir, "plugins", "demo", "1.0.0", "plugin.json"),
+        path.join(dataDir, "plugins", "demo", "1.0.0", "package.json"),
         JSON.stringify({
-          id: "demo",
-          version: "1.0.0",
           name: "demo",
+          version: "1.0.0",
           description: "demo commands",
         }),
         "utf8",

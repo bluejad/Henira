@@ -15,11 +15,11 @@ async function writeFacadePlugin(dataDir: string): Promise<void> {
   const dir = path.join(dataDir, "plugins", id, version);
   await fs.mkdir(path.join(dir, "ui"), { recursive: true });
   await fs.writeFile(
-    path.join(dir, "plugin.json"),
+    path.join(dir, "package.json"),
     JSON.stringify({
       name: id,
       version,
-      ui: { title: id, slots: ["conversation"] },
+      henira: { ui: { title: id, slots: ["conversation"] } },
     }),
     "utf8",
   );

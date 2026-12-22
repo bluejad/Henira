@@ -2574,8 +2574,8 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     const v = path.join(dataDir, "plugins", "probe-pack", "1.0.0");
     await fs.mkdir(path.join(v, "engine"), { recursive: true });
     await fs.writeFile(
-      path.join(v, "plugin.json"),
-      JSON.stringify({ name: "probe-pack", version: "1.0.0", engine: {} }),
+      path.join(v, "package.json"),
+      JSON.stringify({ name: "probe-pack", version: "1.0.0", henira: { engine: {} } }),
       "utf8",
     );
     await fs.writeFile(
@@ -2637,8 +2637,8 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       const v = path.join(dataDir, "plugins", "broken-pack", "1.0.0");
       await fs.mkdir(path.join(v, "engine"), { recursive: true });
       await fs.writeFile(
-        path.join(v, "plugin.json"),
-        JSON.stringify({ name: "broken-pack", version: "1.0.0", engine: {} }),
+        path.join(v, "package.json"),
+        JSON.stringify({ name: "broken-pack", version: "1.0.0", henira: { engine: {} } }),
         "utf8",
       );
       await fs.writeFile(
@@ -2699,8 +2699,8 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       const v = path.join(dataDir, "plugins", "plugin-goal", "1.0.0");
       await fs.mkdir(path.join(v, "engine"), { recursive: true });
       await fs.writeFile(
-        path.join(v, "plugin.json"),
-        JSON.stringify({ name: "plugin-goal", version: "1.0.0", engine: {} }),
+        path.join(v, "package.json"),
+        JSON.stringify({ name: "plugin-goal", version: "1.0.0", henira: { engine: {} } }),
         "utf8",
       );
       await fs.writeFile(
@@ -2789,12 +2789,12 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     try {
       const badJson = path.join(dataDir, "plugins", "bad-pack", "1.0.0");
       await fs.mkdir(badJson, { recursive: true });
-      await fs.writeFile(path.join(badJson, "plugin.json"), "{", "utf8");
+      await fs.writeFile(path.join(badJson, "package.json"), "{", "utf8");
       const forbidden = path.join(dataDir, "plugins", "forbidden-pack", "1.0.0");
       await fs.mkdir(path.join(forbidden, "engine"), { recursive: true });
       await fs.writeFile(
-        path.join(forbidden, "plugin.json"),
-        JSON.stringify({ name: "forbidden-pack", version: "1.0.0", engine: {} }),
+        path.join(forbidden, "package.json"),
+        JSON.stringify({ name: "forbidden-pack", version: "1.0.0", henira: { engine: {} } }),
         "utf8",
       );
       await fs.writeFile(
@@ -2885,7 +2885,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         const v = path.join(dataDir, "plugins", "admin-pack", version);
         await fs.mkdir(v, { recursive: true });
         await fs.writeFile(
-          path.join(v, "plugin.json"),
+          path.join(v, "package.json"),
           JSON.stringify({ name: "admin-pack", version }),
           "utf8",
         );
@@ -2943,7 +2943,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       const shadow = path.join(dataDir, "plugins", "plugin-manager", "1.0.0");
       await fs.mkdir(shadow, { recursive: true });
       await fs.writeFile(
-        path.join(shadow, "plugin.json"),
+        path.join(shadow, "package.json"),
         JSON.stringify({ name: "plugin-manager", version: "1.0.0" }),
         "utf8",
       );
@@ -3048,7 +3048,7 @@ process.stdin.on("end", () => {
     await fs.mkdir(path.join(v, "mcp"), { recursive: true });
     await fs.writeFile(path.join(v, "stub.js"), MCP_STUB, "utf8");
     await fs.writeFile(
-      path.join(v, "plugin.json"),
+      path.join(v, "package.json"),
       JSON.stringify({ name: "echo-mcp", version: "1.0.0" }),
       "utf8",
     );
@@ -3455,7 +3455,7 @@ process.stdin.on("end", () => {
     try {
       await fs.mkdir(path.join(dataDir, "plugins", "plain-pack", "1.0.0"), { recursive: true });
       await fs.writeFile(
-        path.join(dataDir, "plugins", "plain-pack", "1.0.0", "plugin.json"),
+        path.join(dataDir, "plugins", "plain-pack", "1.0.0", "package.json"),
         JSON.stringify({ name: "plain-pack", version: "1.0.0" }),
         "utf8",
       );

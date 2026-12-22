@@ -20,8 +20,8 @@ async function startServer(): Promise<{ server: HeniraServer; stop: () => Promis
   const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
   await fs.mkdir(cmdDir, { recursive: true });
   await fs.writeFile(
-    path.join(dataDir, "plugins", "demo", "1.0.0", "plugin.json"),
-    JSON.stringify({ id: "demo", version: "1.0.0", name: "demo", description: "demo commands" }),
+    path.join(dataDir, "plugins", "demo", "1.0.0", "package.json"),
+    JSON.stringify({ name: "demo", version: "1.0.0", description: "demo commands" }),
     "utf8",
   );
   await fs.writeFile(

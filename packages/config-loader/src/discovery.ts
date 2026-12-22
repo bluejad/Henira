@@ -24,7 +24,10 @@ export interface PluginUiManifest {
   slots?: string[];
 }
 
-/** 插件清单（plugin.json 解析结果；versionDir 为选中版本目录绝对路径） */
+/** 插件清单（package.json 解析结果，M7 / D-105 决定 1——npm 工程形状；versionDir 为选中
+ *  版本目录绝对路径）。name/version/description 兼任 id/版本/描述；Henira 字段：npm engines
+ *  对象的 `henira` 键（兼容门，dsh engines.dsh 同款）+ `"henira"` 键（ui / engine 段）；
+ *  plugin.json 形状不识别（无双认） */
 export interface PluginManifest {
   id: string;
   version: string;
@@ -92,12 +95,14 @@ interface RawManifest {
   name?: unknown;
   version?: unknown;
   description?: unknown;
+  /** npm engines 对象（运行时需求表，npm 标准形状）：兼容门取 `.henira` 字符串 */
   engines?: unknown;
-  ui?: unknown;
-  engine?: unknown;
+  /** Henira 专属段：ui / engine（M8 行级覆盖的补丁声明将来同住此键） */
+  henira?: unknown;
 }
 
-/** 单版本目录清单解析：缺省救缺失、写错丢整段（§3）；返回 undefined = 跳过该版本 */
+/** 单版本目录清单解析：缺省救缺失、写错丢整段（§3）；返回 undefined = 跳过该版本。
+ *  npm 工程形状（D-105 决定 1）：package.json 唯一清单，plugin.json 不识别（无双认） */
 async function readManifest(
   id: string,
   version: string,
@@ -107,13 +112,13 @@ async function readManifest(
   const prefix = `${id}@${version}`;
   let raw: RawManifest;
   try {
-    raw = JSON.parse(await fs.readFile(path.join(versionDir, "plugin.json"), "utf8"));
+    raw = JSON.parse(await fs.readFile(path.join(versionDir, "package.json"), "utf8"));
   } catch {
-    warnings.push(`${prefix}: plugin.json 缺失或损坏——跳过该版本`);
+    warnings.push(`${prefix}: package.json 缺失或损坏——跳过该版本`);
     return undefined;
   }
-  if (raw === null || typeof raw !== "object") {
-    warnings.push(`${prefix}: plugin.json 不是对象——跳过该版本`);
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    warnings.push(`${prefix}: package.json 不是对象——跳过该版本`);
     return undefined;
   }
   if (typeof raw.name !== "string" || raw.name === "") {
@@ -137,34 +142,49 @@ async function readManifest(
     warnings: [],
   };
   if (typeof raw.description === "string") manifest.description = raw.description;
-  if (typeof raw.engines === "string") manifest.engines = raw.engines;
-  else if (raw.engines !== undefined) local.push("engines 不是字符串——忽略该字段");
-  if (raw.ui !== undefined) {
-    const ui = raw.ui as Record<string, unknown>;
-    if (ui === null || typeof ui !== "object") {
-      local.push("ui 段类型错误——忽略该段");
+  if (raw.engines !== undefined) {
+    if (raw.engines !== null && typeof raw.engines === "object" && !Array.isArray(raw.engines)) {
+      const gate = (raw.engines as Record<string, unknown>).henira;
+      if (typeof gate === "string") manifest.engines = gate;
+      else if (gate !== undefined) local.push("engines.henira 不是字符串——忽略该门");
     } else {
-      const entry = typeof ui.entry === "string" && ui.entry !== "" ? ui.entry : "ui/main.js";
-      const parsed: PluginUiManifest = { entry };
-      if (typeof ui.title === "string") parsed.title = ui.title;
-      if (Array.isArray(ui.slots)) {
-        const slots = ui.slots.filter((s): s is string => typeof s === "string" && s !== "");
-        if (slots.length > 0) parsed.slots = slots;
-        if (slots.length !== ui.slots.length) local.push("ui.slots 含非字符串项——已忽略非法项");
-      } else if (ui.slots !== undefined) {
-        local.push("ui.slots 不是数组——忽略该字段");
-      }
-      manifest.ui = parsed;
+      local.push('engines 不是对象（应为 { henira: "^x.y" }）——忽略');
     }
   }
-  if (raw.engine !== undefined) {
-    const eng = raw.engine as Record<string, unknown>;
-    if (eng === null || typeof eng !== "object") {
-      local.push("engine 段类型错误——忽略该段");
+  if (raw.henira !== undefined) {
+    const henira = raw.henira as Record<string, unknown>;
+    if (henira === null || typeof henira !== "object" || Array.isArray(henira)) {
+      local.push("henira 段类型错误——忽略该段");
     } else {
-      const entry =
-        typeof eng.entry === "string" && eng.entry !== "" ? eng.entry : "engine/main.js";
-      manifest.engine = { entry };
+      if (henira.ui !== undefined) {
+        const ui = henira.ui as Record<string, unknown>;
+        if (ui === null || typeof ui !== "object") {
+          local.push("henira.ui 段类型错误——忽略该段");
+        } else {
+          const entry = typeof ui.entry === "string" && ui.entry !== "" ? ui.entry : "ui/main.js";
+          const parsed: PluginUiManifest = { entry };
+          if (typeof ui.title === "string") parsed.title = ui.title;
+          if (Array.isArray(ui.slots)) {
+            const slots = ui.slots.filter((s): s is string => typeof s === "string" && s !== "");
+            if (slots.length > 0) parsed.slots = slots;
+            if (slots.length !== ui.slots.length)
+              local.push("henira.ui.slots 含非字符串项——已忽略非法项");
+          } else if (ui.slots !== undefined) {
+            local.push("henira.ui.slots 不是数组——忽略该字段");
+          }
+          manifest.ui = parsed;
+        }
+      }
+      if (henira.engine !== undefined) {
+        const eng = henira.engine as Record<string, unknown>;
+        if (eng === null || typeof eng !== "object") {
+          local.push("henira.engine 段类型错误——忽略该段");
+        } else {
+          const entry =
+            typeof eng.entry === "string" && eng.entry !== "" ? eng.entry : "engine/main.js";
+          manifest.engine = { entry };
+        }
+      }
     }
   }
   manifest.warnings = local;

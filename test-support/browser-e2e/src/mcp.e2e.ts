@@ -53,8 +53,8 @@ async function writeMcpUiPack(dataDir: string): Promise<void> {
   await fs.mkdir(path.join(dir, "ui"), { recursive: true });
   await fs.writeFile(path.join(dir, "stub.js"), MCP_STUB, "utf8");
   await fs.writeFile(
-    path.join(dir, "plugin.json"),
-    JSON.stringify({ name: "echo-mcp", version: "1.0.0", ui: { title: "echo-mcp" } }),
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "echo-mcp", version: "1.0.0", henira: { ui: { title: "echo-mcp" } } }),
     "utf8",
   );
   await fs.writeFile(

@@ -1965,7 +1965,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
 
     async setPluginVersion(id, version) {
       if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not pinnable");
-      if (!existsSync(path.join(dataDir, "plugins", id, version, "plugin.json"))) {
+      if (!existsSync(path.join(dataDir, "plugins", id, version, "package.json"))) {
         throw new Error("plugin or version not found");
       }
       await setPluginSetting(globalDir, id, { version });

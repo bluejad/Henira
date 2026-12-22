@@ -496,7 +496,7 @@ describe("官方随包根（skills.md §9 判据 7，批 2 skill-creator 真根�
     ]);
     const creator = result.winners.find((skill) => skill.name === "skill-creator");
     expect(creator?.description).toContain("plugin");
-    expect(creator?.content).toContain("plugin.json");
+    expect(creator?.content).toContain("package.json");
     expect(creator?.metadata).toMatchObject({ license: "MIT" });
     expect(result.warnings).toEqual([]);
   });

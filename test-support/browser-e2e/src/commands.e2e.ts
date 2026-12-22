@@ -24,12 +24,12 @@ async function startServerWithCommands(): Promise<{
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
     "utf8",
   );
-  // mock 插件包：契约正确的 plugin.json（name = 目录 id）+ 一条 prompt 命令
+  // mock 插件包：契约正确的 package.json（name = 目录 id）+ 一条 prompt 命令
   const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
   await fs.mkdir(cmdDir, { recursive: true });
   await fs.writeFile(
-    path.join(dataDir, "plugins", "demo", "1.0.0", "plugin.json"),
-    JSON.stringify({ id: "demo", version: "1.0.0", name: "demo", description: "demo commands" }),
+    path.join(dataDir, "plugins", "demo", "1.0.0", "package.json"),
+    JSON.stringify({ name: "demo", version: "1.0.0", description: "demo commands" }),
     "utf8",
   );
   await fs.writeFile(

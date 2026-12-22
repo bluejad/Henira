@@ -18,6 +18,9 @@ async function makeRoot(): Promise<string> {
   return fs.mkdtemp(path.join(tmpdir(), "henira-plugins-"));
 }
 
+/** npm 工程形状夹具（M7 / D-105 决定 1）：入参保持旧 plugin.json 字段形状（测试体零改动），
+ *  助手负责映射——engines → npm engines.henira；engine/ui 段 → `"henira"` 键；
+ *  name/version/description 原样透传 */
 async function writePlugin(
   root: string,
   id: string,
@@ -27,7 +30,16 @@ async function writePlugin(
 ): Promise<string> {
   const dir = path.join(root, id, version);
   await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, "plugin.json"), JSON.stringify(manifest), "utf8");
+  const { engines, engine, ui, ...rest } = manifest;
+  const pkg: Record<string, unknown> = { ...rest };
+  if (engines !== undefined) pkg.engines = { henira: engines };
+  if (engine !== undefined || ui !== undefined) {
+    pkg.henira = {
+      ...(engine !== undefined ? { engine } : {}),
+      ...(ui !== undefined ? { ui } : {}),
+    };
+  }
+  await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(pkg), "utf8");
   for (const [rel, content] of Object.entries(files ?? {})) {
     const target = path.join(dir, rel);
     await fs.mkdir(path.dirname(target), { recursive: true });
@@ -67,7 +79,7 @@ describe("scanPlugins（plugin.json 发现与校验）", () => {
       ui: { title: "测试件" },
     });
     await writePlugin(root, "bad-name", "1.0.0", { name: "other", version: "1.0.0" });
-    await writePlugin(root, "bad-json", "1.0.0", { name: "bad-json" }, { "plugin.json": "{" });
+    await writePlugin(root, "bad-json", "1.0.0", { name: "bad-json" }, { "package.json": "{" });
     const out = await scanPlugins(root);
     const pack = out.plugins.find((p) => p.id === "my-pack");
     expect(pack?.version).toBe("1.2.0");
