@@ -66,8 +66,26 @@ export interface ToolFilter {
   exclude?: readonly string[];
 }
 
+/** 工具注册归属（M8 / D-106 决定 2）：装配层经 withToolOwner 包装定义后，经 ctx 取到的
+ *  tools 服务在 register 时自带 owner = 装配件 id——保护集判定与补丁双挂起的归属判据 */
+export interface ToolAttribution {
+  owner: string;
+}
+
+/** 工具盖核验结果（M8 / D-106 决定 4 双挂起矩阵）：装配 start 完成后宿主调用
+ *  verifyPatches 一次性裁决；此后已裁决条目转为常驻策略（applied = 只许补丁包落表） */
+export interface ToolPatchOutcome {
+  tool: string;
+  patcherId: string;
+  status: "applied" | "inert" | "refused" | "failed";
+  /** applied 在场：被盖的官方件归属（管理面「被覆盖（来源+版本）」投影用） */
+  officialOwner?: string;
+  /** failed / inert / refused 的人类可读原因（同文进装配告警面） */
+  reason?: string;
+}
+
 export interface ToolsService {
-  register(tool: ToolDefinition): Disposable;
+  register(tool: ToolDefinition, attribution?: ToolAttribution): Disposable;
   /** 模型可见清单（声明式过滤） */
   project(filter?: ToolFilter): WireToolSchema[];
   /** D-039 默认放行层查询：只读标记；未注册工具返回 undefined */
@@ -75,6 +93,8 @@ export interface ToolsService {
   execute(call: ToolCall, ctx: ToolContext): Promise<ToolOutcome>;
   /** 批执行（loop 每步调用入口）：连续 isConcurrencySafe 并行（上限 10），其余串行；结果按原顺序回写 */
   run(calls: readonly ToolCall[], ctx: ToolContext): Promise<ToolOutcome[]>;
+  /** 工具盖核验（M8 / D-106）：宿主在 harness.start() 后调用一次；无补丁计划的服务不实现 */
+  verifyPatches?(): ToolPatchOutcome[];
 }
 
 /** `tools/pre-execute` waterfall 值：监听者经 mergeGateVerdict 合并表态（deny > ask > allow，单调） */

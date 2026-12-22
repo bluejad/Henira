@@ -62,3 +62,103 @@ describe("ToolRegistry", () => {
     expect(vi.fn()).toBeDefined(); // vitest 冒烟（本文件工具函数齐备）
   });
 });
+
+// ── 工具盖双挂起（M8 / D-106 决定 4，plugins.md §7.3 验证矩阵）─────────────────────────
+
+const patchPlan = {
+  plan: [{ tool: "read", patcherId: "my-pack" }],
+  officialIds: new Set(["plugin-fs-tools"]),
+  protectedOwners: new Set(["plugin-manager"]),
+};
+
+const stubTool = (name: string, content: string) =>
+  defineTool({
+    name,
+    description: `${name} stub`,
+    inputSchema: { type: "object", properties: {} },
+    isConcurrencySafe: true,
+    execute: async () => ({ content }),
+  });
+
+describe("ToolRegistry 双挂起（工具盖验证矩阵）", () => {
+  it("官方注册 + 补丁包注册（两向注册序）→ applied：注册表 = 补丁实现", () => {
+    // 序 A：官方先、补丁后
+    const a = new ToolRegistry(undefined, patchPlan);
+    a.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    a.register(stubTool("read", "patched"), { owner: "my-pack" });
+    const oa = a.verifyPatches();
+    expect(oa).toEqual([
+      { tool: "read", patcherId: "my-pack", status: "applied", officialOwner: "plugin-fs-tools" },
+    ]);
+    expect(a.resolve("read")?.def.execute).toBeDefined();
+    // 序 B：补丁先、官方后——归属判据与先后无关
+    const b = new ToolRegistry(undefined, patchPlan);
+    b.register(stubTool("read", "patched"), { owner: "my-pack" });
+    b.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    const ob = b.verifyPatches();
+    expect(ob[0]?.status).toBe("applied");
+  });
+
+  it("applied 落表的是补丁实现：execute 产出补丁内容", async () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    reg.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    reg.register(stubTool("read", "patched"), { owner: "my-pack" });
+    reg.verifyPatches();
+    const tool = reg.resolve("read");
+    if (tool === undefined) throw new Error("read 未落表");
+    const result = await (tool.def.execute as () => Promise<{ content: string }>)();
+    expect(result.content).toBe("patched");
+  });
+
+  it("官方注册 + 补丁包没注册 → failed + 回放官方（防「盖空」）", () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    reg.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    const outcomes = reg.verifyPatches();
+    expect(outcomes[0]?.status).toBe("failed");
+    expect(outcomes[0]?.reason).toContain("声明未兑现");
+    expect(reg.resolve("read")?.def).toBeDefined(); // 官方回放——工具不消失
+  });
+
+  it("官方没注册 + 补丁包注册 → inert + patch≠add（补丁注册一并丢弃）", () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    reg.register(stubTool("read", "patched"), { owner: "my-pack" });
+    const outcomes = reg.verifyPatches();
+    expect(outcomes[0]?.status).toBe("inert");
+    expect(reg.resolve("read")).toBeUndefined(); // 与装补丁前世界一致——零行为变化
+  });
+
+  it("内圈件工具拒盖 → refused + 官方工具照常在表（D-106 决定 2）", () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    reg.register(stubTool("read", "manager-tool"), { owner: "plugin-manager" });
+    reg.register(stubTool("read", "patched"), { owner: "my-pack" });
+    const outcomes = reg.verifyPatches();
+    expect(outcomes[0]?.status).toBe("refused");
+    const tool = reg.resolve("read");
+    expect(tool).toBeDefined();
+  });
+
+  it("第三方包撞被盖名 → 立即 DuplicateToolError（§7.1 同名语义保形）", () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    expect(() => reg.register(stubTool("read", "stray"), { owner: "some-user-pack" })).toThrow(
+      DuplicateToolError,
+    );
+  });
+
+  it("裁决后转常驻策略：applied 下官方重注册静默吞掉（mcp 重连场景），补丁包可重落表", () => {
+    const reg = new ToolRegistry(undefined, patchPlan);
+    reg.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
+    reg.register(stubTool("read", "patched"), { owner: "my-pack" });
+    reg.verifyPatches();
+    expect(() =>
+      reg.register(stubTool("read", "official-again"), { owner: "plugin-fs-tools" }),
+    ).not.toThrow();
+    // 官方重注册被吞：表内仍是补丁实现
+    expect(() => reg.register(stubTool("read", "patched-v2"), { owner: "my-pack" })).not.toThrow();
+  });
+
+  it("无补丁计划 = 零开销直通（重名照旧抛）", () => {
+    const reg = new ToolRegistry();
+    reg.register(readTool);
+    expect(() => reg.register(readTool)).toThrow(DuplicateToolError);
+  });
+});

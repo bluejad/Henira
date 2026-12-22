@@ -19,7 +19,9 @@ const MAX_ROWS = 100;
 const MAX_WARNINGS = 10;
 const MAX_DESCRIPTION = 96;
 
-/** 单行渲染：`id@version [来源] 状态（原因）— 描述首句`；禁用态加 [disabled] 标记 */
+/** 单行渲染：`id@version [来源] 状态（原因）— 描述首句`；禁用态加 [disabled] 标记。
+ *  M8 / D-106：补丁行渲染盖谁与状态（`overrides: tool:x [applied]`）、官方行渲染被覆盖
+ *  （`overridden by <packId>: tool:x`）——模型装补丁包读回执即可对表 */
 function renderRow(row: {
   id: string;
   version: string;
@@ -28,6 +30,8 @@ function renderRow(row: {
   reason?: string;
   description?: string;
   enabled: boolean;
+  patches?: Array<{ kind: string; name: string; status: string }>;
+  overridden?: Array<{ byId: string; kind: string; name: string }>;
 }): string {
   const head = `${row.id}@${row.version} [${row.source}] ${row.state}`;
   const reason = row.reason !== undefined ? `（${row.reason}）` : "";
@@ -36,7 +40,15 @@ function renderRow(row: {
     row.description !== undefined && row.description.trim() !== ""
       ? ` — ${[...row.description.trim()].slice(0, MAX_DESCRIPTION).join("")}`
       : "";
-  return `- ${head}${reason}${disabled}${description}`;
+  const patches =
+    row.patches !== undefined && row.patches.length > 0
+      ? ` overrides: ${row.patches.map((p) => `${p.kind}:${p.name} [${p.status}]`).join(", ")}`
+      : "";
+  const overridden =
+    row.overridden !== undefined && row.overridden.length > 0
+      ? ` overridden by ${[...new Set(row.overridden.map((o) => o.byId))].join(", ")}: ${row.overridden.map((o) => `${o.kind}:${o.name}`).join(", ")}`
+      : "";
+  return `- ${head}${reason}${disabled}${description}${patches}${overridden}`;
 }
 
 /** 快照 → 模型可见文本（有界：超限截断 + 注记） */
@@ -72,7 +84,8 @@ export function renderSnapshot(snapshot: {
   return out.join("\n");
 }
 
-/** 变更回执 → 模型可见文本（application 权威 + nextStep 一句；失败 reason 带类因码） */
+/** 变更回执 → 模型可见文本（application 权威 + nextStep 一句；失败 reason 带类因码；
+ *  M8 / D-106：overrides = 盖谁清单随回执透出） */
 export function renderReceipt(action: string, receipt: PluginChangeReceipt): string {
   const target =
     receipt.id !== undefined
@@ -82,7 +95,13 @@ export function renderReceipt(action: string, receipt: PluginChangeReceipt): str
   if (receipt.application === "failed") {
     return `${head}\nreason: ${receipt.reason ?? "unknown"}`;
   }
-  return receipt.nextStep !== undefined ? `${head}\nnext: ${receipt.nextStep}` : head;
+  const overrides =
+    receipt.overrides !== undefined && receipt.overrides.length > 0
+      ? `\noverrides: ${receipt.overrides.join(", ")}`
+      : "";
+  return receipt.nextStep !== undefined
+    ? `${head}${overrides}\nnext: ${receipt.nextStep}`
+    : `${head}${overrides}`;
 }
 
 type Args = Record<string, unknown>;

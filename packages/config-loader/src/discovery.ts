@@ -11,8 +11,11 @@ import { HOOK_EVENTS, type HookConfig, type HookFeed } from "@henira/protocol";
 import { createJiti } from "jiti";
 import { defaultPreset } from "./preset.js";
 
-/** 出厂清单 id（preset.ts defaultPreset）：目录件保留字——同 id 整件拒装（P1，见 preparePlugins） */
-const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
+/** 出厂清单 id（preset.ts defaultPreset）：目录件保留字——同 id 整件拒装（P1，见 preparePlugins）。
+ *  M8 起导出（工具盖核验的 officialIds 判据同源，D-106） */
+export const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(
+  defaultPreset.map((entry) => entry.id),
+);
 
 /** 安全段：插件 id / 版本目录名 / 入口路径段（data-directory 实测口径，ASCII 起步；
  *  安装口（install.ts）同用——导出复用，禁双源漂移） */
@@ -25,9 +28,48 @@ export interface PluginUiManifest {
   slots?: string[];
 }
 
+/** 行级覆盖声明（M8 / D-106 决定 1）：`"henira".patches` 数组归一后形状——每项一目标
+ *  二选一（tool = 盖官方某工具名；service = 盖官方某具名服务槽）；声明必须兑现（D-106） */
+export interface PluginPatchDecl {
+  kind: "tool" | "service";
+  name: string;
+}
+
+/** 补丁状态（plugins.md §7.3 四值 + pending）：pending = 工具盖待运行期核验（双挂起矩阵
+ *  在装配 start 完成后裁决）；其余四值见 D-106 决定 3/4 */
+export type PluginPatchStatus = "pending" | "applied" | "inert" | "refused" | "failed";
+
+/** 管理面读面的单条补丁行（同 mcp/hooks infos 形状家族） */
+export interface PluginPatchInfo {
+  kind: "tool" | "service";
+  name: string;
+  status: PluginPatchStatus;
+  reason?: string;
+}
+
+/** 官方件被覆盖投影（判据②「被覆盖（来源+版本）」数据源）：服务盖 = 装配换位表现算；
+ *  工具盖 = 宿主核验台账合并 */
+export interface PluginOverrideInfo {
+  byId: string;
+  kind: "tool" | "service";
+  name: string;
+}
+
+/** 内圈保护集（D-106 决定 2）：内圈六件（D-105）的贡献点不可盖——管理面/内核面被盖 =
+ *  绕审批后门（dsh management-required 同语义）。owner 归因值 = preset 条目 id */
+export const PATCH_PROTECTED_PLUGIN_IDS: ReadonlySet<string> = new Set([
+  "plugin-session",
+  "plugin-llm",
+  "plugin-tools",
+  "plugin-approval",
+  "plugin-loop",
+  "plugin-manager",
+]);
+
 /** 插件清单（package.json 解析结果，M7 / D-105 决定 1——npm 工程形状；versionDir 为选中
  *  版本目录绝对路径）。name/version/description 兼任 id/版本/描述；Henira 字段：npm engines
- *  对象的 `henira` 键（兼容门，dsh engines.dsh 同款）+ `"henira"` 键（ui / engine 段）；
+ *  对象的 `henira` 键（兼容门，dsh engines.dsh 同款）+ `"henira"` 键（ui / engine / patches 段，
+ *  M8 / D-106 决定 1）；
  *  plugin.json 形状不识别（无双认） */
 export interface PluginManifest {
   id: string;
@@ -38,6 +80,8 @@ export interface PluginManifest {
   engines?: string;
   ui?: PluginUiManifest;
   engine?: { entry: string };
+  /** 行级覆盖声明（M8 / D-106）：`"henira".patches` 归一形状；空/缺失 = 无补丁 */
+  patches?: PluginPatchDecl[];
   versionDir: string;
   warnings: string[];
 }
@@ -184,6 +228,41 @@ async function readManifest(
           const entry =
             typeof eng.entry === "string" && eng.entry !== "" ? eng.entry : "engine/main.js";
           manifest.engine = { entry };
+        }
+      }
+      if (henira.patches !== undefined) {
+        // 行级覆盖声明（M8 / D-106 决定 1）：数组、每项恰好 tool/service 二选一；
+        // 坏项丢弃不挡整包（§3「写错丢整段」粒度落在条上），全坏 = 无补丁
+        if (!Array.isArray(henira.patches)) {
+          local.push("henira.patches 不是数组——忽略该段");
+        } else {
+          const decls: PluginPatchDecl[] = [];
+          henira.patches.forEach((item, index) => {
+            if (item === null || typeof item !== "object" || Array.isArray(item)) {
+              local.push(`henira.patches[${index}] 不是对象——忽略该条`);
+              return;
+            }
+            const row = item as Record<string, unknown>;
+            const tool = row.tool;
+            const service = row.service;
+            const toolOk = typeof tool === "string" && tool !== "" && SAFE_SEG.test(tool);
+            const serviceOk =
+              typeof service === "string" && service !== "" && SAFE_SEG.test(service);
+            if (toolOk && serviceOk) {
+              local.push(`henira.patches[${index}] 同时声明 tool 与 service——忽略该条`);
+              return;
+            }
+            if (toolOk) {
+              decls.push({ kind: "tool", name: tool as string });
+              return;
+            }
+            if (serviceOk) {
+              decls.push({ kind: "service", name: service as string });
+              return;
+            }
+            local.push(`henira.patches[${index}] 缺 tool/service 或名字非法——忽略该条`);
+          });
+          if (decls.length > 0) manifest.patches = decls;
         }
       }
     }
@@ -338,6 +417,47 @@ export async function loadEngineModule(input: {
   return result;
 }
 
+/** 工具注册归属包装（M8 / D-106 决定 2，kernel start 归因的血统——harness 每件 start 的
+ *  ctx 已绑 owner，本包装只是把它带进工具注册）：包住定义的 start，经 ctx 取 "tools" 槽时
+ *  返回归属代理——register 自带 { owner: id }，工具盖双挂起的归属判据与内圈保护集判定
+ *  由此供货。其余槽位原样透传；定义不具 start 形状时原样返回。宿主官方件同用（server /
+ *  sdk 装配 loop 各自包一层），ctx 每次现场包（definition 共享缓存不污染）。 */
+export function withToolOwner(id: string, definition: unknown): unknown {
+  const def = definition as { start?: unknown } | undefined | null;
+  if (def === undefined || def === null || typeof def.start !== "function") return definition;
+  const raw = def.start as (ctx: unknown) => unknown;
+  return {
+    ...(def as Record<string, unknown>),
+    start: (ctx: unknown) => raw(withToolOwnerCtx(ctx, id)),
+  };
+}
+
+function withToolOwnerCtx(ctx: unknown, id: string): unknown {
+  const base = ctx as {
+    get: (slot: string) => unknown;
+    events: unknown;
+    effect: (fn: () => unknown) => unknown;
+  };
+  let attributed: unknown;
+  const get = (slot: string): unknown => {
+    if (slot !== "tools") return base.get(slot);
+    // 归属代理按 ctx 实例缓存一次（同件多次 get("tools") 共享同一代理，身份稳定）
+    if (attributed !== undefined) return attributed;
+    const tools = base.get("tools") as Record<string, unknown>;
+    attributed = new Proxy(tools, {
+      get(target, prop) {
+        if (prop === "register") {
+          return (def2: unknown, ..._rest: unknown[]) =>
+            (target.register as (...args: unknown[]) => unknown)(def2, { owner: id });
+        }
+        return (target as Record<string | symbol, unknown>)[prop as string];
+      },
+    });
+    return attributed;
+  };
+  return { ...base, get };
+}
+
 /** 内圈槽位（官方五件 + 宿主两件 + mcp 读者，D-064）：注入预检的提供者基座（§4 :96，装配层预检） */
 const CORE_SLOTS = [
   "session",
@@ -431,19 +551,34 @@ export interface PluginState {
   /** 当前 hooks 槽指纹（confirm-hooks 端点写回 settings 用；无 hooks 槽 = 缺省；
    *  2026-12-22 审查批，与 mcpFingerprint 同形） */
   hooksFingerprint?: string;
+  /** 行级覆盖声明与状态（M8 / D-106；补丁包侧读面——工具盖 pending 待运行期核验后由
+   *  宿主台账合并覆盖） */
+  patches?: PluginPatchInfo[];
+  /** 本件被覆盖的贡献点（官方件侧读面，判据②「被覆盖（来源+版本）」；服务盖 = 换位表
+   *  现算、工具盖 = 宿主核验台账合并——prepare 只填服务盖，工具盖由宿主补） */
+  overridden?: PluginOverrideInfo[];
   inject: string[];
   warnings: string[];
+}
+
+/** 行级覆盖计划（M8 / D-106）：prepare 现算、宿主消费——serviceSubstitutions 由宿主在
+ *  官方清单装配时跳过被盖官方件（整件退位，§7.3）；toolPatches 喂 toolsPlugin 双挂起表 */
+export interface PreparePatches {
+  serviceSubstitutions: Array<{ slot: string; patcherId: string }>;
+  toolPatches: Array<{ tool: string; patcherId: string }>;
 }
 
 export interface PrepareResult {
   /** 每个发现到的插件（含未装载——管理面要显示状态与原因） */
   states: PluginState[];
-  /** 可装配的引擎件定义（宿主转型 ServiceDefinition 后 use） */
+  /** 可装配的引擎件定义（宿主转型 ServiceDefinition 后 use；已经 withToolOwner 归因包装） */
   definitions: Array<{ id: string; definition: unknown; inject: string[] }>;
   /** 已确认且可连接的 MCP server 声明（宿主喂 plugin-mcp 工厂；D-064） */
   mcpServers: McpServerDecl[];
   /** hooks 馈送（宿主喂 plugin-hooks 工厂；command 原文、模板替换由读者件做） */
   hooks: HookFeed[];
+  /** 行级覆盖计划（M8 / D-106；无补丁声明包在订 = undefined） */
+  patches?: PreparePatches;
   warnings: string[];
 }
 
@@ -814,6 +949,9 @@ export async function preparePlugins(opts: {
   settings?: { plugins?: Record<string, PluginSettingsEntry> };
   engineAlias: Record<string, string>;
   hostVersion: string;
+  /** 宿主官方件的具名服务槽全集（builtin 定义的 name 集，M8 / D-106）——服务盖目标的
+   *  inert 判据（官方无此槽 = 补丁不生效）；缺省 = 跳过该判据（目标按在场处理） */
+  officialSlots?: ReadonlySet<string>;
 }): Promise<PrepareResult> {
   const pinned: Record<string, string> = {};
   for (const [id, entry] of Object.entries(opts.settings?.plugins ?? {})) {
@@ -930,9 +1068,96 @@ export async function preparePlugins(opts: {
       });
     states.push(state);
   }
-  // inject 预检（§4 :96）：提供者 = 内圈槽 + 本批装载件的槽名；缺提供者 = 不装载 + 告警
+  // 行级覆盖解析（M8 / D-106 决定 1–3）：只对 loaded 件生效（停用/待确认/失败件补丁整体
+  // inert——官方照供）；服务盖先裁决（换位/拒盖/inert/声明未兑现/两家争盖），坏包整件
+  // failed 剔出装载；工具盖进计划 pending（运行期双挂起核验裁决，D-106 决定 4）
+  const serviceSubstitutions: Array<{ slot: string; patcherId: string }> = [];
+  const toolPatches: Array<{ tool: string; patcherId: string }> = [];
+  const serviceClaims = new Map<string, string>(); // 槽名 → 先到补丁包 id（两家争盖裁决）
+  for (const manifest of discovery.plugins) {
+    const decls = manifest.patches;
+    if (decls === undefined || decls.length === 0) continue;
+    const state = states.find((s) => s.id === manifest.id);
+    if (state === undefined) continue;
+    const loadedItem = loaded.find((item) => item.id === manifest.id);
+    const infos: PluginPatchInfo[] = [];
+    let packFailed = false;
+    let failReason = "";
+    for (const decl of decls) {
+      if (state.state !== "loaded" || loadedItem === undefined || packFailed) {
+        infos.push({
+          kind: decl.kind,
+          name: decl.name,
+          status: "inert",
+          reason: packFailed
+            ? "本包补丁被否——目标已被其他包盖"
+            : "插件未生效（停用/待确认/失败）——官方照供",
+        });
+        continue;
+      }
+      if (decl.kind === "service") {
+        if (CORE_SLOTS.includes(decl.name as (typeof CORE_SLOTS)[number])) {
+          infos.push({
+            kind: "service",
+            name: decl.name,
+            status: "refused",
+            reason: "内圈槽位不可盖（D-106 决定 2）",
+          });
+          continue;
+        }
+        if (loadedItem.name !== decl.name) {
+          infos.push({
+            kind: "service",
+            name: decl.name,
+            status: "failed",
+            reason: `声明未兑现：本包 ServiceDefinition.name 为 ${loadedItem.name ?? "(匿名)"}，非 "${decl.name}"`,
+          });
+          continue;
+        }
+        if (opts.officialSlots !== undefined && !opts.officialSlots.has(decl.name)) {
+          infos.push({
+            kind: "service",
+            name: decl.name,
+            status: "inert",
+            reason: "官方无此服务槽——补丁不生效（patch ≠ add）",
+          });
+          continue;
+        }
+        const prior = serviceClaims.get(decl.name);
+        if (prior !== undefined && prior !== manifest.id) {
+          // 两家争盖同一点（D-106 决定 3）：第二家整包 failed + 剔出装载
+          packFailed = true;
+          failReason = `补丁目标 "${decl.name}" 已被 ${prior} 盖——整包拒装`;
+          infos.push({
+            kind: "service",
+            name: decl.name,
+            status: "failed",
+            reason: `目标已被 ${prior} 盖`,
+          });
+          continue;
+        }
+        serviceClaims.set(decl.name, manifest.id);
+        serviceSubstitutions.push({ slot: decl.name, patcherId: manifest.id });
+        infos.push({ kind: "service", name: decl.name, status: "applied" });
+        continue;
+      }
+      toolPatches.push({ tool: decl.name, patcherId: manifest.id });
+      infos.push({ kind: "tool", name: decl.name, status: "pending" });
+    }
+    state.patches = infos;
+    if (packFailed && loadedItem !== undefined) {
+      state.state = "failed";
+      state.reason = failReason;
+      const index = loaded.indexOf(loadedItem);
+      if (index >= 0) loaded.splice(index, 1);
+      warnings.push(`${manifest.id}: ${failReason}`);
+    }
+  }
+  // inject 预检（§4 :96）：提供者 = 内圈槽 + 本批装载件的槽名；缺提供者 = 不装载 + 告警。
+  // 服务盖换位槽计入提供者（官方件被整件退位后由补丁包供货，注入方不得被误杀）
   const providers = new Set<string>(CORE_SLOTS);
   for (const item of loaded) if (item.name !== undefined) providers.add(item.name);
+  for (const sub of serviceSubstitutions) providers.add(sub.slot);
   const definitions: PrepareResult["definitions"] = [];
   for (const item of loaded) {
     const missing = item.inject.filter((slot) => !providers.has(slot));
@@ -945,7 +1170,11 @@ export async function preparePlugins(opts: {
       warnings.push(`${item.id}: ${state?.reason ?? "注入预检失败"}——跳过`);
       continue;
     }
-    definitions.push({ id: item.id, definition: item.definition, inject: item.inject });
+    definitions.push({
+      id: item.id,
+      definition: withToolOwner(item.id, item.definition),
+      inject: item.inject,
+    });
   }
   // mcp server 名去重（D-032 同层：id 字典序赢 + 告警；discovery.plugins 已按 id 排序）
   const mcpServers: McpServerDecl[] = [];
@@ -962,5 +1191,16 @@ export async function preparePlugins(opts: {
       mcpServers.push(decl);
     }
   }
-  return { states, definitions, mcpServers, hooks: hooksPending, warnings };
+  const patches: PreparePatches | undefined =
+    serviceSubstitutions.length > 0 || toolPatches.length > 0
+      ? { serviceSubstitutions, toolPatches }
+      : undefined;
+  return {
+    states,
+    definitions,
+    mcpServers,
+    hooks: hooksPending,
+    ...(patches !== undefined ? { patches } : {}),
+    warnings,
+  };
 }

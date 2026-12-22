@@ -22,6 +22,25 @@ export interface PluginChangeReceipt {
   reason?: string;
   /** 静态映射下一步（缺省 applied 内容包 = 「当前会话已可用」一句） */
   nextStep?: string;
+  /** 盖谁清单（M8 / D-106 决定 5）：形如 "tool:web_fetch" / "service:goal"，安装口从
+   *  patches 声明现读——模型与确认卡同源，码表不添新键 */
+  overrides?: string[];
+}
+
+/** 行级覆盖读面行（M8 / D-106）：补丁声明与状态（补丁包侧）+ 被覆盖投影（官方件侧，
+ *  管理面「被覆盖（来源+版本）」判据②）。协议是底层不 import config-loader，形状镜像。 */
+export interface PluginPatchRow {
+  kind: "tool" | "service";
+  name: string;
+  status: "pending" | "applied" | "inert" | "refused" | "failed";
+  reason?: string;
+}
+
+export interface PluginOverrideRow {
+  /** 盖的来源（补丁包 id） */
+  byId: string;
+  kind: "tool" | "service";
+  name: string;
 }
 
 /** 工具面 list 动作的行投影：loader 侧 PluginState（config-loader，字段更全）结构兼容
@@ -39,6 +58,10 @@ export interface PluginAdminRow {
   /** 已装合法版本（compareVersions 降序；官方件 = 空数组） */
   versions: string[];
   warnings: string[];
+  /** 本包声明的补丁与状态（补丁包侧；缺省 = 无补丁声明） */
+  patches?: PluginPatchRow[];
+  /** 本件的哪些贡献点被谁盖了（官方件侧；缺省 = 未被覆盖） */
+  overridden?: PluginOverrideRow[];
 }
 
 /** nextStep 静态码表（D-105 决定 3，dsh tools.ts 形状——查表拼装一句，不是生成句）：

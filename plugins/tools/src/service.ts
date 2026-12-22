@@ -6,7 +6,7 @@
 import type { ServiceDefinition } from "@henira/kernel";
 import type { ToolCall, ToolContext, ToolOutcome, ToolsService } from "@henira/protocol";
 import { type PipelineDeps, type PipelineOptions, runBatch, runOne } from "./pipeline.js";
-import { ToolRegistry } from "./registry.js";
+import { type ToolPatchPlan, ToolRegistry } from "./registry.js";
 
 export interface ToolsPluginOptions extends PipelineOptions {
   /** 工具执行超时（ms）；缺省不设——abort 是唯一取消出口 */
@@ -15,13 +15,16 @@ export interface ToolsPluginOptions extends PipelineOptions {
    *  子 harness 装配用——深度 1 结构锁（六控制工具不装）与工种裁剪的执行侧强制：
    *  被剔工具模型不可见、强行调用报 unknown tool */
   registerAllow?: readonly string[];
+  /** 工具盖双挂起计划（M8 / D-106 决定 4）：宿主从 prepare.patches.toolPatches 喂入；
+   *  缺省 = 无补丁（注册表零开销直通） */
+  toolPatch?: ToolPatchPlan;
 }
 
 export function toolsPlugin(options: ToolsPluginOptions = {}): ServiceDefinition<ToolsService> {
   return {
     name: "tools",
     start(ctx) {
-      const registry = new ToolRegistry(options.registerAllow);
+      const registry = new ToolRegistry(options.registerAllow, options.toolPatch);
       const deps: PipelineDeps = {
         registry,
         events: ctx.events,
@@ -30,12 +33,15 @@ export function toolsPlugin(options: ToolsPluginOptions = {}): ServiceDefinition
         timeoutMs: options.defaultTimeoutMs,
       };
       const service: ToolsService = {
-        register: (def) => registry.register(def),
+        register: (def, attribution) => registry.register(def, attribution),
         project: (filter) => registry.project(filter),
         isConcurrencySafe: (name) => registry.resolve(name)?.def.isConcurrencySafe,
         execute: (call: ToolCall, toolCtx: ToolContext): Promise<ToolOutcome> =>
           runOne(call, toolCtx, deps),
         run: (calls, toolCtx) => runBatch(calls, toolCtx, deps),
+        ...(options.toolPatch !== undefined
+          ? { verifyPatches: () => registry.verifyPatches() }
+          : {}),
       };
       return service;
     },

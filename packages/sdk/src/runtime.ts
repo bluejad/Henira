@@ -15,9 +15,12 @@ import {
   expandMcpServers,
   globalPermissionsPath,
   installPlugin,
+  OFFICIAL_PRESET_IDS,
+  PATCH_PROTECTED_PLUGIN_IDS,
   type PluginEntry,
   type PluginSettingsEntry,
   type PluginState,
+  type PreparePatches,
   type PrepareResult,
   parseResourceAddress,
   preparePlugins,
@@ -29,6 +32,7 @@ import {
   scanUiAssets,
   scrubSpawnEnv,
   removePluginData as wipePluginData,
+  withToolOwner,
 } from "@henira/config-loader";
 import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
@@ -198,9 +202,8 @@ const CORE_SLOT_NAMES = new Set([
   "pluginAdmin",
 ]);
 
-/** 出厂清单 id（保留字）：安装口拒装同 id 目录件（与 server 同源派生——defaultPreset 加件
- *  两边自动生效） */
-const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
+// 出厂清单 id（保留字）改从 config-loader 导入（M8：工具盖 officialIds 判据同源单源化）——
+// 原本地派生定义删除，defaultPreset 加件两边自动生效的语义不变
 
 /** 官方清单条目 → 内置工厂（与 server #builtinDefinition 同构；llm 替换经入参传递） */
 function builtinDefinition(
@@ -215,6 +218,8 @@ function builtinDefinition(
     mcpServers: import("@henira/protocol").McpServerSpec[];
     /** hooks 馈送（plugin-hooks 工厂入参；command 原文——读者件装配期做模板替换） */
     hookFeeds: HookFeed[];
+    /** 工具盖双挂起计划（M8 / D-106 决定 4，baseDefinitions 透传 plugin-tools 工厂） */
+    patches?: PreparePatches;
     /** 子 harness 形态（M5 批 1，subagent.md §7.1） */
     child?: {
       registerAllow: readonly string[];
@@ -252,7 +257,20 @@ function builtinDefinition(
     case "plugin-tools":
       return (
         entry.definition ??
-        toolsPlugin(ctx.child !== undefined ? { registerAllow: ctx.child.registerAllow } : {})
+        toolsPlugin(
+          ctx.child !== undefined
+            ? { registerAllow: ctx.child.registerAllow }
+            : // 工具盖双挂起计划（M8 / D-106 决定 4）：无补丁声明包在订 = 零开销直通
+              ctx.patches !== undefined && ctx.patches.toolPatches.length > 0
+              ? {
+                  toolPatch: {
+                    plan: ctx.patches.toolPatches,
+                    officialIds: OFFICIAL_PRESET_IDS,
+                    protectedOwners: PATCH_PROTECTED_PLUGIN_IDS,
+                  },
+                }
+              : {},
+        )
       );
     case "plugin-llm":
       return entry.definition ?? llmOverride ?? llmPlugin();
@@ -529,7 +547,30 @@ async function prepareRuntimePlugins(dataDir: string, globalDir: string): Promis
     settings: settings as { plugins?: Record<string, PluginSettingsEntry> } | undefined,
     engineAlias: engineAlias(),
     hostVersion: sdkVersion(),
+    officialSlots: officialSlotNames(),
   });
+}
+
+/** 官方件具名服务槽全集（M8 / D-106；与 server #officialSlots 同构）：builtin 工厂产物的
+ *  def.name——服务盖 inert 判据。工厂调用是纯对象字面量（start 才消费 ctx），stub 构建
+ *  无副作用；一次构建缓存 */
+const officialSlotByEntry = new Map<string, string | undefined>();
+function officialSlotNames(): ReadonlySet<string> {
+  if (officialSlotByEntry.size === 0) {
+    const stub = {
+      id: "",
+      cwd: "",
+      directory: "",
+      onAppend: () => {},
+      mcpServers: [] as import("@henira/protocol").McpServerSpec[],
+      hookFeeds: [] as HookFeed[],
+    };
+    for (const entry of defaultPreset) {
+      const built = builtinDefinition(entry, stub);
+      officialSlotByEntry.set(entry.id, built?.name);
+    }
+  }
+  return new Set([...officialSlotByEntry.values()].filter((n): n is string => n !== undefined));
 }
 
 /** 目录件引擎 start 抛错的归因包装（D-048 失败回落，P1-B 复审 2026-12-18；与 server
@@ -569,7 +610,8 @@ function tagEngineStart(item: { id: string; definition: unknown }): ServiceDefin
 }
 
 /** 回落落账（P1-B；与 server #applyEngineFallback 同构）：件级 fail-closed——状态 failed
- *  + 该件的定义/hooks/mcp 全剔（disabled 件同规） */
+ *  + 该件的定义/hooks/mcp 全剔（disabled 件同规）。M8 / D-106 决定 4：换位表同时撤销
+ *  （该件补丁计划条目全剔、补丁状态转 inert——官方定义复位重挂） */
 function applyEngineFallback(prepared: PrepareResult, pluginId: string, reason: string): void {
   const state = prepared.states.find((s) => s.id === pluginId);
   const message = `引擎启动失败，已回落官方实现：${reason}`;
@@ -581,6 +623,18 @@ function applyEngineFallback(prepared: PrepareResult, pluginId: string, reason: 
   prepared.definitions = prepared.definitions.filter((d) => d.id !== pluginId);
   prepared.hooks = prepared.hooks.filter((h) => h.pluginId !== pluginId);
   prepared.mcpServers = prepared.mcpServers.filter((m) => m.pluginId !== pluginId);
+  if (prepared.patches !== undefined) {
+    prepared.patches.serviceSubstitutions = prepared.patches.serviceSubstitutions.filter(
+      (s) => s.patcherId !== pluginId,
+    );
+    prepared.patches.toolPatches = prepared.patches.toolPatches.filter(
+      (p) => p.patcherId !== pluginId,
+    );
+    for (const info of state?.patches ?? []) {
+      info.status = "inert";
+      info.reason = "引擎启动失败回落——补丁不生效（官方照供）";
+    }
+  }
 }
 
 /** 装配前置 + 引擎回落 memo 落账（P1-B）：start 失败过的件按 failed 露出并全剔；版本
@@ -714,6 +768,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     mcpServers: import("@henira/protocol").McpServerSpec[];
     /** hooks 馈送（plugin-hooks 工厂入参；command 原文——读者件装配期做模板替换） */
     hookFeeds: HookFeed[];
+    /** 行级覆盖计划（M8 / D-106）：服务盖 = 被盖官方件整件退位（跳过装载）；工具盖 =
+     *  双挂起计划喂 toolsPlugin */
+    patches?: PreparePatches;
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
     /** 子 harness 形态（M5 批 1，subagent.md §7.1）：永不问 + 注册白名单 + 无 interaction；
@@ -758,13 +815,25 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         continue;
       }
       const built = builtinDefinition(entry, { ...ctx, dataDir }, opts.llm);
-      if (built !== undefined) out.push({ id: entry.id, def: built });
+      if (built === undefined) continue;
+      // 服务盖整件退位（M8 / D-106 决定 4）：被盖官方件整个退场——名下工具/监听随定义
+      // 退位（不是「只换服务保留工具」）；补丁包定义（prepared.definitions）自带全部能力补位
+      if (ctx.patches?.serviceSubstitutions.some((s) => s.slot === built.name) === true) {
+        continue;
+      }
+      // 工具注册归属（M8 / D-106 决定 2）：经 ctx 取 tools 槽的 register 自带 owner=件 id
+      out.push({
+        id: entry.id,
+        def: withToolOwner(entry.id, built) as ServiceDefinition<unknown>,
+      });
     }
     // D-049 装配层预检（官方 preset 条目同规，目录件已在 preparePlugins 做过）：
     // 声明注入的槽位无提供者 → 该件不装载 + 告警，不挡其他件（kernel start() 是最后防线）
     const provided = new Set<string>(
       ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost", "pluginAdmin"],
     ); // createSession 随后挂载的宿主槽
+    // 服务盖换位槽计入提供者（官方退位后由补丁包供货，注入方不得被误杀）
+    for (const sub of ctx.patches?.serviceSubstitutions ?? []) provided.add(sub.slot);
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
     }
@@ -853,6 +922,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       onAppend,
       mcpServers,
       hookFeeds: prepared.hooks,
+      ...(prepared.patches !== undefined ? { patches: prepared.patches } : {}),
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
       ...(child !== undefined
         ? {
@@ -916,7 +986,33 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       harness.use(tagEngineStart(item));
     }
     await harness.start();
+    verifyToolPatches(harness, prepared);
     return harness;
+  };
+
+  /** 工具盖双挂起核验（M8 / D-106 决定 4；与 server #verifyToolPatches 同构——SDK 无管理面，
+   *  非 applied 裁决进控制台告警） */
+  const verifyToolPatches = (
+    harness: ReturnType<typeof createHarness>,
+    prepared: PrepareResult,
+  ): void => {
+    if (prepared.patches === undefined || prepared.patches.toolPatches.length === 0) return;
+    let outcomes: import("@henira/protocol").ToolPatchOutcome[] | undefined;
+    try {
+      const tools = harness.context.get("tools") as import("@henira/protocol").ToolsService;
+      outcomes = tools.verifyPatches?.();
+    } catch {
+      return; // tools 槽缺席（异常装配）——不挡挂载
+    }
+    for (const outcome of outcomes ?? []) {
+      if (outcome.status !== "applied") {
+        console.warn(
+          `[sdk] 补丁：${outcome.patcherId} 盖工具 "${outcome.tool}" → ${outcome.status}${
+            outcome.reason !== undefined ? `（${outcome.reason}）` : ""
+          }`,
+        );
+      }
+    }
   };
   const mountRuntimeSession = async (input: {
     id: string;

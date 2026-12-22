@@ -430,6 +430,12 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 {ctx.t(`settings.plugins.state.${stateKey}`)}
               </span>
             ) : null}
+            {/* 行级覆盖「被覆盖」徽章（M8 / D-106 判据②：官方件侧来源可见） */}
+            {(row.overridden?.length ?? 0) > 0 ? (
+              <span className="henira-plugin-badge" data-state="confirm">
+                {ctx.t("settings.plugins.overriddenBadge")}
+              </span>
+            ) : null}
           </div>
           <div className="henira-plugin-meta">
             {!builtin &&
@@ -461,6 +467,21 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               </span>
             ))}
           </div>
+          {/* 被覆盖明细（判据②原文口径：来源 + 版本；版本取同清单内补丁包行） */}
+          {(row.overridden?.length ?? 0) > 0 ? (
+            <span className="henira-field-hint">
+              {row.overridden?.map((item) => {
+                const version = (rows ?? []).find((p) => p.id === item.byId)?.version;
+                return (
+                  <span key={`${item.kind}:${item.name}`} className="henira-plugin-override">
+                    {`${ctx.t("settings.plugins.overriddenItem")} ${item.byId}${
+                      version !== undefined ? `@v${version}` : ""
+                    } · ${item.kind === "tool" ? ctx.t("settings.plugins.patchTool") : ctx.t("settings.plugins.patchService")} ${item.name}`}
+                  </span>
+                );
+              })}
+            </span>
+          ) : null}
           {row.reason !== undefined ? (
             <span className="henira-form-error">{row.reason}</span>
           ) : null}
@@ -569,6 +590,38 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 </button>
               ) : null}
               <span className="henira-field-hint">{ctx.t("settings.plugins.hooksHint")}</span>
+            </div>
+          ) : null}
+          {/* 行级覆盖（M8 / D-106）：补丁包侧声明与状态（键预计算——kind+name 唯一且稳定，
+             hooks 行同款）；确认卡盖谁清单即本区原文，无独立放行钮（引擎确认卡门已罩） */}
+          {(row.patches?.length ?? 0) > 0 ? (
+            <div className="henira-plugin-hooks" data-plugin-patches={row.id}>
+              {row.patches?.map((patch) => {
+                const rowKey = `${patch.kind}:${patch.name}`;
+                const badge =
+                  patch.status === "applied"
+                    ? "loaded"
+                    : patch.status === "pending"
+                      ? "confirm"
+                      : "failed";
+                return (
+                  <div key={rowKey} className="henira-plugin-hooks-row" data-patch={patch.name}>
+                    <code>
+                      {patch.kind === "tool"
+                        ? ctx.t("settings.plugins.patchTool")
+                        : ctx.t("settings.plugins.patchService")}
+                    </code>
+                    <span>{patch.name}</span>
+                    <span className="henira-plugin-badge" data-state={badge}>
+                      {ctx.t(`settings.plugins.patch_${patch.status}`)}
+                    </span>
+                    {patch.reason !== undefined ? (
+                      <span className="henira-field-hint">{patch.reason}</span>
+                    ) : null}
+                  </div>
+                );
+              })}
+              <span className="henira-field-hint">{ctx.t("settings.plugins.patchesHint")}</span>
             </div>
           ) : null}
           {data?.exists === true ? (

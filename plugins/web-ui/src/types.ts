@@ -277,6 +277,15 @@ export interface HeniraClientLike {
         statusMessage?: string;
         confirmed: boolean;
       }>;
+      /** 行级覆盖声明与状态（M8 / D-106；旧服务器缺省 = 无补丁区） */
+      patches?: Array<{
+        kind: "tool" | "service";
+        name: string;
+        status: "pending" | "applied" | "inert" | "refused" | "failed";
+        reason?: string;
+      }>;
+      /** 本件被覆盖的贡献点（M8 / D-106 官方件侧；旧服务器缺省 = 未被覆盖） */
+      overridden?: Array<{ byId: string; kind: "tool" | "service"; name: string }>;
       warnings: string[];
     }>;
     fingerprint: string;
@@ -304,6 +313,8 @@ export interface HeniraClientLike {
     version?: string;
     reason?: string;
     nextStep?: string;
+    /** 盖谁清单（M8 / D-106：形如 "tool:web_fetch"；旧服务器缺省 = 无） */
+    overrides?: string[];
   }>;
   /** 插件数据区占用（可选——D-029：plugins-data/<id>/ 文件数/字节数；旧服务器无此能力） */
   getPluginData?(id: string): Promise<PluginDataUsage>;

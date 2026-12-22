@@ -12,6 +12,7 @@ import {
   matchesEngineRange,
   preparePlugins,
   scanPlugins,
+  withToolOwner,
 } from "./discovery.js";
 
 async function makeRoot(): Promise<string> {
@@ -19,7 +20,7 @@ async function makeRoot(): Promise<string> {
 }
 
 /** npm 工程形状夹具（M7 / D-105 决定 1）：入参保持旧 plugin.json 字段形状（测试体零改动），
- *  助手负责映射——engines → npm engines.henira；engine/ui 段 → `"henira"` 键；
+ *  助手负责映射——engines → npm engines.henira；engine/ui/patches 段 → `"henira"` 键；
  *  name/version/description 原样透传 */
 async function writePlugin(
   root: string,
@@ -30,13 +31,14 @@ async function writePlugin(
 ): Promise<string> {
   const dir = path.join(root, id, version);
   await fs.mkdir(dir, { recursive: true });
-  const { engines, engine, ui, ...rest } = manifest;
+  const { engines, engine, ui, patches, ...rest } = manifest;
   const pkg: Record<string, unknown> = { ...rest };
   if (engines !== undefined) pkg.engines = { henira: engines };
-  if (engine !== undefined || ui !== undefined) {
+  if (engine !== undefined || ui !== undefined || patches !== undefined) {
     pkg.henira = {
       ...(engine !== undefined ? { engine } : {}),
       ...(ui !== undefined ? { ui } : {}),
+      ...(patches !== undefined ? { patches } : {}),
     };
   }
   await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(pkg), "utf8");
@@ -285,6 +287,232 @@ export default { name: "needy", start() { return {}; } };
     expect(out.definitions).toHaveLength(0);
     expect(out.warnings.some((w) => w.includes("plugin-goal") && w.includes("撞官方"))).toBe(true);
     await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+// ── 行级覆盖（M8 / D-106）：声明解析 + 补丁解析 + 归因包装 ─────────────────────────────
+
+describe("henira.patches 清单解析（M8 / D-106 决定 1）", () => {
+  it("tool/service 归一收集；坏项丢弃不挡整包（同时声明/缺名/非对象/非数组各一）", async () => {
+    const root = await makeRoot();
+    await writePlugin(root, "patch-pack", "1.0.0", {
+      name: "patch-pack",
+      patches: [
+        { tool: "read" },
+        { service: "goal" },
+        { tool: "read", service: "goal" }, // 双声明 → 丢
+        { tool: "" }, // 空名 → 丢
+        "not-an-object", // 非对象 → 丢
+      ],
+    });
+    await writePlugin(root, "bad-patches", "1.0.0", {
+      name: "bad-patches",
+      patches: "nope",
+    });
+    const out = await scanPlugins(root);
+    const pack = out.plugins.find((p) => p.id === "patch-pack");
+    expect(pack?.patches).toEqual([
+      { kind: "tool", name: "read" },
+      { kind: "service", name: "goal" },
+    ]);
+    expect(out.warnings.some((w) => w.includes("同时声明"))).toBe(true);
+    expect(out.warnings.some((w) => w.includes("不是对象"))).toBe(true);
+    expect(out.plugins.find((p) => p.id === "bad-patches")?.patches).toBeUndefined();
+    expect(out.warnings.some((w) => w.includes("bad-patches") && w.includes("不是数组"))).toBe(
+      true,
+    );
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+describe("preparePlugins 行级覆盖解析（M8 / D-106 决定 2+3）", () => {
+  const OFFICIAL_SLOTS = new Set(["goal", "web", "subagents"]);
+
+  it("工具盖 → 计划 pending；服务盖四路：applied / refused（内圈）/ inert（官方无此槽）/ failed（声明未兑现）", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "patch-tool",
+      "1.0.0",
+      { name: "patch-tool", engine: {}, patches: [{ tool: "read" }] },
+      {
+        "engine/main.js": `export const inject = ["tools"];
+export default { name: "patch-tool", start() { return {}; } };
+`,
+      },
+    );
+    await writePlugin(
+      root,
+      "patch-goal",
+      "1.0.0",
+      { name: "patch-goal", engine: {}, patches: [{ service: "goal" }] },
+      {
+        "engine/main.js": `export const inject = ["session"];
+export default { name: "goal", start() { return {}; } };
+`,
+      },
+    );
+    await writePlugin(
+      root,
+      "patch-core",
+      "1.0.0",
+      { name: "patch-core", engine: {}, patches: [{ service: "tools" }] },
+      {
+        "engine/main.js": `export default { name: "tools", start() { return {}; } };
+`,
+      },
+    );
+    await writePlugin(
+      root,
+      "patch-ghost",
+      "1.0.0",
+      { name: "patch-ghost", engine: {}, patches: [{ service: "ghost-slot" }] },
+      {
+        "engine/main.js": `export default { name: "ghost-slot", start() { return {}; } };
+`,
+      },
+    );
+    await writePlugin(
+      root,
+      "patch-liar",
+      "1.0.0",
+      { name: "patch-liar", engine: {}, patches: [{ service: "web" }] },
+      {
+        "engine/main.js": `export default { name: "other-name", start() { return {}; } };
+`,
+      },
+    );
+    const settings = {
+      plugins: Object.fromEntries(
+        ["patch-tool", "patch-goal", "patch-core", "patch-ghost", "patch-liar"].map((id) => [
+          id,
+          { confirmedVersion: "1.0.0" },
+        ]),
+      ),
+    };
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings,
+      engineAlias: {},
+      hostVersion: "0.0.0",
+      officialSlots: OFFICIAL_SLOTS,
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("patch-tool")?.patches).toEqual([
+      { kind: "tool", name: "read", status: "pending" },
+    ]);
+    expect(byId.get("patch-goal")?.patches).toEqual([
+      { kind: "service", name: "goal", status: "applied" },
+    ]);
+    expect(byId.get("patch-core")?.patches?.[0]?.status).toBe("refused");
+    expect(byId.get("patch-ghost")?.patches?.[0]?.status).toBe("inert");
+    expect(byId.get("patch-liar")?.patches?.[0]?.status).toBe("failed");
+    expect(byId.get("patch-liar")?.patches?.[0]?.reason).toContain("声明未兑现");
+    expect(out.patches?.serviceSubstitutions).toEqual([{ slot: "goal", patcherId: "patch-goal" }]);
+    expect(out.patches?.toolPatches).toEqual([{ tool: "read", patcherId: "patch-tool" }]);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("两家争盖同一点 → 第二家整包 failed 剔出装载（D-106 决定 3）", async () => {
+    const root = await makeRoot();
+    for (const id of ["first-pack", "second-pack"]) {
+      await writePlugin(
+        root,
+        id,
+        "1.0.0",
+        { name: id, engine: {}, patches: [{ service: "goal" }] },
+        {
+          "engine/main.js": `export default { name: "goal", start() { return {}; } };
+`,
+        },
+      );
+    }
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: {
+          "first-pack": { confirmedVersion: "1.0.0" },
+          "second-pack": { confirmedVersion: "1.0.0" },
+        },
+      },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+      officialSlots: OFFICIAL_SLOTS,
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("first-pack")?.state).toBe("loaded");
+    expect(byId.get("second-pack")?.state).toBe("failed");
+    expect(byId.get("second-pack")?.reason).toContain("已被 first-pack 盖");
+    // 第二家不进装配（discovery.plugins 按 id 字典序 → first-pack 先到）
+    expect(out.definitions.some((d) => d.id === "second-pack")).toBe(false);
+    expect(out.patches?.serviceSubstitutions).toEqual([{ slot: "goal", patcherId: "first-pack" }]);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("停用件补丁整体 inert（官方照供）", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "off-patch",
+      "1.0.0",
+      { name: "off-patch", engine: {}, patches: [{ tool: "read" }] },
+      {
+        "engine/main.js": `export const inject = ["tools"];
+export default { name: "off-patch", start() { return {}; } };
+`,
+      },
+    );
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: { plugins: { "off-patch": { enabled: false, confirmedVersion: "1.0.0" } } },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+    });
+    expect(out.states[0]?.patches?.[0]?.status).toBe("inert");
+    expect(out.patches).toBeUndefined();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("withToolOwner 归因：经 ctx 取 tools 的 register 自带 owner；同件多次 get 共享同一代理", async () => {
+    const captured: Array<{ def: unknown; attribution: unknown }> = [];
+    const fakeTools = {
+      register: (def: unknown, attribution?: unknown) => {
+        captured.push({ def, attribution });
+        return () => {};
+      },
+    };
+    const makeCtx = (): unknown => ({
+      get: (slot: string) => (slot === "tools" ? fakeTools : undefined),
+      events: {},
+      effect: () => () => {},
+    });
+    const def = withToolOwner("my-pack", {
+      start: (ctx: { get: (slot: string) => typeof fakeTools }) => {
+        const tools = ctx.get("tools");
+        tools.register({ name: "read" });
+        const again = ctx.get("tools");
+        expect(again).toBe(tools); // 归属代理按 ctx 实例缓存（身份稳定）
+        tools.register({ name: "write" });
+      },
+    });
+    (def as { start: (ctx: unknown) => void }).start(makeCtx());
+    expect(captured).toHaveLength(2);
+    for (const call of captured) {
+      expect(call.attribution).toEqual({ owner: "my-pack" });
+    }
+    // 其他槽位原样透传（不带归属）
+    let ghostPassed = false;
+    const ghostDef = withToolOwner("my-pack", {
+      start: (ctx: { get: (slot: string) => unknown }) => {
+        ghostPassed = ctx.get("ghost-slot") === "raw";
+      },
+    });
+    (ghostDef as { start: (ctx: unknown) => void }).start({
+      get: (slot: string) => (slot === "ghost-slot" ? "raw" : undefined),
+      events: {},
+      effect: () => () => {},
+    });
+    expect(ghostPassed).toBe(true);
   });
 });
 

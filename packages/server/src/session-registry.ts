@@ -16,16 +16,21 @@ import {
   defaultPreset,
   expandMcpServers,
   installPlugin,
+  OFFICIAL_PRESET_IDS,
+  PATCH_PROTECTED_PLUGIN_IDS,
   type PluginDataUsage,
   type PluginEntry,
+  type PluginOverrideInfo,
   type PluginSettingsEntry,
   type PluginState,
+  type PreparePatches,
   type PrepareResult,
   parseResourceAddress,
   preparePlugins,
   pluginDataUsage as readPluginDataUsage,
   scrubSpawnEnv,
   removePluginData as wipePluginData,
+  withToolOwner,
 } from "@henira/config-loader";
 import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
@@ -73,6 +78,8 @@ import type {
   PluginAdminService,
   PluginChangeReceipt,
   QueuedPrompt,
+  ToolPatchOutcome,
+  ToolsService,
 } from "@henira/protocol";
 import {
   asHeniraContext,
@@ -177,9 +184,8 @@ const OFFICIAL_PLUGIN_IDS = new Set([
   "plugin-manager",
 ]);
 
-/** 出厂清单 id（保留字）：安装口拒装同 id 目录件（与 config-loader preparePlugins 同源
- *  派生——defaultPreset 加件两边自动生效） */
-const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
+// 出厂清单 id（保留字）改从 config-loader 导入（M8：工具盖 officialIds 判据同源单源化）——
+// 原本地派生定义删除，defaultPreset 加件两边自动生效的语义不变
 
 const CORE_SLOT_NAMES = new Set([
   "session",
@@ -280,6 +286,9 @@ export class SessionRegistry {
    *  id → { version, reason }。后续会话装配直接剔除（不再每次重付一次失败启动）；
    *  版本变化即失配删除——升级后自动重试接管。 */
   readonly #engineFallbacks = new Map<string, { version: string; reason: string }>();
+  /** 工具盖核验台账（M8 / D-106 决定 4）：工具名 → 最近一次装配的核验裁决——管理面
+   *  官方行「被覆盖（来源+版本）」投影数据源（判据②）；快照合并时清 stale（声明已不在） */
+  readonly #patchLedger = new Map<string, ToolPatchOutcome>();
   /** 子代理子会话（M5 批 1）：runId → 在订子会话。不进 #entries（子代理不进顶层会话列表，
    *  subagent.md §12.2）；子投影增量经 fanout 按 runId 编发（SSE 帧自带 sessionId，客户端
    *  子会话视图按 id 过滤——§19 #2 拍板：复用既有 SSE，不加新传输事件） */
@@ -300,6 +309,7 @@ export class SessionRegistry {
       settings: settings as { plugins?: Record<string, PluginSettingsEntry> } | undefined,
       engineAlias: engineAlias(),
       hostVersion: serverVersion(),
+      officialSlots: this.#officialSlots(),
     });
     for (const state of result.states) {
       const memo = this.#engineFallbacks.get(state.id);
@@ -315,7 +325,33 @@ export class SessionRegistry {
     return result;
   }
 
-  /** 回落落账（P1-B）：件级 fail-closed——状态 failed + 该件的定义/hooks/mcp 全剔 */
+  /** 官方件具名服务槽全集 + id→槽名映射（M8 / D-106）：builtin 工厂产物的 def.name——
+   *  服务盖的 inert 判据（prepare.officialSlots）与官方行「被覆盖」投影共用。工厂调用是
+   *  纯对象字面量（start 才消费 ctx），stub ctx 构建无副作用；一次构建缓存 */
+  readonly #officialSlotByEntry = new Map<string, string | undefined>();
+  #officialSlots(): ReadonlySet<string> {
+    if (this.#officialSlotByEntry.size === 0) {
+      const stub = {
+        id: "",
+        cwd: "",
+        directory: "",
+        onAppend: () => {},
+        mcpServers: [] as McpServerSpec[],
+        hookFeeds: [] as HookFeed[],
+      };
+      for (const entry of defaultPreset) {
+        const built = this.#builtinDefinition(entry, stub);
+        this.#officialSlotByEntry.set(entry.id, built?.name);
+      }
+    }
+    return new Set(
+      [...this.#officialSlotByEntry.values()].filter((n): n is string => n !== undefined),
+    );
+  }
+
+  /** 回落落账（P1-B）：件级 fail-closed——状态 failed + 该件的定义/hooks/mcp 全剔。
+   *  M8 / D-106 决定 4：换位表同时撤销——该件的补丁计划条目全剔、补丁状态转 inert
+   *  （官方定义复位重挂；工具盖挂起注册随整件剔除自然消失） */
   #applyEngineFallback(prepared: PrepareResult, pluginId: string, reason: string): void {
     const state = prepared.states.find((s) => s.id === pluginId);
     const message = `引擎启动失败，已回落官方实现：${reason}`;
@@ -327,6 +363,18 @@ export class SessionRegistry {
     prepared.definitions = prepared.definitions.filter((d) => d.id !== pluginId);
     prepared.hooks = prepared.hooks.filter((h) => h.pluginId !== pluginId);
     prepared.mcpServers = prepared.mcpServers.filter((m) => m.pluginId !== pluginId);
+    if (prepared.patches !== undefined) {
+      prepared.patches.serviceSubstitutions = prepared.patches.serviceSubstitutions.filter(
+        (s) => s.patcherId !== pluginId,
+      );
+      prepared.patches.toolPatches = prepared.patches.toolPatches.filter(
+        (p) => p.patcherId !== pluginId,
+      );
+      for (const info of state?.patches ?? []) {
+        info.status = "inert";
+        info.reason = "引擎启动失败回落——补丁不生效（官方照供）";
+      }
+    }
   }
 
   /** 管理面读面（GET /api/plugins）：最近一次装配前置的状态 + 指纹（前端轮询用）+
@@ -340,10 +388,45 @@ export class SessionRegistry {
     // 每次现场发现（轮询语义：目录新增版本 / 开关变化即反映；引擎装载走模块缓存）
     const settings = await readSettings(this.#opts.globalDir);
     const prepared = await this.#prepare();
+    // 行级覆盖读面合并（M8 / D-106）：台账 stale 清理（声明已不在 = 卸载/停用后残留）→
+    // 补丁包行 pending 覆盖为最近核验裁决 → 官方行「被覆盖（来源+版本）」投影（判据②：
+    // 服务盖 = 换位表现算；工具盖 = 台账 applied 条目按 officialOwner 归位）
+    for (const [tool, outcome] of this.#patchLedger) {
+      const stillDeclared = prepared.patches?.toolPatches.some(
+        (p) => p.tool === tool && p.patcherId === outcome.patcherId,
+      );
+      if (stillDeclared !== true) this.#patchLedger.delete(tool);
+    }
+    for (const state of prepared.states) {
+      if (state.patches === undefined) continue;
+      for (const info of state.patches) {
+        if (info.kind !== "tool" || info.status !== "pending") continue;
+        const outcome = this.#patchLedger.get(info.name);
+        if (outcome === undefined || outcome.patcherId !== state.id) continue;
+        info.status = outcome.status;
+        if (outcome.reason !== undefined) info.reason = outcome.reason;
+      }
+    }
+    const overridesByEntry = new Map<string, PluginOverrideInfo[]>();
+    for (const sub of prepared.patches?.serviceSubstitutions ?? []) {
+      for (const [entryId, slotName] of this.#officialSlotByEntry) {
+        if (slotName !== sub.slot) continue;
+        const list = overridesByEntry.get(entryId) ?? [];
+        list.push({ byId: sub.patcherId, kind: "service", name: sub.slot });
+        overridesByEntry.set(entryId, list);
+      }
+    }
+    for (const outcome of this.#patchLedger.values()) {
+      if (outcome.status !== "applied" || outcome.officialOwner === undefined) continue;
+      const list = overridesByEntry.get(outcome.officialOwner) ?? [];
+      list.push({ byId: outcome.patcherId, kind: "tool", name: outcome.tool });
+      overridesByEntry.set(outcome.officialOwner, list);
+    }
     // 官方件 = 清单来源（source official，不可卸载；内圈五件恒启用；plugin-mcp 外圈可停用——
     // 停用后快照照列（管理面可见），装配侧 create 跳过）
     const official: PluginState[] = defaultPreset.map((entry) => {
       const enabled = isPluginEnabled(settings, entry.id);
+      const overridden = overridesByEntry.get(entry.id);
       return {
         id: entry.id,
         version: serverVersion(),
@@ -355,6 +438,7 @@ export class SessionRegistry {
         state: enabled ? "loaded" : "disabled",
         inject: [],
         warnings: [],
+        ...(overridden !== undefined && overridden.length > 0 ? { overridden } : {}),
       };
     });
     const plugins = [...official, ...prepared.states];
@@ -573,6 +657,9 @@ export class SessionRegistry {
     hookFeeds: HookFeed[];
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
+    /** 行级覆盖计划（M8 / D-106）：服务盖 = 被盖官方件整件退位（跳过装载）；工具盖 =
+     *  双挂起计划喂 toolsPlugin */
+    patches?: PreparePatches;
     /** 子会话身份三字段（ctx 顶层，sdk runtime 同形；plugin-session 开档写进账本抬头） */
     parentSession?: string;
     parentToolCallId?: string;
@@ -616,13 +703,25 @@ export class SessionRegistry {
         continue;
       }
       const built = this.#builtinDefinition(entry, ctx);
-      if (built !== undefined) out.push({ id: entry.id, def: built });
+      if (built === undefined) continue;
+      // 服务盖整件退位（M8 / D-106 决定 4）：被盖官方件整个退场——名下工具/监听随定义
+      // 退位（不是「只换服务保留工具」）；补丁包定义（prepared.definitions）自带全部能力补位
+      if (ctx.patches?.serviceSubstitutions.some((s) => s.slot === built.name) === true) {
+        continue;
+      }
+      // 工具注册归属（M8 / D-106 决定 2）：经 ctx 取 tools 槽的 register 自带 owner=件 id
+      out.push({
+        id: entry.id,
+        def: withToolOwner(entry.id, built) as ServiceDefinition<unknown>,
+      });
     }
     // D-049 装配层预检（官方 preset 条目同规，目录件已在 preparePlugins 做过）：
     // 声明注入的槽位无提供者 → 该件不装载 + 告警，不挡其他件（kernel start() 静态检查是最后防线）
     const provided = new Set<string>(
       ctx.child !== undefined ? ["config"] : ["interaction", "config", "agentHost", "pluginAdmin"],
     ); // #mount 随后挂载的宿主槽
+    // 服务盖换位槽计入提供者（官方退位后由补丁包供货，注入方不得被误杀）
+    for (const sub of ctx.patches?.serviceSubstitutions ?? []) provided.add(sub.slot);
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
     }
@@ -679,6 +778,7 @@ export class SessionRegistry {
       onAppend,
       mcpServers,
       hookFeeds: prepared.hooks,
+      ...(prepared.patches !== undefined ? { patches: prepared.patches } : {}),
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settings, entryId),
       ...(child !== undefined
         ? {
@@ -726,7 +826,32 @@ export class SessionRegistry {
       harness.use(tagEngineStart(item));
     }
     await harness.start();
+    this.#verifyToolPatches(harness, prepared);
     return harness;
+  }
+
+  /** 工具盖双挂起核验（M8 / D-106 决定 4）：装配 start 完成后一次性裁决——验证矩阵四格
+   *  全文住 plugins.md §7.3；裁决进 #patchLedger（管理面「被覆盖」投影数据源），
+   *  非 applied 同文进 serve 日志（装配告警面） */
+  #verifyToolPatches(harness: ReturnType<typeof createHarness>, prepared: PrepareResult): void {
+    if (prepared.patches === undefined || prepared.patches.toolPatches.length === 0) return;
+    let outcomes: ToolPatchOutcome[] | undefined;
+    try {
+      const tools = harness.context.get("tools") as ToolsService;
+      outcomes = tools.verifyPatches?.();
+    } catch {
+      return; // tools 槽缺席（异常装配）——不挡挂载，无补丁读面
+    }
+    for (const outcome of outcomes ?? []) {
+      this.#patchLedger.set(outcome.tool, outcome);
+      if (outcome.status !== "applied") {
+        console.warn(
+          `[server] 补丁：${outcome.patcherId} 盖工具 "${outcome.tool}" → ${outcome.status}${
+            outcome.reason !== undefined ? `（${outcome.reason}）` : ""
+          }`,
+        );
+      }
+    }
   }
 
   /** 官方清单条目 → 内置工厂（definition 在场 = 替换实现；session 槽 v1 只允许官方包装） */
@@ -739,6 +864,8 @@ export class SessionRegistry {
       onAppend: (event: SessionEvent) => void;
       mcpServers: McpServerSpec[];
       hookFeeds: HookFeed[];
+      /** 工具盖双挂起计划（M8 / D-106 决定 4，#baseDefinitions 透传 plugin-tools 工厂） */
+      patches?: PreparePatches;
       child?: {
         registerAllow: readonly string[];
         maxTurns?: number;
@@ -777,7 +904,20 @@ export class SessionRegistry {
       case "plugin-tools":
         return (
           entry.definition ??
-          toolsPlugin(ctx.child !== undefined ? { registerAllow: ctx.child.registerAllow } : {})
+          toolsPlugin(
+            ctx.child !== undefined
+              ? { registerAllow: ctx.child.registerAllow }
+              : // 工具盖双挂起计划（M8 / D-106 决定 4）：无补丁声明包在订 = 零开销直通
+                ctx.patches !== undefined && ctx.patches.toolPatches.length > 0
+                ? {
+                    toolPatch: {
+                      plan: ctx.patches.toolPatches,
+                      officialIds: OFFICIAL_PRESET_IDS,
+                      protectedOwners: PATCH_PROTECTED_PLUGIN_IDS,
+                    },
+                  }
+                : {},
+          )
         );
       case "plugin-llm":
         return entry.definition ?? this.#opts.llm ?? llmPlugin();
@@ -1500,7 +1640,10 @@ export class SessionRegistry {
   async #remountEntry(entry: SessionEntry): Promise<void> {
     entry.remounting = true;
     try {
-      if (entry.turnRunning) return; // 回合又开起来了（排队项续冲）——下一 turn/end 再试
+      // 两条早退（回合又开起来了 / 队列非空冲完再挂）**不清挂起旗**——重挂仍未兑现，
+      // 下一 turn/end 边界必须再来（M8 回归锁抓出的既有缺陷：早退 finally 清旗 = 排队
+      // 场景旗子丢失、回合边界永不重挂，D-105「冲完再挂」语义反例）
+      if (entry.turnRunning) return;
       try {
         if (entry.ctx.get("loop").pending().length > 0) return; // 队列非空——冲完再挂
       } catch {
@@ -1514,15 +1657,18 @@ export class SessionRegistry {
         false,
       );
       await this.#restoreContext(entry);
+      entry.pendingRemount = false; // 兑现成功才清旗（早退/失败路径旗子的存废见上与下）
       console.warn(`[server] 插件：会话 ${entry.id} 插件装配已回合边界重建（装了就生效，D-105）`);
     } catch (err) {
+      // 环境性失败（锁/盘）= 本会话断装、日志如实；旗子清掉——下一管理动作
+      // markRemountPending 再给一次机会（避免每边界无限重试；既有语义保留）
+      entry.pendingRemount = false;
       console.warn(
         `[server] 插件：会话 ${entry.id} 重挂失败（下一挂起边界随管理动作再试）：${
           err instanceof Error ? err.message : String(err)
         }`,
       );
     } finally {
-      entry.pendingRemount = false;
       entry.remounting = false;
     }
   }

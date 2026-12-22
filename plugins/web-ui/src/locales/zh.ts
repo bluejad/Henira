@@ -606,6 +606,17 @@ export const zh = {
   "settings.plugins.hooksConfirm": "确认执行",
   "settings.plugins.hooksHint":
     "钩子在事件上自动执行外部命令（无逐次审批）——明示口径：事件与命令在此可见；首次生效或变更后需确认执行，确认前钩子不运行；停用插件即全停。",
+  "settings.plugins.patchTool": "工具",
+  "settings.plugins.patchService": "服务",
+  "settings.plugins.patch_pending": "待生效",
+  "settings.plugins.patch_applied": "已生效",
+  "settings.plugins.patch_inert": "未盖到",
+  "settings.plugins.patch_refused": "拒盖",
+  "settings.plugins.patch_failed": "未兑现",
+  "settings.plugins.patchesHint":
+    "行级覆盖：本包按名字盖官方贡献点，官方实现退位；卸载本包自动回落官方。服务盖随确认卡回合边界生效，工具盖随下次装配核验生效。",
+  "settings.plugins.overriddenBadge": "被覆盖",
+  "settings.plugins.overriddenItem": "被覆盖：",
   "common.retry": "重试",
   "common.copy": "复制",
   "common.copied": "已复制",

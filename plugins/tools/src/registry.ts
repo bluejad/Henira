@@ -1,8 +1,16 @@
 // 工具注册表：注册查重 + 装载期 schema 校验（D-044：非法 schema 即抛——装配层捕获后
 // 插件跳过 + 告警，D-029）+ 声明式投影。参数运行期校验用同一份编译产物（ajv，draft-07）。
+// 行级覆盖（M8 / D-106 决定 4）：带补丁计划时对目标名走「双挂起」——官方与补丁包对该名
+// 的注册都先挂起不落表，宿主 start 完成后 verifyPatches 按验证矩阵一次性裁决（plugins.md §7.3）。
 
 import type { Disposable } from "@henira/kernel";
-import type { ToolDefinition, ToolFilter, WireToolSchema } from "@henira/protocol";
+import type {
+  ToolAttribution,
+  ToolDefinition,
+  ToolFilter,
+  ToolPatchOutcome,
+  WireToolSchema,
+} from "@henira/protocol";
 import AjvModule from "ajv";
 
 type ValidateArgs = (args: unknown) => boolean;
@@ -24,9 +32,33 @@ export class InvalidToolSchemaError extends Error {
   }
 }
 
+/** 工具盖计划条目（宿主从 prepare.patches.toolPatches 喂入） */
+export interface ToolPatchPlanEntry {
+  tool: string;
+  patcherId: string;
+}
+
+/** 补丁计划（toolsPlugin options.toolPatch）：plan = 双挂起目标表；officialIds = 官方件
+ *  归因集（官方挂起可回放、第三方撞名即拒）；protectedOwners = 内圈保护集（D-106 决定 2） */
+export interface ToolPatchPlan {
+  plan: readonly ToolPatchPlanEntry[];
+  officialIds: ReadonlySet<string>;
+  protectedOwners: ReadonlySet<string>;
+}
+
 interface RegisteredTool {
   def: ToolDefinition;
   validate: ValidateArgs;
+}
+
+/** 单个被盖工具名的双挂起条目：pending = 两边都挂起；resolved 后转常驻策略
+ *  （applied = 只许补丁包落表；其余 = 只许官方侧落表） */
+interface PatchEntry {
+  patcherId: string;
+  status: ToolPatchOutcome["status"] | "pending";
+  official?: { def: ToolDefinition; owner: string };
+  patcher?: { def: ToolDefinition };
+  reason?: string;
 }
 
 export class ToolRegistry {
@@ -35,12 +67,27 @@ export class ToolRegistry {
   /** 注册面白名单（M5 批 1，subagent.md §4.1 #8 / §19#5）：在册 = 可见 = 可执行——
    *  被剔工具根本不进注册表，模型不可见、强行调用报 unknown tool（执行侧强制） */
   readonly #allow: ReadonlySet<string> | undefined;
+  /** 双挂起表（M8）：键 = 被盖工具名；无补丁计划 = 空 */
+  readonly #patches: Map<string, PatchEntry>;
+  /** 官方件归因集（官方挂起可回放、第三方撞名即拒） */
+  readonly #officialIds: ReadonlySet<string> | undefined;
+  /** 内圈保护集（D-106 决定 2） */
+  readonly #protectedOwners: ReadonlySet<string> | undefined;
 
-  constructor(allow?: readonly string[]) {
+  constructor(allow?: readonly string[], patch?: ToolPatchPlan) {
     this.#allow = allow === undefined ? undefined : new Set(allow);
+    this.#patches = new Map(
+      (patch?.plan ?? []).map((entry) => [
+        entry.tool,
+        { patcherId: entry.patcherId, status: "pending" as const },
+      ]),
+    );
+    this.#officialIds = patch?.officialIds;
+    this.#protectedOwners = patch?.protectedOwners;
   }
 
-  register(def: ToolDefinition): Disposable {
+  /** 编译 + 落表（绕过双挂起的直接落表路径） */
+  #land(def: ToolDefinition): Disposable {
     if (this.#tools.has(def.name)) throw new DuplicateToolError(def.name);
     if (this.#allow !== undefined && !this.#allow.has(def.name)) {
       return () => {}; // 白名单外：静默不注册（子 harness 工具面裁剪的机制本体）
@@ -56,6 +103,85 @@ export class ToolRegistry {
     return () => {
       this.#tools.delete(def.name);
     };
+  }
+
+  register(def: ToolDefinition, attribution?: ToolAttribution): Disposable {
+    const entry = this.#patches.get(def.name);
+    if (entry === undefined) return this.#land(def);
+    const owner = attribution?.owner;
+    const isPatcher = owner === entry.patcherId;
+    // 已裁决条目转常驻策略：applied 只许补丁包（重）落表；其余只许官方侧落表
+    if (entry.status !== "pending") {
+      if (entry.status === "applied") {
+        if (!isPatcher) return () => {}; // 被盖后官方/第三方的注册静默吞掉（重连场景如 mcp）
+        this.#tools.delete(def.name);
+        return this.#land(def);
+      }
+      if (isPatcher) return () => {}; // patch ≠ add：inert/failed/refused 下补丁包注册永不落表
+      return this.#land(def);
+    }
+    // —— pending：双挂起裁决 ——
+    if (isPatcher) {
+      entry.patcher = { def }; // 挂起不落表（补丁包不抢跑，与注册序无关）
+      return () => {};
+    }
+    if (owner !== undefined && this.#protectedOwners?.has(owner)) {
+      // 内圈保护（D-106 决定 2）：目标属内圈件——补丁拒盖，官方工具照常落表
+      entry.status = "refused";
+      entry.reason = `目标属内圈件（${owner}）——拒盖（D-106 决定 2）`;
+      return this.#land(def);
+    }
+    if (owner !== undefined && this.#officialIds?.has(owner)) {
+      if (entry.official !== undefined) {
+        // 两个官方件抢同一名：今天就是 DuplicateToolError（装配期抛错），保形
+        throw new DuplicateToolError(def.name);
+      }
+      entry.official = { def, owner }; // 官方挂起不落表（不抛冲突、可回放）
+      return () => {};
+    }
+    // 第三方（非官方非补丁包）：撞被盖名 = §7.1 同名语义——立即抛（D-048 回落循环收场）
+    throw new DuplicateToolError(def.name);
+  }
+
+  /** 双挂起核验（宿主 harness.start() 后调用一次；D-106 决定 4 验证矩阵） */
+  verifyPatches(): ToolPatchOutcome[] {
+    const outcomes: ToolPatchOutcome[] = [];
+    for (const [tool, entry] of this.#patches) {
+      if (entry.status !== "pending") {
+        outcomes.push({
+          tool,
+          patcherId: entry.patcherId,
+          status: entry.status,
+          ...(entry.reason !== undefined ? { reason: entry.reason } : {}),
+        });
+        continue;
+      }
+      const base = { tool, patcherId: entry.patcherId };
+      if (entry.official !== undefined && entry.patcher !== undefined) {
+        this.#land(entry.patcher.def); // 官方挂起丢弃，注册表 = 补丁实现
+        entry.status = "applied";
+        outcomes.push({ ...base, status: "applied", officialOwner: entry.official.owner });
+        continue;
+      }
+      if (entry.official !== undefined) {
+        this.#land(entry.official.def); // 补丁包没兑现——回放官方（防「盖空」）
+        entry.status = "failed";
+        entry.reason = "声明未兑现：补丁包未注册该工具——官方实现回放";
+        outcomes.push({ ...base, status: "failed", reason: entry.reason });
+        continue;
+      }
+      if (entry.patcher !== undefined) {
+        // patch ≠ add：官方从未供货（被服务盖拉下/目标本非官方工具）——补丁注册一并丢弃
+        entry.status = "inert";
+        entry.reason = "盖不到：官方无此工具——补丁不生效（patch ≠ add）";
+        outcomes.push({ ...base, status: "inert", reason: entry.reason });
+        continue;
+      }
+      entry.status = "failed";
+      entry.reason = "声明未兑现：官方与补丁包均未注册该工具";
+      outcomes.push({ ...base, status: "failed", reason: entry.reason });
+    }
+    return outcomes;
   }
 
   resolve(name: string): RegisteredTool | undefined {

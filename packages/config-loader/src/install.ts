@@ -136,6 +136,20 @@ export async function installPlugin(input: {
       ? (raw.henira as Record<string, unknown>)
       : undefined;
   const hasEngine = henira?.engine !== undefined;
+  // 盖谁清单（M8 / D-106 决定 5）：patches 声明现读进回执（"tool:web_fetch" 形）——模型与
+  // 确认卡同源；坏项就地跳过（解析宽容口径与 discovery readManifest 同精神，两处独立读）
+  const overrides = Array.isArray(henira?.patches)
+    ? (henira.patches as unknown[])
+        .map((item) => {
+          if (item === null || typeof item !== "object" || Array.isArray(item)) return undefined;
+          const row = item as Record<string, unknown>;
+          if (typeof row.tool === "string" && row.tool !== "") return `tool:${row.tool}`;
+          if (typeof row.service === "string" && row.service !== "")
+            return `service:${row.service}`;
+          return undefined;
+        })
+        .filter((v): v is string => v !== undefined)
+    : [];
   // ── 官方保留字拒装（同 preparePlugins P1 口径：官方工厂已由 preset 装配，影子包拒装）──
   if (input.officialIds.has(name)) {
     return failed(
@@ -202,5 +216,6 @@ export async function installPlugin(input: {
     version,
     application: hasEngine ? "awaiting-confirm" : "applied",
     nextStep: hasEngine ? PLUGIN_NEXT_STEP.awaitingConfirm : PLUGIN_NEXT_STEP.appliedContent,
+    ...(overrides.length > 0 ? { overrides } : {}),
   };
 }

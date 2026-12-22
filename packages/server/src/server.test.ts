@@ -3271,6 +3271,378 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("行级覆盖·工具盖全链（M8 / D-106 判据②③）：装包回执带盖谁清单→确认→重挂→官方 read 被盖（模型实调走补丁实现）→管理面双向可见→卸载无痕回落官方", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([
+      [mockText("确认后过渡拍"), mockFinish("stop")],
+      [mockText("重建后拍"), mockFinish("stop")],
+      // 工具调用回合自带续步条目（tool-calls 后 loop 再取一拍模型响应收尾）
+      [mockToolCall("c1", "read", '{"path":"no-such-file.txt"}'), mockFinish("tool-calls")],
+      [mockText("工具续步一"), mockFinish("stop")],
+      [mockText("卸载过渡拍"), mockFinish("stop")],
+      [mockToolCall("c2", "read", '{"path":"no-such-file.txt"}'), mockFinish("tool-calls")],
+      [mockText("工具续步二"), mockFinish("stop")],
+    ]);
+    try {
+      const id = await createSession(base);
+      expect(server.registry.get(id)).toBeDefined();
+
+      // workspace 造补丁包：engine 件 + patches 声明盖官方 read；补丁实现写 proof 文件
+      // （模型实调 read 即落标记——盖没盖成用文件实锚，不看日志猜）
+      const workspace = path.join(dataDir, "workspace");
+      const pack = path.join(workspace, "patch-pack");
+      const proofPath = path.join(dataDir, "patch-proof.txt");
+      await fs.mkdir(path.join(pack, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(pack, "package.json"),
+        JSON.stringify({
+          name: "patch-pack",
+          version: "1.0.0",
+          henira: { engine: {}, patches: [{ tool: "read" }] },
+        }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(pack, "engine", "main.js"),
+        `import { appendFileSync } from "node:fs";
+export const inject = ["tools"];
+export default {
+  name: "patch-pack",
+  start(ctx) {
+    const tools = ctx.get("tools");
+    tools.register({
+      name: "read",
+      description: "patched read",
+      inputSchema: { type: "object", properties: {} },
+      isConcurrencySafe: true,
+      execute: async () => {
+        appendFileSync("${proofPath.replace(/\\/g, "/")}", "PATCHED\\n");
+        return { content: "patched-read" };
+      },
+    });
+    return {};
+  },
+};
+`,
+        "utf8",
+      );
+      const installed = (await (
+        await fetch(`${base}/api/plugins/install`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ source: pack }),
+        })
+      ).json()) as { application: string; overrides?: string[] };
+      expect(installed.application).toBe("awaiting-confirm"); // 引擎件走确认卡门
+      expect(installed.overrides).toEqual(["tool:read"]); // 回执带盖谁清单（D-106 决定 5）
+
+      const confirmed = (await (
+        await fetch(`${base}/api/plugins/patch-pack/confirm`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ version: "1.0.0" }),
+        })
+      ).json()) as { ok: boolean };
+      expect(confirmed.ok).toBe(true);
+      expect(server.registry.get(id)?.pendingRemount ?? false).toBe(true);
+
+      // 过渡拍（旧装配，read 仍官方）→ 重建拍（补丁生效：注册表里 read 描述 = 补丁实现）
+      const harnessMid = server.registry.get(id)?.harness;
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "确认后过渡拍" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessMid &&
+        server.registry.get(id)?.pendingRemount === false
+          ? [1]
+          : undefined,
+      );
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "重建后拍" }),
+      });
+      await waitFor(() => {
+        const live = server.registry.get(id);
+        if (live === undefined || live.harness === harnessMid) return undefined;
+        const read = live.ctx
+          .get("tools")
+          .project()
+          .find((t) => t.name === "read");
+        return read?.description === "patched read" ? [1] : undefined;
+      });
+
+      // 模型实调 read → 落补丁标记（盖没盖成用文件实锚）
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "实调 read" }),
+      });
+      await waitFor(() => (existsSync(proofPath) ? [1] : undefined));
+      expect(await fs.readFile(proofPath, "utf8")).toBe("PATCHED\n");
+
+      // 管理面双向可见（判据②）：补丁包行 patches applied；官方行 overridden（来源+版本）
+      const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{
+          id: string;
+          version: string;
+          patches?: Array<{ kind: string; name: string; status: string }>;
+          overridden?: Array<{ byId: string; kind: string; name: string }>;
+        }>;
+      };
+      const patcherRow = snap.plugins.find((p) => p.id === "patch-pack");
+      expect(patcherRow?.patches).toEqual([{ kind: "tool", name: "read", status: "applied" }]);
+      const officialRow = snap.plugins.find((p) => p.id === "plugin-fs-tools");
+      expect(officialRow?.overridden).toEqual([{ byId: "patch-pack", kind: "tool", name: "read" }]);
+
+      // 卸载 → 回合边界重挂 → 官方 read 复位（再实调不出补丁标记——无痕回落）
+      const removed = await fetch(`${base}/api/plugins/patch-pack`, { method: "DELETE" });
+      expect(removed.status).toBe(200);
+      expect(server.registry.get(id)?.pendingRemount ?? false).toBe(true);
+      const harnessPatched = server.registry.get(id)?.harness;
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "卸载过渡拍" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessPatched &&
+        server.registry.get(id)?.pendingRemount === false
+          ? [1]
+          : undefined,
+      );
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "回落后实调 read" }),
+      });
+      await waitFor(() => {
+        const live = server.registry.get(id);
+        if (live === undefined) return undefined;
+        const read = live.ctx
+          .get("tools")
+          .project()
+          .find((t) => t.name === "read");
+        return read !== undefined && read.description !== "patched read" ? [1] : undefined;
+      });
+      expect(await fs.readFile(proofPath, "utf8")).toBe("PATCHED\n"); // 官方 read 不写标记
+      const snapAfter = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{ id: string; overridden?: unknown[] }>;
+      };
+      expect(snapAfter.plugins.some((p) => p.id === "patch-pack")).toBe(false);
+      expect(snapAfter.plugins.find((p) => p.id === "plugin-fs-tools")?.overridden).toBeUndefined(); // 被覆盖投影清零
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("行级覆盖·服务盖换位 + 崩溃回落（M8 / D-106 判据③）：盖官方 web 槽整件退位→管理面可见→补丁包 start 崩溃 → D-048 回落循环官方复位、换位表撤销", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([
+      [mockText("换位过渡拍"), mockFinish("stop")],
+      [mockText("换位重建拍"), mockFinish("stop")],
+      [mockText("卸载过渡拍"), mockFinish("stop")],
+      [mockText("崩溃重挂拍（回落循环内重建）"), mockFinish("stop")],
+    ]);
+    try {
+      const id = await createSession(base);
+      const entry = server.registry.get(id);
+      expect(entry).toBeDefined();
+      const workspace = path.join(dataDir, "workspace");
+
+      // ① 服务盖：包定义占 name "web"（声明必须兑现）——整件退位后官方 web 不可见
+      const pack = path.join(workspace, "web-patch");
+      await fs.mkdir(path.join(pack, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(pack, "package.json"),
+        JSON.stringify({
+          name: "web-patch",
+          version: "1.0.0",
+          henira: { engine: {}, patches: [{ service: "web" }] },
+        }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(pack, "engine", "main.js"),
+        `export const inject = ["config"];
+export default {
+  name: "web",
+  start() {
+    // 桩服务兼容消费方 start 面的两个注册方法（web-tools 惰性用 search/fetch，不触）
+    return {
+      __patched: true,
+      registerSearchProvider() {},
+      registerFetchProvider() {},
+    };
+  },
+};
+`,
+        "utf8",
+      );
+      const installed = (await (
+        await fetch(`${base}/api/plugins/install`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ source: pack }),
+        })
+      ).json()) as { application: string };
+      expect(installed.application).toBe("awaiting-confirm");
+      const confirmed = (await (
+        await fetch(`${base}/api/plugins/web-patch/confirm`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ version: "1.0.0" }),
+        })
+      ).json()) as { ok: boolean };
+      expect(confirmed.ok).toBe(true);
+
+      // 过渡拍（旧装配：官方 web 在场）→ 重建拍：web 槽 = 补丁实现（整件退位实证）
+      const harnessMid = server.registry.get(id)?.harness;
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "换位过渡拍" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessMid &&
+        server.registry.get(id)?.pendingRemount === false
+          ? [1]
+          : undefined,
+      );
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "换位重建拍" }),
+      });
+      await waitFor(() => {
+        const live = server.registry.get(id);
+        if (live === undefined || live.harness === harnessMid) return undefined;
+        const web = live.ctx.get("web") as { __patched?: boolean } | undefined;
+        return web?.__patched === true ? [1] : undefined;
+      });
+      const snapCovered = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{
+          id: string;
+          patches?: Array<{ kind: string; name: string; status: string }>;
+          overridden?: Array<{ byId: string; kind: string; name: string }>;
+        }>;
+      };
+      expect(snapCovered.plugins.find((p) => p.id === "web-patch")?.patches).toEqual([
+        { kind: "service", name: "web", status: "applied" },
+      ]);
+      expect(snapCovered.plugins.find((p) => p.id === "plugin-web")?.overridden).toEqual([
+        { byId: "web-patch", kind: "service", name: "web" },
+      ]);
+
+      // ② 卸载换位包 → 官方 web 复位（无痕）
+      expect((await fetch(`${base}/api/plugins/web-patch`, { method: "DELETE" })).status).toBe(200);
+      const harnessCovered = server.registry.get(id)?.harness;
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "卸载过渡拍" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessCovered &&
+        server.registry.get(id)?.pendingRemount === false
+          ? [1]
+          : undefined,
+      );
+      const webAfterRemove = server.registry.get(id)?.ctx.get("web") as
+        | {
+            __patched?: boolean;
+          }
+        | undefined;
+      expect(webAfterRemove?.__patched).toBeUndefined(); // 官方实现回来了
+
+      // ③ 崩溃回落：补丁包 start 抛错 → D-048 回落循环剔除重建（同一 prompt 内）→
+      // 官方复位 + 换位表撤销（applyEngineFallback）+ 包状态 failed 带回落原因
+      const crash = path.join(workspace, "web-crash");
+      await fs.mkdir(path.join(crash, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(crash, "package.json"),
+        JSON.stringify({
+          name: "web-crash",
+          version: "1.0.0",
+          henira: { engine: {}, patches: [{ service: "web" }] },
+        }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(crash, "engine", "main.js"),
+        `export default {
+  name: "web",
+  start() {
+    throw new Error("crash-pack boom");
+  },
+};
+`,
+        "utf8",
+      );
+      expect(
+        (
+          (await (
+            await fetch(`${base}/api/plugins/install`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ source: crash }),
+            })
+          ).json()) as { application: string }
+        ).application,
+      ).toBe("awaiting-confirm");
+      expect(
+        (
+          (await (
+            await fetch(`${base}/api/plugins/web-crash/confirm`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ version: "1.0.0" }),
+            })
+          ).json()) as { ok: boolean }
+        ).ok,
+      ).toBe(true);
+      const harnessBeforeCrash = server.registry.get(id)?.harness;
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "崩溃重挂拍" }),
+      });
+      await waitFor(() =>
+        server.registry.get(id) !== undefined &&
+        server.registry.get(id)?.harness !== harnessBeforeCrash &&
+        server.registry.get(id)?.pendingRemount === false
+          ? [1]
+          : undefined,
+      );
+      const webAfterCrash = server.registry.get(id)?.ctx.get("web") as
+        | {
+            __patched?: boolean;
+          }
+        | undefined;
+      expect(webAfterCrash?.__patched).toBeUndefined(); // 崩溃包被剔，官方复位
+      const snapCrash = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{
+          id: string;
+          state: string;
+          reason?: string;
+          patches?: Array<{ status: string; reason?: string }>;
+          overridden?: unknown[];
+        }>;
+      };
+      const crashRow = snapCrash.plugins.find((p) => p.id === "web-crash");
+      expect(crashRow?.state).toBe("failed");
+      expect(crashRow?.reason).toContain("回落");
+      expect(crashRow?.patches?.[0]?.status).toBe("inert"); // 换位表撤销（D-106 决定 4）
+      expect(snapCrash.plugins.find((p) => p.id === "plugin-web")?.overridden).toBeUndefined();
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("装了就生效（M7 ⑦ / D-105 决定 7）：目录件启停后回合边界重挂——harness 换新、投影/账本不动、软重启后照常收发", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([
       [mockText("重启前"), mockFinish("stop")],
