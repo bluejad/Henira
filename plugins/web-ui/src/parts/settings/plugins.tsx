@@ -704,32 +704,34 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
       <header className="henira-settings-page-head">
         <h2>{ctx.t("settings.plugins.pageTitle")}</h2>
         <p>{ctx.t("settings.plugins.pageHint")}</p>
-        {/* 创建入口（skills.md §5 批 2）：不是安装器——prefill 引导交给 AI，发送由用户点
-            （D-092 口径；文案在 locale 词表）。点了关设置弹窗，视线回到输入框 */}
-        <button
-          type="button"
-          className="henira-plugins-create"
-          title={ctx.t("settings.plugins.createPluginHint")}
-          onClick={() => {
-            ctx.host.prefill({ text: ctx.t("settings.plugins.createPluginDraft") });
-            ctx.closeSettings?.();
-          }}
-        >
-          {ctx.t("settings.plugins.createPlugin")}
-        </button>
-        {/* 添加插件（M7 ⑤ / D-105）：安装口两消费者之一；另一消费者 = 会话内
-            plugin_manager 工具（同一安装实现）。收本地目录 → 拷贝装（非引用） */}
-        <button
-          type="button"
-          className="henira-plugins-create"
-          title={ctx.t("settings.plugins.addPackHint")}
-          onClick={() => {
-            setInstallOpen((open) => !open);
-            setInstallNotice(null);
-          }}
-        >
-          {ctx.t("settings.plugins.addPack")}
-        </button>
+        {/* 页头动作行（2026-12-22 按钮修形）：添加插件 = 主钮（安装口两消费者之一，M7 ⑤ /
+            D-105；另一消费者 = 会话内 plugin_manager 工具，同一安装实现；收本地目录 → 拷贝装
+            非引用），创建插件 = 次钮（skills.md §5 批 2 入口——不是安装器，prefill 引导交给
+            AI，发送由用户点，D-092 口径；点击关设置弹窗回输入框） */}
+        <div className="henira-plugins-head-actions">
+          <button
+            type="button"
+            className="henira-plugins-create"
+            title={ctx.t("settings.plugins.createPluginHint")}
+            onClick={() => {
+              ctx.host.prefill({ text: ctx.t("settings.plugins.createPluginDraft") });
+              ctx.closeSettings?.();
+            }}
+          >
+            {ctx.t("settings.plugins.createPlugin")}
+          </button>
+          <button
+            type="button"
+            className="henira-plugins-create henira-primary"
+            title={ctx.t("settings.plugins.addPackHint")}
+            onClick={() => {
+              setInstallOpen((open) => !open);
+              setInstallNotice(null);
+            }}
+          >
+            {ctx.t("settings.plugins.addPack")}
+          </button>
+        </div>
         {rows !== null ? (
           <div className="henira-plugin-summary">
             <span>

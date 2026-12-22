@@ -5,6 +5,32 @@
   flex-direction: column;
   gap: var(--henira-space-3);
 }
+/* 页头动作行 + 两钮（2026-12-22 用户实拍「样式与主题不符」）：原 .henira-plugins-create
+   零规则裸奔吃全局按钮基线、两枚同权重小方块零间距贴靠。收进 flex 动作行；添加插件 =
+   主钮（henira-primary 着色），创建插件 = 次钮（surface 底细边，hover 升 strong）——
+   颜色让位给 :not(.henira-primary) 防同特异性互压（按钮基线铁律：规则必须 .henira-app 起头） */
+.henira-plugins-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+  margin-top: 2px;
+}
+.henira-app button.henira-plugins-create {
+  padding: 4px 12px;
+  border-radius: var(--henira-radius);
+  font: inherit;
+  font-size: var(--henira-fs-sm);
+  cursor: pointer;
+}
+.henira-app button.henira-plugins-create:not(.henira-primary) {
+  background: var(--henira-surface);
+  border: 1px solid var(--henira-border);
+  color: var(--henira-text);
+}
+.henira-app button.henira-plugins-create:not(.henira-primary):hover:not(:disabled) {
+  border-color: var(--henira-border-strong);
+  background: var(--henira-surface-hover);
+}
 .henira-plugin-summary {
   display: flex;
   gap: var(--henira-space-3);
