@@ -364,9 +364,15 @@
   align-items: center;
   gap: var(--henira-space-2);
   flex-shrink: 0;
-  /* 行内控件层：盖过下钻 hit-area（::after 拉满行），开关/版本/确认优先响应 */
+  /* 行内控件层：盖过下钻 hit-area（::after 拉满行）——容器先提一层 */
   position: relative;
   z-index: 1;
+}
+.henira-plugin-actions > * {
+  /* 控件各自再提层——::after 属于同容器里的 drill 钮，不提层会反盖住开关/版本钮
+     （CI e2e 停用用例实锤；jsdom 测不出点击命中面，真浏览器 e2e 才抓得住） */
+  position: relative;
+  z-index: 2;
 }
 .henira-app button.henira-plugin-remove {
   padding: 2px 6px;

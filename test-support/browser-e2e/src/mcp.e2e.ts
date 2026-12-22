@@ -131,15 +131,19 @@ test("MCP 全链：未确认泵 failed → 管理面确认连接 → 新会话�
     await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
     const row = page.locator('[data-plugin-id="echo-mcp"]');
     await expect(row).toBeVisible({ timeout: 8000 });
-    await expect(row).toContainText(zh["settings.plugins.mcpAwaiting"]);
+    // MCP 明示与确认连接住详情页（2026-12-22 两级下转）：下钻后断言
+    await row.locator(".henira-plugin-drill").click();
+    const detail = page.locator('[data-plugin-detail="echo-mcp"]');
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText(zh["settings.plugins.mcpAwaiting"]);
     await shot(page, "02-plugins-page-awaiting.png");
-    const confirmButton = row
+    const confirmButton = detail
       .locator("button")
       .filter({ hasText: zh["settings.plugins.mcpConfirm"] });
     await expect(confirmButton).toBeVisible();
     await confirmButton.click();
     // 徽章跟手（页面 2s 轮询刷新清单）→ 已确认；确认按钮退场
-    await expect(row).toContainText(zh["settings.plugins.mcpConfirmed"], { timeout: 10000 });
+    await expect(detail).toContainText(zh["settings.plugins.mcpConfirmed"], { timeout: 10000 });
     await expect(confirmButton).toHaveCount(0);
     // 关设置弹窗（对话框头部首个按钮 = 关闭钮；aria-label 三处同名「设置」须用 dialog 作用域）
     const dialog = page.getByRole("dialog", { name: zh["settings.title"] });

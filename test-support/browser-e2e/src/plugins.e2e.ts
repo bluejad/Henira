@@ -212,11 +212,7 @@ test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", as
     await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
-    // 数据区占用可见
-    await expect(row.getByText(/2 个文件/)).toBeVisible({ timeout: 8000 });
-    await shot(page, "08-admin-version-data.png");
-
-    // 版本下拉 → 切 1.0.0（钉 settings；新装配生效）
+    // 版本下拉留在列表级（2026-12-22 两级下转：数据区住详情页）
     await row.locator(".henira-plugin-version .henira-select-trigger").click();
     await page.locator('[role="option"]').filter({ hasText: "v1.0.0" }).click();
     await expect(row.getByText("v1.0.0")).toBeVisible({ timeout: 8000 });
@@ -225,9 +221,14 @@ test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", as
       timeout: 12000,
     });
     await shot(page, "09-admin-version-switched.png");
+    // 下钻详情 → 数据区占用可见
+    await row.locator(".henira-plugin-drill").click();
+    const detail = page.locator('[data-plugin-detail="hello-pack"]');
+    await expect(detail.getByText(/2 个文件/)).toBeVisible({ timeout: 8000 });
+    await shot(page, "08-admin-version-data.png");
 
     // 删除数据 → 界面内确认弹窗（非浏览器原生 dialog）→ API 查 exists=false
-    await row.getByRole("button", { name: zh["settings.plugins.dataDelete"] }).click();
+    await detail.getByRole("button", { name: zh["settings.plugins.dataDelete"] }).click();
     const dataConfirm = page.getByRole("dialog", {
       name: zh["settings.plugins.dataDeleteTitle"],
     });
@@ -277,7 +278,11 @@ test("管理面：卸载默认保留数据区（D-029）", async ({ page }) => {
     await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
-    await row.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+    // 卸载住详情页（2026-12-22 两级下转）：先下钻
+    await row.locator(".henira-plugin-drill").click();
+    const detail = page.locator('[data-plugin-detail="hello-pack"]');
+    await expect(detail).toBeVisible();
+    await detail.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
     const removeConfirm = page.getByRole("dialog", {
       name: zh["settings.plugins.removeTitle"],
     });
@@ -318,7 +323,11 @@ test("管理面：卸载勾选「同时删除数据区」→ 数据区随包清�
     await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
-    await row.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+    // 卸载住详情页（2026-12-22 两级下转）：先下钻
+    await row.locator(".henira-plugin-drill").click();
+    const detail = page.locator('[data-plugin-detail="hello-pack"]');
+    await expect(detail).toBeVisible();
+    await detail.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
     const removeConfirm = page.getByRole("dialog", {
       name: zh["settings.plugins.removeTitle"],
     });

@@ -239,7 +239,9 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
     await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
     const row = page.locator('[data-plugin-id="hook-e2e"]');
     await expect(row).toBeVisible({ timeout: 8000 });
-    const hooksBox = row.locator('[data-plugin-hooks="hook-e2e"]');
+    // hooks 明示区住详情页（2026-12-22 两级下转）：下钻后断言
+    await row.locator(".henira-plugin-drill").click();
+    const hooksBox = page.locator('[data-plugin-detail="hook-e2e"]');
     await expect(hooksBox).toBeVisible();
     await expect(hooksBox.locator("[data-event]")).toHaveCount(7);
     await expect(hooksBox.locator('[data-event="UserPromptSubmit"]')).toContainText("hook.cjs");
