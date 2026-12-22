@@ -156,6 +156,7 @@
 - **理由**：目标用户的插件只有两个来源——产品自带与 AI 现场创建；市场、同步、兼容层的全部复杂度服务的是不存在的第三方生态。"开放目录 + 读者认领"使新增机制零改格式；单文件打包把审查面收敛到一个文件（esbuild 打包工具链的通行做法）。
 - **备注**：插件机制全文见 [20-architecture/plugins.md](./20-architecture/plugins.md)；同名覆盖统一口径与 AI 更新语义在该文档待定项中收口。
 - **修订**：第 3 点"不做生态兼容"被 **D-019** 收窄；第 4 点"纯内容包"被 **D-021** 补充（`ui/` 可带界面模块）；"唯一用户侧来源"被 **D-020** 收窄为"**插件**的唯一用户侧来源"；官方插件总数 15 → 16 见 **D-043**（增官方界面包 `plugin-web-ui`）；第 2 点"依赖单文件打包、不做 node_modules 随目录"与第 4 点"`ui/` 是唯一代码口子"被 **D-048** 修订——新增 `engine/` 引擎代码槽位（标准 Node 包目录，可带 package.json + node_modules，AI 自己 `pnpm install` 走审批链）。
+- **后续修订**：**D-105** 包清单从自造 plugin.json 改为标准 **package.json**（name/version/description 兼任 id/版本/描述，Henira 字段住 `"henira"` 键，**无双认**——plugin.json 形状作废）；「安装 = 版本目录在盘上」正式化为「安装口」（服务端口两消费者，见 D-105 第 2 条）。
 
 ## D-018 排期甲：官方插件 15 个全进 M4；里程碑调整
 
@@ -180,6 +181,7 @@
   3. MCP 基础已在 M4（plugin-mcp）；ACP 等其余协议接入放发布后 backlog。
 - **理由**："市面上现成的东西拿来就能用"靠**格式即标准**达成，不靠搬运管线；搬运 / 上架机器的全部复杂度服务的是我们不提供的第三方分发与导入。
 - **修订**：D-017 第 3 点"不做生态兼容"收窄为"不做导入 / 同步管线与市场机器"；其余（版本目录格式、单文件打包、AI 创建）不变。
+- **后续修订**：**D-105** 「不做市场」改「**暂缓**」——市场批立项时以分发形态定方案（npm 仓库分发则插件家届时 npm 化；索引+目录包下载则维持纯目录书架）；导入 / 同步管线与 zip 暂存禁令不变。
 
 ## D-020 技能来源补口：只读扫描 `.agents/skills`（修订 D-017 第 4 点边界）
 
@@ -302,6 +304,7 @@
 - **理由**：管理面是「AI 能造」的必要配套——造出来看不见、坏了不知道为什么、删不干净，用户不敢用。安装口径必须与 D-017 / D-019 自洽，不能借「管理面」把导入管线放回来。
 - **备注**：plugins.md §6；data-directory.md §2 / §5 / §7；packages.md `web` / `server`；40-roadmap.md M4。用户确认（2026-11-12）：管理面不设"安装"按钮，安装 = AI 创建版本目录。
 - **后续修订**：**D-048** 管理面补两件事：带 `engine/` 的包首次生效前弹确认卡（写明替换谁、代码路径、依赖数；版本升级重弹，同版本只一次）；插件行显示"已被用户插件替换（来源 + 版本）"。
+- **后续修订**：**D-105** 管理面增「**添加插件**」本地目录入口，与会话内受控安装工具共用同一服务端口——原「不设安装按钮」翻案（架子一份两用）；市场 / zip 导入仍不做（D-019 边界不变）；管理服务收拢进官方件 `plugin-manager`（存量 plugins REST 改薄壳转发）。
 
 ## D-030 插件安全基线：凭据不进插件文件、静态资源 sandbox、MCP / hook 明示
 
@@ -571,6 +574,7 @@
 - **修订**：D-016 第 4 条"不做目录自动顶替"收窄为"不做**静默**顶替"（同 id 且带 `engine/` 经确认卡可替换，本条）；D-017 第 2 点"不做 node_modules 随目录"与第 4 点"纯内容包 / `ui/` 唯一代码口子"由本条修订（`engine/` 为第二个代码口子、可带依赖）；D-032 同名插件条款补"带 `engine/` 经确认替换官方"；D-029 管理面补确认卡与"已被替换"显示。
 - **备注**：[plugins.md](./20-architecture/plugins.md) §1 / §2 / §3 / §4 / §5 / §6 / §7.1；[data-directory.md](./20-architecture/data-directory.md) §2 / §5；50-open 归档。
 - **后续修订**：**D-049** 能力服务化——"与官方同一套 API"落实为 defineTool + ServiceDefinition + **注入能力服务**（官方与第三方同权）；替换语义增**两级粒度**（换工具件 / 换服务件，同一套确认卡与回落官方）；官方件计数 16→21 见 D-049。**2026-11-19 批 C 前修订**：第 5 条兼容门字段名 `engine` → **`engines`**（原名与 §3 的 `engine` 段对象撞 JSON key）；第 3 条确认卡范围从"同 id 替换官方"扩为**任何带 `engine/` 的包首次生效及版本升级都弹卡**（新 id 的引擎件 = 任意 Node 代码执行，无卡即无门；同 id 替换场景卡上额外写明替换对象）；确认记录落 `settings.json plugins.<id>.confirmedVersion`，**未确认不装载**（fail-closed）。
+- **后续修订**：**D-105** 清单形状随包格式修订（plugin.json → package.json，`engine` / `engines` 段与槽位声明移 `"henira"` 键）；第 3 条「同 id 显式替换」以官方 id 保留字拒装过渡（d72ddb5，P1 修复），真替换语义由 **M8 行级覆盖**承接（按名字盖行，不整包顶替）。
 
 ## D-049 能力服务化：能力一律服务、按族拆包
 
@@ -1467,7 +1471,7 @@
 - **非目标**：插件贡献 action、独立命令目录、别名/命名空间、allowed-tools、命令审计事件、watch、子智能体菜单区（commands.md §8 全条登记）。
 - **备注**：落点 = commands.md 全文、interfaces.md protocol 段 CommandService 小节（随批改写）、skills.md §7 菜单句修订、plugins.md §4 commands 行修订、50-open :15 销账；判据 = commands.md §9（1–11）。
 
-## D-10X 钩子读者件定稿：事件集七名单主 dsh + session/created 新缝 + 多监听者语义 + prompt 进站步判定 + Stop Veto 续跑 + config-loader 装载通路（plugin-hooks，M6）
+## D-104 钩子读者件定稿：事件集七名单主 dsh + session/created 新缝 + 多监听者语义 + prompt 进站步判定 + Stop Veto 续跑 + config-loader 装载通路（plugin-hooks，M6）
 
 - **状态**：已定 · 2026-12-17 · 所有者拍板「结构单主 dsh」（「其他好多都是主要参考DSH的，这个要不要也主要参考DSH的……行不行」→「写吧」→「盲审有问题就修复文档。修复之后就开始编码，编码之后自己进行审查」全流程授权），hooks.md v1.2 经 A/B 双路独立盲审（A 路 P1×3/P2×8/P3×9 + B 路 P1×6/P2×7/P3×7，含三处现状断言打假）收口后落码。
 - **背景**：四家钩子源码取证（dsh hook-protocol 七件套 + 两桥 / CC 引擎与配置 / zcode 全系统 / opencode 模型对照）；plugins.md 钩子执行语义定稿（2026-11-12）多处与参照代码不符（超时 60s vs 参照 600s、4000 字封顶无参照对应、matcher 少字面量分支、SessionStart 生态名列了但缝面无「会话开启」缝、改写参数 dsh 系 parse-and-ignore）。
@@ -1485,9 +1489,23 @@
 
 ## D-103 钩子进站步改判 `step === 1`：首回合 UserPromptSubmit 漏触发（2026-12-17 活体补丁）
 
-- **状态**：已改 · 2026-12-17 · 真 key 活体首回合复查发现后即修；D-10X 第 4 条「末条派生历史为进站 user 行」的判据作废，以本节为准。
+- **状态**：已改 · 2026-12-17 · 真 key 活体首回合复查发现后即修；D-104 第 4 条「末条派生历史为进站 user 行」的判据作废，以本节为准。
 - **发现**：全新会话首回合事件序 = `user/message`（prompt）→ `turn/start` → todo（Planning discipline）/ goal（Goal discipline）追加 `system/message` → `step/start` → `loop/pre-step`；派生历史末条是 system，`last.role === "user"` 早退 → 首回合 UserPromptSubmit 不执行（活体会话 20 对 hook/* 账里首个 UPS 在第二回合）。mock 全装配可复现：修前首回合 LlmRequest.messages 无 UPS 追加的 system 块，修后出现在末位。反向：step>1 的 todo 提醒 / 插话（steer）/ veto 行也可能是末条 user，旧判据会误触发。
 - **决定**：进站步 = `PreStepValue.step === 1`（turn.ts 逐回合自增：`let step = 0; step += 1`）；prompt = 从 `messages` 尾部回溯第一条（最后一条）`role === "user"` 行的 content（允许其后有 system 块）；`step !== 1` 或无 user 行 → 跳过；reject / additionalContext / 其余缝语义不变。`PreStepValue.step` 是既有协议字段，不改接口。
 - **理由**：step 是 loop 回合骨架既有步号，语义正好 = 「本回合第几步」；不用解析派生历史 role 序列，system 块与后续步 user 行噪声天然排除。首回合 + 第二回合以真实 mock 请求 messages 复核；真 key 会话的 request/header `systemPromptHash`（ca7a… = 基础 system 块 + additionalContext 的 sha256）证明修复前的 UPS context 确实进过模型请求。
 - **非目标**：不引入 claimed 增量语义 / claim 队列；UserPromptSubmit 不接 steer（保持「每回合至多一次」进站语义）；不改协议 / session / 其他读者件。
 - **备注**：落点 = hooks.md §4.3 / §9③ / §13.9、interfaces.md hooks 小节 UserPromptSubmit 行、plugins/hooks/src/index.ts 判据、hooks.test.ts「step 1 末条 system 仍触发 / step 2 末条 user 不触发」。
+
+## D-105 AI 创建插件工作流定案：包清单 npm 工程化 + 安装口两消费者 + 装配回执 + plugin-manager 管理件
+
+- **状态**：已定 · 2026-12-22 · 讨论定案，M7 批落码（判据见 40-roadmap.md M7；dsh boot/plugin-manager 全实现层对照取证，2026-12-22）
+- **背景**：M6 判据②验收收官后，「AI 创建插件」从验收形态转产品功能。dsh 插件体系全实现层取证：安装 = inspect 预读 → engines 兼容门 → pnpm 事务（快照/恢复/expected 防调包）→ bundle 校验 → 激活；模型侧 `plugin_manager` 工具逐次审批升权，变更回执 `application` + `nextStep`（静态码表，dsh tools.ts:13-50）；创建知识 = dsh-doc 随包技能（AI 只写 workspace、永不手摸 profile）；行级开关 patch.ts:25-78 含 implied 无痕回落。项目所有者裁定：**包形状学 dsh（npm 工程），书架机器（pnpm/registry）不跟**；市场暂缓后期做；真替换另案按行级覆盖转正（M8）。
+- **决定**：
+  1. **包清单 npm 工程化**：插件包根清单从自造 plugin.json 改为标准 **package.json**——name/version/description 兼任 id/版本/描述（name 必须等于目录 id），Henira 专属字段（槽位声明、engine/engines 段）住 `"henira"` 键（dsh 同款：其字段住 `"dsh"` 键）；skills / commands / hooks / mcp / agents / ui / engine 七槽目录语义不变；**无双认**——plugin.json 形状作废不识别（在册 plugin.json 包仅验收测试件，全可弃）。
+  2. **安装口两消费者**：新建官方服务件 `@henira/plugin-manager`（对齐 dsh 组织）承载插件管理——服务端口单一安装入口（v1 只收本地目录，来源接口留扩展缝），两个消费者：设置页「添加插件」按钮 + 会话内受控安装工具（AI 只写自己 workspace、工具搬运安装、逐次审批，禁手摸 HOME）；存量 plugins REST 改薄壳转发；装配（preparePlugins）留 config-loader 不动；管理件自保护（不可被自己停用/卸载/替换，先例=内圈五件）。
+  3. **装配回执**：安装/装配结果经工具回执给模型——`application`（applied / failed / awaiting-confirm…）+ `nextStep` 码表（对齐 dsh 静态映射形状）；模型装坏包读到失败原因、装好包新会话真用生效。
+  4. **创建知识双技能**（ZCode 分工）：**plugin-creator**（教造整包 npm 形状，现 skill-creator 内容迁入改写）+ **skill-creator**（瘦身，只教造单技能 SKILL.md——裸放 `.agents/skills` 外部根（D-020）或包内槽）。
+  5. **书架保持纯目录**：`~/.henira/plugins/` 不 npm 化——不长 package.json/依赖表，装/卸不跑包管理器，包间无依赖解析；pnpm/registry 机器不跟（线上拉包被项目所有者明确排除）；安装口来源缝为将来预留，市场批立项时以分发形态重判（npm 仓库则届时 npm 化；索引+目录包下载则维持现状）。
+  6. **市场暂缓**：D-019「不做市场」改「暂缓」，导入/同步管线禁令不变；版本豁免（无兼容声明机制前提）与会话内 @插件 引用注入均不进 M7；行级覆盖另案转正为 M8，ADR 随其设计稿立。
+- **理由**：验收证明了链条，但产品故事断在反馈（模型盲装）与入口（逐文件写 HOME 十几条审批）；dsh 用现役产品验证「装 = 一次审批的工具调用 + 回执权威」的用户模型；npm 工程形状让 AI 以零学习成本的标准工程直觉造包、官方件与用户件格式层统一（P8 同权延伸）；书架不跟包管理器 = 不为不在场的服务（远程分发/更新/去重）付运行时代价（用户机器 pnpm 硬依赖）。
+- **备注**：落点 = 40-roadmap.md M7/M8 两节、plugins.md §1–§7（M7 落码同步改写 + §7 行级覆盖骨架留 M8）、data-directory.md §2/§7、50-open 回写；D-017/D-019/D-029/D-048 各加后续修订行；钩子 ADR 原占位编号落地为 D-104（本文件 + hooks.md 引用同步）。

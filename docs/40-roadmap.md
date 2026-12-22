@@ -111,6 +111,29 @@
 - [x] AI 创建插件：按《插件规范》创建一个内容包（槽位 / 界面 / 引擎模块），新会话生效；带 `engine/` 的包走确认卡流程、同 id 替换后失败可回落官方（D-048）；坏清单插件被跳过且告警可见（**✅ 2026-12-22 收口**：commit-helper 真包正路生效实证——skill 工具真激活出稿 + /commit 注册与 `$ARGUMENTS` 展开 + 斜杠菜单双可见；确认卡拒/放两路活体（awaiting-confirm fail-closed → UI 确认并启用 → loaded）；坏清单 name≠id 跳过 + 告警逐字对齐规则、**告警已上管理面**（pluginSnapshot warnings + 设置插件页告警区，b20e1a5）；同 id 三档活体探针揭 P1 缺口——外圈命名槽影子包 500 砖化新会话、无名官方件无声共存（d72ddb5 修：preparePlugins 撞官方 id 整件拒装 failed 化，goal 影子包复测建会话 200 + failed 原因可见；「真替换」语义另案，官方 id 为保留字）。产物留存 `D:\henira-criteria2-1221\`（验收会话 s-mxx4kfg3-ef1aad + 截图 5 张 + 验证脚本））
 - [x] 26 个官方插件全部发布（台账对齐后口径，原 25 漏计 subagent-tools），全部仅经公共注册路径装载（P8 终验）——**✅ 2026-12-21 收口**：v0.2.0 全仓 33 包上架（release run 50744148505；7 新件经 staged 占位转正/手动首发 + 26 件 OIDC workflow 发布；发布链坑册 = pnpm11 回归降 pnpm10 发包 + .npmrc 空 authToken 令 OIDC 跳步 + trust 绑定 2 天未首发即过期须重绑）。P8 装配路径审计过（2026-12-21）：官方件经 #builtinDefinition enabled 闸 + D-049 装配层预检同规（session-registry.ts:513），与目录件同形状汇入 #startHarness→createHarness 同一 mount；反向证据 = 目录件失败回落官方（D-048）+ 撞内圈槽名拒装（§7.1）——官方件为被替换基线，无特权旁路
 
+## M7 AI 创建插件工作流（plugin-manager）
+
+**内容**：新建官方服务件 `@henira/plugin-manager`（安装口 + 会话内管理工具 + 装配回执 + 自保护，D-105；dsh boot/plugin-manager 全实现层对照，2026-12-22）· 包格式 npm 工程化（清单 plugin.json → package.json，Henira 字段住 `"henira"` 键，**无双认**）· 创建知识正名（plugin-creator 整包 + skill-creator 瘦身单技能，ZCode 分工）· 插件的家保持纯目录（pnpm/registry 机器不跟，安装口留「来源可换」缝，市场批以分发形态重判）
+
+**完成判据**：
+
+- [ ] **包格式**：package.json 为唯一清单（name/version/description 兼任 id/版本/描述且 name 必须等于目录 id；`"henira"` 键收槽位声明与 engine/engines 段），plugin.json 形状不再识别；skills / commands / hooks / mcp / agents / ui / engine 七槽语义与校验全链不变有测试；plugin-creator（整包 npm 形状）与 skill-creator（瘦身：单技能，裸放 `.agents/skills` 或包内槽）各自照做真包实测生效
+- [ ] **安装口**：plugin-manager 服务件单一安装端口（v1 只收本地目录，来源接口留扩展缝），两消费者活体——设置页「添加插件」按钮收目录装载；会话内受控安装工具（模型只写 workspace，工具搬运安装、逐次审批，禁手摸 HOME）；管理件自保护（不可被自己停用/卸载/替换）有测试；存量 plugins REST 改薄壳转发
+- [ ] **装配回执**：安装/装配结果经工具回执给模型——`application`（applied / failed / awaiting-confirm…）+ `nextStep` 码表（对齐 dsh tools.ts 静态映射形状：拒装码/失败类/重启原因各一句）；模型装坏包读到失败原因可自述、装好包新会话真用生效
+- [ ] **全链活体**：真 key 真浏览器——会话内「帮我做个 XX 插件」→ 照 plugin-creator 造 npm 形状包 → 工具安装 → 回执可见 → 新会话技能/命令真生效 → 停用/卸载可逆；全程真包真目录（mock 禁入验收叙事）
+
+## M8 行级覆盖（真替换另案转正）
+
+**前置**：M7 落地（补丁声明住 package.json 形状、回落走 plugin-manager）；开工前四件设计稿（补丁声明形状 / 可覆盖贡献点清单 / 确认卡文案 / 回落语义）讨论定稿并立 ADR
+
+**内容**：包内声明式补丁按名字盖官方贡献点（工具 / 服务 / 事件；技能 / 命令 / 子代理照走 §7.1 同名链不加新机器）+ 确认卡扩展（卡上写明盖谁）+ 卸载无痕回落（implied 清理，参照 dsh patch.ts:25-78——写前重算不写 override 的值，一致则删不留垃圾）
+
+**完成判据**：
+
+- [ ] 设计稿四件定稿 + ADR 立册，plugins.md §7 扩写
+- [ ] 行级覆盖活体：用户包声明盖官方某工具/服务 → 确认卡放行 → 官方行被盖、管理面显示「被覆盖（来源+版本）」→ 卸载用户包官方原样回来（无痕）
+- [ ] 回归锁：同 id 整包仍拒装（官方 id 保留字，d72ddb5 语义延续）；被盖服务槽的包卸载/崩溃回落官方实现有测试；真 key 真浏览器验收
+
 ---
 
 _发布后的演进（ backlog，不排期）：黑窗口聊天（cli 包：单发 prompt / Repl）、桌面 Electron 宿主（A1 薄壳，D-035）、`examples/cloud` 云端部署样例（D-036）、TUI 与移动端（形态待定，[hosts.md](./20-architecture/hosts.md) §6）、评测闭环（回放即评测输入）、沙箱插件、ACP 等协议接入、进程边界 SDK（JSON-RPC 子进程形态）。_

@@ -202,7 +202,7 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 5. **50-open.md:24（serial 复评，2026-12-17 复核更正）**：钩子读者消费的是 **waterfall / bail** 缝（内部自串行），不占 serial；**但 serial 并非零消费者**——`plugins/compaction/src/index.ts:304,350` 用 `events.serial("compaction/applied", …)` 发射，`plugins/skills/src/index.ts:76,127` 与 `plugins/subagent/src/index.ts:518` 用 `onSerial("compaction/applied", …)` 消费（await 保证补写先于下一请求）。hooks 批的「仍零消费者」复评漏查了这三处，已撤销：**serial 保留，四模式不变**。
 6. **50-open 挂账更正**：:146「hooks 详情 ✓ 2026-12-02 落码」**与码不符**（web-ui 无 hooks 渲染）——随批更正为「随 hooks 批落码」。
 7. **50-open 新挂账**：①钩子信任审核流 / 内容级 digest 绑定（[zcode] 行为层）；②执行明细详情区（消费 hook/result）；③additionalContext 注入预算（单条超长保护，CC 10K 截断 / [zcode] 24K 预算警示）；④PermissionRequest 钩子（审批自动化真需求出现时）；⑤Stop 续跑上限 + `stop_hook_active` 翻转；⑥`onError:"deny"` fail-closed 开关（[zcode] 行为层，仅 PreToolUse）；⑦模型可见拒绝文案不回显命令（[zcode] 凭据警示——`reason` verbatim 与安全取舍）；⑧`updatedInput` 改写 + 权限重判整套（[zcode] 独有能力）；⑨env 清洗清单演进（v1 = mcp stdio 同款正则；更细粒度剥除 / allowlist 化挂账）。
-8. **INDEX.md**：状态行随批准更新（工作稿 → 定稿）；**ADR 追加**：D-10X（钩子读者件：事件集七名单主 dsh + session/created 新缝 + 多监听者语义 + prompt 提取规则 + 续跑机制（Veto.resume）+ 装载通路（config-loader）拍板记录）。
+8. **INDEX.md**：状态行随批准更新（工作稿 → 定稿）；**ADR 追加**：D-104（钩子读者件：事件集七名单主 dsh + session/created 新缝 + 多监听者语义 + prompt 提取规则 + 续跑机制（Veto.resume）+ 装载通路（config-loader）拍板记录）。
 
 ## §11 判据（验收清单——覆盖点，不写死例数）
 
@@ -220,7 +220,7 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 
 ## §12 批次
 
-- **批 1（本批）**：~~interfaces.md 定稿~~（✅ 已先行改定）→ protocol（`hook/invoked`/`hook/result` 词表 + 校验器 + **session.md 词表两行**；`PreStepValue.reject`；`TurnStoppingValue` 类型化；`GateVerdict`/`PostExecuteValue`/`ToolContext` 增补 `turn`/`signal`）→ shell 契约三通道落码（`stdin` / `envMode` / `argv`）→ config-loader（hooks 槽扫描解析 + 校验矩阵 + 聚合归一 + PluginState hooks 摘要——mcp `readMcpSlots` 同款）→ tools 管线（既有发射点上补载荷字段 pipeline.ts:87/:187）→ loop（turn-stopping 载荷类型化 + reject 收口）→ **`session/created` 缝落码**（session-registry `#mount` 三路径发射）→ plugin-subagent（append 处同点总线发射）→ plugin-hooks 读者件（codec / runner / matcher / merge 内核 + 七缝接线 + detached，`PrepareResult.hooks` 馈送）→ web-ui 详情明示区 + locale → plugins.md / roadmap / 50-open / INDEX.md 回写 → D-10X 立。TDD，门禁全绿，mock 包真浏览器活体 + 真 key 活体。
+- **批 1（本批）**：~~interfaces.md 定稿~~（✅ 已先行改定）→ protocol（`hook/invoked`/`hook/result` 词表 + 校验器 + **session.md 词表两行**；`PreStepValue.reject`；`TurnStoppingValue` 类型化；`GateVerdict`/`PostExecuteValue`/`ToolContext` 增补 `turn`/`signal`）→ shell 契约三通道落码（`stdin` / `envMode` / `argv`）→ config-loader（hooks 槽扫描解析 + 校验矩阵 + 聚合归一 + PluginState hooks 摘要——mcp `readMcpSlots` 同款）→ tools 管线（既有发射点上补载荷字段 pipeline.ts:87/:187）→ loop（turn-stopping 载荷类型化 + reject 收口）→ **`session/created` 缝落码**（session-registry `#mount` 三路径发射）→ plugin-subagent（append 处同点总线发射）→ plugin-hooks 读者件（codec / runner / matcher / merge 内核 + 七缝接线 + detached，`PrepareResult.hooks` 馈送）→ web-ui 详情明示区 + locale → plugins.md / roadmap / 50-open / INDEX.md 回写 → D-104 立。TDD，门禁全绿，mock 包真浏览器活体 + 真 key 活体。
 
 ## §13 Open questions（码前取证清单——落码前逐项销）
 
