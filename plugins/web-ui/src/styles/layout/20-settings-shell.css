@@ -1,8 +1,12 @@
 /* R187 拆分：原 11-layout.css 184-227（设置弹窗外壳） */
 /* 设置弹窗（左菜单右内容；大面板形态，鬼鬼祟祟小窗退场） */
 .henira-settings-dialog {
-  width: min(1060px, calc(100vw - 64px));
-  height: min(780px, calc(100vh - 72px));
+  /* 2026-12-23 用户令「弹窗改大一点」：1060×780 → 1200×900（1920×1080 屏上；
+     min() 兜底小窗不变）。max-height 须同值覆盖基类 .henira-dialog 的
+     min(600px,…)——否则高度被掐回 600（外径 650），height 形同虚设 */
+  width: min(1200px, calc(100vw - 64px));
+  height: min(900px, calc(100vh - 72px));
+  max-height: min(900px, calc(100vh - 72px));
 }
 .henira-settings-body {
   display: flex;
