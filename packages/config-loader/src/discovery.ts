@@ -561,6 +561,10 @@ export interface PluginState {
    *  读者件才是装载权威，见 readContentInventory） */
   skills?: ContentInventoryEntry[];
   commands?: ContentInventoryEntry[];
+  /** 界面资产清单（2026-12-23 详情页分段数据源；读者 = ui-assets 扫描 + 资产端点——
+   *  列出的 = 会生效的；主题描述 = CSS 首注释约定，无注释 = 行单行） */
+  themes?: ThemeInventoryEntry[];
+  locales?: string[];
   /** 当前 hooks 槽指纹（confirm-hooks 端点写回 settings 用；无 hooks 槽 = 缺省；
    *  2026-12-22 审查批，与 mcpFingerprint 同形） */
   hooksFingerprint?: string;
@@ -987,6 +991,13 @@ export interface ContentInventoryEntry {
   description: string;
 }
 
+/** 主题槽清单行（2026-12-23 详情页分段）：name = 文件名去 .css（data-theme 值 = 装载键）；
+ *  description = CSS 首块注释首句（约定：主题文件头一句话自述——无注释 = 缺省，行单行） */
+export interface ThemeInventoryEntry {
+  name: string;
+  description?: string;
+}
+
 const INVENTORY_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const INVENTORY_MAX_DESCRIPTION = 1024;
 const INVENTORY_MAX_COMMAND_BYTES = 64 * 1024;
@@ -1097,6 +1108,66 @@ async function readContentInventory(manifest: { versionDir: string }): Promise<{
   return { skills, commands };
 }
 
+/** CSS 首块注释首句 → 主题自述（约定格式，2026-12-23）：只读文件头 4KB；无首注释 /
+ *  空句子 = 缺省。截 200 字符（展示串，非模型面——远小于技能描述 1024 上限） */
+function themeDescription(head: string): string | undefined {
+  const match = /\/\*([\s\S]*?)\*\//.exec(head);
+  if (match === null) return undefined;
+  const firstSentence = match[1].split("。")[0]?.trim() ?? "";
+  if (firstSentence === "") return undefined;
+  return firstSentence.length > 200 ? `${firstSentence.slice(0, 200)}…` : firstSentence;
+}
+
+/** 界面资产清单（2026-12-23 详情页分段）：themes/*.css + locales/*.json 文件名投影——
+ *  读者 = scanUiAssets / 资产端点（ui-assets.ts），此处只读文件名与主题首注释，镜像其
+ *  「列出的 = 会生效的」口径（SAFE_SEG 同款守门，坏名跳过零告警） */
+async function readUiAssetInventory(manifest: { versionDir: string }): Promise<{
+  themes: ThemeInventoryEntry[];
+  locales: string[];
+}> {
+  const themes: ThemeInventoryEntry[] = [];
+  const locales: string[] = [];
+  const themesDir = path.join(manifest.versionDir, "themes");
+  let themeFiles: string[] = [];
+  try {
+    themeFiles = (await fs.readdir(themesDir)).filter((f) => f.endsWith(".css")).sort();
+  } catch {
+    themeFiles = []; // 无该槽 = 没有该槽位，不告警（§3）
+  }
+  for (const file of themeFiles) {
+    const name = file.slice(0, -".css".length);
+    if (!SAFE_SEG.test(name)) continue;
+    let description: string | undefined;
+    try {
+      const handle = await fs.open(path.join(themesDir, file), "r");
+      try {
+        const { buffer, bytesRead } = await handle.read(Buffer.alloc(4096), 0, 4096, 0);
+        description = themeDescription(
+          buffer.toString("utf8", 0, bytesRead).replace(/^\uFEFF/, ""),
+        );
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      description = undefined; // 不可读 = 有名无描述，行单行
+    }
+    themes.push(description !== undefined ? { name, description } : { name });
+  }
+  const localesDir = path.join(manifest.versionDir, "locales");
+  let localeFiles: string[] = [];
+  try {
+    localeFiles = (await fs.readdir(localesDir)).filter((f) => f.endsWith(".json")).sort();
+  } catch {
+    localeFiles = [];
+  }
+  for (const file of localeFiles) {
+    const lang = file.slice(0, -".json".length);
+    if (!SAFE_SEG.test(lang)) continue;
+    locales.push(lang);
+  }
+  return { themes, locales };
+}
+
 /**
  * 装配前置（§5 装配三步的②+③ + 确认门 + 预检；宿主每次会话装配调用）：
  * 扫描 → settings 过滤（缺省启用）→ engines 兼容门 → 确认门（fail-closed）→
@@ -1172,6 +1243,10 @@ export async function preparePlugins(opts: {
     const inventory = await readContentInventory(manifest);
     if (inventory.skills.length > 0) state.skills = inventory.skills;
     if (inventory.commands.length > 0) state.commands = inventory.commands;
+    // 界面资产清单（2026-12-23 详情页分段）：主题/语言 display-grade 投影——disabled 件也列
+    const uiAssets = await readUiAssetInventory(manifest);
+    if (uiAssets.themes.length > 0) state.themes = uiAssets.themes;
+    if (uiAssets.locales.length > 0) state.locales = uiAssets.locales;
     let slotsAllowed = enabled;
     if (!enabled) {
       state.state = "disabled";

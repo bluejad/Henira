@@ -6132,7 +6132,9 @@ describe("插件页两级下转（2026-12-22）", () => {
                 },
               ],
               mcp: [{ name: "echo", target: "node stub.js", confirmed: true }],
-              ui: { entry: "ui/main.js", slots: ["composer.left"] },
+              ui: { entry: "ui/main.js", title: "番茄测试件", slots: ["composer.left"] },
+              themes: [{ name: "ocean", description: "深海蓝绿档" }],
+              locales: ["zh-Hant"],
               tools: [{ name: "get_time", description: "读取当前时间" }],
               services: ["web"],
               patches: [{ kind: "tool" as const, name: "read", status: "applied" as const }],
@@ -6172,6 +6174,8 @@ describe("插件页两级下转（2026-12-22）", () => {
       "sectionHooks",
       "sectionMcp",
       "sectionUi",
+      "sectionThemes",
+      "sectionLocales",
       "sectionEngine",
       "sectionPatches",
       "sectionWarnings",
@@ -6188,6 +6192,19 @@ describe("插件页两级下转（2026-12-22）", () => {
     expect(toolRow.classList.contains("henira-plugin-item-stacked")).toBe(true);
     expect(detail.textContent).toContain(zh["settings.plugins.engineServices"]);
     expect(detail.textContent).toContain("web");
+    // 界面件行（2026-12-23 行语法）：单槽 + ui.title → 第一行人话名、第二行槽位键 mono
+    const uiRow = detail.querySelector('[data-slot="composer.left"]') as HTMLElement;
+    expect(uiRow.textContent).toContain("番茄测试件");
+    expect(uiRow.textContent).toContain("composer.left");
+    expect(uiRow.classList.contains("henira-plugin-item-stacked")).toBe(true);
+    // 主题段：stem 名 + 首注释描述两行；语言段：Intl 人话名 + 标记 mono 两行
+    const themeRow = detail.querySelector('[data-theme-name="ocean"]') as HTMLElement;
+    expect(themeRow.textContent).toContain("ocean");
+    expect(themeRow.textContent).toContain("深海蓝绿档");
+    const langRow = detail.querySelector('[data-lang="zh-Hant"]') as HTMLElement;
+    // Intl.DisplayNames 按界面语言渲染：简体 UI 下 zh-Hant = 繁体中文（CLDR 口径）
+    expect(langRow.textContent).toContain("繁体中文");
+    expect(langRow.textContent).toContain("zh-Hant");
     // 钩子段（2026-12-23 终形）：待确认 → 段头「确认执行」+ 警示行；行 = 标题行 +
     // statusMessage 第二行（写了才显）、无箭头无 hover 面；命令默认收起点行展开
     expect(detail.textContent).toContain(zh["settings.plugins.hooksConfirm"]);

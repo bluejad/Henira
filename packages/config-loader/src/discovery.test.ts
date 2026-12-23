@@ -1136,4 +1136,37 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
     expect(out.states.find((p) => p.id === "bare-pack")?.skills).toBeUndefined();
     await fs.rm(root, { recursive: true, force: true });
   });
+
+  it("界面资产清单（2026-12-23 详情页分段）：主题带首注释描述、无注释单行、语言=文件名 stem", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "asset-pack",
+      "1.0.0",
+      { name: "asset-pack" },
+      {
+        "themes/ocean.css":
+          '/* studio-kit 主题包：ocean（深海蓝绿档）。结构同官方 tokens。 */\n.henira-app[data-theme="ocean"] { --henira-bg: #0e1c24; }\n',
+        "themes/bare.css": '.henira-app[data-theme="bare"] { --henira-bg: #000; }\n',
+        // 带空格名 = SAFE_SEG 拒收（坏名跳过零告警）
+        "themes/bad name.css": ".x {}\n",
+        "locales/zh-Hant.json": JSON.stringify({ "app.title": "Henira" }),
+        "locales/not-json.txt": "x",
+        "locales/bad tag.json": "{}",
+      },
+    );
+    await writePlugin(root, "noasset-pack", "1.0.0", { name: "noasset-pack" });
+    const out = await preparePlugins({ pluginRoot: root, engineAlias: {}, hostVersion: "0.1.0" });
+    const state = out.states.find((p) => p.id === "asset-pack");
+    // 首注释首句 = 描述；无注释 = 缺省不落键（行语法）；坏名（SAFE_SEG）跳过零告警
+    expect(state?.themes).toEqual([
+      { name: "bare" },
+      { name: "ocean", description: "studio-kit 主题包：ocean（深海蓝绿档）" },
+    ]);
+    expect(state?.locales).toEqual(["zh-Hant"]);
+    expect(out.states.find((p) => p.id === "noasset-pack")?.themes).toBeUndefined();
+    expect(out.states.find((p) => p.id === "noasset-pack")?.locales).toBeUndefined();
+    expect(out.warnings.some((w) => w.includes("bad name"))).toBe(false);
+    await fs.rm(root, { recursive: true, force: true });
+  });
 });

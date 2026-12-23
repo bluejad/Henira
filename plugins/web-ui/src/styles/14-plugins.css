@@ -161,6 +161,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 第二行 = 技术地址（槽位键 / 语言标记）时保持 mono——人话先行、地址退行二 */
+.henira-plugin-item-mono {
+  font-family: var(--henira-mono);
+  font-size: var(--henira-fs-sm);
+}
 .henira-plugin-item-fill {
   flex: 1;
 }

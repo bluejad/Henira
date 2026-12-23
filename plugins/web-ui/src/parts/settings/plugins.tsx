@@ -56,6 +56,16 @@ function formatPluginData(usage: PluginDataUsage, t: (key: string) => string): s
   return usage.truncated === true ? `${base}${t("settings.plugins.dataTruncated")}` : base;
 }
 
+/** 语言标记 → 人话名（2026-12-23 详情页语言段）：Intl.DisplayNames 内建翻译，零格式——
+ *  zh-Hant → 繁體中文；翻译不出（坏 tag / 老引擎）回落标记本身 */
+function localeDisplayName(lang: string): string {
+  try {
+    return new Intl.DisplayNames(["zh"], { type: "language" }).of(lang) ?? lang;
+  } catch {
+    return lang;
+  }
+}
+
 // ── web 源设置（D-096）：搜索源 / 抓取源下拉（plugin-web 行内）────────────
 // 数据 = GET /api/web/sources（已配置值 + provider 清单与可用性）；写 = options
 // 整对象替换（新会话生效）。「自动」= 不写该键（缺省逻辑：唯一可用者，歧义报错）。
@@ -886,17 +896,70 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               Math.max(row.ui.slots?.length ?? 0, 1),
               <>
                 {row.ui.slots !== undefined && row.ui.slots.length > 0 ? (
-                  row.ui.slots.map((slot) => (
-                    <div key={slot} className="henira-plugin-item" data-slot={slot}>
-                      <code>{slot}</code>
-                    </div>
-                  ))
+                  row.ui.slots.map((slot) => {
+                    // 行语法（2026-12-23）：ui.title = 整包人话名（manifest 已有没接——
+                    // 单槽时作第一行、槽位键退第二行 mono；多槽标题对不上号，行回槽位键）
+                    const titled =
+                      row.ui?.title !== undefined && (row.ui?.slots?.length ?? 0) === 1;
+                    return (
+                      <div
+                        key={slot}
+                        className={`henira-plugin-item${titled ? " henira-plugin-item-stacked" : ""}`}
+                        data-slot={slot}
+                      >
+                        {titled ? (
+                          <>
+                            <span>{row.ui?.title}</span>
+                            <span className="henira-plugin-item-desc henira-plugin-item-mono">
+                              {slot}
+                            </span>
+                          </>
+                        ) : (
+                          <code>{slot}</code>
+                        )}
+                      </div>
+                    );
+                  })
                 ) : (
                   <div className="henira-plugin-item">
                     <code>{row.ui.entry}</code>
                   </div>
                 )}
               </>,
+            )
+          : null}
+        {(row.themes?.length ?? 0) > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionThemes"),
+              row.themes?.length ?? 0,
+              (row.themes ?? []).map((theme) => (
+                <div
+                  key={theme.name}
+                  className={`henira-plugin-item${theme.description !== undefined ? " henira-plugin-item-stacked" : ""}`}
+                  data-theme-name={theme.name}
+                >
+                  <code>{theme.name}</code>
+                  {theme.description !== undefined ? (
+                    <span className="henira-plugin-item-desc">{theme.description}</span>
+                  ) : null}
+                </div>
+              )),
+            )
+          : null}
+        {(row.locales?.length ?? 0) > 0
+          ? detailSection(
+              ctx.t("settings.plugins.sectionLocales"),
+              row.locales?.length ?? 0,
+              (row.locales ?? []).map((lang) => (
+                <div
+                  key={lang}
+                  className="henira-plugin-item henira-plugin-item-stacked"
+                  data-lang={lang}
+                >
+                  <span>{localeDisplayName(lang)}</span>
+                  <span className="henira-plugin-item-desc henira-plugin-item-mono">{lang}</span>
+                </div>
+              )),
             )
           : null}
         {(row.tools?.length ?? 0) > 0 || (row.services?.length ?? 0) > 0

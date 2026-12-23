@@ -448,3 +448,68 @@ test("管理面：卸载勾选「同时删除数据区」→ 数据区随包清�
     await stop();
   }
 });
+
+/** 界面资产包（2026-12-23 详情页分段回归锁）：ui.title 单槽界面件 + 主题（首注释描述）+ 语言 */
+async function writeAssetPack(dataDir: string): Promise<void> {
+  const dir = path.join(dataDir, "plugins", "asset-e2e", "1.0.0");
+  await fs.mkdir(path.join(dir, "ui"), { recursive: true });
+  await fs.mkdir(path.join(dir, "themes"), { recursive: true });
+  await fs.mkdir(path.join(dir, "locales"), { recursive: true });
+  await fs.writeFile(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name: "asset-e2e",
+      version: "1.0.0",
+      henira: { ui: { entry: "ui/main.js", title: "E2E-UI-TITLE", slots: ["sidebar.right.tab"] } },
+    }),
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(dir, "ui", "main.js"),
+    "export function apply() {\n  return () => {};\n}\n",
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(dir, "themes", "ocean.css"),
+    '/* E2E-THEME-DESC：深海蓝绿档。结构同官方 tokens。 */\n.henira-app[data-theme="ocean"] { --henira-bg: #0e1c24; }\n',
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(dir, "locales", "zh-Hant.json"),
+    JSON.stringify({ "app.title": "Henira" }),
+    "utf8",
+  );
+}
+
+test("管理面详情：界面件行=ui.title 人话先行 + 主题/语言段（2026-12-23 行语法）", async ({
+  page,
+}) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    await writeAssetPack(dataDir);
+    await page.goto(server.url);
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    const row = page.locator('[data-plugin-id="asset-e2e"]');
+    await expect(row).toBeVisible({ timeout: 8000 });
+    await row.click({ position: { x: 24, y: 24 } });
+    const detail = page.locator('[data-plugin-detail="asset-e2e"]');
+    await expect(detail).toBeVisible();
+    // 界面件行：单槽 + ui.title → 第一行人话名、第二行槽位键 mono（地址退行二）
+    const uiRow = detail.locator('[data-slot="sidebar.right.tab"]');
+    await expect(uiRow).toBeVisible();
+    await expect(uiRow).toContainText("E2E-UI-TITLE");
+    await expect(uiRow).toContainText("sidebar.right.tab");
+    // 主题段：stem + CSS 首注释首句（到第一个句号）
+    const themeRow = detail.locator('[data-theme-name="ocean"]');
+    await expect(themeRow).toBeVisible();
+    await expect(themeRow).toContainText("E2E-THEME-DESC：深海蓝绿档");
+    // 语言段：Intl.DisplayNames 人话名（简体 UI 口径）+ 标记 mono
+    const langRow = detail.locator('[data-lang="zh-Hant"]');
+    await expect(langRow).toBeVisible();
+    await expect(langRow).toContainText("繁体中文");
+    await expect(langRow).toContainText("zh-Hant");
+  } finally {
+    await stop();
+  }
+});

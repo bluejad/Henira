@@ -619,6 +619,8 @@ export const zh = {
   "settings.plugins.sectionHooks": "钩子",
   "settings.plugins.sectionMcp": "MCP",
   "settings.plugins.sectionUi": "界面件",
+  "settings.plugins.sectionThemes": "主题",
+  "settings.plugins.sectionLocales": "语言",
   "settings.plugins.sectionEngine": "引擎",
   "settings.plugins.sectionPatches": "覆盖",
   "settings.plugins.sectionData": "数据区",

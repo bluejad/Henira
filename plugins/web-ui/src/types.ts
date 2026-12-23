@@ -306,6 +306,9 @@ export interface HeniraClientLike {
       services?: string[];
       /** UI 段声明（PluginState.ui 直传；旧服务器缺省 = 无界面段） */
       ui?: { entry: string; title?: string; slots?: string[] };
+      /** 界面资产清单（2026-12-23 详情页分段；旧服务器缺省 = 无主题 / 语言段） */
+      themes?: Array<{ name: string; description?: string }>;
+      locales?: string[];
       warnings: string[];
     }>;
     fingerprint: string;
