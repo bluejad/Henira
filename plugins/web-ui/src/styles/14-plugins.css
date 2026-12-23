@@ -119,9 +119,6 @@
   flex-direction: column;
   gap: var(--henira-space-1);
 }
-.henira-plugin-detail-section .henira-ghost {
-  align-self: flex-start;
-}
 .henira-plugin-item {
   display: flex;
   flex-wrap: wrap;
@@ -175,20 +172,43 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.henira-app button.henira-plugin-hook-toggle {
-  border: none;
-  background: none;
-  color: var(--henira-text-subtlest);
-  font: inherit;
-  font-size: var(--henira-fs-sm);
-  line-height: 1;
-  padding: 3px 6px;
+/* 钩子行 = 点行展开开关（2026-12-23 改版：去行内小钮与逐行徽章——确认态整包一批，
+   段头一颗钮就是在场状态；行形学列表行：圆角+hover 面，键盘可达面同族负偏移亮圈） */
+.henira-plugin-hook-row {
   cursor: pointer;
   border-radius: var(--henira-radius);
+  transition: background 0.12s ease;
 }
-.henira-app button.henira-plugin-hook-toggle:hover:not(:disabled) {
-  color: var(--henira-text);
+.henira-plugin-hook-row:hover {
   background: var(--henira-surface-hover);
+}
+.henira-plugin-hook-row:focus-visible {
+  outline: 2px solid var(--henira-info-text);
+  outline-offset: -2px;
+}
+.henira-plugin-hook-chevron {
+  color: var(--henira-text-subtlest);
+  font-size: var(--henira-fs-sm);
+}
+/* 待确认警示行 + 段头动作位（2026-12-23 改版）：警示=一行人话、随确认与钮一起消失；
+   动作=段头右侧主钮（ZCode 段头动作位同形），确认后整段回归纯目录 */
+.henira-plugin-confirm-note {
+  margin: 0;
+  color: var(--henira-text-subtlest);
+  font-size: var(--henira-fs-sm);
+}
+.henira-plugin-section-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-2);
+}
+.henira-app button.henira-plugin-confirm {
+  padding: 3px 12px;
+  border-radius: var(--henira-radius);
+  font: inherit;
+  font-size: var(--henira-fs-sm);
+  cursor: pointer;
 }
 /* 引擎段两小节（工具 / 服务）：小节签比段头轻一档 */
 .henira-plugin-subgroup {
@@ -432,26 +452,12 @@
   background: var(--henira-info-bg);
   border-color: transparent;
 }
-.henira-plugin-mcp {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
-  padding: 6px 8px;
-  border: 1px solid var(--henira-border);
-  border-radius: 6px;
-}
-
-.henira-plugin-mcp-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--henira-fs-sm);
-}
-
-.henira-plugin-mcp .henira-plugin-mcp-row code {
-  font-family: var(--henira-mono, monospace);
-  font-size: var(--henira-fs-sm);
+/* MCP 区 JSON 原文块（2026-12-23 改版）：复用命令原文块形（mono+镶边+浅底），不另发明
+   盒子；仅回直 flex-basis——命令块在 .henira-plugin-item（行内拉满宽），此处直住段列
+   （column 向 basis:100% 会被读成高度） */
+.henira-plugin-mcp-json {
+  flex-basis: auto;
+  margin: 0;
 }
 
 .henira-plugin-toggle {

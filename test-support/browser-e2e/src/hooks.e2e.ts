@@ -244,8 +244,12 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
     const hooksBox = page.locator('[data-plugin-detail="hook-e2e"]');
     await expect(hooksBox).toBeVisible();
     await expect(hooksBox.locator("[data-event]")).toHaveCount(7);
-    await expect(hooksBox.locator('[data-event="UserPromptSubmit"]')).toContainText("hook.cjs");
-    await expect(hooksBox).toContainText(zh["settings.plugins.hooksHint"]);
+    // 2026-12-23 改版：命令默认收起（点行展开=行本体开关）；已确认段无警示行无确认钮
+    const upsRow = hooksBox.locator('[data-event="UserPromptSubmit"]');
+    await expect(upsRow).toBeVisible();
+    await expect(hooksBox).not.toContainText(zh["settings.plugins.hooksNotice"]);
+    await upsRow.click();
+    await expect(upsRow).toContainText("hook.cjs");
     await hooksBox.scrollIntoViewIfNeeded();
     await shot(page, "hooks-01-detail.png");
     const settingsDialog = page.getByRole("dialog", { name: zh["settings.title"] });

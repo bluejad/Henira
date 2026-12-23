@@ -267,7 +267,16 @@ export interface HeniraClientLike {
       enabled: boolean;
       state: "loaded" | "disabled" | "failed" | "awaiting-confirm";
       reason?: string;
-      mcp?: Array<{ name: string; target: string; confirmed: boolean }>;
+      mcp?: Array<{
+        name: string;
+        target: string;
+        confirmed: boolean;
+        /** 结构字段（2026-12-23 详情页 MCP 区亮 JSON 原文；旧服务器缺省 = 单字段回落） */
+        kind?: "stdio" | "remote";
+        command?: string;
+        args?: string[];
+        url?: string;
+      }>;
       /** hooks 槽摘要（D-030 明示：event+命令可见；2026-12-22 审查批确认态——未确认不执行） */
       hooks?: Array<{
         event: string;

@@ -448,16 +448,50 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     return parts.join(" · ");
   };
 
-  /** 详情页分段壳（标题 + 计数；复用列表段头样式——同系统同语言） */
-  const detailSection = (label: string, count: number, body: ReactNode): ReactNode => (
+  /** 详情页分段壳（标题 + 计数 + 段头动作位；复用列表段头样式——同系统同语言） */
+  const detailSection = (
+    label: string,
+    count: number,
+    body: ReactNode,
+    actions?: ReactNode,
+  ): ReactNode => (
     <section className="henira-plugin-detail-section">
       <div className="henira-plugin-section-head">
         {label}
         <span className="henira-plugin-section-count">{count}</span>
+        {actions !== undefined ? (
+          <span className="henira-plugin-section-actions">{actions}</span>
+        ) : null}
       </div>
       {body}
     </section>
   );
+
+  /** MCP 区亮 JSON 原文（2026-12-23 详情页改版）：键=服务名，字段按声明
+   *  （stdio = command+args，remote = url）；旧服务器只投影 target 时回落单字段形状 */
+  const mcpJsonText = (
+    servers: Array<{
+      name: string;
+      target: string;
+      command?: string;
+      args?: string[];
+      url?: string;
+    }>,
+  ): string =>
+    JSON.stringify(
+      Object.fromEntries(
+        servers.map((server) => [
+          server.name,
+          server.command !== undefined
+            ? { type: "stdio", command: server.command, args: server.args ?? [] }
+            : server.url !== undefined
+              ? { type: "http", url: server.url }
+              : { command: server.target },
+        ]),
+      ),
+      null,
+      2,
+    );
 
   const renderRow = (row: PluginRow): ReactNode => {
     const officialCore = CORE_PLUGIN_IDS.has(row.id);
@@ -588,6 +622,9 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     const mcp = row.mcp ?? [];
     const patches = row.patches ?? [];
     const overridden = row.overridden ?? [];
+    // 确认态是整包一批（一条指纹罩全包声明）——段头一颗钮就是在场状态（2026-12-23 改版）
+    const hooksPending = hooks.some((hook) => !hook.confirmed);
+    const mcpPending = mcp.some((server) => !server.confirmed);
     const packWarnings = row.warnings ?? [];
     const isWebRow = row.id === "plugin-web";
     return (
@@ -698,66 +735,64 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               ctx.t("settings.plugins.sectionHooks"),
               hooks.length,
               <>
+                {/* 待确认警示行（2026-12-23 改版：人话一句，随确认消失——已确认段回归纯目录） */}
+                {hooksPending ? (
+                  <p className="henira-plugin-confirm-note">
+                    {ctx.t("settings.plugins.hooksNotice")}
+                  </p>
+                ) : null}
                 {hooks.map((hook, index) => {
                   // 键预计算（钩子清单只读不重排——event 可重复，event+index 唯一且稳定）
                   const rowKey = `${hook.event}:${index}`;
                   const open = hookOpen[rowKey] === true;
+                  const toggle = () => setHookOpen((prev) => ({ ...prev, [rowKey]: !open }));
                   return (
-                    <div key={rowKey} className="henira-plugin-item" data-event={hook.event}>
+                    // 点行展开命令原文（2026-12-23 用户拍板：行=开关，去行内小钮与徽章——
+                    // 确认态整包一批，逐行徽章是纯噪音；键盘/读屏走 role=button+Enter/Space）
+                    <div
+                      key={rowKey}
+                      className="henira-plugin-item henira-plugin-hook-row"
+                      data-event={hook.event}
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={open}
+                      onClick={toggle}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" && event.key !== " ") return;
+                        event.preventDefault();
+                        toggle();
+                      }}
+                    >
                       <div className="henira-plugin-item-head">
                         <code>{hook.event}</code>
                         {hook.matcher !== undefined ? (
                           <span className="henira-plugin-item-desc">{`/${hook.matcher}/`}</span>
                         ) : null}
                         <span className="henira-plugin-item-fill" />
-                        <span
-                          className="henira-plugin-badge"
-                          data-state={hook.confirmed ? "loaded" : "confirm"}
-                        >
-                          {ctx.t(
-                            hook.confirmed
-                              ? "settings.plugins.hooksConfirmed"
-                              : "settings.plugins.hooksAwaiting",
-                          )}
-                        </span>
-                        <button
-                          type="button"
-                          className="henira-plugin-hook-toggle"
-                          aria-label={ctx.t(
-                            open ? "settings.plugins.hookCollapse" : "settings.plugins.hookExpand",
-                          )}
-                          title={ctx.t(
-                            open ? "settings.plugins.hookCollapse" : "settings.plugins.hookExpand",
-                          )}
-                          onClick={() => setHookOpen((prev) => ({ ...prev, [rowKey]: !open }))}
-                        >
+                        <span className="henira-plugin-hook-chevron" aria-hidden="true">
                           {open ? "▾" : "▸"}
-                        </button>
+                        </span>
                       </div>
                       {open ? (
                         <pre className="henira-plugin-item-command">{hook.command}</pre>
-                      ) : (
-                        <code className="henira-plugin-item-oneline">{hook.command}</code>
-                      )}
+                      ) : null}
                     </div>
                   );
                 })}
-                {hooks.some((hook) => !hook.confirmed) &&
-                ctx.client.confirmPluginHooks !== undefined ? (
-                  <button
-                    type="button"
-                    className="henira-ghost"
-                    disabled={busy === row.id}
-                    onClick={() => {
-                      const confirm = ctx.client.confirmPluginHooks;
-                      if (confirm !== undefined) void act(row.id, () => confirm(row.id));
-                    }}
-                  >
-                    {ctx.t("settings.plugins.hooksConfirm")}
-                  </button>
-                ) : null}
-                <span className="henira-field-hint">{ctx.t("settings.plugins.hooksHint")}</span>
               </>,
+              hooksPending && ctx.client.confirmPluginHooks !== undefined ? (
+                <button
+                  type="button"
+                  className="henira-primary henira-plugin-confirm"
+                  disabled={busy === row.id}
+                  onClick={() => {
+                    const confirm = ctx.client.confirmPluginHooks;
+                    if (confirm !== undefined) void act(row.id, () => confirm(row.id));
+                  }}
+                >
+                  {ctx.t("settings.plugins.hooksConfirm")}
+                </button>
+              ) : null,
             )
           : null}
         {mcp.length > 0
@@ -765,44 +800,30 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               ctx.t("settings.plugins.sectionMcp"),
               mcp.length,
               <>
-                <div className="henira-plugin-mcp">
-                  {mcp.map((server) => (
-                    <div
-                      key={server.name}
-                      className="henira-plugin-mcp-row"
-                      data-server={server.name}
-                    >
-                      <code>{server.name}</code>
-                      <span className="henira-field-hint">{server.target}</span>
-                      <span
-                        className="henira-plugin-badge"
-                        data-state={server.confirmed ? "loaded" : "confirm"}
-                      >
-                        {ctx.t(
-                          server.confirmed
-                            ? "settings.plugins.mcpConfirmed"
-                            : "settings.plugins.mcpAwaiting",
-                        )}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                {!mcp.every((server) => server.confirmed) &&
-                ctx.client.confirmPluginMcp !== undefined ? (
-                  <button
-                    type="button"
-                    className="henira-ghost"
-                    disabled={busy === row.id}
-                    onClick={() => {
-                      const confirm = ctx.client.confirmPluginMcp;
-                      if (confirm !== undefined) void act(row.id, () => confirm(row.id));
-                    }}
-                  >
-                    {ctx.t("settings.plugins.mcpConfirm")}
-                  </button>
+                {/* 待确认警示行（同钩子段：随确认消失） */}
+                {mcpPending ? (
+                  <p className="henira-plugin-confirm-note">
+                    {ctx.t("settings.plugins.mcpNotice")}
+                  </p>
                 ) : null}
-                <span className="henira-field-hint">{ctx.t("settings.plugins.mcpHint")}</span>
+                {/* 亮 JSON 配置原文（2026-12-23 用户拍板：键=服务名，替代「名+路径+徽章」行） */}
+                <pre className="henira-plugin-item-command henira-plugin-mcp-json">
+                  {mcpJsonText(mcp)}
+                </pre>
               </>,
+              mcpPending && ctx.client.confirmPluginMcp !== undefined ? (
+                <button
+                  type="button"
+                  className="henira-primary henira-plugin-confirm"
+                  disabled={busy === row.id}
+                  onClick={() => {
+                    const confirm = ctx.client.confirmPluginMcp;
+                    if (confirm !== undefined) void act(row.id, () => confirm(row.id));
+                  }}
+                >
+                  {ctx.t("settings.plugins.mcpConfirm")}
+                </button>
+              ) : null,
             )
           : null}
         {row.ui !== undefined

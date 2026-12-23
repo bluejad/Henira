@@ -6017,8 +6017,22 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
               enabled: true,
               state: "loaded" as const,
               mcp: [
-                { name: "echo", target: "node stub.js", confirmed: true },
-                { name: "cred", target: "node stub.js", confirmed: false },
+                {
+                  name: "echo",
+                  target: "node stub.js",
+                  confirmed: true,
+                  kind: "stdio" as const,
+                  command: "node stub.js",
+                  args: [],
+                },
+                {
+                  name: "cred",
+                  target: "node stub.js --x",
+                  confirmed: false,
+                  kind: "stdio" as const,
+                  command: "node stub.js",
+                  args: ["--x"],
+                },
               ],
               warnings: [],
             },
@@ -6059,13 +6073,18 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     await waitFor(() =>
       expect(container.querySelector('[data-plugin-detail="echo-mcp"]')).not.toBeNull(),
     );
-    // server 名 + 目标串可见（§6.4：连接目标必须在详情可见）
-    expect(container.textContent).toContain("cred");
-    expect(container.textContent).toContain("node stub.js");
-    // 徽章：已确认 + 待确认各一
-    expect(container.textContent).toContain(zh["settings.plugins.mcpConfirmed"]);
-    expect(container.textContent).toContain(zh["settings.plugins.mcpAwaiting"]);
-    // 确认按钮（有未确认 server 才出）→ confirmPluginMcp
+    // server 名 + 连接目标可见（§6.4：连接目标必须在详情可见）——2026-12-23 改版：
+    // MCP 区亮 JSON 配置原文（键=服务名），逐行徽章退役（确认态整包一批，段头钮即在厂状态）
+    const mcpDetail = container.querySelector('[data-plugin-detail="echo-mcp"]') as HTMLElement;
+    expect(mcpDetail.textContent).toContain("cred");
+    expect(mcpDetail.textContent).toContain("node stub.js");
+    const mcpJson = mcpDetail.querySelector(".henira-plugin-mcp-json");
+    expect(mcpJson?.textContent).toContain('"cred"');
+    expect(mcpJson?.textContent).toContain('"--x"');
+    // 待确认警示行在场；详情段零徽章
+    expect(mcpDetail.textContent).toContain(zh["settings.plugins.mcpNotice"]);
+    expect(mcpDetail.querySelector(".henira-plugin-badge")).toBeNull();
+    // 确认按钮（有未确认 server 才出，住段头动作位）→ confirmPluginMcp
     const confirmButton = [...container.querySelectorAll("button")].find(
       (b) => b.textContent === zh["settings.plugins.mcpConfirm"],
     );
@@ -6078,6 +6097,8 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
 describe("插件页两级下转（2026-12-22）", () => {
   it("一级行带描述与计数摘要、钩子原文不下放列表；下钻详情分段齐全；返回回列表", async () => {
     const base = fixtureCtx();
+    // 确认态可变（点「确认执行」后重取清单 → 警示行与段头钮消失的回归锁）
+    let hooksConfirmed = false;
     const ctx: WebPartContext = {
       ...base,
       client: {
@@ -6100,7 +6121,7 @@ describe("插件页两级下转（2026-12-22）", () => {
                   event: "UserPromptSubmit",
                   type: "shell" as const,
                   command: "node -e \"fs.appendFileSync(p, 'UPS')\"",
-                  confirmed: false,
+                  confirmed: hooksConfirmed,
                 },
               ],
               mcp: [{ name: "echo", target: "node stub.js", confirmed: true }],
@@ -6115,6 +6136,9 @@ describe("插件页两级下转（2026-12-22）", () => {
         }),
         setPluginEnabled: async () => {},
         removePlugin: async () => {},
+        confirmPluginHooks: async () => {
+          hooksConfirmed = true;
+        },
       },
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
@@ -6154,13 +6178,29 @@ describe("插件页两级下转（2026-12-22）", () => {
     expect(detail.textContent).toContain("get_time");
     expect(detail.textContent).toContain(zh["settings.plugins.engineServices"]);
     expect(detail.textContent).toContain("web");
-    // 钩子命令默认单行截断，展开见全文
-    expect(detail.textContent).toContain("node -e");
-    const toggle = detail.querySelector(".henira-plugin-hook-toggle") as HTMLButtonElement;
-    fireEvent.click(toggle);
+    // 钩子段（2026-12-23 改版）：待确认 → 段头「确认执行」+ 警示行；命令默认收起，
+    // 点行展开见全文（行=开关，role=button）
+    expect(detail.textContent).toContain(zh["settings.plugins.hooksConfirm"]);
+    expect(detail.textContent).toContain(zh["settings.plugins.hooksNotice"]);
+    const hookRow = detail.querySelector(
+      '.henira-plugin-hook-row[data-event="UserPromptSubmit"]',
+    ) as HTMLElement;
+    expect(hookRow?.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(hookRow);
     expect(detail.querySelector(".henira-plugin-item-command")?.textContent).toContain(
       "appendFileSync",
     );
+    expect(hookRow.getAttribute("aria-expanded")).toBe("true");
+    // 确认执行 → 重取清单 → 警示行与段头钮一起消失（整段回归纯目录，无「已确认」第二套样式）
+    fireEvent.click(
+      [...detail.querySelectorAll("button")].find(
+        (b) => b.textContent === zh["settings.plugins.hooksConfirm"],
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() =>
+      expect(detail.textContent).not.toContain(zh["settings.plugins.hooksConfirm"]),
+    );
+    expect(detail.textContent).not.toContain(zh["settings.plugins.hooksNotice"]);
     // 返回回列表
     fireEvent.click(
       [...detail.querySelectorAll("button")].find(

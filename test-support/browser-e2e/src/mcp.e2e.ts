@@ -135,15 +135,17 @@ test("MCP 全链：未确认泵 failed → 管理面确认连接 → 新会话�
     await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const detail = page.locator('[data-plugin-detail="echo-mcp"]');
     await expect(detail).toBeVisible();
-    await expect(detail).toContainText(zh["settings.plugins.mcpAwaiting"]);
+    // 2026-12-23 改版：待确认 = 警示行 + 段头确认钮；配置亮 JSON 原文（逐行徽章退役）
+    await expect(detail).toContainText(zh["settings.plugins.mcpNotice"]);
+    await expect(detail.locator(".henira-plugin-mcp-json")).toContainText("echo");
     await shot(page, "02-plugins-page-awaiting.png");
     const confirmButton = detail
       .locator("button")
       .filter({ hasText: zh["settings.plugins.mcpConfirm"] });
     await expect(confirmButton).toBeVisible();
     await confirmButton.click();
-    // 徽章跟手（页面 2s 轮询刷新清单）→ 已确认；确认按钮退场
-    await expect(detail).toContainText(zh["settings.plugins.mcpConfirmed"], { timeout: 10000 });
+    // 跟手（页面 2s 轮询刷新清单）→ 警示行与确认钮一起退场（已确认段回归纯 JSON 目录）
+    await expect(detail).not.toContainText(zh["settings.plugins.mcpNotice"], { timeout: 10000 });
     await expect(confirmButton).toHaveCount(0);
     // 关设置弹窗（对话框头部首个按钮 = 关闭钮；aria-label 三处同名「设置」须用 dialog 作用域）
     const dialog = page.getByRole("dialog", { name: zh["settings.title"] });

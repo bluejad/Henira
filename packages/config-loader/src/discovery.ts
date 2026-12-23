@@ -489,6 +489,12 @@ export interface McpSlotInfo {
   /** command+args 或 url 的展示串（原始值，未展开模板变量——密钥引用永不展开进读面） */
   target: string;
   confirmed: boolean;
+  /** 结构字段（2026-12-23 详情页 MCP 区亮 JSON 原文）：stdio = command/args，remote = url；
+   *  增量可选，旧客户端只读 target 不受影响（读面兼容） */
+  kind?: "stdio" | "remote";
+  command?: string;
+  args?: string[];
+  url?: string;
 }
 
 /** 单个 MCP server 声明（§4 mcp 槽，D-064）：本模块只读文件——模板变量与 `${credential:}` 展开
@@ -686,7 +692,14 @@ async function readMcpSlots(input: {
           versionDir: manifest.versionDir,
         });
       }
-      infos.push({ name: server, target: [c.command, ...args].join(" "), confirmed });
+      infos.push({
+        name: server,
+        target: [c.command, ...args].join(" "),
+        confirmed,
+        kind: "stdio",
+        command: c.command,
+        args,
+      });
     } else if (typeof c.url === "string" && c.url !== "") {
       const headers = stringMap(c.headers);
       if (c.headers !== undefined && headers === undefined) {
@@ -703,7 +716,7 @@ async function readMcpSlots(input: {
           versionDir: manifest.versionDir,
         });
       }
-      infos.push({ name: server, target: c.url, confirmed });
+      infos.push({ name: server, target: c.url, confirmed, kind: "remote", url: c.url });
     } else {
       warnings.push(`${prefix}: command 与 url 至少需要一个——跳过该 server`);
     }
