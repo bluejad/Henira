@@ -57,11 +57,17 @@
   position: absolute;
   inset: 0;
 }
-/* 详情页：返回钮 / 页头 / 描述段——纵向段奏 space-3，段内 space-1（不密不挤） */
+/* 详情页：返回钮 / 页头 / 描述段——纵向段奏 space-3，段内 space-1（不密不挤）。
+   左右内衬 space-2（2026-12-23 用户实拍默认态箭头与包名差 8px）：详情字线跟列表行的
+   字线对齐（列表行字在 583=框线 575+行内衬 8，详情此前字顶在 575 是全 UI 的反常独一份）；
+   由此返钮框 -8px 拉回后左缘正落 575=全 UI 的框起画实线（列表行 hover 框同线），
+   不再悬空——默认态对齐/框内居中/框线锚实/按钮形四诉求同时成立 */
 .henira-plugin-detail {
   display: flex;
   flex-direction: column;
   gap: var(--henira-space-3);
+  padding-left: var(--henira-space-2);
+  padding-right: var(--henira-space-2);
 }
 .henira-app button.henira-plugin-back {
   align-self: flex-start;
@@ -71,11 +77,10 @@
   font: inherit;
   font-size: var(--henira-fs-sm);
   cursor: pointer;
-  /* 按钮形终局（2026-12-23 四轮收敛，用户拍板「这不就是个按钮吗」）：对称内衬 8/8——
-     文字在 hover 底色框里居中；框从内容对齐线起画（无负 margin）不伸进导航空隙；
-     代价=文字比包名缩进 8px，「像按钮」让「像素对齐」让位。默认态静默灰字，
-     hover 现按钮框 */
+  /* 对称内衬 8/8 + margin 拉回：框左缘落 575 框起画实线（容器内衬 8 的负向抵消），
+     文字与包名同线（583）且在框内居中——按钮形+默认态对齐兼得 */
   padding: 4px 8px;
+  margin-left: calc(var(--henira-space-2) * -1);
   border-radius: var(--henira-radius);
 }
 .henira-app button.henira-plugin-back:hover:not(:disabled) {
