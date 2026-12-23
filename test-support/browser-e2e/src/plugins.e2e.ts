@@ -519,12 +519,13 @@ test("管理面详情：界面件行=ui.title 人话先行 + 主题/语言段（
     await expect(langRow).toBeVisible();
     await expect(langRow).toContainText("繁体中文");
     await expect(langRow).toContainText("zh-Hant");
-    // 词表外声明段：包作者声明 → 正常段（标题/描述/文件行）
-    await expect(detail).toContainText("E2E-SECTION-TITLE");
-    await expect(detail).toContainText("E2E-SECTION-DESC");
-    await expect(
-      detail.locator('[data-section-dir="prompts"][data-file="meeting.md"]'),
-    ).toBeVisible();
+    // 词表外声明段（终形）：一眼=标题+描述；文件清单=详情，点行展开
+    const sectionRow = detail.locator('[data-section-dir="prompts"]');
+    await expect(sectionRow).toContainText("E2E-SECTION-TITLE");
+    await expect(sectionRow).toContainText("E2E-SECTION-DESC");
+    await expect(sectionRow).not.toContainText("meeting.md");
+    await sectionRow.locator(".henira-plugin-click-row").click();
+    await expect(sectionRow).toContainText("meeting.md");
   } finally {
     await stop();
   }
