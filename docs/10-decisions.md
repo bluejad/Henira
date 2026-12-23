@@ -1500,7 +1500,7 @@
 
 ## D-105 AI 创建插件工作流定案：包清单 npm 工程化 + 安装口两消费者 + 装配回执 + plugin-manager 管理件
 
-- **状态**：已定 · 2026-12-22 · 讨论定案，M7 批落码（判据见 40-roadmap.md M7；dsh boot/plugin-manager 全实现层对照取证，2026-12-22）。**M7 落码期措辞校正（2026-12-22，随 653c1b7…ad92b8a 落码同步）**：决定 1 原文「engines 段住 henira 键」修正为上形——实装按 dsh 真形状（engines.henira 在 npm engines 对象），决定 7 落码补两笔实施事实：重挂 = **拆后建**（session.lock 排他写锁，先建后建两活 harness 必撞锁——活体测试实锚）、SessionStart 钩子软重启不重发（session/created 只真开档发射）。
+- **状态**：已定 · 2026-12-22 · 讨论定案，M7 批落码（判据见 40-roadmap.md M7；dsh boot/plugin-manager 全实现层对照取证，2026-12-22）。**M7 落码期措辞校正（2026-12-22，随 653c1b7…ad92b8a 落码同步）**：决定 1 原文「engines 段住 henira 键」修正为上形——实装按 dsh 真形状（engines.henira 在 npm engines 对象），决定 7 落码补两笔实施事实：重挂 = **拆后建**（session.lock 排他写锁，先建后建两活 harness 必撞锁——活体测试实锚）、SessionStart 钩子软重启不重发（session/created 只真开档发射）。**2026-12-23 后续修订（D-107）**：决定 4 双创建技能合并扩面——plugin-creator 并入 **henira-doc**（答产品事实 + 创建同一入口），skill-creator 不变。
 - **背景**：M6 判据②验收收官后，「AI 创建插件」从验收形态转产品功能。dsh 插件体系全实现层取证：安装 = inspect 预读 → engines 兼容门 → pnpm 事务（快照/恢复/expected 防调包）→ bundle 校验 → 激活；模型侧 `plugin_manager` 工具逐次审批升权，变更回执 `application` + `nextStep`（静态码表，dsh tools.ts:13-50）；创建知识 = dsh-doc 随包技能（AI 只写 workspace、永不手摸 profile）；行级开关 patch.ts:25-78 含 implied 无痕回落。项目所有者裁定：**包形状学 dsh（npm 工程），书架机器（pnpm/registry）不跟**；市场暂缓后期做；真替换另案按行级覆盖转正（M8）。
 - **决定**：
   1. **包清单 npm 工程化**：插件包根清单从自造 plugin.json 改为标准 **package.json**——name/version/description 兼任 id/版本/描述（name 必须等于目录 id），Henira 专属字段两处——兼容门住 npm `engines` 对象的 `henira` 键（dsh `engines.dsh` 同款：npm 语义里 engines 就是运行时需求表，不另造键），ui / engine 段住 `"henira"` 键（dsh 其字段住 `"dsh"` 键同精神）；skills / commands / hooks / mcp / agents / ui / engine 七槽目录语义不变；**无双认**——plugin.json 形状作废不识别（在册 plugin.json 包仅验收测试件，全可弃）。
@@ -1527,3 +1527,17 @@
 - **理由**：D-048 同 id 拒装封死了影子整包替换，但「换掉官方某一样东西」是真实需求（D-049 两级粒度的异 id 版）；按名指认 + 声明式数据 + 宿主装配时套用让覆盖成为纯装配事实——零盘上残留、零新信任机器（卡门现成）、零新生效时机（重挂机现成）；保护按归属不按名单 = 内圈件增删工具不产生漂移债。
 - **非目标**：事件盖（见决定 6）、config-only 补丁、用户包盖用户包、官方 id 整包替换（保留字语义不动，判据③回归锁）、补丁逐键叠加 / 版本钉声明、市场 / registry 分发形态（随市场批重判）。
 - **备注**：落点 = plugins.md §7.3（本批）、40-roadmap.md M8 内容行 + 判据①（本批）、interfaces.md 编号条目（随编码批落）；dsh 取证底账 = patch.ts / vendor include patch.ts / profile.ts / profile-context.ts / plugin-manager index.ts + operations.ts 全读（2026-12-22）。
+
+## D-107 henira-doc 产品知识技能包：plugin-creator 并入扩面 + 挂载点词表知识侧 + 词表镜像对账闸
+
+- **状态**：已定 · 2026-12-23 · 讨论定案随批落码（起线 = 项目所有者问「挂载点在哪里教 AI」；dsh-doc 教学相关七文件全读 + 2026-12-22 全量 44 文件底账对照清账后拍板）。
+- **背景**：dsh 有 **dsh-doc** 产品知识总包——一个入口四件事（答产品事实 / 创建 / 审查 / 升级，18 references + 模板 + 升级技能）；我们只有 plugin-creator + skill-creator（创建一角），问「Henira 的挂载点有哪些、挂哪」AI 无处可查（词表全表只在架构文档 plugins.md §4 与代码 slot-vocabulary.ts，都不在 AI 创建时读的技能包里）。dsh-doc 对照清账五件：①它**无静态槽位词表**——靠活体查询（`cordis_inspect` 读运行中 `Slots.listSubTree`），我们没有等价物→静态词表 = 活体查询的替代位；②模板示范（decoration 模板真注册 `conversation.composer.dock`）；③摆放规则 + 禁忌成对写死（选有分配空间的槽 / 不读别家 DOM 估位置 / 不换 app 根 / 不追加 document.body）；④最弱机制原则（restrict < guard < waterfall < 整体替换）；⑤**教学文 / 底稿分家**（ui-plugin.md 13 行 vs subsystems/slots.md 306 行——同主题两份独立文档各司其职），技能包不复制产品文档。
+- **决定**：
+  1. **立 `henira-doc`**：一个入口两件事（答 Henira 本身的产品事实 + 教造整包）——原 plugin-creator 整体并入为创建侧（git mv 保历史），skill-creator 不动；审查 / 升级节不预造（等真实需求）。形状学 dsh 单入口：触发面统一，拆开则「问产品事实」不会想到加载创建技能。
+  2. **知识侧首批 = `references/ui-slots.md`**：17 槽表（槽键 / 挂界面哪里 / 占位语义 single-list-chain-keyed / 官方默认件）+ 摆放规则（先答结果出现在哪 → 选有分配空间的槽；追加位够用不认领官方席；第一版守槽 flow）+ 禁忌成对 + 最弱机制原则 + 镜像声明。
+  3. **教学文独立写，不复制 docs/20-architecture**（教学 / 底稿分家，dsh 同款）；**枚举类事实用对账测试保鲜**：`packages/web/src/slot-doc-sync.test.ts` 把镜像表与 `REGION_SLOTS ∪ KEYED_PREFIXES` 双向比对，漂移即红——这是「脚本保鲜」的 Henira 版，不造文档生成器。
+  4. **模板补 `templates/ui-pack/`**（dsh decoration 模板同构）：零构建 ESM + `apply(ctx)` + `registerSlot("sidebar.right.tab", 具名组件)` 真注册 + 宿主 import map 供 react；tab 标签 = 组件函数名。
+  5. **槽词表维护规矩「三处同改」扩「四处同改」**（slot-vocabulary.ts / plugins.md 词表 / interfaces.md slotKinds + henira-doc 镜像），镜像漂移由对账测试兜底。
+- **理由**：dsh 敢不列表靠查活体，我们没有活体查询——静态词表是结构差异逼出的替代位，不是自造发明；版本定位免费（技能包与产品同仓同版发布，知识冻在技能包里天然跟版本走，无需 dsh 的 locate-docs 三路安装形态定位）；人写叙述类知识随批更新（plugin-creator 近期每轮同批改 pack-format 已验证走得通），枚举类靠测试锁。
+- **非目标**：审查 / 升级节（等真实需求）、`cordis_inspect` 等价活体槽探查、文档生成器机制（对账测试已够）、docs/ 目录结构改动（零动）。
+- **备注**：落点 = plugins.md §6.1 / §6.3 / §6.4、skills.md §5 标题行、interfaces.md 创建技能行、slot-vocabulary.ts 头注释、commands.e2e 技能行断言、`plugins/skills/skills/henira-doc/`（SKILL.md + ui-slots.md + 三创建篇 + 三模板）+ `packages/web/src/slot-doc-sync.test.ts`。

@@ -75,9 +75,10 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     // `/` 起手 → 菜单两区：命令区（builtin plugin + 包命令 deploy）
     await area.fill("/");
     await expect(page.locator(MENU)).toBeVisible();
-    // 锚定正则：随包技能 /plugin-creator（M7 ⑥）与内建 /plugin 共前缀——模糊 getByText 撞
-    // strict mode、exact 又被 action 徽章内嵌破坏（行名 span = "/plugin回车执行"），
-    // 行级锚定 ^\/plugin(?!-) 才是唯一内建行；技能行 ^\/plugin-creator
+    // 锚定正则：内建 /plugin 行（随包知识技能更名 /henira-doc 后不再共前缀）——模糊
+    // getByText 撞 strict mode、exact 又被 action 徽章内嵌破坏（行名 span =
+    // "/plugin回车执行"），行级锚定 ^\/plugin(?![-A-Za-z0-9]) 才是唯一内建行；
+    // 知识技能行 ^\/henira-doc
     const pluginRow = page
       .locator(MENU)
       .locator(".henira-command-menu-row")
@@ -95,7 +96,7 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
       page
         .locator(MENU)
         .locator(".henira-command-menu-row")
-        .filter({ hasText: /^\/plugin-creator/ }),
+        .filter({ hasText: /^\/henira-doc/ }),
     ).toBeVisible();
     await expect(page.locator(MENU).getByText(zh["commandMenu.commands"] ?? "命令")).toBeVisible();
     await page.screenshot({ path: "artifacts/commands-menu-open.png" });
@@ -208,8 +209,8 @@ test("action command /plugin opens settings plugins section; Esc keeps draft (cr
 
     // /plugin（action）：菜单行标「回车执行」，Enter → 设置弹窗开在插件页（不发送）
     await area.fill("/plugin");
-    // 草稿 "/plugin" 时内建行与 /plugin-creator 技能行同屏（commands 区在前、highlight 首行
-    // = 内建，Enter 语义不变）；断言只锁内建行在场（锚定正则同上）
+    // 草稿 "/plugin" 时内建行与 /henira-doc 技能行同屏（commands 区在前、highlight 首行
+    // = 内建，Enter 语义不变；更名后两者不再共前缀）；断言只锁内建行在场（锚定正则同上）
     await expect(
       page
         .locator(MENU)

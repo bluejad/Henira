@@ -92,7 +92,7 @@ _已定稿归档区（勾掉的问题在这里留一行结论 + 指向）_
 - ✅ **官方随包技能**——官方 npm 包内 `skills/` 作第五级来源（最低优先级）；创建技能随 plugin-skills 发布（2026-11-12，D-026，修订 D-020）
 - ✅ **事件缝命名统一**——工具缝 `tools/pre-execute` / `tools/post-execute`；审批钩子缝 `approval/request`；loop 缝 `loop/pre-step` / `loop/request` / `loop/turn-stopping`（2026-11-12，D-027，loop.md §4、tools-approval.md §2/§3）
 - ✅ **插件 UI 宿主门面**——C 档 12 方法（对话 / 数据 / 宿主三组）；单向阀（UI→中柱仅 `sendPrompt`，AI→UI 无事件流）；`useResource` 数据泵（2026-11-12，D-028，interfaces.md、plugins.md §4）
-- ✅ **插件管理面**——列表 / 详情 / 版本 / 启停 / 卸载 / 数据区；安装 = AI 创建版本目录，不建导入 / 市场（2026-11-12，D-029，plugins.md §6.4、data-directory.md §7）；**M7 续账（2026-12-22，D-105）**：增「添加插件」按钮 + 会话内 plugin_manager 工具（安装口两消费者一份实现）+ 管理件自保护（内圈六件）+ 装了就生效（内容槽装后即刷 / 引擎件回合边界重挂，D-016 原话兑现）+ 双创建技能（plugin-creator / skill-creator）
+- ✅ **插件管理面**——列表 / 详情 / 版本 / 启停 / 卸载 / 数据区；安装 = AI 创建版本目录，不建导入 / 市场（2026-11-12，D-029，plugins.md §6.4、data-directory.md §7）；**M7 续账（2026-12-22，D-105）**：增「添加插件」按钮 + 会话内 plugin_manager 工具（安装口两消费者一份实现）+ 管理件自保护（内圈六件）+ 装了就生效（内容槽装后即刷 / 引擎件回合边界重挂，D-016 原话兑现）+ 双创建技能（2026-12-23 D-107 合一扩面：henira-doc / skill-creator）
 - ✅ **插件安全基线**——凭据不进插件文件、静态资源 CSP sandbox、MCP 变更确认、hooks 明示（2026-11-12，D-030，plugins.md §4、data-directory.md §8）
 - ✅ **插件硬缺口**——槽位校验与失败语义、UI 更新生效、创建技能工作流（2026-11-12，plugins.md §4/§6）
 - ✅ **UI 位置静态申报**——可选 `ui.slots` + 运行时 `registerSlot` 权威；声明与注册不一致告警不阻断（2026-11-12，D-031，plugins.md §3/§4）

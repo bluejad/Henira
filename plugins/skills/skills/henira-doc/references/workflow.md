@@ -8,9 +8,10 @@ exists on disk is not a delivery.
    parameters (URLs, tokens — never invent placeholder values). Strong signals
    ("a commit helper" → skill; "run this on save" → hook) need no questions.
 2. **Plan the slots.** Pick the smallest set of slot directories that delivers the result
-   (`references/pack-format.md` is the catalog). Pure content packs cover most requests;
-   `engine/` is for registering tools, services, or events and carries extra disclosure
-   duties (`references/checklist.md`).
+   (`references/pack-format.md` is the catalog). For anything that shows up in the UI,
+   pick the mount point from `references/ui-slots.md` and copy `templates/ui-pack/`.
+   Pure content packs cover most requests; `engine/` is for registering tools, services,
+   or events and carries extra disclosure duties (`references/checklist.md`).
 3. **Author in the workspace.** Copy the matching template from `templates/` into one
    workspace directory, or write `package.json` and the slot files fresh. Complete the
    manifest checklist in `references/pack-format.md` before installing.

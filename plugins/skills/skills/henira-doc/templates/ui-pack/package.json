@@ -1,0 +1,20 @@
+{
+  "name": "my-ui-pack",
+  "version": "1.0.0",
+  "description": "one line, shown in Settings > Plugins",
+  "engines": {
+    "henira": "^0.2"
+  },
+  "henira": {
+    "ui": {
+      "entry": "ui/main.js",
+      "title": "My UI pack",
+      "slots": [
+        {
+          "name": "sidebar.right.tab",
+          "description": "right-side pomodoro timer tab"
+        }
+      ]
+    }
+  }
+}

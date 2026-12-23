@@ -94,9 +94,9 @@ interface SkillsService {
 - `skills/changed` 事件 v1 **不设**（无 watch，差异登记②）；重开条件 = 出现「运行中刷新目录」的真需求。
 - 子代理（v1 口径）：`skill` 工具**进子工具面**（可调）；子会话**不新增注入**目录（fork 子会话随父账本前缀继承的目录块在场属 fork 复制语义，不算注入——§9.8 断言按「不新增」写）；差异登记④。**工种白名单例外（§7 定稿）**：`header.subagent.skills` 在场 → 注入**裁剪版目录**（仅清单内技能）+ 工具执行校验清单外拒绝。
 
-## §5 创建技能（`skill-creator`，D-026）
+## §5 创建技能（`skill-creator`，D-026；整包+产品知识载体 = `henira-doc`，D-107）
 
-- 随 plugin-skills 包 `skills/skill-creator/SKILL.md` 发布（第五级来源天然生效），**不是独立插件包、不带 engine/**（前议已定）。
+- 随 plugin-skills 包 `skills/skill-creator/SKILL.md` 发布（第五级来源天然生效），**不是独立插件包、不带 engine/**（前议已定）。整包创建与产品事实知识（挂载点词表等）住同包 `skills/henira-doc/`（D-107，原 plugin-creator 并入扩面）。
 - 内容要求按 [plugins.md](./plugins.md) §6.3 框架 + 本批具体化：教 AI ①读《插件规范》定包形态（纯素材 vs 带 `engine/`）；②SKILL.md 格式与 frontmatter 规矩（§1，含 name 与目录名一致）；③落点建议（用户 `~/.agents/skills/` 目录包形态，或内容包 `skills/`，含版本目录不可变纪律）；④管理面确认卡 / 卸载保留 `plugins-data/` 的行为预告；⑤写完自验（新会话目录可见）。
 - 用户入口三件（前议拍板）：对话直说（基线，技能目录注入后自然工作）→ 管理面「创建插件」按钮 + `prefill`（批 2 尾巴，自然语言版）→ `/plugin` 命令（plugin-commands 批落命令系统后一行注册）。
 

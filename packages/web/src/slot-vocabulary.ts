@@ -1,8 +1,9 @@
 // UI 槽位词表（D-033 区域 + D-043 官方槽 + D-057 keyed 前缀 + D-062 结构性/右栏）。
 // 从 host.ts 抽出（R186 收尾，审查 P3⑦）：词表是宿主行为判据，抽出后可单测直接锁接线——
 // 此前只有 slot-registry 测试自注入谓词，host 里的真实词表零覆盖。词表外 = 完全未知 →
-// 告警并忽略（§7.2）；keyed 前缀合法、后缀自由。新增槽位时三处同改：本文件、
-// plugins.md 词表、interfaces.md slotKinds（反向核对随批）。
+// 告警并忽略（§7.2）；keyed 前缀合法、后缀自由。新增槽位时四处同改：本文件、
+// plugins.md 词表、interfaces.md slotKinds、henira-doc 词表镜像（D-107；漂移由
+// slot-doc-sync 测试对账锁定）。
 // R191 自审：预览前缀从 plugin-web-ui 公开出口引用（解析器与词表同一字面量，消双份漂移）。
 
 import { PREVIEW_SLOT_PREFIX } from "@henira/plugin-web-ui";
