@@ -13,12 +13,13 @@ const DOC_PATH = resolve(
   "../../../plugins/skills/skills/henira-doc/references/ui-slots.md",
 );
 
-/** 从镜像表逐行抽槽键：第一格反引号包裹；keyed 带占位后缀（`tool.call.view.<工具名>`）
+/** 从镜像表逐行抽槽键：第一格反引号包裹（列对齐后的填充空格须容忍——biome 会重排
+ *  md 表格，CI 就栽在键后多空格上）；keyed 带占位后缀（`tool.call.view.<工具名>`）
  *  归一为前缀形（截到 `<` 并补点）——与词表的「区域槽 + keyed 前缀」双层对齐 */
 function slotKeysFromDoc(markdown: string): Set<string> {
   const keys = new Set<string>();
   for (const line of markdown.split("\n")) {
-    const match = /^\| `([^`]+)` \|\s*\S/.exec(line);
+    const match = /^\|\s*`([^`]+)`\s*\|/.exec(line);
     if (match === null) continue;
     const raw = match[1];
     const angle = raw.indexOf("<");
