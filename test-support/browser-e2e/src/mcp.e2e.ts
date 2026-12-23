@@ -132,7 +132,7 @@ test("MCP 全链：未确认泵 failed → 管理面确认连接 → 新会话�
     const row = page.locator('[data-plugin-id="echo-mcp"]');
     await expect(row).toBeVisible({ timeout: 8000 });
     // MCP 明示与确认连接住详情页（2026-12-22 两级下转）：下钻后断言
-    await row.locator(".henira-plugin-drill").click();
+    await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const detail = page.locator('[data-plugin-detail="echo-mcp"]');
     await expect(detail).toBeVisible();
     await expect(detail).toContainText(zh["settings.plugins.mcpAwaiting"]);

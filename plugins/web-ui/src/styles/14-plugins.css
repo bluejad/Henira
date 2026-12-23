@@ -8,8 +8,9 @@
 /* ── 两级下转（2026-12-22）：列表一行一包（身份+开关），点行进详情页分段——
    此前包内明细（钩子原文/确认钮/MCP/覆盖/数据区）平铺在列表里，包与包边界被冲掉
    （用户实拍「密密麻麻一团」）。气质守则：留白与段奏取自既有 token，不引入新色新字 ── */
-/* 一级行：可下钻；横内衬让 hover 面不贴边。整行可点由下钻钮 ::after 拉满行实现
-   （真元素是钮——键盘/读屏可达；行内控件 z-index 置顶优先吃点击，a11y 无 div-click） */
+/* 一级行：可下钻（无可视箭头，2026-12-23 用户拍板）；横内衬让 hover 面不贴边。整行
+   可点由隐形下钻钮 ::after 拉满行实现（真元素是钮——键盘/读屏可达；行内控件 z-index
+   置顶优先吃点击，a11y 无 div-click） */
 .henira-app .henira-plugin-row.is-drillable {
   position: relative;
   padding-left: var(--henira-space-2);
@@ -20,6 +21,11 @@
 }
 .henira-app .henira-plugin-row.is-drillable:hover {
   background: var(--henira-surface-hover);
+}
+.henira-app .henira-plugin-row.is-drillable:focus-within {
+  /* 键盘可达面：隐形下钻钮 Tab 聚焦时整行亮圈（环语言同 06-controls，负偏移贴行圆角） */
+  outline: 2px solid var(--henira-info-text);
+  outline-offset: -2px;
 }
 /* 行内描述（用户令「加一句这是啥插件」）：灰、单行截断——细节不进列表 */
 .henira-plugin-desc {
@@ -36,20 +42,15 @@
   border-left: 1px solid var(--henira-border);
   font-variant-numeric: tabular-nums;
 }
-/* 下钻钮：整行可点的指针/键盘双保险 */
+/* 下钻通道钮（2026-12-23 去可视箭头）：隐形零尺寸、保持未定位——::after 才锚得到行
+   （最近定位祖先）拉满整行当命中面；钮本体只为键盘/读屏在场。不可提层：f2839e0 实证
+   钮一被提层 ::after 改锚钮自己，整行命中缩回箭头一圈（plugins.e2e 回归锁在场） */
 .henira-app button.henira-plugin-drill {
+  width: 0;
+  height: 0;
+  padding: 0;
   border: none;
   background: none;
-  color: var(--henira-text-subtlest);
-  font-size: 18px;
-  line-height: 1;
-  padding: 4px 8px;
-  cursor: pointer;
-  border-radius: var(--henira-radius);
-}
-.henira-app button.henira-plugin-drill:hover:not(:disabled) {
-  color: var(--henira-text);
-  background: var(--henira-surface-hover);
 }
 .henira-app button.henira-plugin-drill::after {
   content: "";
@@ -336,6 +337,10 @@
 .henira-plugin-version {
   display: inline-flex;
   align-items: center;
+  /* 版本下拉住 meta 行（identity 块），不在 actions 容器——同样要提层压住整行命中面，
+     否则点版本号被 ::after overlay 截走误下钻（e2e 版本切换用例实锤，2026-12-23） */
+  position: relative;
+  z-index: 2;
 }
 .henira-plugin-data {
   display: flex;
@@ -364,12 +369,12 @@
   align-items: center;
   gap: var(--henira-space-2);
   flex-shrink: 0;
-  /* 行内控件层：盖过下钻 hit-area（::after 拉满行）——容器先提一层 */
+  /* 行内控件层：盖过下钻 hit-area（::after 锚行拉满，下钻钮在容器外）——容器先提一层 */
   position: relative;
   z-index: 1;
 }
 .henira-plugin-actions > * {
-  /* 控件各自再提层——::after 属于同容器里的 drill 钮，不提层会反盖住开关/版本钮
+  /* 控件各自再提层，压住整行命中面——不提层会被 ::after overlay 反盖住开关/版本钮
      （CI e2e 停用用例实锤；jsdom 测不出点击命中面，真浏览器 e2e 才抓得住） */
   position: relative;
   z-index: 2;

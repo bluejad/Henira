@@ -192,6 +192,31 @@ test("管理面：设置 → 插件页 → 停用 → 插件从界面消失", as
   }
 });
 
+test("管理面：点行空白处下钻 + 点开关留列表（整行命中面回归锁，2026-12-23）", async ({ page }) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
+    await page.goto(server.url);
+    await expect(page.locator('[data-ui-plugin="hello-pack"]')).toBeVisible({ timeout: 12000 });
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    const row = page.locator('[data-plugin-id="hello-pack"]');
+    await expect(row).toBeVisible({ timeout: 8000 });
+    // 整行命中面（f2839e0 曾缩回箭头一圈，jsdom 测不出）：点行左缘空白处 → 下钻
+    await row.click({ position: { x: 24, y: 24 } });
+    const detail = page.locator('[data-plugin-detail="hello-pack"]');
+    await expect(detail).toBeVisible({ timeout: 8000 });
+    await detail.getByRole("button", { name: zh["settings.plugins.detailBack"] }).click();
+    await expect(row).toBeVisible({ timeout: 8000 });
+    // 点开关 → 留在列表不误下钻，且插件确实停用（宿主轮询后从界面消失）
+    await row.locator('button[role="switch"]').click();
+    await expect(detail).toHaveCount(0);
+    await expect(page.locator('[data-ui-plugin="hello-pack"]')).toHaveCount(0, { timeout: 12000 });
+  } finally {
+    await stop();
+  }
+});
+
 test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", async ({ page }) => {
   const { server, dataDir, stop } = await startServer();
   try {
@@ -222,7 +247,7 @@ test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", as
     });
     await shot(page, "09-admin-version-switched.png");
     // 下钻详情 → 数据区占用可见
-    await row.locator(".henira-plugin-drill").click();
+    await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const detail = page.locator('[data-plugin-detail="hello-pack"]');
     await expect(detail.getByText(/2 个文件/)).toBeVisible({ timeout: 8000 });
     await shot(page, "08-admin-version-data.png");
@@ -279,7 +304,7 @@ test("管理面：卸载默认保留数据区（D-029）", async ({ page }) => {
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
     // 卸载住详情页（2026-12-22 两级下转）：先下钻
-    await row.locator(".henira-plugin-drill").click();
+    await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const detail = page.locator('[data-plugin-detail="hello-pack"]');
     await expect(detail).toBeVisible();
     await detail.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
@@ -324,7 +349,7 @@ test("管理面：卸载勾选「同时删除数据区」→ 数据区随包清�
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
     // 卸载住详情页（2026-12-22 两级下转）：先下钻
-    await row.locator(".henira-plugin-drill").click();
+    await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const detail = page.locator('[data-plugin-detail="hello-pack"]');
     await expect(detail).toBeVisible();
     await detail.getByRole("button", { name: zh["settings.plugins.remove"] }).click();

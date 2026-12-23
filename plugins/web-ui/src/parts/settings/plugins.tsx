@@ -559,19 +559,19 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               <span className="henira-switch-knob" />
             </button>
           ) : null}
-          {/* 下钻钮（2026-12-22 两级结构）：hit-area 经 ::after 拉满整行（CSS），指针点行
-              任意空白处即下钻；真元素始终是这枚钮——键盘/读屏走它，行内控件 z-index 置顶
-              优先吃点击 */}
-          <button
-            type="button"
-            className="henira-plugin-drill"
-            aria-label={`${row.name} ${ctx.t("settings.plugins.rowDetail")}`}
-            title={ctx.t("settings.plugins.rowDetail")}
-            onClick={() => setSelectedId(row.id)}
-          >
-            ›
-          </button>
         </div>
+        {/* 下钻通道（2026-12-23 用户拍板去可视箭头：行尾只留开关，可点提示交给 hover
+            底色+手型光标）。钮隐形零尺寸且必须保持未定位——::after hit-area 锚到行
+            （最近定位祖先）拉满整行，指针点行任意空白处即下钻；真元素始终是这枚钮——
+            键盘/读屏走它（Tab 聚焦→行亮圈，回车下钻）。不可提层：f2839e0 实证钮一被
+            提层 ::after 改锚钮自己，整行命中缩回箭头一圈（plugins.e2e 回归锁在场） */}
+        <button
+          type="button"
+          className="henira-plugin-drill"
+          aria-label={`${row.name} ${ctx.t("settings.plugins.rowDetail")}`}
+          title={ctx.t("settings.plugins.rowDetail")}
+          onClick={() => setSelectedId(row.id)}
+        />
       </div>
     );
   };

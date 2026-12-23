@@ -240,7 +240,7 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
     const row = page.locator('[data-plugin-id="hook-e2e"]');
     await expect(row).toBeVisible({ timeout: 8000 });
     // hooks 明示区住详情页（2026-12-22 两级下转）：下钻后断言
-    await row.locator(".henira-plugin-drill").click();
+    await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const hooksBox = page.locator('[data-plugin-detail="hook-e2e"]');
     await expect(hooksBox).toBeVisible();
     await expect(hooksBox.locator("[data-event]")).toHaveCount(7);
