@@ -2,7 +2,7 @@
 // 统一 switch；卸载 hover 浮现（系统内确认弹窗——ConfirmDialog，不用浏览器原生 confirm）。
 // D-096：plugin-web 行内搜索源 / 抓取源下拉——只列真实源（「自动」非真实模式，R218 退场），
 // 显示值走 resolved 解析面；缺 key 项灰样式可点，点击展开行内填 key 表单（putCredential）。
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import type { PluginDataUsage, WebPartContext } from "../../types.js";
 import { ConfirmDialog } from "../confirm-dialog.js";
 import { HeniraSelect } from "../dropdown.js";
@@ -749,34 +749,37 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                   return (
                     // 点行展开命令原文（2026-12-23 用户拍板：行=开关，去行内小钮与徽章——
                     // 确认态整包一批，逐行徽章是纯噪音；键盘/读屏走 role=button+Enter/Space）
-                    <div
-                      key={rowKey}
-                      className="henira-plugin-item henira-plugin-hook-row"
-                      data-event={hook.event}
-                      role="button"
-                      tabIndex={0}
-                      aria-expanded={open}
-                      onClick={toggle}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Enter" && event.key !== " ") return;
-                        event.preventDefault();
-                        toggle();
-                      }}
-                    >
-                      <div className="henira-plugin-item-head">
-                        <code>{hook.event}</code>
-                        {hook.matcher !== undefined ? (
-                          <span className="henira-plugin-item-desc">{`/${hook.matcher}/`}</span>
+                    <Fragment key={rowKey}>
+                      {/* biome-ignore lint/a11y/useSemanticElements: 行内含命令原文块（pre 流内容，
+                          不合 button 内容模型）——div+role+键盘为 WAI-ARIA 允许形态（tool-group 组头同款豁免） */}
+                      <div
+                        className="henira-plugin-item henira-plugin-hook-row"
+                        data-event={hook.event}
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={open}
+                        onClick={toggle}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter" && event.key !== " ") return;
+                          event.preventDefault();
+                          toggle();
+                        }}
+                      >
+                        <div className="henira-plugin-item-head">
+                          <code>{hook.event}</code>
+                          {hook.matcher !== undefined ? (
+                            <span className="henira-plugin-item-desc">{`/${hook.matcher}/`}</span>
+                          ) : null}
+                          <span className="henira-plugin-item-fill" />
+                          <span className="henira-plugin-hook-chevron" aria-hidden="true">
+                            {open ? "▾" : "▸"}
+                          </span>
+                        </div>
+                        {open ? (
+                          <pre className="henira-plugin-item-command">{hook.command}</pre>
                         ) : null}
-                        <span className="henira-plugin-item-fill" />
-                        <span className="henira-plugin-hook-chevron" aria-hidden="true">
-                          {open ? "▾" : "▸"}
-                        </span>
                       </div>
-                      {open ? (
-                        <pre className="henira-plugin-item-command">{hook.command}</pre>
-                      ) : null}
-                    </div>
+                    </Fragment>
                   );
                 })}
               </>,
