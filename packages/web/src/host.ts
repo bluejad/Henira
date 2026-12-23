@@ -418,9 +418,10 @@ export function createWebApp(opts: WebAppOptions): WebApp {
           version: plugin.version,
           dispose: typeof dispose === "function" ? (dispose as () => void) : undefined,
         });
-        // D-031 / D-085：manifest 声明 vs 实际注册双向比对（只告警不阻断；未声明 = 不校验）
+        // D-031 / D-085：manifest 声明 vs 实际注册双向比对（只告警不阻断；未声明 = 不校验；
+        // slots 元素含描述对象——审计只认槽名，映名后喂）
         const audit = auditUiSlots({
-          declared: plugin.ui?.slots,
+          declared: plugin.ui?.slots?.map((slot) => slot.name),
           registered: registry.ownedSlotNames(plugin.id),
           accepted: slotAccepted,
           canonical: canonicalPreviewSlotName,

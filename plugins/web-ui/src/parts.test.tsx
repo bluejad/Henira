@@ -6132,7 +6132,11 @@ describe("插件页两级下转（2026-12-22）", () => {
                 },
               ],
               mcp: [{ name: "echo", target: "node stub.js", confirmed: true }],
-              ui: { entry: "ui/main.js", title: "番茄测试件", slots: ["composer.left"] },
+              ui: {
+                entry: "ui/main.js",
+                title: "番茄测试件",
+                slots: [{ name: "composer.left", description: "输入框左侧座位测试件" }],
+              },
               themes: [{ name: "ocean", description: "深海蓝绿档" }],
               locales: ["zh-Hant"],
               tools: [{ name: "get_time", description: "读取当前时间" }],
@@ -6192,10 +6196,11 @@ describe("插件页两级下转（2026-12-22）", () => {
     expect(toolRow.classList.contains("henira-plugin-item-stacked")).toBe(true);
     expect(detail.textContent).toContain(zh["settings.plugins.engineServices"]);
     expect(detail.textContent).toContain("web");
-    // 界面件行（2026-12-23 行语法）：单槽 + ui.title → 第一行人话名、第二行槽位键 mono
+    // 界面件行（2026-12-23 终形）：第一行人话名、第二行包作者描述；槽位键=开发面地址不上行
     const uiRow = detail.querySelector('[data-slot="composer.left"]') as HTMLElement;
     expect(uiRow.textContent).toContain("番茄测试件");
-    expect(uiRow.textContent).toContain("composer.left");
+    expect(uiRow.textContent).toContain("输入框左侧座位测试件");
+    expect(uiRow.textContent).not.toContain("composer.left");
     expect(uiRow.classList.contains("henira-plugin-item-stacked")).toBe(true);
     // 主题段：stem 名 + 首注释描述两行；语言段：Intl 人话名 + 标记 mono 两行
     const themeRow = detail.querySelector('[data-theme-name="ocean"]') as HTMLElement;

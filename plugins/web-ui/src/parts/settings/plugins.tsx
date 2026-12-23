@@ -897,26 +897,20 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               <>
                 {row.ui.slots !== undefined && row.ui.slots.length > 0 ? (
                   row.ui.slots.map((slot) => {
-                    // 行语法（2026-12-23）：ui.title = 整包人话名（manifest 已有没接——
-                    // 单槽时作第一行、槽位键退第二行 mono；多槽标题对不上号，行回槽位键）
+                    // 行语法（2026-12-23 终形）：第一行 = 人话名（单槽用整包 ui.title，多槽
+                    // 用槽位键），第二行 = 包作者 description——槽位键是开发面地址不上行
                     const titled =
                       row.ui?.title !== undefined && (row.ui?.slots?.length ?? 0) === 1;
                     return (
                       <div
-                        key={slot}
-                        className={`henira-plugin-item${titled ? " henira-plugin-item-stacked" : ""}`}
-                        data-slot={slot}
+                        key={slot.name}
+                        className={`henira-plugin-item${slot.description !== undefined ? " henira-plugin-item-stacked" : ""}`}
+                        data-slot={slot.name}
                       >
-                        {titled ? (
-                          <>
-                            <span>{row.ui?.title}</span>
-                            <span className="henira-plugin-item-desc henira-plugin-item-mono">
-                              {slot}
-                            </span>
-                          </>
-                        ) : (
-                          <code>{slot}</code>
-                        )}
+                        <span>{titled ? row.ui?.title : <code>{slot.name}</code>}</span>
+                        {slot.description !== undefined ? (
+                          <span className="henira-plugin-item-desc">{slot.description}</span>
+                        ) : null}
                       </div>
                     );
                   })

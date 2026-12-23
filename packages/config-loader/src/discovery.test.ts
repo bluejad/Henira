@@ -1143,7 +1143,17 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
       root,
       "asset-pack",
       "1.0.0",
-      { name: "asset-pack" },
+      {
+        name: "asset-pack",
+        henira: {
+          ui: {
+            entry: "ui/main.js",
+            title: "Asset UI",
+            // slots 双形：字符串旧形兼容归一、对象形带描述、非法项丢弃+一次告警
+            slots: ["flat.slot", { name: "rich.slot", description: "带描述槽" }, 42],
+          },
+        },
+      },
       {
         "themes/ocean.css":
           '/* studio-kit 主题包：ocean（深海蓝绿档）。结构同官方 tokens。 */\n.henira-app[data-theme="ocean"] { --henira-bg: #0e1c24; }\n',
@@ -1164,6 +1174,12 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
       { name: "ocean", description: "studio-kit 主题包：ocean（深海蓝绿档）" },
     ]);
     expect(state?.locales).toEqual(["zh-Hant"]);
+    // ui.slots 归一：字符串 → {name}、对象落描述、非法项（42）丢弃 + 一次告警
+    expect(state?.ui?.slots).toEqual([
+      { name: "flat.slot" },
+      { name: "rich.slot", description: "带描述槽" },
+    ]);
+    expect(out.warnings.some((w) => w.includes("henira.ui.slots 含非法项"))).toBe(true);
     expect(out.states.find((p) => p.id === "noasset-pack")?.themes).toBeUndefined();
     expect(out.states.find((p) => p.id === "noasset-pack")?.locales).toBeUndefined();
     expect(out.warnings.some((w) => w.includes("bad name"))).toBe(false);

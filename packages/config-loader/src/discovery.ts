@@ -22,11 +22,19 @@ export const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(
  *  安装口（install.ts）同用——导出复用，禁双源漂移） */
 export const SAFE_SEG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-/** 清单 ui 段（plugins.md §3：entry 缺省 ui/main.js；title/slots 可选——slots 只做展示校验） */
+/** 界面槽行（2026-12-23 行语法）：name = 槽位注册键（开发面地址，管理面行不显——人话
+ *  先行）；description = 包作者一句话（界面件行第二行；缺省 = 行单行，≤1024 截断） */
+export interface UiSlotEntry {
+  name: string;
+  description?: string;
+}
+
+/** 清单 ui 段（plugins.md §3：entry 缺省 ui/main.js；title/slots 可选——slots 只做展示校验；
+ *  slots 元素收字符串或 {name, description} 对象，旧字符串形兼容归一） */
 export interface PluginUiManifest {
   entry: string;
   title?: string;
-  slots?: string[];
+  slots?: UiSlotEntry[];
 }
 
 /** 行级覆盖声明（M8 / D-106 决定 1）：`"henira".patches` 数组归一后形状——每项一目标
@@ -211,10 +219,26 @@ async function readManifest(
           const parsed: PluginUiManifest = { entry };
           if (typeof ui.title === "string") parsed.title = ui.title;
           if (Array.isArray(ui.slots)) {
-            const slots = ui.slots.filter((s): s is string => typeof s === "string" && s !== "");
+            const slots: UiSlotEntry[] = [];
+            for (const item of ui.slots) {
+              if (typeof item === "string" && item !== "") {
+                slots.push({ name: item }); // 旧字符串形兼容
+              } else if (
+                item !== null &&
+                typeof item === "object" &&
+                typeof (item as { name?: unknown }).name === "string" &&
+                (item as { name: string }).name !== ""
+              ) {
+                const { name, description } = item as { name: string; description?: unknown };
+                const desc =
+                  typeof description === "string" && description.trim() !== ""
+                    ? description.trim().slice(0, 1024)
+                    : undefined;
+                slots.push(desc !== undefined ? { name, description: desc } : { name });
+              }
+            }
             if (slots.length > 0) parsed.slots = slots;
-            if (slots.length !== ui.slots.length)
-              local.push("henira.ui.slots 含非字符串项——已忽略非法项");
+            if (slots.length !== ui.slots.length) local.push("henira.ui.slots 含非法项——已忽略");
           } else if (ui.slots !== undefined) {
             local.push("henira.ui.slots 不是数组——忽略该字段");
           }

@@ -460,7 +460,13 @@ async function writeAssetPack(dataDir: string): Promise<void> {
     JSON.stringify({
       name: "asset-e2e",
       version: "1.0.0",
-      henira: { ui: { entry: "ui/main.js", title: "E2E-UI-TITLE", slots: ["sidebar.right.tab"] } },
+      henira: {
+        ui: {
+          entry: "ui/main.js",
+          title: "E2E-UI-TITLE",
+          slots: [{ name: "sidebar.right.tab", description: "E2E-SLOT-DESC 右栏计时 tab" }],
+        },
+      },
     }),
     "utf8",
   );
@@ -495,11 +501,12 @@ test("管理面详情：界面件行=ui.title 人话先行 + 主题/语言段（
     await row.click({ position: { x: 24, y: 24 } });
     const detail = page.locator('[data-plugin-detail="asset-e2e"]');
     await expect(detail).toBeVisible();
-    // 界面件行：单槽 + ui.title → 第一行人话名、第二行槽位键 mono（地址退行二）
+    // 界面件行（终形）：第一行人话名、第二行包作者描述；槽位键=开发面地址不上行
     const uiRow = detail.locator('[data-slot="sidebar.right.tab"]');
     await expect(uiRow).toBeVisible();
     await expect(uiRow).toContainText("E2E-UI-TITLE");
-    await expect(uiRow).toContainText("sidebar.right.tab");
+    await expect(uiRow).toContainText("E2E-SLOT-DESC");
+    await expect(uiRow).not.toContainText("sidebar.right.tab");
     // 主题段：stem + CSS 首注释首句（到第一个句号）
     const themeRow = detail.locator('[data-theme-name="ocean"]');
     await expect(themeRow).toBeVisible();

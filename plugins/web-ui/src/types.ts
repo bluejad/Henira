@@ -304,8 +304,13 @@ export interface HeniraClientLike {
        *  tools = name+description（2026-12-23 行语法：工具行两行；旧服务器 string[] 兼容） */
       tools?: Array<{ name: string; description?: string }>;
       services?: string[];
-      /** UI 段声明（PluginState.ui 直传；旧服务器缺省 = 无界面段） */
-      ui?: { entry: string; title?: string; slots?: string[] };
+      /** UI 段声明（PluginState.ui 直传；旧服务器缺省 = 无界面段）。
+       *  slots 元素 = 槽位键 + 可选描述（2026-12-23 行语法；旧服务器 string[] 形状兼容） */
+      ui?: {
+        entry: string;
+        title?: string;
+        slots?: Array<{ name: string; description?: string }>;
+      };
       /** 界面资产清单（2026-12-23 详情页分段；旧服务器缺省 = 无主题 / 语言段） */
       themes?: Array<{ name: string; description?: string }>;
       locales?: string[];
