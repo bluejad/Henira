@@ -1,7 +1,7 @@
 # UI mount points (slots): the table, how to choose, what never to do
 
 The shipped web host accepts a **fixed vocabulary of 17 mount points**. A pack declares
-the ones it plans to use under `"henira".slots` (see `references/pack-format.md`) and
+the ones it plans to use under `"henira".ui.slots` (see `references/pack-format.md`) and
 registers into them at runtime with `ctx.registerSlot(...)`. A key outside the
 vocabulary is **dropped with a warning** — registering it ships nothing.
 
@@ -13,34 +13,35 @@ vocabulary is **dropped with a warning** — registering it ships nothing.
 
 ## Reading the table
 
-| Semantics  | Meaning                                    | Conflict behavior                                                                                          |
-| ---------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| **list**   | append position — many plugins coexist     | entries sorted by `order` (default 0)                                                                      |
-| **single** | one seat, officially owned                 | `registerSlot` claims it; a later claim replaces, uninstall falls back to the previous part                |
-| **chain**  | takeover lane with priority election       | entries elect by ascending `priority`; first non-null `select()` wins; fallback part stays mounted, hidden |
-| **keyed**  | one seat per suffix (`<工具名>`, `<后缀>`) | same as single within one key                                                                              |
+| Semantics  | Meaning                                    | Conflict behavior                                                                                                                      |
+| ---------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **region** | officially owned area the host renders     | replace it with `replaceSlot` (uninstall falls back to the official part); `registerSlot` on a region slot appends to its list instead |
+| **list**   | append position — many plugins coexist     | entries sorted by `order` (default 0)                                                                                                  |
+| **single** | one seat, officially owned                 | claiming replaces the official part; a **second third-party claim throws** (D-022); uninstall falls back to the previous part          |
+| **chain**  | takeover lane with priority election       | entries elect by ascending `priority`; first non-null `select()` wins; fallback part stays mounted, hidden                             |
+| **keyed**  | one seat per suffix (`<工具名>`, `<后缀>`) | same as single within one key                                                                                                          |
 
 ## The 17 mount points
 
-| Slot key                       | Where it shows up                                    | Semantics                      | Official default part                                                                                            |
-| ------------------------------ | ---------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `layout`                       | whole-page frame                                     | single-class structural        | official frame (replacing it re-arranges the entire page — highest risk)                                         |
-| `sidebar`                      | left column (sessions/projects)                      | region                         | official sidebar                                                                                                 |
-| `conversation`                 | middle column (the chat)                             | region                         | official conversation                                                                                            |
-| `composer`                     | the input seat itself                                | region (chain route)           | official ComposerDock                                                                                            |
-| `sidebar.right`                | right column                                         | region                         | official tab framework                                                                                           |
-| `composer.bar`                 | the always-visible input bar                         | single                         | official Composer; stays mounted hidden as fallback during takeovers                                             |
-| `composer.takeover`            | full input takeover (approval cards, question cards) | chain                          | official entries: question (priority 5), approval (priority 10)                                                  |
-| `composer.model`               | model + reasoning-effort seat                        | single                         | official ModelSeat                                                                                               |
-| `composer.left`                | toolbar left of the model seat                       | list                           | **empty — reserved for plugins**                                                                                 |
-| `composer.right`               | toolbar right, before the send button                | list                           | **empty — reserved for plugins**                                                                                 |
-| `composer.dock`                | full-width lane under the input card                 | list                           | official QueueDock (queued sends; still visible during takeovers)                                                |
-| `tool.call.view.<工具名>`      | custom card for one tool's row                       | keyed                          | official per-tool cards (terminal/diff/create/read/search/MCP; dynamic MCP names route via `tool.call.view.mcp`) |
-| `approval.view.<工具名>`       | custom approval card for one tool                    | keyed                          | official per-tool approval cards (eight built-ins)                                                               |
-| `conversation.images`          | image gallery under a message                        | list                           | none — falls back to inline markdown images                                                                      |
-| `turn.tail`                    | appended block after a turn ends                     | list                           | official delivery/result cards register here                                                                     |
-| `sidebar.right.tab`            | one tab panel in the right column                    | list                           | official tabs coexist with plugin tabs; tab label = the component function's name                                |
-| `sidebar.right.preview.<后缀>` | file-preview implementation for an extension         | keyed (single-claimed per key) | official fallback registered on wildcard `*`; resolution = longest suffix → `*` → built-in                       |
+| Slot key                       | Where it shows up                                    | Semantics                      | Official default part                                                                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout`                       | whole-page frame                                     | region (structural)            | official frame (replacing it re-arranges the entire page — highest risk)                                                                                                                      |
+| `sidebar`                      | left column (sessions/projects)                      | region                         | official sidebar                                                                                                                                                                              |
+| `conversation`                 | middle column (the chat)                             | region                         | official conversation                                                                                                                                                                         |
+| `composer`                     | the input seat itself                                | region (chain route)           | official ComposerDock                                                                                                                                                                         |
+| `sidebar.right`                | right column                                         | region                         | official tab framework                                                                                                                                                                        |
+| `composer.bar`                 | the always-visible input bar                         | single                         | official Composer; stays mounted hidden as fallback during takeovers                                                                                                                          |
+| `composer.takeover`            | full input takeover (approval cards, question cards) | chain                          | official entries: question (priority 5), approval (priority 10)                                                                                                                               |
+| `composer.model`               | model + reasoning-effort seat                        | single                         | official ModelSeat                                                                                                                                                                            |
+| `composer.left`                | toolbar left of the model seat                       | list                           | **empty — reserved for plugins**                                                                                                                                                              |
+| `composer.right`               | toolbar right, before the send button                | list                           | **empty — reserved for plugins**                                                                                                                                                              |
+| `composer.dock`                | full-width lane under the input card                 | list                           | official QueueDock (queued sends) + todo progress / goal bar / subagent pill (order −10 / +5 / +10); still visible during takeovers                                                           |
+| `tool.call.view.<工具名>`      | custom card for one tool's row                       | keyed                          | official cards for the built-in tools (bash/powershell/edit/write/read/glob/grep/ask_user/web_search/web_fetch/todo/goal/subagent controls; dynamic MCP names route via `tool.call.view.mcp`) |
+| `approval.view.<工具名>`       | custom approval card for one tool                    | keyed                          | official per-tool approval cards (eight built-ins)                                                                                                                                            |
+| `conversation.images`          | image gallery under a message                        | list                           | none — falls back to inline markdown images                                                                                                                                                   |
+| `turn.tail`                    | appended block after a turn ends                     | list                           | none — reserved append position; the conversation renders whatever is appended there after each turn                                                                                          |
+| `sidebar.right.tab`            | one tab panel in the right column                    | list                           | official tabs coexist with plugin tabs; tab label = the component function's name                                                                                                             |
+| `sidebar.right.preview.<后缀>` | file-preview implementation for an extension         | keyed (single-claimed per key) | official fallback registered on wildcard `*`; resolution = longest suffix → `*` → built-in                                                                                                    |
 
 ## How to choose (in order)
 
@@ -50,9 +51,11 @@ vocabulary is **dropped with a warning** — registering it ships nothing.
 2. **Prefer append positions (list) with allocated space.** `composer.left` /
    `composer.right` / `composer.dock` / `sidebar.right.tab` / `turn.tail` exist precisely
    for plugins; the official default stays intact and the user keeps a familiar UI.
-3. **Claim an official seat (`single`/keyed) only when replacing it is the request.**
-   Replacing `composer.bar` or `composer.model` changes a control the user relies on —
-   say so in the delivery report before the confirmation card appears.
+3. **Claim an official seat (single/keyed/region) only when replacing it is the
+   request.** Replacing `composer.bar` or `composer.model` changes a control the user
+   relies on — and a UI pack goes live the moment it is installed (only `engine/` packs
+   wait behind a confirmation card), so state the replacement plainly in the delivery
+   report.
 4. **Keep the first version inside the slot's flow.** Deliver the smallest thing that
    renders in place; do not plan motion paths around host controls.
 5. **Use the weakest mechanism that suffices:** list append < single claim < chain
@@ -101,5 +104,5 @@ export function apply(ctx) {
 ```
 
 Style with `var(--henira-*)` theme tokens, never literal colors. The manifest must
-declare every key you register (`"henira".slots` with a human `description` each — the
-settings page shows the description, never the key).
+declare every key you register (`"henira".ui.slots` with a human `description` each —
+the settings page shows the description, never the key).
