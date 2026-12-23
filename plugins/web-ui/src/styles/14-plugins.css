@@ -133,6 +133,16 @@
 .henira-plugin-item-head > code {
   font-family: var(--henira-mono);
 }
+/* 行语法（2026-12-23 用户拍板）：有描述的行 = 第一行标题、第二行描述堆叠（ZCode 同构）；
+   无描述行不硬凑两行（钩子/MCP/引擎单行）——描述行拉伸全宽吃截断 */
+.henira-plugin-item-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.henira-plugin-item-stacked > .henira-plugin-item-desc {
+  min-width: 0;
+}
 .henira-plugin-item-head {
   flex-basis: 100%;
   display: flex;

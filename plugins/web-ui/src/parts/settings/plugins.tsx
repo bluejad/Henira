@@ -711,7 +711,13 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               ctx.t("settings.plugins.sectionSkills"),
               row.skills?.length ?? 0,
               (row.skills ?? []).map((skill) => (
-                <div key={skill.name} className="henira-plugin-item" data-skill={skill.name}>
+                // 行语法（2026-12-23 用户拍板）：第一行标题、第二行描述（堆叠两行，ZCode 同构）；
+                // 无详情不可点——技能行不装交互形
+                <div
+                  key={skill.name}
+                  className="henira-plugin-item henira-plugin-item-stacked"
+                  data-skill={skill.name}
+                >
                   <code>{skill.name}</code>
                   <span className="henira-plugin-item-desc">{skill.description}</span>
                 </div>
@@ -723,7 +729,11 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               ctx.t("settings.plugins.sectionCommands"),
               row.commands?.length ?? 0,
               (row.commands ?? []).map((command) => (
-                <div key={command.name} className="henira-plugin-item" data-command={command.name}>
+                <div
+                  key={command.name}
+                  className="henira-plugin-item henira-plugin-item-stacked"
+                  data-command={command.name}
+                >
                   <code>/{command.name}</code>
                   <span className="henira-plugin-item-desc">{command.description}</span>
                 </div>
