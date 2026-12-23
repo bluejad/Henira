@@ -186,8 +186,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* 点行展开行（钩子/MCP 同款，2026-12-23 终形）：行=开关，展开体（命令/JSON 原文块）住
-   行下缘；不套 hover 底色、不放箭头——可点性交给手型光标，键盘可达面=负偏移亮圈 */
+/* 点标题行展开（钩子/MCP 同款，2026-12-23 终形）：开关只住标题行——手型光标与键盘
+   亮圈都在标题行上；展开体（命令/JSON 原文块）住行下缘、点击不收拢（可选取文本） */
 .henira-plugin-click-row {
   cursor: pointer;
   border-radius: var(--henira-radius);

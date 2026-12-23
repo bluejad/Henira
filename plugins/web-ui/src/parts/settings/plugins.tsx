@@ -760,25 +760,26 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                   const open = hookOpen[rowKey] === true;
                   const toggle = () => setHookOpen((prev) => ({ ...prev, [rowKey]: !open }));
                   return (
-                    // 点行展开命令原文（2026-12-23 用户拍板：行=开关，去行内小钮与徽章——
-                    // 确认态整包一批，逐行徽章是纯噪音；键盘/读屏走 role=button+Enter/Space）
+                    // 点标题行展开命令原文（2026-12-23 用户拍板：开关只住标题行——点展开的
+                    // 命令块不收拢、文本可选取；键盘/读屏走 role=button+Enter/Space）
                     <Fragment key={rowKey}>
-                      {/* biome-ignore lint/a11y/useSemanticElements: 行内含命令原文块（pre 流内容，
-                          不合 button 内容模型）——div+role+键盘为 WAI-ARIA 允许形态（tool-group 组头同款豁免） */}
-                      <div
-                        className="henira-plugin-item henira-plugin-click-row"
-                        data-event={hook.event}
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={open}
-                        onClick={toggle}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Enter" && event.key !== " ") return;
-                          event.preventDefault();
-                          toggle();
-                        }}
-                      >
-                        <div className="henira-plugin-item-head">
+                      <div className="henira-plugin-item">
+                        {/* biome-ignore lint/a11y/useSemanticElements: 标题行=开关（div+role+
+                            button+键盘为 WAI-ARIA 允许形态，tool-group 组头同款豁免）——展开体
+                            （pre 命令块）不合 button 内容模型，故开关收窄在标题行本身 */}
+                        <div
+                          className="henira-plugin-item-head henira-plugin-click-row"
+                          data-event={hook.event}
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={open}
+                          onClick={toggle}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter" && event.key !== " ") return;
+                            event.preventDefault();
+                            toggle();
+                          }}
+                        >
                           <code>{hook.event}</code>
                           {hook.matcher !== undefined ? (
                             <span className="henira-plugin-item-desc">{`/${hook.matcher}/`}</span>
@@ -824,29 +825,31 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                     {ctx.t("settings.plugins.mcpNotice")}
                   </p>
                 ) : null}
-                {/* 行语法（2026-12-23 用户拍板）：一行服务名收起、点行展开 JSON 配置原文
-                    （每服务独立展开；description 为格式可选键——写了显第二行，没写单行不硬凑） */}
+                {/* 行语法（2026-12-23 用户拍板）：一行服务名收起、点标题行展开 JSON 配置原文
+                    （每服务独立展开；description 为格式可选键——写了显第二行，没写单行不硬凑；
+                    点展开的 JSON 块不收拢） */}
                 {mcp.map((server) => {
                   const open = mcpOpen[server.name] === true;
                   const toggle = () => setMcpOpen((prev) => ({ ...prev, [server.name]: !open }));
                   return (
                     <Fragment key={server.name}>
-                      {/* biome-ignore lint/a11y/useSemanticElements: 行内含 JSON 原文块（pre 流内容，
-                          不合 button 内容模型）——div+role+键盘为 WAI-ARIA 允许形态（钩子行同款豁免） */}
-                      <div
-                        className="henira-plugin-item henira-plugin-click-row"
-                        data-server={server.name}
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={open}
-                        onClick={toggle}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Enter" && event.key !== " ") return;
-                          event.preventDefault();
-                          toggle();
-                        }}
-                      >
-                        <div className="henira-plugin-item-head">
+                      <div className="henira-plugin-item">
+                        {/* biome-ignore lint/a11y/useSemanticElements: 标题行=开关（div+role+
+                            button+键盘为 WAI-ARIA 允许形态，钩子行同款豁免）——展开体（pre JSON
+                            原文块）不合 button 内容模型，故开关收窄在标题行本身 */}
+                        <div
+                          className="henira-plugin-item-head henira-plugin-click-row"
+                          data-server={server.name}
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={open}
+                          onClick={toggle}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter" && event.key !== " ") return;
+                            event.preventDefault();
+                            toggle();
+                          }}
+                        >
                           <code>{server.name}</code>
                         </div>
                         {server.description !== undefined ? (

@@ -6083,7 +6083,7 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     const credRow = mcpDetail.querySelector('[data-server="cred"]') as HTMLElement;
     expect(credRow.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(credRow);
-    const mcpJson = credRow.querySelector(".henira-plugin-item-command");
+    const mcpJson = mcpDetail.querySelector(".henira-plugin-item-command");
     expect(mcpJson?.textContent).toContain('"cred"');
     expect(mcpJson?.textContent).toContain('"--x"');
     expect(credRow.getAttribute("aria-expanded")).toBe("true");
