@@ -71,8 +71,11 @@
   font: inherit;
   font-size: var(--henira-fs-sm);
   cursor: pointer;
-  padding: 4px 8px;
-  margin-left: -8px; /* 视觉左对齐正文（抵消内衬） */
+  /* 左内衬 0（不用负 margin 抵消）：文字照旧与正文左对齐，hover 底色/焦点圈的左边缘
+     落在内容对齐线上（与包名/技能/命令段同线），不伸进导航列与内容列的空隙——
+     旧形 padding 8px + margin-left -8px 会让底色往左探出 8px 悬空一条竖边
+     （2026-12-23 用户 DevTools hover 实拍定位） */
+  padding: 4px 8px 4px 0;
   border-radius: var(--henira-radius);
 }
 .henira-app button.henira-plugin-back:hover:not(:disabled) {
