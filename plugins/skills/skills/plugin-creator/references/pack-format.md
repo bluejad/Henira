@@ -84,11 +84,10 @@ and nobody can tell what they carry.
 - `dir` is the directory name under the version root (must not collide with a slot
   directory — declaring `skills` is rejected with a warning).
 - `title` is the row heading in Settings > Plugins; `description` is the one-line
-  explanation under it. That title + description **is the whole default view** —
-  consumers read what it's for and nothing else is shown by default, no matter how
-  many files the directory holds.
-- If the directory has files, the row becomes clickable and expands to the file list
-  (that's the row's detail). An empty directory has no detail and is not clickable.
+  explanation under it. That title + description **is the whole view** — the row is
+  plain display, never clickable, and file names are never shown (file names mean
+  nothing to consumers). Say what the directory is _for_ in the description; that
+  is all the information a consumer gets, no matter how many files it holds.
 - Declaring only controls **display**: the host never executes undeclared-slot content.
   The moment a kind needs to actually run or load, it must graduate into a real slot
   kind (platform work) — do not invent runtime behavior inside a declared directory.

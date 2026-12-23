@@ -6144,7 +6144,6 @@ describe("插件页两级下转（2026-12-22）", () => {
                   dir: "prompts",
                   title: "提示词模板",
                   description: "场景化提示词",
-                  files: ["meeting.md", "retro.md"],
                 },
               ],
               tools: [{ name: "get_time", description: "读取当前时间" }],
@@ -6218,14 +6217,13 @@ describe("插件页两级下转（2026-12-22）", () => {
     // Intl.DisplayNames 按界面语言渲染：简体 UI 下 zh-Hant = 繁体中文（CLDR 口径）
     expect(langRow.textContent).toContain("繁体中文");
     expect(langRow.textContent).toContain("zh-Hant");
-    // 词表外声明段（2026-12-23 终形）：一眼=标题+描述；文件清单=详情，点行展开
+    // 词表外声明段（2026-12-23 用户裁：文件名零意义）：标题+描述即全部，
+    // 无详情不可点（无 click-row、文件名永不上屏）
     const sectionRow = detail.querySelector('[data-section-dir="prompts"]') as HTMLElement;
     expect(sectionRow.textContent).toContain("提示词模板");
     expect(sectionRow.textContent).toContain("场景化提示词");
     expect(sectionRow.textContent).not.toContain("meeting.md");
-    fireEvent.click(sectionRow.querySelector(".henira-plugin-click-row") as HTMLElement);
-    expect(sectionRow.textContent).toContain("meeting.md");
-    expect(sectionRow.textContent).toContain("retro.md");
+    expect(sectionRow.querySelector(".henira-plugin-click-row")).toBeNull();
     // 钩子段（2026-12-23 终形）：待确认 → 段头「确认执行」+ 警示行；行 = 标题行 +
     // statusMessage 第二行（写了才显）、无箭头无 hover 面；命令默认收起点行展开
     expect(detail.textContent).toContain(zh["settings.plugins.hooksConfirm"]);

@@ -254,8 +254,6 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [hookOpen, setHookOpen] = useState<Record<string, boolean>>({});
   // MCP JSON 配置展开态（键 = 服务名；行语法同钩子行——单行名收起、点行出原文）
   const [mcpOpen, setMcpOpen] = useState<Record<string, boolean>>({});
-  // 词表外声明段文件清单展开态（键 = dir；详情=文件清单，空目录无详情不可点）
-  const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>({});
   // 数据区占用（D-029）：按 managed 行 id 缓存——2s 列表轮询不重拉占用
   const [dataUsage, setDataUsage] = useState<Record<string, PluginDataUsage>>({});
   // 添加插件（M7 ⑤ / D-105 决定 2：安装口两消费者之一）——行内表单收目录路径，
@@ -346,11 +344,10 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     }
   }, [rows, selectedId]);
   useEffect(() => {
-    // 换选中清钩子/MCP/自定义段展开态——selectedId 须在 body 被引用（biome 依赖闸：纯触发器 dep 不认）
+    // 换选中清钩子/MCP 展开态——selectedId 须在 body 被引用（biome 依赖闸：纯触发器 dep 不认）
     if (selectedId === null) return;
     setHookOpen({});
     setMcpOpen({});
-    setSectionOpen({});
   }, [selectedId]);
 
   const act = async (id: string, fn: () => Promise<void>): Promise<void> => {
@@ -959,54 +956,24 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               )),
             )
           : null}
-        {(row.sections ?? []).map((section) => {
-          // 词表外目录声明段（2026-12-23 终形）：一眼=标题+描述；文件清单是详情——
-          // 有文件=点标题行展开，空目录=无详情纯展示不可点；声明=展示权非执行权
-          const open = sectionOpen[section.dir] === true;
-          const hasFiles = section.files.length > 0;
-          const toggle = () => setSectionOpen((prev) => ({ ...prev, [section.dir]: !open }));
-          return (
-            <div
-              key={section.dir}
-              className="henira-plugin-item henira-plugin-item-stacked"
-              data-section-dir={section.dir}
-            >
-              {hasFiles ? (
-                <>
-                  {/* biome-ignore lint/a11y/useSemanticElements: 行内含文件清单详情块（pre 流
-                      内容，不合 button 内容模型）——div+role+键盘为 WAI-ARIA 允许形态（钩子行
-                      同款豁免） */}
-                  <div
-                    className="henira-plugin-item-head henira-plugin-click-row"
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={open}
-                    onClick={toggle}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter" && event.key !== " ") return;
-                      event.preventDefault();
-                      toggle();
-                    }}
-                  >
-                    <span>{section.title}</span>
-                  </div>
-                </>
-              ) : (
-                <div className="henira-plugin-item-head">
-                  <span>{section.title}</span>
-                </div>
-              )}
-              {section.description !== undefined ? (
-                <span className="henira-plugin-item-desc henira-plugin-item-line">
-                  {section.description}
-                </span>
-              ) : null}
-              {hasFiles && open ? (
-                <pre className="henira-plugin-item-command">{section.files.join("\n")}</pre>
-              ) : null}
+        {(row.sections ?? []).map((section) => (
+          // 词表外目录声明段（2026-12-23 用户裁：文件名对用户零意义=纯展示）：
+          // 一眼=标题+描述即全部，无详情不可点；声明=展示权非执行权
+          <div
+            key={section.dir}
+            className="henira-plugin-item henira-plugin-item-stacked"
+            data-section-dir={section.dir}
+          >
+            <div className="henira-plugin-item-head">
+              <span>{section.title}</span>
             </div>
-          );
-        })}
+            {section.description !== undefined ? (
+              <span className="henira-plugin-item-desc henira-plugin-item-line">
+                {section.description}
+              </span>
+            ) : null}
+          </div>
+        ))}
         {(row.tools?.length ?? 0) > 0 || (row.services?.length ?? 0) > 0
           ? detailSection(
               ctx.t("settings.plugins.sectionEngine"),

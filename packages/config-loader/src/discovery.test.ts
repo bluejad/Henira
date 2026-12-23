@@ -1187,13 +1187,12 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
       { name: "rich.slot", description: "带描述槽" },
     ]);
     expect(out.warnings.some((w) => w.includes("henira.ui.slots 含非法项"))).toBe(true);
-    // 词表外目录声明段：正常声明投影文件名清单；撞词表/目录不存在各自告警忽略
+    // 词表外目录声明段：标题+描述即全部（目录内容零投影）；撞词表/目录不存在各自告警忽略
     expect(state?.sections).toEqual([
       {
         dir: "prompts",
         title: "提示词",
         description: "场景化模板",
-        files: ["meeting.md"],
       },
     ]);
     expect(out.warnings.some((w) => w.includes('dir "skills" 是槽位词表目录'))).toBe(true);

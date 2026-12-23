@@ -121,13 +121,12 @@ export interface DeclaredSectionDecl {
   description?: string;
 }
 
-/** 管理面读面的自定义段（2026-12-23 详情页分段）：files = 目录顶层文件名（SAFE_SEG，
- *  码点序）——内容不投影（无读者件无语义，行=文件名） */
+/** 管理面读面的自定义段（2026-12-23 详情页分段）：标题+描述即全部——目录内容
+ *  （文件名/条目）零投影（用户裁：文件名对用户零意义，纯展示行无详情不可点） */
 export interface DeclaredSectionInfo {
   dir: string;
   title: string;
   description?: string;
-  files: string[];
 }
 
 export interface PluginDiscovery {
@@ -1224,13 +1223,10 @@ async function readDeclaredSections(manifest: {
   const prefix = `${manifest.id}@${manifest.version}`;
   for (const decl of manifest.sections ?? []) {
     const dirPath = path.join(manifest.versionDir, decl.dir);
-    let files: string[] = [];
+    // 只验存在性（目录不存在=声明落空告警忽略）——内容不读（标题+描述即全部展示）
     try {
-      const dirents = await fs.readdir(dirPath, { withFileTypes: true });
-      files = dirents
-        .filter((d) => d.isFile() && SAFE_SEG.test(d.name))
-        .map((d) => d.name)
-        .sort();
+      const stat = await fs.stat(dirPath);
+      if (!stat.isDirectory()) throw new Error("not a directory");
     } catch {
       warnings.push(`${prefix}/${decl.dir}: 声明目录不存在——忽略该段`);
       continue;
@@ -1239,7 +1235,6 @@ async function readDeclaredSections(manifest: {
       dir: decl.dir,
       title: decl.title,
       ...(decl.description !== undefined ? { description: decl.description } : {}),
-      files,
     });
   }
   return { sections: out, warnings };
