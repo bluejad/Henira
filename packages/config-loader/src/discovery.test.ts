@@ -1152,6 +1152,12 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
             // slots 双形：字符串旧形兼容归一、对象形带描述、非法项丢弃+一次告警
             slots: ["flat.slot", { name: "rich.slot", description: "带描述槽" }, 42],
           },
+          // 词表外目录声明：正常一条 + 撞词表一条（解析期拒收）+ 目录不存在一条（投影期告警）
+          sections: [
+            { dir: "prompts", title: "提示词", description: "场景化模板" },
+            { dir: "skills", title: "撞词表" },
+            { dir: "ghost", title: "幽灵" },
+          ],
         },
       },
       {
@@ -1163,6 +1169,7 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
         "locales/zh-Hant.json": JSON.stringify({ "app.title": "Henira" }),
         "locales/not-json.txt": "x",
         "locales/bad tag.json": "{}",
+        "prompts/meeting.md": "# meeting opener\n",
       },
     );
     await writePlugin(root, "noasset-pack", "1.0.0", { name: "noasset-pack" });
@@ -1180,6 +1187,17 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
       { name: "rich.slot", description: "带描述槽" },
     ]);
     expect(out.warnings.some((w) => w.includes("henira.ui.slots 含非法项"))).toBe(true);
+    // 词表外目录声明段：正常声明投影文件名清单；撞词表/目录不存在各自告警忽略
+    expect(state?.sections).toEqual([
+      {
+        dir: "prompts",
+        title: "提示词",
+        description: "场景化模板",
+        files: ["meeting.md"],
+      },
+    ]);
+    expect(out.warnings.some((w) => w.includes('dir "skills" 是槽位词表目录'))).toBe(true);
+    expect(out.warnings.some((w) => w.includes("ghost: 声明目录不存在"))).toBe(true);
     expect(out.states.find((p) => p.id === "noasset-pack")?.themes).toBeUndefined();
     expect(out.states.find((p) => p.id === "noasset-pack")?.locales).toBeUndefined();
     expect(out.warnings.some((w) => w.includes("bad name"))).toBe(false);

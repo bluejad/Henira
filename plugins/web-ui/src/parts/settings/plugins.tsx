@@ -956,6 +956,29 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               )),
             )
           : null}
+        {(row.sections ?? []).map((section) =>
+          // 词表外目录声明段（2026-12-23 自由区裁定）：包作者声明了就正常显示——
+          // 标题/描述来自 henira.sections，行 = 顶层文件名；无读者件不装载（展示权非执行权）
+          detailSection(
+            section.title,
+            section.files.length,
+            <>
+              {section.description !== undefined ? (
+                <p className="henira-plugin-section-note">{section.description}</p>
+              ) : null}
+              {section.files.map((file) => (
+                <div
+                  key={file}
+                  className="henira-plugin-item"
+                  data-section-dir={section.dir}
+                  data-file={file}
+                >
+                  <code>{file}</code>
+                </div>
+              ))}
+            </>,
+          ),
+        )}
         {(row.tools?.length ?? 0) > 0 || (row.services?.length ?? 0) > 0
           ? detailSection(
               ctx.t("settings.plugins.sectionEngine"),

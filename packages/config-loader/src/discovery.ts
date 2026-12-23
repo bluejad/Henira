@@ -22,6 +22,21 @@ export const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(
  *  安装口（install.ts）同用——导出复用，禁双源漂移） */
 export const SAFE_SEG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+/** 槽位词表目录（2026-12-23 详情页分段口径）：每个种类背后各有一个读者件（skills/commands/
+ *  hooks/mcp/ui/themes/locales/agents/engine）——词表外的目录只有被 `henira.sections` 声明
+ *  才进管理面（声明 = 展示权非执行权），未声明 = 静默不装载（§3 同口径） */
+export const SLOT_VOCABULARY_DIRS: ReadonlySet<string> = new Set([
+  "skills",
+  "commands",
+  "hooks",
+  "mcp",
+  "ui",
+  "themes",
+  "locales",
+  "agents",
+  "engine",
+]);
+
 /** 界面槽行（2026-12-23 行语法）：name = 槽位注册键（开发面地址，管理面行不显——人话
  *  先行）；description = 包作者一句话（界面件行第二行；缺省 = 行单行，≤1024 截断） */
 export interface UiSlotEntry {
@@ -91,8 +106,28 @@ export interface PluginManifest {
   engine?: { entry: string };
   /** 行级覆盖声明（M8 / D-106）：`"henira".patches` 归一形状；空/缺失 = 无补丁 */
   patches?: PluginPatchDecl[];
+  /** 词表外目录声明（2026-12-23 自由区裁定）：`"henira".sections`——包作者给人话身份
+   *  （标题+描述）的词表外内容目录；声明 = 展示权非执行权（无读者件不装载）；缺失 = 无声明段 */
+  sections?: DeclaredSectionDecl[];
   versionDir: string;
   warnings: string[];
+}
+
+/** 自定义段声明行（`"henira".sections` 元素）：dir = 版本根目录下的目录名（SAFE_SEG，
+ *  撞槽位词表 = 告警忽略）；title = 管理面段标题（人话）；description = 可选说明行 */
+export interface DeclaredSectionDecl {
+  dir: string;
+  title: string;
+  description?: string;
+}
+
+/** 管理面读面的自定义段（2026-12-23 详情页分段）：files = 目录顶层文件名（SAFE_SEG，
+ *  码点序）——内容不投影（无读者件无语义，行=文件名） */
+export interface DeclaredSectionInfo {
+  dir: string;
+  title: string;
+  description?: string;
+  files: string[];
 }
 
 export interface PluginDiscovery {
@@ -288,6 +323,46 @@ async function readManifest(
             local.push(`henira.patches[${index}] 缺 tool/service 或名字非法——忽略该条`);
           });
           if (decls.length > 0) manifest.patches = decls;
+        }
+      }
+      if (henira.sections !== undefined) {
+        // 词表外目录声明（2026-12-23 自由区裁定）：每项 dir+title（description 可选）；
+        // 坏项丢弃不挡整包；撞槽位词表的目录在此拒收（词表目录有自己的读者件与段）
+        if (!Array.isArray(henira.sections)) {
+          local.push("henira.sections 不是数组——忽略该段");
+        } else {
+          const decls: DeclaredSectionDecl[] = [];
+          henira.sections.forEach((item, index) => {
+            if (item === null || typeof item !== "object" || Array.isArray(item)) {
+              local.push(`henira.sections[${index}] 不是对象——忽略该条`);
+              return;
+            }
+            const row = item as Record<string, unknown>;
+            const dir = row.dir;
+            const title = row.title;
+            if (typeof dir !== "string" || dir === "" || !SAFE_SEG.test(dir)) {
+              local.push(`henira.sections[${index}] dir 缺失或非法——忽略该条`);
+              return;
+            }
+            if (SLOT_VOCABULARY_DIRS.has(dir)) {
+              local.push(`henira.sections[${index}] dir "${dir}" 是槽位词表目录——忽略该条`);
+              return;
+            }
+            if (typeof title !== "string" || title.trim() === "") {
+              local.push(`henira.sections[${index}] title 缺失——忽略该条`);
+              return;
+            }
+            const description =
+              typeof row.description === "string" && row.description.trim() !== ""
+                ? row.description.trim()
+                : undefined;
+            decls.push({
+              dir,
+              title: title.trim(),
+              ...(description !== undefined ? { description } : {}),
+            });
+          });
+          if (decls.length > 0) manifest.sections = decls;
         }
       }
     }
@@ -589,6 +664,9 @@ export interface PluginState {
    *  列出的 = 会生效的；主题描述 = CSS 首注释约定，无注释 = 行单行） */
   themes?: ThemeInventoryEntry[];
   locales?: string[];
+  /** 词表外目录声明段（2026-12-23 自由区裁定）：声明了才显示——标题/描述来自
+   *  `henira.sections`，files = 顶层文件名；无读者件不装载（展示权非执行权） */
+  sections?: DeclaredSectionInfo[];
   /** 当前 hooks 槽指纹（confirm-hooks 端点写回 settings 用；无 hooks 槽 = 缺省；
    *  2026-12-22 审查批，与 mcpFingerprint 同形） */
   hooksFingerprint?: string;
@@ -1132,6 +1210,41 @@ async function readContentInventory(manifest: { versionDir: string }): Promise<{
   return { skills, commands };
 }
 
+/** 声明段投影（2026-12-23 自由区裁定）：逐声明读版本根下对应目录的顶层文件名——
+ *  目录不存在 = 声明未兑现（告警忽略该段，D-106「声明必须兑现」同精神）；坏名跳过；
+ *  内容不投影（无读者件无语义，行 = 文件名） */
+async function readDeclaredSections(manifest: {
+  id: string;
+  version: string;
+  versionDir: string;
+  sections?: DeclaredSectionDecl[];
+}): Promise<{ sections: DeclaredSectionInfo[]; warnings: string[] }> {
+  const out: DeclaredSectionInfo[] = [];
+  const warnings: string[] = [];
+  const prefix = `${manifest.id}@${manifest.version}`;
+  for (const decl of manifest.sections ?? []) {
+    const dirPath = path.join(manifest.versionDir, decl.dir);
+    let files: string[] = [];
+    try {
+      const dirents = await fs.readdir(dirPath, { withFileTypes: true });
+      files = dirents
+        .filter((d) => d.isFile() && SAFE_SEG.test(d.name))
+        .map((d) => d.name)
+        .sort();
+    } catch {
+      warnings.push(`${prefix}/${decl.dir}: 声明目录不存在——忽略该段`);
+      continue;
+    }
+    out.push({
+      dir: decl.dir,
+      title: decl.title,
+      ...(decl.description !== undefined ? { description: decl.description } : {}),
+      files,
+    });
+  }
+  return { sections: out, warnings };
+}
+
 /** CSS 首块注释首句 → 主题自述（约定格式，2026-12-23）：只读文件头 4KB；无首注释 /
  *  空句子 = 缺省。截 200 字符（展示串，非模型面——远小于技能描述 1024 上限） */
 function themeDescription(head: string): string | undefined {
@@ -1271,6 +1384,10 @@ export async function preparePlugins(opts: {
     const uiAssets = await readUiAssetInventory(manifest);
     if (uiAssets.themes.length > 0) state.themes = uiAssets.themes;
     if (uiAssets.locales.length > 0) state.locales = uiAssets.locales;
+    // 词表外目录声明段（2026-12-23 自由区裁定）：声明了才显示；声明未兑现 = 告警忽略
+    const declared = await readDeclaredSections(manifest);
+    if (declared.sections.length > 0) state.sections = declared.sections;
+    warnings.push(...declared.warnings);
     let slotsAllowed = enabled;
     if (!enabled) {
       state.state = "disabled";

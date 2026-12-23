@@ -201,6 +201,12 @@
   outline: 2px solid var(--henira-info-text);
   outline-offset: -2px;
 }
+/* 自定义段说明行（2026-12-23）：词表外声明段的包作者 description 原文 */
+.henira-plugin-section-note {
+  margin: 0;
+  color: var(--henira-text-subtlest);
+  font-size: var(--henira-fs-sm);
+}
 /* 待确认警示行 + 段头动作位（2026-12-23 改版）：警示=一行人话、随确认与钮一起消失；
    动作=段头右侧主钮（ZCode 段头动作位同形），确认后整段回归纯目录 */
 .henira-plugin-confirm-note {

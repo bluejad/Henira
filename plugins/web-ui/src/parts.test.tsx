@@ -6139,6 +6139,14 @@ describe("插件页两级下转（2026-12-22）", () => {
               },
               themes: [{ name: "ocean", description: "深海蓝绿档" }],
               locales: ["zh-Hant"],
+              sections: [
+                {
+                  dir: "prompts",
+                  title: "提示词模板",
+                  description: "场景化提示词",
+                  files: ["meeting.md", "retro.md"],
+                },
+              ],
               tools: [{ name: "get_time", description: "读取当前时间" }],
               services: ["web"],
               patches: [{ kind: "tool" as const, name: "read", status: "applied" as const }],
@@ -6210,6 +6218,11 @@ describe("插件页两级下转（2026-12-22）", () => {
     // Intl.DisplayNames 按界面语言渲染：简体 UI 下 zh-Hant = 繁体中文（CLDR 口径）
     expect(langRow.textContent).toContain("繁体中文");
     expect(langRow.textContent).toContain("zh-Hant");
+    // 词表外声明段（2026-12-23 自由区裁定）：包作者声明 → 正常段显示（标题/描述/文件行）
+    expect(detail.textContent).toContain("提示词模板");
+    expect(detail.textContent).toContain("场景化提示词");
+    expect(detail.querySelector('[data-section-dir="prompts"]')).not.toBeNull();
+    expect(detail.textContent).toContain("meeting.md");
     // 钩子段（2026-12-23 终形）：待确认 → 段头「确认执行」+ 警示行；行 = 标题行 +
     // statusMessage 第二行（写了才显）、无箭头无 hover 面；命令默认收起点行展开
     expect(detail.textContent).toContain(zh["settings.plugins.hooksConfirm"]);

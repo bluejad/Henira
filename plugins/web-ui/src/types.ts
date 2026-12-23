@@ -314,6 +314,8 @@ export interface HeniraClientLike {
       /** 界面资产清单（2026-12-23 详情页分段；旧服务器缺省 = 无主题 / 语言段） */
       themes?: Array<{ name: string; description?: string }>;
       locales?: string[];
+      /** 词表外目录声明段（2026-12-23；`henira.sections` 直传；旧服务器缺省 = 无自定义段） */
+      sections?: Array<{ dir: string; title: string; description?: string; files: string[] }>;
       warnings: string[];
     }>;
     fingerprint: string;

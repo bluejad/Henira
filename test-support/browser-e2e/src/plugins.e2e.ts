@@ -455,6 +455,7 @@ async function writeAssetPack(dataDir: string): Promise<void> {
   await fs.mkdir(path.join(dir, "ui"), { recursive: true });
   await fs.mkdir(path.join(dir, "themes"), { recursive: true });
   await fs.mkdir(path.join(dir, "locales"), { recursive: true });
+  await fs.mkdir(path.join(dir, "prompts"), { recursive: true });
   await fs.writeFile(
     path.join(dir, "package.json"),
     JSON.stringify({
@@ -466,10 +467,12 @@ async function writeAssetPack(dataDir: string): Promise<void> {
           title: "E2E-UI-TITLE",
           slots: [{ name: "sidebar.right.tab", description: "E2E-SLOT-DESC 右栏计时 tab" }],
         },
+        sections: [{ dir: "prompts", title: "E2E-SECTION-TITLE", description: "E2E-SECTION-DESC" }],
       },
     }),
     "utf8",
   );
+  await fs.writeFile(path.join(dir, "prompts", "meeting.md"), "# meeting opener\n", "utf8");
   await fs.writeFile(
     path.join(dir, "ui", "main.js"),
     "export function apply() {\n  return () => {};\n}\n",
@@ -516,6 +519,12 @@ test("管理面详情：界面件行=ui.title 人话先行 + 主题/语言段（
     await expect(langRow).toBeVisible();
     await expect(langRow).toContainText("繁体中文");
     await expect(langRow).toContainText("zh-Hant");
+    // 词表外声明段：包作者声明 → 正常段（标题/描述/文件行）
+    await expect(detail).toContainText("E2E-SECTION-TITLE");
+    await expect(detail).toContainText("E2E-SECTION-DESC");
+    await expect(
+      detail.locator('[data-section-dir="prompts"][data-file="meeting.md"]'),
+    ).toBeVisible();
   } finally {
     await stop();
   }

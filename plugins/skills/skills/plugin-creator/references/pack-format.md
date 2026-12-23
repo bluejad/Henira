@@ -64,3 +64,28 @@ Settings > Plugins — a bad item never blocks the other items or the pack.
 second line when the pack provides one (`description` / `statusMessage` / theme header
 comment). Slot keys, file paths, and event names alone are developer addresses — always
 pair them with a plain-language line when authoring a pack.
+
+## Custom content directories (outside the slot table)
+
+If the pack ships content that lives in a directory **outside the slot table** (docs,
+sample data, templates — anything the host has no reader for), declare it under
+`"henira".sections` so it shows up in Settings > Plugins with a human name. **Never
+leave a custom directory undeclared** — undeclared directories are silently ignored
+and nobody can tell what they carry.
+
+```json
+"henira": {
+  "sections": [
+    { "dir": "prompts", "title": "提示词", "description": "场景化提示词模板" }
+  ]
+}
+```
+
+- `dir` is the directory name under the version root (must not collide with a slot
+  directory — declaring `skills` is rejected with a warning).
+- `title` is the section heading in Settings > Plugins; `description` is the optional
+  explanation line under it.
+- Rows are the directory's top-level file names. Declaring only controls **display**:
+  the host never executes undeclared-slot content. The moment a kind needs to actually
+  run or load, it must graduate into a real slot kind (platform work) — do not invent
+  runtime behavior inside a declared directory.
