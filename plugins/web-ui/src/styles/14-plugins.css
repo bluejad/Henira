@@ -69,23 +69,12 @@
   padding-left: var(--henira-space-2);
   padding-right: var(--henira-space-2);
 }
+/* 返钮=常驻边框幽灵钮（2026-12-23 第七轮用户拍板「直接把按钮边框显示，左侧对齐」）：
+   框常驻可见偏移自解释，无负 margin——框左缘与包名同线（583），文字框内居中，
+   悬空竖线/越界/对齐三纠缠随框常驻消解；形走全站 ghost 既成（settings/10-list.css：
+   常驻 1px 边框+hover 底色，确认执行钮同款），此处只补字号 */
 .henira-app button.henira-plugin-back {
-  align-self: flex-start;
-  border: none;
-  background: none;
-  color: var(--henira-text-muted);
-  font: inherit;
   font-size: var(--henira-fs-sm);
-  cursor: pointer;
-  /* 对称内衬 8/8 + margin 拉回：框左缘落 575 框起画实线（容器内衬 8 的负向抵消），
-     文字与包名同线（583）且在框内居中——按钮形+默认态对齐兼得 */
-  padding: 4px 8px;
-  margin-left: calc(var(--henira-space-2) * -1);
-  border-radius: var(--henira-radius);
-}
-.henira-app button.henira-plugin-back:hover:not(:disabled) {
-  color: var(--henira-text);
-  background: var(--henira-surface-hover);
 }
 .henira-plugin-detail-head {
   display: flex;

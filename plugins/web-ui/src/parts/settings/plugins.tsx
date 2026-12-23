@@ -592,7 +592,11 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     const isWebRow = row.id === "plugin-web";
     return (
       <div className="henira-plugin-detail" data-plugin-detail={row.id}>
-        <button type="button" className="henira-plugin-back" onClick={() => setSelectedId(null)}>
+        <button
+          type="button"
+          className="henira-ghost henira-plugin-back"
+          onClick={() => setSelectedId(null)}
+        >
           {`← ${ctx.t("settings.plugins.detailBack")}`}
         </button>
         <header className="henira-plugin-detail-head">
