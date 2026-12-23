@@ -217,6 +217,53 @@ test("管理面：点行空白处下钻 + 点开关留列表（整行命中面�
   }
 });
 
+test("管理面：返回列表回到点进去的位置（两支常驻滚动保留，2026-12-23）", async ({ page }) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    // 造一排包把列表撑到可滚
+    for (let i = 0; i < 30; i += 1) {
+      await writeUiPlugin(dataDir, `filler-pack-${i}`, "1.0.0", `FILLER-${i}`);
+    }
+    await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
+    await page.goto(server.url);
+    await expect(page.locator('[data-ui-plugin="filler-pack-0"]')).toBeVisible({ timeout: 12000 });
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    const listPane = page.locator(".henira-plugin-list-pane");
+    await expect(listPane).toBeVisible({ timeout: 8000 });
+    // 等列表行本身进 DOM（设置页清单异步拉取，UI 件可见≠行已渲染）
+    await expect(page.locator('[data-plugin-id="filler-pack-0"]')).toBeVisible({ timeout: 8000 });
+    // 列表滚到 400，取视口内完整可见的行来点（行已全可见，playwright 不会再自动滚动）
+    await listPane.evaluate((el) => {
+      el.scrollTop = 400;
+    });
+    const visibleId = await page.evaluate(() => {
+      const pane = document.querySelector(".henira-plugin-list-pane");
+      if (pane === null) return null;
+      const paneRect = pane.getBoundingClientRect();
+      for (const rowEl of pane.querySelectorAll("[data-plugin-id]")) {
+        const r = rowEl.getBoundingClientRect();
+        if (r.top >= paneRect.top && r.bottom <= paneRect.bottom && r.height > 0) {
+          return rowEl.getAttribute("data-plugin-id");
+        }
+      }
+      return null;
+    });
+    expect(visibleId).not.toBeNull();
+    expect(visibleId).not.toBeNull();
+    const row = page.locator(`[data-plugin-id="${visibleId}"]`);
+    await row.click({ position: { x: 24, y: 24 } });
+    const detail = page.locator(`[data-plugin-detail="${visibleId}"]`);
+    await expect(detail).toBeVisible({ timeout: 8000 });
+    // 返回 → 列表 pane 滚动位置原样保留（不强制跳顶；display:none 期间 Chrome 保值）
+    await detail.getByRole("button", { name: zh["settings.plugins.detailBack"] }).click();
+    await expect(row).toBeVisible({ timeout: 8000 });
+    expect(await listPane.evaluate((el) => el.scrollTop)).toBe(400);
+  } finally {
+    await stop();
+  }
+});
+
 test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", async ({ page }) => {
   const { server, dataDir, stop } = await startServer();
   try {

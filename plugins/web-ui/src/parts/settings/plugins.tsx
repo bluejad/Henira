@@ -998,175 +998,181 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     selectedId !== null ? (rows ?? []).find((row) => row.id === selectedId) : undefined;
   return (
     <div className="henira-settings-page henira-plugins-page">
-      {selected !== undefined ? (
-        renderDetail(selected)
-      ) : (
-        <>
-          <header className="henira-settings-page-head">
-            <h2>{ctx.t("settings.plugins.pageTitle")}</h2>
-            <p>{ctx.t("settings.plugins.pageHint")}</p>
-            {/* 页头动作行（2026-12-22 按钮修形）：添加插件 = 主钮（安装口两消费者之一，M7 ⑤ /
+      {/* 两支常驻不卸载（2026-12-23 用户拍板）：hidden 切显示——列表滚动位置天然保留，
+          下钻/返回不再丢位置；滚动各归各（共享容器会被详情矮内容钳回顶，两支各自
+          overflow）；detail pane 按 selectedId 记 key，换包重挂=滚动归零不跨包继承 */}
+      <div className="henira-plugin-list-pane" hidden={selected !== undefined}>
+        <header className="henira-settings-page-head">
+          <h2>{ctx.t("settings.plugins.pageTitle")}</h2>
+          <p>{ctx.t("settings.plugins.pageHint")}</p>
+          {/* 页头动作行（2026-12-22 按钮修形）：添加插件 = 主钮（安装口两消费者之一，M7 ⑤ /
             D-105；另一消费者 = 会话内 plugin_manager 工具，同一安装实现；收本地目录 → 拷贝装
             非引用），创建插件 = 次钮（skills.md §5 批 2 入口——不是安装器，prefill 引导交给
             AI，发送由用户点，D-092 口径；点击关设置弹窗回输入框） */}
-            <div className="henira-plugins-head-actions">
-              <button
-                type="button"
-                className="henira-plugins-create"
-                title={ctx.t("settings.plugins.createPluginHint")}
-                onClick={() => {
-                  ctx.host.prefill({ text: ctx.t("settings.plugins.createPluginDraft") });
-                  ctx.closeSettings?.();
-                }}
-              >
-                {ctx.t("settings.plugins.createPlugin")}
-              </button>
-              <button
-                type="button"
-                className="henira-plugins-create henira-primary"
-                title={ctx.t("settings.plugins.addPackHint")}
-                onClick={() => {
-                  setInstallOpen((open) => !open);
-                  setInstallNotice(null);
-                }}
-              >
-                {ctx.t("settings.plugins.addPack")}
-              </button>
-            </div>
-            {rows !== null ? (
-              <div className="henira-plugin-summary">
-                <span>
-                  {ctx.t("settings.plugins.installed")} {rows.length}
-                </span>
-                <span>
-                  {ctx.t("settings.plugins.builtin")} {builtinRows.length}
-                </span>
-              </div>
-            ) : null}
-          </header>
-          {installOpen ? (
-            <form
-              className="henira-plugins-install"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const install = ctx.client.installPlugin;
-                const source = installSource.trim();
-                if (install === undefined || source === "" || installBusy) return;
-                setInstallBusy(true);
-                setInstallNotice(null);
-                install(source)
-                  .then((receipt) => {
-                    if (receipt.application === "failed") {
-                      setInstallNotice({
-                        kind: "error",
-                        text: `${ctx.t("settings.plugins.addPackFailed")}${receipt.reason !== undefined ? `：${receipt.reason}` : ""}`,
-                      });
-                      return;
-                    }
-                    const target =
-                      receipt.id !== undefined
-                        ? `${receipt.id}${receipt.version !== undefined ? `@${receipt.version}` : ""}`
-                        : "";
-                    setInstallNotice({
-                      kind:
-                        receipt.application === "awaiting-confirm"
-                          ? "warn"
-                          : receipt.application === "already-installed"
-                            ? "warn"
-                            : "ok",
-                      text:
-                        receipt.application === "awaiting-confirm"
-                          ? ctx.t("settings.plugins.addPackConfirm")
-                          : receipt.application === "already-installed"
-                            ? ctx.t("settings.plugins.addPackAlready")
-                            : `${ctx.t("settings.plugins.addPackOk")}${target !== "" ? ` ${target}` : ""}`,
-                    });
-                    setInstallSource("");
-                  })
-                  .catch((err: unknown) => {
-                    setInstallNotice({
-                      kind: "error",
-                      text: `${ctx.t("settings.plugins.addPackFailed")}：${err instanceof Error ? err.message : String(err)}`,
-                    });
-                  })
-                  .finally(() => setInstallBusy(false));
+          <div className="henira-plugins-head-actions">
+            <button
+              type="button"
+              className="henira-plugins-create"
+              title={ctx.t("settings.plugins.createPluginHint")}
+              onClick={() => {
+                ctx.host.prefill({ text: ctx.t("settings.plugins.createPluginDraft") });
+                ctx.closeSettings?.();
               }}
             >
-              <input
-                className="henira-plugins-install-input"
-                type="text"
-                value={installSource}
-                placeholder={ctx.t("settings.plugins.addPackPlaceholder")}
-                disabled={installBusy}
-                onChange={(event) => setInstallSource(event.target.value)}
-              />
-              <button
-                type="submit"
-                className="henira-ghost"
-                disabled={installBusy || installSource.trim() === ""}
-              >
-                {installBusy
-                  ? ctx.t("settings.plugins.addPackBusy")
-                  : ctx.t("settings.plugins.addPackGo")}
-              </button>
-              <button
-                type="button"
-                className="henira-ghost"
-                disabled={installBusy}
-                onClick={() => {
-                  setInstallOpen(false);
-                  setInstallNotice(null);
-                }}
-              >
-                {ctx.t("settings.plugins.addPackCancel")}
-              </button>
-            </form>
-          ) : null}
-          {installNotice !== null ? (
-            <div
-              className={installNotice.kind === "error" ? "henira-form-error" : "henira-field-hint"}
-              role="status"
+              {ctx.t("settings.plugins.createPlugin")}
+            </button>
+            <button
+              type="button"
+              className="henira-plugins-create henira-primary"
+              title={ctx.t("settings.plugins.addPackHint")}
+              onClick={() => {
+                setInstallOpen((open) => !open);
+                setInstallNotice(null);
+              }}
             >
-              {installNotice.text}
+              {ctx.t("settings.plugins.addPack")}
+            </button>
+          </div>
+          {rows !== null ? (
+            <div className="henira-plugin-summary">
+              <span>
+                {ctx.t("settings.plugins.installed")} {rows.length}
+              </span>
+              <span>
+                {ctx.t("settings.plugins.builtin")} {builtinRows.length}
+              </span>
             </div>
           ) : null}
-          {error !== null ? <div className="henira-form-error">{error}</div> : null}
-          {warnings.length > 0 ? (
-            <div className="henira-plugin-warnings" role="status">
-              <div className="henira-plugin-warnings-title">
-                {ctx.t("settings.plugins.warningsTitle")}
-              </div>
-              {warnings.map((line) => (
-                <div key={line} className="henira-plugin-warnings-line">
-                  {line}
-                </div>
-              ))}
+        </header>
+        {installOpen ? (
+          <form
+            className="henira-plugins-install"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const install = ctx.client.installPlugin;
+              const source = installSource.trim();
+              if (install === undefined || source === "" || installBusy) return;
+              setInstallBusy(true);
+              setInstallNotice(null);
+              install(source)
+                .then((receipt) => {
+                  if (receipt.application === "failed") {
+                    setInstallNotice({
+                      kind: "error",
+                      text: `${ctx.t("settings.plugins.addPackFailed")}${receipt.reason !== undefined ? `：${receipt.reason}` : ""}`,
+                    });
+                    return;
+                  }
+                  const target =
+                    receipt.id !== undefined
+                      ? `${receipt.id}${receipt.version !== undefined ? `@${receipt.version}` : ""}`
+                      : "";
+                  setInstallNotice({
+                    kind:
+                      receipt.application === "awaiting-confirm"
+                        ? "warn"
+                        : receipt.application === "already-installed"
+                          ? "warn"
+                          : "ok",
+                    text:
+                      receipt.application === "awaiting-confirm"
+                        ? ctx.t("settings.plugins.addPackConfirm")
+                        : receipt.application === "already-installed"
+                          ? ctx.t("settings.plugins.addPackAlready")
+                          : `${ctx.t("settings.plugins.addPackOk")}${target !== "" ? ` ${target}` : ""}`,
+                  });
+                  setInstallSource("");
+                })
+                .catch((err: unknown) => {
+                  setInstallNotice({
+                    kind: "error",
+                    text: `${ctx.t("settings.plugins.addPackFailed")}：${err instanceof Error ? err.message : String(err)}`,
+                  });
+                })
+                .finally(() => setInstallBusy(false));
+            }}
+          >
+            <input
+              className="henira-plugins-install-input"
+              type="text"
+              value={installSource}
+              placeholder={ctx.t("settings.plugins.addPackPlaceholder")}
+              disabled={installBusy}
+              onChange={(event) => setInstallSource(event.target.value)}
+            />
+            <button
+              type="submit"
+              className="henira-ghost"
+              disabled={installBusy || installSource.trim() === ""}
+            >
+              {installBusy
+                ? ctx.t("settings.plugins.addPackBusy")
+                : ctx.t("settings.plugins.addPackGo")}
+            </button>
+            <button
+              type="button"
+              className="henira-ghost"
+              disabled={installBusy}
+              onClick={() => {
+                setInstallOpen(false);
+                setInstallNotice(null);
+              }}
+            >
+              {ctx.t("settings.plugins.addPackCancel")}
+            </button>
+          </form>
+        ) : null}
+        {installNotice !== null ? (
+          <div
+            className={installNotice.kind === "error" ? "henira-form-error" : "henira-field-hint"}
+            role="status"
+          >
+            {installNotice.text}
+          </div>
+        ) : null}
+        {error !== null ? <div className="henira-form-error">{error}</div> : null}
+        {warnings.length > 0 ? (
+          <div className="henira-plugin-warnings" role="status">
+            <div className="henira-plugin-warnings-title">
+              {ctx.t("settings.plugins.warningsTitle")}
             </div>
-          ) : null}
-          {rows === null ? <div className="henira-field-hint">{ctx.t("dirs.loading")}</div> : null}
-          {rows !== null && rows.length === 0 ? (
-            <div className="henira-field-empty">{ctx.t("settings.plugins.empty")}</div>
-          ) : null}
-          {builtinRows.length > 0 ? (
-            <section className="henira-plugin-section">
-              <div className="henira-plugin-section-head">
-                {ctx.t("settings.plugins.builtinSection")}
-                <span className="henira-plugin-section-count">{builtinRows.length}</span>
+            {warnings.map((line) => (
+              <div key={line} className="henira-plugin-warnings-line">
+                {line}
               </div>
-              {builtinRows.map(renderRow)}
-            </section>
-          ) : null}
-          {managedRows.length > 0 ? (
-            <section className="henira-plugin-section">
-              <div className="henira-plugin-section-head">
-                {ctx.t("settings.plugins.managedSection")}
-                <span className="henira-plugin-section-count">{managedRows.length}</span>
-              </div>
-              {managedRows.map(renderRow)}
-            </section>
-          ) : null}
-        </>
-      )}
+            ))}
+          </div>
+        ) : null}
+        {rows === null ? <div className="henira-field-hint">{ctx.t("dirs.loading")}</div> : null}
+        {rows !== null && rows.length === 0 ? (
+          <div className="henira-field-empty">{ctx.t("settings.plugins.empty")}</div>
+        ) : null}
+        {builtinRows.length > 0 ? (
+          <section className="henira-plugin-section">
+            <div className="henira-plugin-section-head">
+              {ctx.t("settings.plugins.builtinSection")}
+              <span className="henira-plugin-section-count">{builtinRows.length}</span>
+            </div>
+            {builtinRows.map(renderRow)}
+          </section>
+        ) : null}
+        {managedRows.length > 0 ? (
+          <section className="henira-plugin-section">
+            <div className="henira-plugin-section-head">
+              {ctx.t("settings.plugins.managedSection")}
+              <span className="henira-plugin-section-count">{managedRows.length}</span>
+            </div>
+            {managedRows.map(renderRow)}
+          </section>
+        ) : null}
+      </div>
+      <div
+        className="henira-plugin-detail-pane"
+        hidden={selected === undefined}
+        key={selectedId ?? "back"}
+      >
+        {selected !== undefined ? renderDetail(selected) : null}
+      </div>
       {confirmTarget !== null ? (
         <ConfirmDialog
           ctx={ctx}

@@ -4,6 +4,20 @@
   display: flex;
   flex-direction: column;
   gap: var(--henira-space-3);
+  /* 两支常驻布局的高度基线：撑满设置内容区，滚动下放给两支各自的 pane */
+  height: 100%;
+}
+/* 列表/详情两支各自的滚动容器（2026-12-23 两支常驻不卸载）：hidden 切显示，
+   列表滚动位置天然保留；共享容器会被详情矮内容钳回顶，故滚动各归各 */
+.henira-plugin-list-pane,
+.henira-plugin-detail-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.henira-plugin-list-pane[hidden],
+.henira-plugin-detail-pane[hidden] {
+  display: none;
 }
 /* ── 两级下转（2026-12-22）：列表一行一包（身份+开关），点行进详情页分段——
    此前包内明细（钩子原文/确认钮/MCP/覆盖/数据区）平铺在列表里，包与包边界被冲掉
