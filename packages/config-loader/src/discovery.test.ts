@@ -622,11 +622,18 @@ describe("mcp 槽扫描（D-064：校验 / 指纹确认门 / D-032 去重）", (
       "1.0.0",
       { name: "mcp-pack", version: "1.0.0" },
       {
-        "mcp/echo.json": JSON.stringify({ command: "node", args: ["server.js"], env: { A: "b" } }),
+        "mcp/echo.json": JSON.stringify({
+          command: "node",
+          args: ["server.js"],
+          env: { A: "b" },
+          description: "回显",
+        }),
         "mcp/remote.json": JSON.stringify({
           url: "https://mcp.example/rpc",
           headers: { Authorization: "x" },
         }),
+        // 空串描述 = 无描述（行语法：缺省不落键，行单行）
+        "mcp/mute.json": JSON.stringify({ command: "node", args: ["m.js"], description: "" }),
         "mcp/broken.json": "{",
         "mcp/empty.json": JSON.stringify({ env: {} }),
         "mcp/sse.json": JSON.stringify({ url: "https://old.example/sse", type: "sse" }),
@@ -648,7 +655,7 @@ describe("mcp 槽扫描（D-064：校验 / 指纹确认门 / D-032 去重）", (
       engineAlias: ALIAS,
       hostVersion: "0.1.0",
     });
-    expect(result.mcpServers.map((s) => s.server).sort()).toEqual(["echo", "remote"]);
+    expect(result.mcpServers.map((s) => s.server).sort()).toEqual(["echo", "mute", "remote"]);
     const echo = result.mcpServers.find((s) => s.server === "echo");
     expect(echo?.kind).toBe("stdio");
     expect(echo?.command).toBe("node");
@@ -657,7 +664,11 @@ describe("mcp 槽扫描（D-064：校验 / 指纹确认门 / D-032 去重）", (
     expect(remote?.kind).toBe("remote");
     expect(remote?.url).toBe("https://mcp.example/rpc");
     const state = result.states.find((p) => p.id === "mcp-pack");
-    expect(state?.mcp?.map((m) => m.name).sort()).toEqual(["echo", "remote"]);
+    expect(state?.mcp?.map((m) => m.name).sort()).toEqual(["echo", "mute", "remote"]);
+    // description（2026-12-23 行语法第二行数据源）：写了落键、空串/未写缺省不落键
+    expect(state?.mcp?.find((m) => m.name === "echo")?.description).toBe("回显");
+    expect(state?.mcp?.find((m) => m.name === "mute")).not.toHaveProperty("description");
+    expect(state?.mcp?.find((m) => m.name === "remote")).not.toHaveProperty("description");
     expect(result.warnings.some((w) => w.includes("broken"))).toBe(true);
     expect(result.warnings.some((w) => w.includes("empty"))).toBe(true);
     expect(result.warnings.some((w) => w.includes("sse"))).toBe(true);

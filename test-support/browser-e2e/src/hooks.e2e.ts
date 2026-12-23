@@ -94,9 +94,9 @@ async function writeHookPack(dataDir: string): Promise<void> {
     "utf8",
   );
   await fs.writeFile(path.join(dir, "scripts", "hook.cjs"), HOOK_SCRIPT, "utf8");
-  const hooks: { event: string; matcher?: string }[] = [
+  const hooks: { event: string; matcher?: string; statusMessage?: string }[] = [
     { event: "SessionStart", matcher: "startup|resume|fork" },
-    { event: "UserPromptSubmit" },
+    { event: "UserPromptSubmit", statusMessage: "E2E-UPS-DESC" },
     { event: "PreToolUse", matcher: "bash|powershell" },
     { event: "PostToolUse", matcher: "bash|powershell" },
     { event: "Stop" },
@@ -244,9 +244,11 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
     const hooksBox = page.locator('[data-plugin-detail="hook-e2e"]');
     await expect(hooksBox).toBeVisible();
     await expect(hooksBox.locator("[data-event]")).toHaveCount(7);
-    // 2026-12-23 改版：命令默认收起（点行展开=行本体开关）；已确认段无警示行无确认钮
+    // 2026-12-23 终形：行 = 标题 + statusMessage 第二行（写了才显）；命令默认收起
+    // （点行展开=行本体开关）；已确认段无警示行无确认钮
     const upsRow = hooksBox.locator('[data-event="UserPromptSubmit"]');
     await expect(upsRow).toBeVisible();
+    await expect(upsRow).toContainText("E2E-UPS-DESC");
     await expect(hooksBox).not.toContainText(zh["settings.plugins.hooksNotice"]);
     await upsRow.click();
     await expect(upsRow).toContainText("hook.cjs");

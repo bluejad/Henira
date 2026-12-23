@@ -766,7 +766,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                       {/* biome-ignore lint/a11y/useSemanticElements: 行内含命令原文块（pre 流内容，
                           不合 button 内容模型）——div+role+键盘为 WAI-ARIA 允许形态（tool-group 组头同款豁免） */}
                       <div
-                        className="henira-plugin-item henira-plugin-hook-row"
+                        className="henira-plugin-item henira-plugin-click-row"
                         data-event={hook.event}
                         role="button"
                         tabIndex={0}
@@ -783,11 +783,13 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                           {hook.matcher !== undefined ? (
                             <span className="henira-plugin-item-desc">{`/${hook.matcher}/`}</span>
                           ) : null}
-                          <span className="henira-plugin-item-fill" />
-                          <span className="henira-plugin-hook-chevron" aria-hidden="true">
-                            {open ? "▾" : "▸"}
-                          </span>
                         </div>
+                        {/* 行语法第二行 = statusMessage（包作者一句人话；未写 = 单行不硬凑） */}
+                        {hook.statusMessage !== undefined ? (
+                          <span className="henira-plugin-item-desc henira-plugin-item-line">
+                            {hook.statusMessage}
+                          </span>
+                        ) : null}
                         {open ? (
                           <pre className="henira-plugin-item-command">{hook.command}</pre>
                         ) : null}
@@ -822,8 +824,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                     {ctx.t("settings.plugins.mcpNotice")}
                   </p>
                 ) : null}
-                {/* 行语法（2026-12-23 用户拍板）：单行服务名收起、点行展开 JSON 配置原文
-                    （每服务独立展开；MCP server 无描述字段——第二行不硬凑） */}
+                {/* 行语法（2026-12-23 用户拍板）：一行服务名收起、点行展开 JSON 配置原文
+                    （每服务独立展开；description 为格式可选键——写了显第二行，没写单行不硬凑） */}
                 {mcp.map((server) => {
                   const open = mcpOpen[server.name] === true;
                   const toggle = () => setMcpOpen((prev) => ({ ...prev, [server.name]: !open }));
@@ -832,7 +834,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                       {/* biome-ignore lint/a11y/useSemanticElements: 行内含 JSON 原文块（pre 流内容，
                           不合 button 内容模型）——div+role+键盘为 WAI-ARIA 允许形态（钩子行同款豁免） */}
                       <div
-                        className="henira-plugin-item henira-plugin-hook-row"
+                        className="henira-plugin-item henira-plugin-click-row"
                         data-server={server.name}
                         role="button"
                         tabIndex={0}
@@ -844,11 +846,16 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                           toggle();
                         }}
                       >
-                        <code>{server.name}</code>
+                        <div className="henira-plugin-item-head">
+                          <code>{server.name}</code>
+                        </div>
+                        {server.description !== undefined ? (
+                          <span className="henira-plugin-item-desc henira-plugin-item-line">
+                            {server.description}
+                          </span>
+                        ) : null}
                         {open ? (
-                          <pre className="henira-plugin-item-command henira-plugin-mcp-json">
-                            {mcpJsonText([server])}
-                          </pre>
+                          <pre className="henira-plugin-item-command">{mcpJsonText([server])}</pre>
                         ) : null}
                       </div>
                     </Fragment>

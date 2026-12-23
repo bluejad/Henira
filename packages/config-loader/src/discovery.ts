@@ -495,6 +495,8 @@ export interface McpSlotInfo {
   command?: string;
   args?: string[];
   url?: string;
+  /** 包作者一句话描述（2026-12-23 行语法：详情行第二行；缺省 = 行单行，不硬凑） */
+  description?: string;
 }
 
 /** 单个 MCP server 声明（§4 mcp 槽，D-064）：本模块只读文件——模板变量与 `${credential:}` 展开
@@ -669,6 +671,8 @@ async function readMcpSlots(input: {
       warnings.push(`${prefix}: type "sse" 暂不支持——跳过该 server（挂账）`);
       continue;
     }
+    const description =
+      typeof c.description === "string" && c.description.trim() !== "" ? c.description : undefined;
     if (typeof c.command === "string" && c.command !== "") {
       const env = stringMap(c.env);
       if (c.env !== undefined && env === undefined) {
@@ -700,6 +704,7 @@ async function readMcpSlots(input: {
         kind: "stdio",
         command: c.command,
         args,
+        ...(description !== undefined ? { description } : {}),
       });
     } else if (typeof c.url === "string" && c.url !== "") {
       const headers = stringMap(c.headers);
@@ -717,7 +722,14 @@ async function readMcpSlots(input: {
           versionDir: manifest.versionDir,
         });
       }
-      infos.push({ name: server, target: c.url, confirmed, kind: "remote", url: c.url });
+      infos.push({
+        name: server,
+        target: c.url,
+        confirmed,
+        kind: "remote",
+        url: c.url,
+        ...(description !== undefined ? { description } : {}),
+      });
     } else {
       warnings.push(`${prefix}: command 与 url 至少需要一个——跳过该 server`);
     }

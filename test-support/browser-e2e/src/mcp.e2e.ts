@@ -59,7 +59,11 @@ async function writeMcpUiPack(dataDir: string): Promise<void> {
   );
   await fs.writeFile(
     path.join(dir, "mcp", "echo.json"),
-    JSON.stringify({ command: process.execPath, args: [path.join(dir, "stub.js")] }),
+    JSON.stringify({
+      command: process.execPath,
+      args: [path.join(dir, "stub.js")],
+      description: "E2E-MCP-DESC",
+    }),
     "utf8",
   );
   await fs.writeFile(
@@ -135,14 +139,16 @@ test("MCP 全链：未确认泵 failed → 管理面确认连接 → 新会话�
     await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const detail = page.locator('[data-plugin-detail="echo-mcp"]');
     await expect(detail).toBeVisible();
-    // 2026-12-23 改版：待确认 = 警示行 + 段头确认钮；MCP 行语法=名行收起、点行展开 JSON 原文
+    // 2026-12-23 终形：待确认 = 警示行 + 段头确认钮；MCP 行语法 = 一行服务名 +
+    // description 第二行（写了才显）、点行展开整宽 JSON 块（块形=钩子命令框同款）
     await expect(detail).toContainText(zh["settings.plugins.mcpNotice"]);
     const mcpRow = detail.locator('[data-server="echo"]');
     await expect(mcpRow).toBeVisible();
+    await expect(mcpRow).toContainText("E2E-MCP-DESC");
     await expect(mcpRow).toHaveAttribute("aria-expanded", "false");
     await mcpRow.click();
     await expect(mcpRow).toHaveAttribute("aria-expanded", "true");
-    await expect(detail.locator(".henira-plugin-mcp-json")).toContainText("echo");
+    await expect(mcpRow.locator(".henira-plugin-item-command")).toContainText("echo");
     await shot(page, "02-plugins-page-awaiting.png");
     const confirmButton = detail
       .locator("button")

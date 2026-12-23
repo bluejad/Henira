@@ -6032,6 +6032,7 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
                   kind: "stdio" as const,
                   command: "node stub.js",
                   args: ["--x"],
+                  description: "带凭据的回显服务",
                 },
               ],
               warnings: [],
@@ -6073,15 +6074,16 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     await waitFor(() =>
       expect(container.querySelector('[data-plugin-detail="echo-mcp"]')).not.toBeNull(),
     );
-    // server 名行可见（§6.4：连接目标必须在详情可见）——2026-12-23 行语法改版：
-    // MCP = 单行服务名收起、点行出 JSON 原文（cred 是未确认的行）；逐行徽章退役
+    // server 名行可见（§6.4：连接目标必须在详情可见）——2026-12-23 行语法终形：
+    // 一行服务名（写了 description 显第二行）、点行出整宽 JSON 块（cred 是未确认的行）
     const mcpDetail = container.querySelector('[data-plugin-detail="echo-mcp"]') as HTMLElement;
     expect(mcpDetail.textContent).toContain("cred");
-    expect(mcpDetail.querySelector(".henira-plugin-mcp-json")).toBeNull();
+    expect(mcpDetail.textContent).toContain("带凭据的回显服务");
+    expect(mcpDetail.querySelector(".henira-plugin-item-command")).toBeNull();
     const credRow = mcpDetail.querySelector('[data-server="cred"]') as HTMLElement;
     expect(credRow.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(credRow);
-    const mcpJson = mcpDetail.querySelector(".henira-plugin-mcp-json");
+    const mcpJson = credRow.querySelector(".henira-plugin-item-command");
     expect(mcpJson?.textContent).toContain('"cred"');
     expect(mcpJson?.textContent).toContain('"--x"');
     expect(credRow.getAttribute("aria-expanded")).toBe("true");
@@ -6125,6 +6127,7 @@ describe("插件页两级下转（2026-12-22）", () => {
                   event: "UserPromptSubmit",
                   type: "shell" as const,
                   command: "node -e \"fs.appendFileSync(p, 'UPS')\"",
+                  statusMessage: "记录提问进站",
                   confirmed: hooksConfirmed,
                 },
               ],
@@ -6185,12 +6188,13 @@ describe("插件页两级下转（2026-12-22）", () => {
     expect(toolRow.classList.contains("henira-plugin-item-stacked")).toBe(true);
     expect(detail.textContent).toContain(zh["settings.plugins.engineServices"]);
     expect(detail.textContent).toContain("web");
-    // 钩子段（2026-12-23 改版）：待确认 → 段头「确认执行」+ 警示行；命令默认收起，
-    // 点行展开见全文（行=开关，role=button）
+    // 钩子段（2026-12-23 终形）：待确认 → 段头「确认执行」+ 警示行；行 = 标题行 +
+    // statusMessage 第二行（写了才显）、无箭头无 hover 面；命令默认收起点行展开
     expect(detail.textContent).toContain(zh["settings.plugins.hooksConfirm"]);
     expect(detail.textContent).toContain(zh["settings.plugins.hooksNotice"]);
+    expect(detail.textContent).toContain("记录提问进站");
     const hookRow = detail.querySelector(
-      '.henira-plugin-hook-row[data-event="UserPromptSubmit"]',
+      '.henira-plugin-click-row[data-event="UserPromptSubmit"]',
     ) as HTMLElement;
     expect(hookRow?.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(hookRow);

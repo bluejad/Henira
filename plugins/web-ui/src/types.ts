@@ -276,6 +276,8 @@ export interface HeniraClientLike {
         command?: string;
         args?: string[];
         url?: string;
+        /** 包作者一句话描述（2026-12-23 行语法第二行；旧服务器/未写 = 行单行） */
+        description?: string;
       }>;
       /** hooks 槽摘要（D-030 明示：event+命令可见；2026-12-22 审查批确认态——未确认不执行） */
       hooks?: Array<{

@@ -150,6 +150,10 @@
   gap: var(--henira-space-2);
   min-width: 0;
 }
+/* 行语法第二行（钩子 statusMessage / MCP description）：独占整行吃截断 */
+.henira-plugin-item-line {
+  flex-basis: 100%;
+}
 .henira-plugin-item-desc {
   color: var(--henira-text-subtlest);
   min-width: 0;
@@ -182,23 +186,15 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* 钩子行 = 点行展开开关（2026-12-23 改版：去行内小钮与逐行徽章——确认态整包一批，
-   段头一颗钮就是在场状态；行形学列表行：圆角+hover 面，键盘可达面同族负偏移亮圈） */
-.henira-plugin-hook-row {
+/* 点行展开行（钩子/MCP 同款，2026-12-23 终形）：行=开关，展开体（命令/JSON 原文块）住
+   行下缘；不套 hover 底色、不放箭头——可点性交给手型光标，键盘可达面=负偏移亮圈 */
+.henira-plugin-click-row {
   cursor: pointer;
   border-radius: var(--henira-radius);
-  transition: background 0.12s ease;
 }
-.henira-plugin-hook-row:hover {
-  background: var(--henira-surface-hover);
-}
-.henira-plugin-hook-row:focus-visible {
+.henira-plugin-click-row:focus-visible {
   outline: 2px solid var(--henira-info-text);
   outline-offset: -2px;
-}
-.henira-plugin-hook-chevron {
-  color: var(--henira-text-subtlest);
-  font-size: var(--henira-fs-sm);
 }
 /* 待确认警示行 + 段头动作位（2026-12-23 改版）：警示=一行人话、随确认与钮一起消失；
    动作=段头右侧主钮（ZCode 段头动作位同形），确认后整段回归纯目录 */
@@ -462,14 +458,6 @@
   background: var(--henira-info-bg);
   border-color: transparent;
 }
-/* MCP 区 JSON 原文块（2026-12-23 改版）：复用命令原文块形（mono+镶边+浅底），不另发明
-   盒子；仅回直 flex-basis——命令块在 .henira-plugin-item（行内拉满宽），此处直住段列
-   （column 向 basis:100% 会被读成高度） */
-.henira-plugin-mcp-json {
-  flex-basis: auto;
-  margin: 0;
-}
-
 .henira-plugin-toggle {
   display: flex;
   align-items: center;
