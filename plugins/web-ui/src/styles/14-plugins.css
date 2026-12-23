@@ -71,16 +71,15 @@
   font: inherit;
   font-size: var(--henira-fs-sm);
   cursor: pointer;
-  /* 左内衬 0（不用负 margin 抵消）：文字照旧与正文左对齐，hover 底色/焦点圈的左边缘
-     落在内容对齐线上（与包名/技能/命令段同线），不伸进导航列与内容列的空隙——
-     旧形 padding 8px + margin-left -8px 会让底色往左探出 8px 悬空一条竖边
-     （2026-12-23 用户 DevTools hover 实拍定位） */
+  /* 导航链接不是动作钮：hover 只提字色、无底色填充（2026-12-23 用户拍板）——底色盒是
+     两难死结：左内衬 0 则字贴框左缘不居中，8/8 对称则须负 margin、底色悬空竖线伸进
+     导航空隙；链接式反馈无框即无纠缠。左内衬 0 文字与正文左对齐，Tab 焦点圈左缘同落
+     内容对齐线（与包名/技能/命令段同线） */
   padding: 4px 8px 4px 0;
   border-radius: var(--henira-radius);
 }
 .henira-app button.henira-plugin-back:hover:not(:disabled) {
   color: var(--henira-text);
-  background: var(--henira-surface-hover);
 }
 .henira-plugin-detail-head {
   display: flex;
