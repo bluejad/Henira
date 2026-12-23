@@ -71,15 +71,16 @@
   font: inherit;
   font-size: var(--henira-fs-sm);
   cursor: pointer;
-  /* 导航链接不是动作钮：hover 只提字色、无底色填充（2026-12-23 用户拍板）——底色盒是
-     两难死结：左内衬 0 则字贴框左缘不居中，8/8 对称则须负 margin、底色悬空竖线伸进
-     导航空隙；链接式反馈无框即无纠缠。左内衬 0 文字与正文左对齐，Tab 焦点圈左缘同落
-     内容对齐线（与包名/技能/命令段同线） */
-  padding: 4px 8px 4px 0;
+  /* 按钮形终局（2026-12-23 四轮收敛，用户拍板「这不就是个按钮吗」）：对称内衬 8/8——
+     文字在 hover 底色框里居中；框从内容对齐线起画（无负 margin）不伸进导航空隙；
+     代价=文字比包名缩进 8px，「像按钮」让「像素对齐」让位。默认态静默灰字，
+     hover 现按钮框 */
+  padding: 4px 8px;
   border-radius: var(--henira-radius);
 }
 .henira-app button.henira-plugin-back:hover:not(:disabled) {
   color: var(--henira-text);
+  background: var(--henira-surface-hover);
 }
 .henira-plugin-detail-head {
   display: flex;
