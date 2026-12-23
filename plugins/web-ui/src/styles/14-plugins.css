@@ -112,6 +112,7 @@
   color: var(--henira-text-muted);
   font-size: var(--henira-fs-sm);
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 /* 详情分段：段头复用列表段头样式；条目行 = 名（mono）+ 说明（灰）+ 徽章，细线分行 */
 .henira-plugin-detail-section {
@@ -154,12 +155,12 @@
 .henira-plugin-item-line {
   flex-basis: 100%;
 }
+/* 描述行（2026-12-23 用户拍板多行换行）：描述=用户面核心信息，整段可见不点开；
+   长英文串 overflow-wrap 兜底折行；一级列表行内描述（henira-plugin-desc）保持单行截断 */
 .henira-plugin-item-desc {
   color: var(--henira-text-subtlest);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 /* 第二行 = 技术地址（槽位键 / 语言标记）时保持 mono——人话先行、地址退行二 */
 .henira-plugin-item-mono {
