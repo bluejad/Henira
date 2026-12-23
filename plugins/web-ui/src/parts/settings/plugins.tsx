@@ -1286,7 +1286,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             }}
           >
             <input
-              className="henira-plugins-install-input"
+              className="henira-input henira-plugins-install-input"
               type="text"
               value={installSource}
               placeholder={ctx.t("settings.plugins.addPackPlaceholder")}
