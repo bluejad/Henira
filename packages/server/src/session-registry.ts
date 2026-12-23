@@ -426,7 +426,7 @@ export class SessionRegistry {
     // 归属归并（ToolsService.inventory，M8 withToolOwner 归因；多会话并集——同装配同表，
     // 名字冲突取先见）；服务 = 官方件供槽（#officialSlotByEntry）+ managed 换位表顶替槽。
     // prepare 不填（运行期事实）；无在订父会话 / 旧 tools 服务 = 两字段缺省（读面兼容面）
-    const toolsByOwner = new Map<string, Set<string>>();
+    const toolsByOwner = new Map<string, Map<string, string>>(); // owner → 名 → 描述（缺省 ""）
     for (const [, entry] of this.#entries) {
       if (entry.childOf !== undefined) continue; // 子代理子会话不并（深度 1 裁剪面不同）
       // 自定义清单可无 tools 槽（ctx 类型标必填是标准装配形状）——运行期守卫
@@ -434,9 +434,9 @@ export class SessionRegistry {
       for (const item of tools?.inventory?.() ?? []) {
         const owner = item.owner ?? "";
         if (owner === "") continue; // 无归属（内核直注册）不进插件行——详情页按件分组
-        const set = toolsByOwner.get(owner) ?? new Set<string>();
-        set.add(item.name);
-        toolsByOwner.set(owner, set);
+        const map = toolsByOwner.get(owner) ?? new Map<string, string>();
+        map.set(item.name, item.description ?? "");
+        toolsByOwner.set(owner, map);
       }
     }
     const servicesByOwner = new Map<string, string[]>();
@@ -450,7 +450,10 @@ export class SessionRegistry {
     const official: PluginState[] = defaultPreset.map((entry) => {
       const enabled = isPluginEnabled(settings, entry.id);
       const overridden = overridesByEntry.get(entry.id);
-      const tools = [...(toolsByOwner.get(entry.id) ?? [])].sort();
+      // 名字码点序；描述缺省不落键（行语法：工具行 = 名/描述两行，无描述单行）
+      const tools = [...(toolsByOwner.get(entry.id)?.entries() ?? [])]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([name, description]) => (description === "" ? { name } : { name, description }));
       const slot = this.#officialSlotByEntry.get(entry.id);
       const services = slot !== undefined ? [slot] : [];
       return {
@@ -471,7 +474,9 @@ export class SessionRegistry {
     });
     // managed 行同接（详情页引擎段：tools = 现场归属归并；services = 换位表顶替槽）
     for (const state of prepared.states) {
-      const tools = [...(toolsByOwner.get(state.id) ?? [])].sort();
+      const tools = [...(toolsByOwner.get(state.id)?.entries() ?? [])]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([name, description]) => (description === "" ? { name } : { name, description }));
       const services = servicesByOwner.get(state.id);
       if (tools.length > 0) state.tools = tools;
       if (services !== undefined && services.length > 0) state.services = services;

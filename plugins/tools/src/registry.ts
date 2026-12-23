@@ -218,10 +218,17 @@ export class ToolRegistry {
   }
 
   /** 管理面读面（2026-12-22 插件详情页引擎段）：已落表工具按注册归属列，名字码点序；
+   *  description = 定义里给模型看的那段（2026-12-23 行语法：工具行 = 名/描述两行）。
    *  只读现场，不执行工具 */
-  inventory(): Array<{ name: string; owner?: string }> {
+  inventory(): Array<{ name: string; owner?: string; description?: string }> {
     return [...this.#tools.values()]
-      .map((t) => ({ name: t.def.name, ...(t.owner !== undefined ? { owner: t.owner } : {}) }))
+      .map((t) => ({
+        name: t.def.name,
+        ...(t.owner !== undefined ? { owner: t.owner } : {}),
+        ...(t.def.description !== undefined && t.def.description !== ""
+          ? { description: t.def.description }
+          : {}),
+      }))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 

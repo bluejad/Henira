@@ -569,8 +569,9 @@ export interface PluginState {
    *  现算、工具盖 = 宿主核验台账合并——prepare 只填服务盖，工具盖由宿主补） */
   overridden?: PluginOverrideInfo[];
   /** 现场工具清单（2026-12-22 详情页引擎段；server 合并——装配会话注册表按归属归并，
-   *  工具是运行期事实，prepare 不填；无现场会话 / SDK 内嵌运行时缺省 = 小节缺省） */
-  tools?: string[];
+   *  工具是运行期事实，prepare 不填；无现场会话 / SDK 内嵌运行时缺省 = 小节缺省）。
+   *  name + description（2026-12-23 行语法：工具行 = 名/描述两行；旧读面 string[] 兼容） */
+  tools?: Array<{ name: string; description?: string }>;
   /** 服务槽（2026-12-22 详情页引擎段；server 合并——官方件 = 提供的具名槽 #officialSlotByEntry，
    *  managed = 换位表顶替的槽；prepare 不填） */
   services?: string[];

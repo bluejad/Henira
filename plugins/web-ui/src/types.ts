@@ -298,8 +298,9 @@ export interface HeniraClientLike {
       /** 内容槽清单（2026-12-22 详情页；旧服务器缺省 = 无技能 / 命令段） */
       skills?: Array<{ name: string; description: string }>;
       commands?: Array<{ name: string; description: string }>;
-      /** 现场工具清单 + 服务槽（2026-12-22 详情页引擎段；旧服务器缺省 = 小节缺省） */
-      tools?: string[];
+      /** 现场工具清单 + 服务槽（2026-12-22 详情页引擎段；旧服务器缺省 = 小节缺省）。
+       *  tools = name+description（2026-12-23 行语法：工具行两行；旧服务器 string[] 兼容） */
+      tools?: Array<{ name: string; description?: string }>;
       services?: string[];
       /** UI 段声明（PluginState.ui 直传；旧服务器缺省 = 无界面段） */
       ui?: { entry: string; title?: string; slots?: string[] };

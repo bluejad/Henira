@@ -242,6 +242,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // 钩子命令全文展开态（键 = event:index；换选中即清——详情页局部视图不跨包残留）
   const [hookOpen, setHookOpen] = useState<Record<string, boolean>>({});
+  // MCP JSON 配置展开态（键 = 服务名；行语法同钩子行——单行名收起、点行出原文）
+  const [mcpOpen, setMcpOpen] = useState<Record<string, boolean>>({});
   // 数据区占用（D-029）：按 managed 行 id 缓存——2s 列表轮询不重拉占用
   const [dataUsage, setDataUsage] = useState<Record<string, PluginDataUsage>>({});
   // 添加插件（M7 ⑤ / D-105 决定 2：安装口两消费者之一）——行内表单收目录路径，
@@ -332,9 +334,10 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     }
   }, [rows, selectedId]);
   useEffect(() => {
-    // 换选中清钩子展开态——selectedId 须在 body 被引用（biome 依赖闸：纯触发器 dep 不认）
+    // 换选中清钩子/MCP 展开态——selectedId 须在 body 被引用（biome 依赖闸：纯触发器 dep 不认）
     if (selectedId === null) return;
     setHookOpen({});
+    setMcpOpen({});
   }, [selectedId]);
 
   const act = async (id: string, fn: () => Promise<void>): Promise<void> => {
@@ -819,10 +822,38 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                     {ctx.t("settings.plugins.mcpNotice")}
                   </p>
                 ) : null}
-                {/* 亮 JSON 配置原文（2026-12-23 用户拍板：键=服务名，替代「名+路径+徽章」行） */}
-                <pre className="henira-plugin-item-command henira-plugin-mcp-json">
-                  {mcpJsonText(mcp)}
-                </pre>
+                {/* 行语法（2026-12-23 用户拍板）：单行服务名收起、点行展开 JSON 配置原文
+                    （每服务独立展开；MCP server 无描述字段——第二行不硬凑） */}
+                {mcp.map((server) => {
+                  const open = mcpOpen[server.name] === true;
+                  const toggle = () => setMcpOpen((prev) => ({ ...prev, [server.name]: !open }));
+                  return (
+                    <Fragment key={server.name}>
+                      {/* biome-ignore lint/a11y/useSemanticElements: 行内含 JSON 原文块（pre 流内容，
+                          不合 button 内容模型）——div+role+键盘为 WAI-ARIA 允许形态（钩子行同款豁免） */}
+                      <div
+                        className="henira-plugin-item henira-plugin-hook-row"
+                        data-server={server.name}
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={open}
+                        onClick={toggle}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter" && event.key !== " ") return;
+                          event.preventDefault();
+                          toggle();
+                        }}
+                      >
+                        <code>{server.name}</code>
+                        {open ? (
+                          <pre className="henira-plugin-item-command henira-plugin-mcp-json">
+                            {mcpJsonText([server])}
+                          </pre>
+                        ) : null}
+                      </div>
+                    </Fragment>
+                  );
+                })}
               </>,
               mcpPending && ctx.client.confirmPluginMcp !== undefined ? (
                 <button
@@ -868,9 +899,18 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                     <span className="henira-plugin-subgroup-label">
                       {ctx.t("settings.plugins.engineTools")}
                     </span>
-                    {(row.tools ?? []).map((name) => (
-                      <div key={name} className="henira-plugin-item" data-tool={name}>
-                        <code>{name}</code>
+                    {(row.tools ?? []).map((tool) => (
+                      // 行语法（2026-12-23 用户拍板）：名/描述两行（描述=定义里给模型的那段，
+                      // 投影链 inventory→快照带上）；无描述单行不硬凑。旧服务器 string[] 兼容
+                      <div
+                        key={tool.name}
+                        className="henira-plugin-item henira-plugin-item-stacked"
+                        data-tool={tool.name}
+                      >
+                        <code>{tool.name}</code>
+                        {tool.description !== undefined ? (
+                          <span className="henira-plugin-item-desc">{tool.description}</span>
+                        ) : null}
                       </div>
                     ))}
                   </div>

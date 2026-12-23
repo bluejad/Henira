@@ -6073,14 +6073,18 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     await waitFor(() =>
       expect(container.querySelector('[data-plugin-detail="echo-mcp"]')).not.toBeNull(),
     );
-    // server 名 + 连接目标可见（§6.4：连接目标必须在详情可见）——2026-12-23 改版：
-    // MCP 区亮 JSON 配置原文（键=服务名），逐行徽章退役（确认态整包一批，段头钮即在厂状态）
+    // server 名行可见（§6.4：连接目标必须在详情可见）——2026-12-23 行语法改版：
+    // MCP = 单行服务名收起、点行出 JSON 原文（cred 是未确认的行）；逐行徽章退役
     const mcpDetail = container.querySelector('[data-plugin-detail="echo-mcp"]') as HTMLElement;
     expect(mcpDetail.textContent).toContain("cred");
-    expect(mcpDetail.textContent).toContain("node stub.js");
+    expect(mcpDetail.querySelector(".henira-plugin-mcp-json")).toBeNull();
+    const credRow = mcpDetail.querySelector('[data-server="cred"]') as HTMLElement;
+    expect(credRow.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(credRow);
     const mcpJson = mcpDetail.querySelector(".henira-plugin-mcp-json");
     expect(mcpJson?.textContent).toContain('"cred"');
     expect(mcpJson?.textContent).toContain('"--x"');
+    expect(credRow.getAttribute("aria-expanded")).toBe("true");
     // 待确认警示行在场；详情段零徽章
     expect(mcpDetail.textContent).toContain(zh["settings.plugins.mcpNotice"]);
     expect(mcpDetail.querySelector(".henira-plugin-badge")).toBeNull();
@@ -6126,7 +6130,7 @@ describe("插件页两级下转（2026-12-22）", () => {
               ],
               mcp: [{ name: "echo", target: "node stub.js", confirmed: true }],
               ui: { entry: "ui/main.js", slots: ["composer.left"] },
-              tools: ["get_time"],
+              tools: [{ name: "get_time", description: "读取当前时间" }],
               services: ["web"],
               patches: [{ kind: "tool" as const, name: "read", status: "applied" as const }],
               warnings: ["老清单告警"],
@@ -6173,9 +6177,12 @@ describe("插件页两级下转（2026-12-22）", () => {
         (zh as Record<string, string>)[`settings.plugins.${key}`],
       );
     }
-    // 引擎两小节：工具按归属、服务槽带提供/顶替语义
+    // 引擎两小节：工具行 = 名/描述两行（行语法 2026-12-23）；服务槽带提供/顶替语义
     expect(detail.textContent).toContain(zh["settings.plugins.engineTools"]);
     expect(detail.textContent).toContain("get_time");
+    expect(detail.textContent).toContain("读取当前时间");
+    const toolRow = detail.querySelector('[data-tool="get_time"]') as HTMLElement;
+    expect(toolRow.classList.contains("henira-plugin-item-stacked")).toBe(true);
     expect(detail.textContent).toContain(zh["settings.plugins.engineServices"]);
     expect(detail.textContent).toContain("web");
     // 钩子段（2026-12-23 改版）：待确认 → 段头「确认执行」+ 警示行；命令默认收起，

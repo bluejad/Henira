@@ -233,16 +233,27 @@ describe("ToolRegistry 双挂起（工具盖验证矩阵）", () => {
 });
 
 describe("inventory（管理面读面，2026-12-22 插件详情页引擎段）", () => {
-  it("普通注册带归属 → owner 在表；无归属 → owner 缺省；按名字码点序", () => {
+  it("普通注册带归属 → owner 在表；无归属 → owner 缺省；描述随定义在表；按名字码点序", () => {
     const reg = new ToolRegistry();
     reg.register(stubTool("zeta", "z"), { owner: "pack-b" });
     reg.register(stubTool("alpha", "a"));
     reg.register(stubTool("mid", "m"), { owner: "pack-a" });
     expect(reg.inventory()).toEqual([
-      { name: "alpha" },
-      { name: "mid", owner: "pack-a" },
-      { name: "zeta", owner: "pack-b" },
+      { name: "alpha", description: "alpha stub" },
+      { name: "mid", owner: "pack-a", description: "mid stub" },
+      { name: "zeta", owner: "pack-b", description: "zeta stub" },
     ]);
+  });
+
+  it("描述为空串 → 缺省不落键（行语法：无描述行单行，2026-12-23）", () => {
+    const reg = new ToolRegistry();
+    reg.register({
+      name: "mute",
+      description: "",
+      inputSchema: { type: "object", properties: {} },
+      execute: async () => ({ content: "" }),
+    });
+    expect(reg.inventory()).toEqual([{ name: "mute" }]);
   });
 
   it("applied 补丁落表 owner = 补丁包；failed 回放官方 owner = 官方件", () => {
@@ -250,11 +261,15 @@ describe("inventory（管理面读面，2026-12-22 插件详情页引擎段）",
     applied.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
     applied.register(stubTool("read", "patched"), { owner: "my-pack" });
     applied.verifyPatches();
-    expect(applied.inventory()).toEqual([{ name: "read", owner: "my-pack" }]);
+    expect(applied.inventory()).toEqual([
+      { name: "read", owner: "my-pack", description: "read stub" },
+    ]);
 
     const replayed = new ToolRegistry(undefined, patchPlan);
     replayed.register(stubTool("read", "official"), { owner: "plugin-fs-tools" });
     replayed.verifyPatches(); // 补丁包没兑现 → failed + 回放官方
-    expect(replayed.inventory()).toEqual([{ name: "read", owner: "plugin-fs-tools" }]);
+    expect(replayed.inventory()).toEqual([
+      { name: "read", owner: "plugin-fs-tools", description: "read stub" },
+    ]);
   });
 });
