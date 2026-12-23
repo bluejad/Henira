@@ -1044,19 +1044,20 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               data.files,
               <div className="henira-plugin-data" data-plugin-data={row.id}>
                 <span className="henira-plugin-data-usage">{formatPluginData(data, ctx.t)}</span>
-                {ctx.client.deletePluginData !== undefined ? (
-                  <button
-                    type="button"
-                    className="henira-plugin-data-remove"
-                    disabled={busy === row.id}
-                    onClick={() => {
-                      setConfirmTarget({ kind: "deleteData", id: row.id, usage: data });
-                    }}
-                  >
-                    {ctx.t("settings.plugins.dataDelete")}
-                  </button>
-                ) : null}
               </div>,
+              // 删除数据=段头动作位（2026-12-23 用户拍板：与确认执行/确认连接同位）
+              ctx.client.deletePluginData !== undefined ? (
+                <button
+                  type="button"
+                  className="henira-plugin-data-remove"
+                  disabled={busy === row.id}
+                  onClick={() => {
+                    setConfirmTarget({ kind: "deleteData", id: row.id, usage: data });
+                  }}
+                >
+                  {ctx.t("settings.plugins.dataDelete")}
+                </button>
+              ) : null,
             )
           : null}
         {packWarnings.length > 0
