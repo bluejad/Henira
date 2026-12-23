@@ -241,7 +241,7 @@ test("管理面：返回列表回到点进去的位置（两支常驻滚动保�
       const pane = document.querySelector(".henira-plugin-list-pane");
       if (pane === null) return null;
       const paneRect = pane.getBoundingClientRect();
-      for (const rowEl of pane.querySelectorAll("[data-plugin-id]")) {
+      for (const rowEl of Array.from(pane.querySelectorAll("[data-plugin-id]"))) {
         const r = rowEl.getBoundingClientRect();
         if (r.top >= paneRect.top && r.bottom <= paneRect.bottom && r.height > 0) {
           return rowEl.getAttribute("data-plugin-id");
