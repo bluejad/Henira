@@ -80,7 +80,7 @@ interface SessionHeader {
 - `tool/*` 的 `origin` 区分主代理与子智能体（`{kind:'subagent', id}`）；`meta` 是带外通道（检查点、引用、图片），不进模型上下文（P4）；
 - `system/message.key`（可选，用拥有者前缀，如 `subagent/agents`）：**同名只投影最新一条**——**只给"全账本写一次"的一次性块用**（基底身份 / 工种表 / 派发指引 / 规划纪律）。**写入后不得再写同名 key**：同名刷新 = 指令前缀从中间变化 = 其后整个对话按全价重算（2026-12-13 实测，§4 写入门槛）。运行期会变的状态改走**追加式 `user/message` + `source` 标记**（投影白名单外 → 不产行、只进模型历史），不再用 key 覆盖；
 - `user/message.attachments[].path` **必须相对会话目录**（如 `attachments/<seq>/<文件名>`），禁止绝对路径、禁止嵌 `sessionId`——fork 零改写的前提；
-- 附件在**宿主入口统一校验**（定稿 · 2026-11-13）：单文件 20MB、图片 5MB、单条消息总量 50MB、个数 ≤100（经验值，经配置可调）；超限整条拒收并提示；
+- 附件在**宿主入口统一校验**（定稿 · 2026-11-13）：单文件 20MB、图片 5MB、单条消息总量 50MB、个数 ≤100（经验值，经配置可调）；超限整条拒收并提示。**D-108 处置（✓ 已落码 2026-12-24，[attachment.md](./attachment.md) §1.6）**：单文件 20MB 沿用（图片同帽——存原图方案下图片就是文件）、个数 ≤100 沿用（文件夹按展开后文件计）、单条总量 50MB 保留兜底；**旧图片 5MB 入口帽作废**（成因是 base64 内联字节帽，存原图 + 读图降尺寸方案下无意义且会拒掉合法大图）；读图侧另有 fs 服务的降尺寸帽（输入 20MB / base64 硬帽 5MB / 目标 3.75MB / 最大边 2000px，zcode / CC 同值）。
 - `usage` 只记在 `step/end`（一次请求周期一份），不在 `assistant/message` 重复；`finishReason` 只在 `assistant/message`；
 - **审批问答对留在回合内**（`tool/call` 与 `tool/result` 之间）且 `deriveMessages` 跳过；**没有打开的回合不接受审批记录**（`approval/revoked` 例外：撤销是设置动作，UI 可在回合之间收回允许）；**先落 `decided` 再执行工具**（write-ahead）。待审批队列的真源就是日志本身：`asked` 有、`decided` 无 = 仍在等，`InteractionService.listPending()` 折日志恢复，不依赖进程内状态。
 

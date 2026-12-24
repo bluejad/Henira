@@ -1,0 +1,159 @@
+// 附件全链 e2e（D-108 批 4，attachment.md §3 测试清单的离线段）：+ 钮菜单真 UI 上传 →
+// 输入卡附件行卡片（uploading→ready）→ 发送（句柄文本进账本）→ 消息附件行（缩略块直链 +
+// 文件胶囊）→ 点文件胶囊右栏预览（attachments/ 前缀走内容端点桥，不撞 cwd 围栏）→
+// reload 回放（缩略图从 attachments/ 重新水合）→ 草稿 ✕ 删除对称（盘上副本同步消失）。
+// 服务端 = 进程内真 server + mock LLM（单轮文本收尾）；粘贴 / 拖拽留人工活体（attachment.md §4 判据 1）。
+// 选择器取 zh 字典。
+
+import { promises as fs } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { mockFinish, mockLlm, mockText, mockUsage } from "@henira/llm-mock";
+import { zh } from "@henira/plugin-web-ui";
+import { createServer, type HeniraServer } from "@henira/server";
+import { expect, type Page, test } from "@playwright/test";
+import { sendPrompt } from "./send-prompt.js";
+
+const ARTIFACTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "artifacts");
+
+async function shot(page: Page, name: string): Promise<void> {
+  await fs.mkdir(ARTIFACTS, { recursive: true });
+  await page.screenshot({ path: path.join(ARTIFACTS, name) });
+}
+
+/** 会话目录的 attachments/ 全量 id 集（删除对称断言用：✕ 后少一个） */
+async function attachmentIds(dataDir: string): Promise<string[]> {
+  const root = path.join(dataDir, "projects");
+  const out: string[] = [];
+  async function walk(dir: string): Promise<void> {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.name === "attachments" && entry.isDirectory()) {
+        out.push(...(await fs.readdir(full)));
+        return;
+      }
+      if (entry.isDirectory()) await walk(full);
+    }
+  }
+  await walk(root);
+  return out.sort();
+}
+
+async function startServer(): Promise<{
+  server: HeniraServer;
+  dataDir: string;
+  stop: () => Promise<void>;
+}> {
+  const dataDir = await fs.mkdtemp(path.join(tmpdir(), "henira-attach-e2e-"));
+  const globalDir = path.join(dataDir, "config");
+  await fs.mkdir(globalDir, { recursive: true });
+  await fs.writeFile(
+    path.join(globalDir, "settings.json"),
+    JSON.stringify({ version: 1, model: "mock/mock-1" }),
+    "utf8",
+  );
+  const mock = mockLlm([
+    [
+      mockText("attachments flow complete"),
+      mockUsage({ inputTokens: 1, outputTokens: 1 }),
+      mockFinish("stop"),
+    ],
+  ]);
+  const server = await createServer({
+    dataDir,
+    globalDir,
+    llm: { name: "llm", start: () => mock.service },
+    port: 0,
+  });
+  return {
+    server,
+    dataDir,
+    stop: async () => {
+      await server.stop();
+      await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    },
+  };
+}
+
+test("attachments flow: upload via + menu → composer rail → send → message row → preview → reload → draft discard", async ({
+  page,
+}) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    // 素材：一张假 png（缩略块走内容直链即可）+ 一个文本文件（预览桥取文本）
+    const pngPath = path.join(dataDir, "fix.png");
+    await fs.writeFile(pngPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const txtPath = path.join(dataDir, "notes.txt");
+    await fs.writeFile(txtPath, "attachment body text", "utf8");
+
+    await page.goto(server.url);
+    await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 30_000 });
+
+    // + 钮上拉菜单 → 「文件…」→ 隐藏 multiple input 喂两文件
+    await page.getByRole("button", { name: zh["composer.attach.add"] }).click();
+    await page.getByRole("menuitem", { name: zh["composer.attach.menuFile"] }).click();
+    const picker = page.locator('input[type="file"][multiple]');
+    await picker.setInputFiles([pngPath, txtPath]);
+
+    // 附件行两卡就位（ready 态——XHR 上传到真端点落盘）
+    const rail = page.getByTestId("attach-rail");
+    await expect(rail).toBeVisible({ timeout: 20_000 });
+    await expect(rail.locator(".henira-attach-thumb")).toHaveCount(1);
+    await expect(rail.locator(".henira-attach-pill")).toHaveCount(1);
+    await expect(rail.locator(".henira-attach-state")).toHaveCount(0); // uploading 条已退场
+
+    // 草稿删除对称（判据 3 前半）：先备一个第三文件，✕ 后盘上少一个 id
+    await page.getByRole("button", { name: zh["composer.attach.add"] }).click();
+    await page.getByRole("menuitem", { name: zh["composer.attach.menuFile"] }).click();
+    const draftPath = path.join(dataDir, "draft.txt");
+    await fs.writeFile(draftPath, "to be discarded", "utf8");
+    await picker.setInputFiles([draftPath]);
+    await expect(rail.locator(".henira-attach-pill")).toHaveCount(2, { timeout: 20_000 });
+    const beforeDiscard = await attachmentIds(dataDir);
+    expect(beforeDiscard.length).toBe(3);
+    await rail.locator(".henira-attach-pill").last().locator(".henira-attach-remove").click();
+    await expect(rail.locator(".henira-attach-pill")).toHaveCount(1);
+    const afterDiscard = await attachmentIds(dataDir);
+    expect(afterDiscard.length).toBe(2);
+
+    // 发送（先传后发——rail 引用随 prompt 透传）→ mock 回合收尾
+    await sendPrompt(page, "check my attachments");
+    await expect(page.getByText("attachments flow complete")).toBeVisible({ timeout: 20_000 });
+
+    // 消息附件行（dsh 拓扑：气泡外上方）：缩略块走内容直链、文件胶囊带 KB 元信息
+    const row = page.locator(".henira-msg-attach");
+    await expect(row.first()).toBeVisible();
+    const thumb = page.locator(".henira-msg-attach-thumb");
+    await expect(thumb).toHaveCount(1);
+    await expect(thumb).toHaveAttribute("style", /attachments\/[^/]+\/content/);
+    const pill = page.locator(".henira-msg-attach-pill");
+    await expect(pill).toHaveCount(1);
+    await expect(pill).toContainText("notes.txt");
+    await shot(page, "01-attachments-message-row.png");
+
+    // 点文件胶囊 → 右栏预览 tab：附件桥（内容端点文本，不撞 cwd 围栏）
+    await pill.click();
+    await expect(page.locator(".henira-right-preview")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(".henira-right-preview .henira-preview-text")).toHaveText(
+      "attachment body text",
+      { timeout: 10_000 },
+    );
+    await shot(page, "02-attachments-preview.png");
+
+    // 重启回放（判据 2 离线版）：刷新重建快照，消息附件行仍在、缩略图重新水合
+    await page.reload();
+    await expect(page.getByText("attachments flow complete")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".henira-msg-attach-thumb")).toHaveCount(1);
+    await expect(page.locator(".henira-msg-attach-thumb")).toHaveAttribute(
+      "style",
+      /attachments\/[^/]+\/content/,
+    );
+    await expect(page.locator(".henira-msg-attach-pill")).toHaveCount(1);
+
+    // 发送后无删除入口（判据 3 后半）：消息行胶囊上没有 ✕
+    await expect(page.locator(".henira-msg-attach-pill .henira-attach-remove")).toHaveCount(0);
+  } finally {
+    await stop();
+  }
+});

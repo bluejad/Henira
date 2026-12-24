@@ -1545,7 +1545,7 @@
 
 ## D-108 附件批定案：图片 / 文件 / 文件夹上传——全附件入会话 attachments/、模型只收路径句柄按需 read
 
-- **状态**：已定 · 2026-12-24 · 用户点名批次（50-open「输入面后续能力」真需求进场；四家取证后三轮裁决定稿）；设计页 [attachment.md](./20-architecture/attachment.md) 定稿，**未落码**。
+- **状态**：已定 · 2026-12-24 · 用户点名批次（50-open「输入面后续能力」真需求进场；四家取证后三轮裁决定稿）；设计页 [attachment.md](./20-architecture/attachment.md) 定稿。**✓ 已落码（2026-12-24 四批全 CI 绿）**：设计定稿 c814213 → 批 1 协议与存储 d23cab9（plugin-attachments 新官方件 26→27 + REST 三端点 + prompt attachments 透传链 + queue v4）→ 批 2 模型侧 de6516f（fs readImage sharp 降尺寸阶梯 + fence 附件区特例 + derive 句柄注入 + loop 装配水合 + AI SDK v7 file part）→ 批 3 UI 面 34495aa（composer 附件行 / `+` 菜单 / 粘贴拖拽 / 消息附件行 + 灯箱 / 预览桥 / `conversation.images` 官方画廊件）。**落码修正两处**：已发送判据 = 账本扫描（`attachments/<id>/` 前缀被任何 user/message 引用即已发送——无第二状态机，崩溃 / 重启 / fork 免对账）；决定 4 的 `conversation.images` 消费点从 assistant 行搬家到用户消息附件行（assistant 行无附件数据、缝此前零注册零数据 = D-107 turn.tail 同款假缝；件形状 `{ctx, attachments}`，官方画廊件注册为默认件、第三方可顶替）。
 - **背景**：用户拍板做文件 + 图片上传。四家取证（dsh @e018ed8b99 / ZCode @82a618d4 / opencode @f42d8a81d / CC 行为层）后逐入口对照：粘贴图四家全是 base64 直发、无一家发路径；文件两家句柄 / 路径引用不给字节（dsh 句柄文本 + ZCode 路径引用双证）；呈现两派——附件 rail 不进文本流（dsh / ZCode）vs mention chip 进文本流（ZCode chip / opencode `[Image N]` / CC @）——后者才需要 Lexical 级编辑器。
 - **决定**：
   1. **数据链**：全附件（图 / 文件 / 文件夹）经粘贴 / 拖拽 / 按钮三入口**当场拷进会话 `attachments/`**（草稿态上传，dsh 式先传后发，带进度 / 重试）；模型只收句柄文本（名 / 字节 / 摘要前缀 / 绝对路径 + 读指令）；**手打路径 = 原位引用不拷贝**；账本只存引用、永不存 base64（P9）；图片上下文 = 模型 read（工具结果存引用、derive 从盘水合——ZCode file-part-hydration 同构，冷恢复不改历史前缀）。

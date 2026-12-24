@@ -36,10 +36,11 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │                                              C1 薄客户端连本地 server，终端自身不起服务
 ├── plugins\                        ← 全部官方插件（与社区插件同权、同一条注册路径，
 │   │                                  任何包可被整包替换——位置即宣言，D-012③）；
-│   │                                  当前共 27 个，全部已落码（M6 读者 4：skills / mcp /
+│   │                                  当前共 28 个，全部已落码（M6 读者 4：skills / mcp /
 │   │                                  hooks / commands 2026-12-17 落码收口；subagent-tools
 │   │                                  2026-12-05 服务化拆出，此前漏登记，2026-12-21 补账；
-│   │                                  plugin-manager 2026-12-22 随 M7 落码，D-105）
+│   │                                  plugin-manager 2026-12-22 随 M7 落码，D-105；
+│   │                                  plugin-attachments 2026-12-24 随附件批落码，D-108）
 │   ├── session\          @henira/plugin-session       事件溯源会话（官方默认实现）
 │   ├── llm\              @henira/plugin-llm           StreamEvent 实现 + AI SDK 适配器
 │   ├── tools\            @henira/plugin-tools         工具注册表 + 五段执行管线
@@ -69,6 +70,9 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
 │   ├── goal\             @henira/plugin-goal          长时目标件（D-099）：自动续跑 / 终局判定 / 预算熔断
 │   │                                                 （✓ 已落码 2026-12-14：goal/change 全量快照 + 三工具 +
 │   │                                                 loop/idle 驱动；结构参照 dsh goal 包；原 tasks / plan 件经 D-099 裁剪）
+│   ├── attachments\      @henira/plugin-attachments   会话附件存储服务（D-108）：admit / confirm / discard /
+│   │                                                 resolve / root——attachments/ 唯一写者；已发送判据 =
+│   │                                                 账本扫描；✓ 已落码 2026-12-24（REST 三端点桥在 server）
 │   ├── skills\           @henira/plugin-skills        技能读者（扫插件包 skills/：目录先行、激活注全文）
 │   ├── mcp\              @henira/plugin-mcp           MCP 读者（按 mcp/ 起进程 / 连远程，工具转接进注册表）
 │   ├── hooks\            @henira/plugin-hooks         钩子读者（事件上执行插件包 hooks/ 声明的外部命令）
@@ -108,7 +112,7 @@ henira\                              ← 仓库根（仓库根目录名即 Henir
       ▲                       ▲
       └───────────┬───────────┘
                   │ 一切插件与宿主只依赖这两层
-plugins/*（当前 27 个已实现官方插件——目标 26 + M7 plugin-manager，D-099 裁剪 + D-105；服务件 + 工具件按族分包，D-049 / D-058 / R184 / D-099 / D-105）
+plugins/*（当前 28 个已实现官方插件——目标 27 = D-099 裁剪 + M7 plugin-manager + D-108 plugin-attachments；服务件 + 工具件按族分包，D-049 / D-058 / R184 / D-099 / D-105 / D-108）
    · 插件彼此【禁止 import 对方实现】——运行时通过槽位（ctx.session / ctx.loop …）互相消费
    · 工具件注入服务件（ctx.get，D-049）——能力共享唯一通道；服务件被关 / 换 → 注入它的工具件不装载 + 告警
    · 需要共享的类型/纯函数 → 下沉 protocol，不允许插件间直接依赖

@@ -2,7 +2,7 @@
 
 > 依据原则 **P1（事件溯源）**、**P8（一切皆插件 / 能力服务化 D-049）**、**P9（账本纪律）**、**D-014（数据目录：附件住会话目录）**。
 > 定位：`plugin-attachments` 是**官方外圈服务件**（`attachments` 能力服务槽；单件先例 todo/goal 同款——无新增工具、无新增事件类型，附件引用寄宿 `user/message`）。
-> 状态：**已定稿 · 未落码**（2026-12-24 用户点名批次：50-open「输入面后续能力」四件中图片 / 文件两件真需求进场；四家取证——dsh @e018ed8b99 2026-12-23 / ZCode @82a618d4 2026-12-07 / opencode @f42d8a81d 2026-12-24 / CC 行为层——后三轮裁决定稿；**ADR = D-108**）。落码时按 §6 同步清单回写各文档。
+> 状态：**✓ 已落码**（2026-12-24 三批——设计定稿 c814213 / 批 1 协议与存储 d23cab9（plugin-attachments 新服务件 + REST 三端点 + queue v4）/ 批 2 模型侧 de6516f（fs readImage sharp 降尺寸 + 围栏附件区特例 + derive 句柄注入 + loop 装配水合 + AI SDK file part）/ 批 3 UI 面 34495aa（composer 附件行 + 消息附件行 + `conversation.images` 官方画廊件 + 预览桥），各批 CI 绿）。落码修正两处：**已发送判据 = 账本扫描**（`attachments/<id>/` 前缀被任何 user/message 引用即已发送——无第二状态机，崩溃 / 重启 / fork 免对账）；**`conversation.images` 消费点搬家**（设计沿用的「assistant 行消费」实为无数据的假缝——D-107 turn.tail 同款；落码改在用户消息附件行消费、件拿 `attachments` 数据，官方画廊件注册为默认件，§1.5 弹层段已按落码改）。真 key 真浏览器活体八判据（§4）验收批执行。
 > 事实来源：四家源码取证底账（file:line 见 §2）+ 2026-12-24 用户逐项拍板（§1 各条标注「拍」）。
 
 ---
@@ -88,7 +88,7 @@
                                                     └──────────────────┘
 ```
 
-**弹层**：点图 → 全屏灯箱（大图，Esc / 点击关闭）；点文件 → 右栏预览 tab（复用 `sidebar.right.preview.<后缀>` 缝 + §1.1 内容端点；无右栏壳回落弹窗，[zcode] ConversationComposer 预览桥同构）。图片显示缝 = **`conversation.images`**（词表已预留的 list 追加位——官方至今未注册默认件、缺省回退 markdown 内联图、消费取第一件，plugins.md §4 口径；**本批注册官方画廊件补上正主**，第三方 `replaceSlot` 可顶替——plugins.md §4「conversation.images 同理可顶替」同语义；[dsh] 同名先例 `conversation.chat.user.images` keyed 缝——两家都给「用户消息图片显示」开了可顶替的正式缝）。
+**弹层**：点图 → 全屏灯箱（大图，Esc / 点击关闭）；点文件 → 右栏预览 tab（复用 `sidebar.right.preview.<后缀>` 缝 + §1.1 内容端点；无右栏壳回落弹窗，[zcode] ConversationComposer 预览桥同构）。图片显示缝 = **`conversation.images`**（**✓ 已落码（批 3）**：官方画廊件（缩略块 + 灯箱）注册为默认件——module.ts 插件通道与 host.ts 安全模式双通道同灌；消费点 = **用户消息附件行**（设计原文写「assistant 行消费取第一件」实为无数据假缝——assistant 行没有附件数据，D-107 turn.tail「有消费面零注册零数据」同款，落码搬正）；件形状 = `{ctx, attachments}`（该消息的图片引用），第三方 `replaceSlot` 顶替、槽缺席内置体兜底；[dsh] 同名先例 `conversation.chat.user.images` keyed 缝——两家都给「用户消息图片显示」开了可顶替的正式缝）。
 
 ### 1.6 限额与校验（2026-11-13 四帽处置 + 本批细化）
 
@@ -113,7 +113,7 @@
 | `attachments` 能力服务                                   | **plugin-attachments（新件）** | admit（写盘+校验）/ discard / resolve（句柄文本素材）/ hydrate（读图取内容）；`attachments/` 唯一写者（data-directory 写者表转正） |
 | read 图片分支机制 + 围栏特例                             | **plugin-fs（已有）**          | fs 服务加图片读取能力（读字节→降尺寸→base64；D-049 纯适配器纪律——fs-tools 不自带文件实现）+ fence 区内特例                         |
 | read 工具定义形状                                        | **plugin-fs-tools（已有）**    | ToolDefinition 描述 / schema 微调 + 图片块结果格式化（fs-tools 头注释：只做形状与格式化）                                          |
-| composer 附件行 / 菜单 / 上传 / 消息附件行 / 灯箱        | **plugin-web-ui（已有）**      | 纯 UI 面；消息图片走 `conversation.images` 槽（官方画廊件本批注册为默认件）                                                        |
+| composer 附件行 / 菜单 / 上传 / 消息附件行 / 灯箱        | **plugin-web-ui（已有）**      | 纯 UI 面；消息图片走 `conversation.images` 槽（官方画廊件已注册为默认件——批 3 落码）                                               |
 | `user/message` 附件引用字段 + AttachmentService 接口形状 | **packages/protocol**          | 事件形状与公共接口（D-013③ 协议最小化）                                                                                            |
 | 句柄文本注入 + 图片水合                                  | **kernel derive（纯函数）**    | 从账本引用生成 / 水合，不需要服务                                                                                                  |
 | REST 三端点 + 服务桥                                     | **packages/server**            | goal 端点桥同款先例                                                                                                                |

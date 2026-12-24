@@ -4,7 +4,7 @@
 > 回答一个问题：Henira 跑起来以后，数据放哪、谁写、能不能删。
 > 设计输入：公开实现的存储层对照——Claude Code 的 per-cwd 项目目录、dsh 会话存储、OpenCode 全局 + 项目分家（D-004 / D-047）。
 >
-> **落码现状（2026-12-02 反向核对）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/<version>/`、`plugins-data/<id>/`（管理面占用展示 / 显式删除；仍无生产写者）。**计划未落码** = `meta.json`（预留）、`attachments/`、`subagents/`、`sidechats/`、`memory/`、`checkpoints/`（只读删不写）、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读；当前无生产写者。**D-099 修订（2026-12-13）**：原计划的 `plans/` `tasks/` 目录**取消**——任务清单改落会话账本 `todo/*` 事件（§2.2）。
+> **落码现状（2026-12-02 反向核对；2026-12-24 附件批更新）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / **`attachments/`（D-108 附件批——plugin-attachments 为写者）** / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/<version>/`、`plugins-data/<id>/`（管理面占用展示 / 显式删除；仍无生产写者）。**计划未落码** = `meta.json`（预留）、`subagents/`、`sidechats/`、`memory/`、`checkpoints/`（只读删不写）、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读。**D-099 修订（2026-12-13）**：原计划的 `plans/` `tasks/` 目录**取消**——任务清单改落会话账本 `todo/*` 事件（§2.2）。
 
 ---
 
@@ -38,7 +38,7 @@
 │       │   └─ <sessionId>/
 │       │       ├─ session.v1.jsonl   # 只追加：会话头 + 事件
 │       │       ├─ meta.json          # （预留）标题等可改元数据——当前标题由账本首条 user/message 派生（R188），未落 meta
-│       │       ├─ attachments/       # 本会话附件（计划，未落码）
+│       │       ├─ attachments/       # 本会话附件（✓ 已落码 D-108：plugin-attachments 写；<id>/<名或相对路径>）
 │       │       ├─ subagents/         # 本会话子智能体记录（计划，M5）
 │       │       │   └─ <runId>.jsonl
 │       │       ├─ sidechats/         # 本会话的侧问（计划，M5）
@@ -76,7 +76,7 @@
 | 类别         | 内容                                                                                                                                                      | 形态                                                                                   |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | 对话本身     | `session.v1.jsonl`；`meta.json`（预留，未落）                                                                                                             | 只追加日志 + 可改元数据                                                                |
-| 附件         | `attachments/`（计划，未落码）                                                                                                                            | 文件，被日志用相对路径引用                                                             |
+| 附件         | `attachments/`（✓ 已落码 D-108：粘贴 / 拖拽 / 按钮三入口当场拷入，草稿可删、发送后归消息）                                                                | 文件，被日志用相对路径引用                                                             |
 | 工具输出溢出 | `artifacts/<callId>.txt`                                                                                                                                  | 截断 spill（头部预览进 content 尾注、完整输出落盘；ToolContext.artifactsDir，M4 批 A） |
 | 另一条对话   | `subagents/<runId>/`（已落码 M5 批 1：一目录一子会话——`session.v1.jsonl` + `meta.json` + 子 loop 自己的 `queue.json`）、`sidechats/<sideChatId>/`（计划） | 各自一份日志                                                                           |
 | 当前状态文件 | `queue.json`（已落码）；任务清单 = 账本 `todo/*` 事件（D-099，无独立文件）                                                                                | `queue.json` = loop 插件（D-045）；todo 写者 = todo 插件经账本（D-099）                |
@@ -180,26 +180,26 @@
 
 ## 5. 每类数据的写者与生命周期
 
-> **落码状态**：`meta.json` / `attachments/` / `subagents/` / `sidechats/` / `memory/` / `checkpoints/` / `logs/` / `cache/` 当前无生产写者（计划件，随 M5/M6 或发布后落地；`plans/` `tasks/` 已随 D-099 取消——任务清单落账本事件）；`plugins-data/` 管理面读面/删除已落码、仍无生产写者；已落码行见 §1 顶部注。
+> **落码状态**：`meta.json` / `subagents/` / `sidechats/` / `memory/` / `checkpoints/` / `logs/` / `cache/` 当前无生产写者（计划件，随 M5/M6 或发布后落地；`plans/` `tasks/` 已随 D-099 取消——任务清单落账本事件）；`attachments/` 已落码（D-108 附件批 2026-12-24——写者 = plugin-attachments）；`plugins-data/` 管理面读面/删除已落码、仍无生产写者；已落码行见 §1 顶部注。
 
-| 数据               | 写者                                             | 变不变                      | 删除影响                                      |
-| ------------------ | ------------------------------------------------ | --------------------------- | --------------------------------------------- |
-| `session.v1.jsonl` | session 插件                                     | **只追加**                  | 丢该会话                                      |
-| `meta.json`        | session 插件                                     | 偶尔改（原子重写）          | 丢标题 / 标签，会话还在                       |
-| `attachments/`     | session 插件                                     | 新增                        | 丢附件引用                                    |
-| `subagents/`       | subagent 插件                                    | 只追加                      | 丢子智能体过程记录，主会话还在                |
-| `sidechats/`       | session 插件（侧问即小会话）                     | 同会话目录                  | 丢该侧问，主会话还在                          |
-| `todo/*` 事件      | todo 插件（经账本 append，D-099）                | 只追加（账本内）            | 清单状态随账本保留（重放重建，无独立文件）    |
-| `queue.json`       | loop 插件（忙时排队，D-045）                     | 增删（tmp+rename 原子重写） | 丢排队条目（未发送的用户消息）                |
-| `ui-state.json`    | web 宿主（经 server REST 整份收写，D-063）       | 常改（整份原子重写）        | 丢界面态（草稿 / tab / 宽度），会话还在       |
-| `memory/`          | memory 插件                                      | 偶尔改                      | 丢项目记忆                                    |
-| `checkpoints/`     | 检查点插件                                       | 增删（GC）                  | 丢回滚能力，不影响会话                        |
-| `config/`          | 用户 / 宿主                                      | 偶尔改                      | 丢配置                                        |
-| `plugins/`         | AI 创建（素材 + 可选 `engine/` 引擎模块，D-048） | 版本级不可变                | 丢插件（卸载默认保留 `plugins-data/`，D-029） |
-| `plugins-data/`    | 各插件                                           | 各自决定                    | 丢插件数据（卸载默认保留，显式删除，D-029）   |
-| `state/`           | 宿主                                             | 常变                        | 丢运行时状态（重启重建）                      |
-| `logs/`            | 宿主                                             | 追加                        | 丢日志                                        |
-| `cache/`           | 宿主 / 插件                                      | 常变                        | **可随时删，不影响任何数据**                  |
+| 数据               | 写者                                                                        | 变不变                      | 删除影响                                      |
+| ------------------ | --------------------------------------------------------------------------- | --------------------------- | --------------------------------------------- |
+| `session.v1.jsonl` | session 插件                                                                | **只追加**                  | 丢该会话                                      |
+| `meta.json`        | session 插件                                                                | 偶尔改（原子重写）          | 丢标题 / 标签，会话还在                       |
+| `attachments/`     | attachments 插件（✓ 已落码 D-108；草稿 discard 删、发送后归消息永不自动删） | 新增 / 草稿期删             | 丢附件引用                                    |
+| `subagents/`       | subagent 插件                                                               | 只追加                      | 丢子智能体过程记录，主会话还在                |
+| `sidechats/`       | session 插件（侧问即小会话）                                                | 同会话目录                  | 丢该侧问，主会话还在                          |
+| `todo/*` 事件      | todo 插件（经账本 append，D-099）                                           | 只追加（账本内）            | 清单状态随账本保留（重放重建，无独立文件）    |
+| `queue.json`       | loop 插件（忙时排队，D-045）                                                | 增删（tmp+rename 原子重写） | 丢排队条目（未发送的用户消息）                |
+| `ui-state.json`    | web 宿主（经 server REST 整份收写，D-063）                                  | 常改（整份原子重写）        | 丢界面态（草稿 / tab / 宽度），会话还在       |
+| `memory/`          | memory 插件                                                                 | 偶尔改                      | 丢项目记忆                                    |
+| `checkpoints/`     | 检查点插件                                                                  | 增删（GC）                  | 丢回滚能力，不影响会话                        |
+| `config/`          | 用户 / 宿主                                                                 | 偶尔改                      | 丢配置                                        |
+| `plugins/`         | AI 创建（素材 + 可选 `engine/` 引擎模块，D-048）                            | 版本级不可变                | 丢插件（卸载默认保留 `plugins-data/`，D-029） |
+| `plugins-data/`    | 各插件                                                                      | 各自决定                    | 丢插件数据（卸载默认保留，显式删除，D-029）   |
+| `state/`           | 宿主                                                                        | 常变                        | 丢运行时状态（重启重建）                      |
+| `logs/`            | 宿主                                                                        | 追加                        | 丢日志                                        |
+| `cache/`           | 宿主 / 插件                                                                 | 常变                        | **可随时删，不影响任何数据**                  |
 
 ## 6. 检查点为什么是平行树
 
