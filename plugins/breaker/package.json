@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-breaker",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "死循环熔断：挂 loop/turn-stopping（bail）缝",
   "license": "MIT",
   "author": "bluejade",

@@ -1,6 +1,6 @@
 {
   "name": "@henira/config-loader",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "配置装配翻译：henira.config.ts / settings.json → 插件清单与选项",
   "license": "MIT",
   "author": "bluejade",

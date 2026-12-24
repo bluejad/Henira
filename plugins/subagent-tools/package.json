@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-subagent-tools",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "子代理控制工具件：subagent / list_agents / wait_agent / interrupt_agent（父 harness 专用——子 harness 不装本件即深度 1）",
   "license": "MIT",
   "author": "bluejade",

@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-shell-tools",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "命令工具：bash / powershell",
   "license": "MIT",
   "author": "bluejade",

@@ -1,5 +1,39 @@
 # @henira/server
 
+## 0.3.0
+
+### Patch Changes
+
+- @henira/config-loader@0.3.0
+- @henira/kernel@0.3.0
+- @henira/protocol@0.3.0
+- @henira/plugin-approval@0.3.0
+- @henira/plugin-ask-user@0.3.0
+- @henira/plugin-breaker@0.3.0
+- @henira/plugin-commands@0.3.0
+- @henira/plugin-compaction@0.3.0
+- @henira/plugin-fs@0.3.0
+- @henira/plugin-fs-search@0.3.0
+- @henira/plugin-fs-tools@0.3.0
+- @henira/plugin-goal@0.3.0
+- @henira/plugin-hooks@0.3.0
+- @henira/plugin-llm@0.3.0
+- @henira/plugin-loop@0.3.0
+- @henira/plugin-mcp@0.3.0
+- @henira/plugin-manager@0.3.0
+- @henira/plugin-session@0.3.0
+- @henira/plugin-shell@0.3.0
+- @henira/plugin-shell-tools@0.3.0
+- @henira/plugin-skills@0.3.0
+- @henira/plugin-subagent@0.3.0
+- @henira/plugin-subagent-tools@0.3.0
+- @henira/plugin-todo@0.3.0
+- @henira/plugin-tools@0.3.0
+- @henira/plugin-web@0.3.0
+- @henira/plugin-web-search-deepseek@0.3.0
+- @henira/plugin-web-search-tavily@0.3.0
+- @henira/plugin-web-tools@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @henira/web
 
+## 0.3.0
+
+### Patch Changes
+
+- @henira/protocol@0.3.0
+- @henira/sdk@0.3.0
+- @henira/plugin-web-ui@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

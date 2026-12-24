@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-web-search-deepseek",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "DeepSeek 搜索 provider",
   "license": "MIT",
   "author": "bluejade",

@@ -1,5 +1,11 @@
 # @henira/plugin-web-search-deepseek
 
+## 0.3.0
+
+### Patch Changes
+
+- @henira/protocol@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes

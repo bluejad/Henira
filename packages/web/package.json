@@ -1,6 +1,6 @@
 {
   "name": "@henira/web",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "可嵌入 Web 界面：React + 行流式渲染（createWebApp 注入 client）",
   "license": "MIT",
   "author": "bluejade",
