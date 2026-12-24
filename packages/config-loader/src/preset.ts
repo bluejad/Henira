@@ -69,6 +69,11 @@ export const defaultPreset: PluginEntry[] = [
   // 内圈保护（不可停用/卸载/换版，先例=内圈五件）；目录件同 id 拒装由 OFFICIAL_PRESET_IDS
   // 保留字自动覆盖（discovery 派生自本清单）
   { id: "plugin-manager" },
+  // 会话附件（D-108 / attachment.md）：attachments 槽——`attachments/` 唯一写者
+  // （admit / confirm / discard / resolve），引用寄宿 user/message（session.md §2.2）；
+  // 外圈可停用（停用后上传端点 404，带附件引用的历史账本照常打开——句柄文本注入
+  // 不依赖本件）；子 harness 不装配（子会话附件 §5 范围外，v1 主会话先行）
+  { id: "plugin-attachments" },
 ];
 
 /** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），

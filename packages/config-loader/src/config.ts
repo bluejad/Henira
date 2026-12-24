@@ -4,12 +4,7 @@
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type {
-  ConfigService,
-  ModelConfig,
-  PermissionRule,
-  SessionAttachment,
-} from "@henira/protocol";
+import type { ConfigService, ModelConfig, PermissionRule } from "@henira/protocol";
 import { Dictionary, type ModelsOverrideFile } from "./dictionary.js";
 import {
   addPermissionRule,
@@ -160,30 +155,6 @@ export function createConfigService(opts: ConfigLoaderOptions): HeniraConfigServ
   return service;
 }
 
-/** attachments 校验入口（session.md §2.2 宿主入口统一校验：单文件 20MB / 图片 5MB / 总量 50MB / 个数 ≤100） */
-export const ATTACHMENT_LIMITS = {
-  fileBytes: 20_000_000,
-  imageBytes: 5_000_000,
-  totalBytes: 50_000_000,
-  count: 100,
-};
-
-export function validateAttachments(
-  attachments: readonly SessionAttachment[],
-  sizes: readonly number[],
-): void {
-  if (attachments.length > ATTACHMENT_LIMITS.count)
-    throw new Error(`attachments exceed ${ATTACHMENT_LIMITS.count}`);
-  let total = 0;
-  attachments.forEach((a, i) => {
-    const size = sizes[i] ?? 0;
-    total += size;
-    const cap =
-      a.mime?.startsWith("image/") === true
-        ? ATTACHMENT_LIMITS.imageBytes
-        : ATTACHMENT_LIMITS.fileBytes;
-    if (size > cap) throw new Error(`attachment "${a.path}" exceeds ${cap} bytes`);
-  });
-  if (total > ATTACHMENT_LIMITS.totalBytes)
-    throw new Error(`attachments exceed ${ATTACHMENT_LIMITS.totalBytes} bytes total`);
-}
+/** attachments 校验入口（session.md §2.2 / D-108）：值与实现已随 D-108 迁 protocol
+ *  （plugins 只依赖 protocol、不反向依赖宿主侧 config-loader）——本文件再出口保 M1 兼容 */
+export { ATTACHMENT_LIMITS, validateAttachments } from "@henira/protocol";

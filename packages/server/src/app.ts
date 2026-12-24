@@ -23,6 +23,10 @@ import {
 import type { CommandInfo, CommandService } from "@henira/protocol";
 import {
   APPROVAL_FEEDBACK_MAX,
+  type AdmittedAttachment,
+  AttachmentError,
+  type AttachmentRefInput,
+  type AttachmentService,
   COMPACTION_INSTRUCTIONS_MAX,
   type CompactionService,
   type ContextReading,
@@ -46,6 +50,7 @@ import {
   rebuildProjection,
   restoreContextReading,
   type ServerFrame,
+  type SessionAttachment,
   type SessionEvent,
   type SessionUiState,
   type SkillSummary,
@@ -314,15 +319,47 @@ export function createApp(deps: AppDeps): Hono {
         reasoningEffort: z.enum(REASONING_EFFORTS).optional(),
         // 权限模式（D-080：按每次提问绑定；缺省 = ask——fail-closed）
         permissionMode: z.enum(PERMISSION_MODES).optional(),
+        // 附件引用（D-108 / attachment.md §1.1）：客户端回传 admit 产物（path 寻址；
+        // name/mime 回显仅供展示）——send 前 confirm 以盘重算 bytes/digest + 聚合四帽
+        attachments: z
+          .array(
+            z.object({
+              path: z.string().min(1),
+              name: z.string().min(1).optional(),
+              mime: z.string().min(1).optional(),
+            }),
+          )
+          .optional(),
       })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "text required" }, 400);
+    // 附件核验（在 loop.send 之前；失败 = 消息不发，草稿仍可删——删除对称成立）
+    let attachments: SessionAttachment[] | undefined;
+    if (parsed.data.attachments !== undefined) {
+      let attachmentService: AttachmentService;
+      try {
+        attachmentService = entry.ctx.get("attachments");
+      } catch {
+        return c.json({ error: "attachments unavailable", code: "ATTACHMENTS_UNAVAILABLE" }, 404);
+      }
+      try {
+        attachments = await attachmentService.confirm(
+          parsed.data.attachments as AttachmentRefInput[],
+        );
+      } catch (err) {
+        if (err instanceof AttachmentError) {
+          return c.json({ error: err.message, code: err.code }, 400);
+        }
+        throw err;
+      }
+    }
     const receipt = await entry.ctx.get("loop").send(parsed.data.text, {
       steer: parsed.data.steer,
       modelText: parsed.data.modelText,
       modelId: parsed.data.modelId,
       reasoningEffort: parsed.data.reasoningEffort,
       permissionMode: parsed.data.permissionMode,
+      ...(attachments !== undefined ? { attachments } : {}),
     });
     return c.json({ queued: receipt.id !== "", id: receipt.id === "" ? null : receipt.id });
   });
@@ -570,6 +607,141 @@ export function createApp(deps: AppDeps): Hono {
   app.post("/api/sessions/:id/goal/resume", (c) => goalAction(c, "resume"));
   app.post("/api/sessions/:id/goal/clear", (c) => goalAction(c, "clear"));
   app.post("/api/sessions/:id/goal/edit", (c) => goalAction(c, "edit"));
+
+  // ── 附件三端点（D-108 / attachment.md §1.1：goal 端点桥同款——机制全在 plugin-attachments
+  // 服务件，此处只做 HTTP 形状）。附件件缺席（停用 / 子 harness）= 404；
+  // AttachmentError 输入类 → 400、已发送 → 409（发送后归消息永不删，attachment.md §1.4）
+
+  /** GET content 的 Content-Type 表（缩略图 / 预览桥消费的常见格式；缺省 octet-stream） */
+  const ATTACHMENT_CONTENT_MIME_BY_EXT: Record<string, string> = {
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    gif: "image/gif",
+    txt: "text/plain",
+    md: "text/markdown",
+    json: "application/json",
+    pdf: "application/pdf",
+  };
+
+  /** 草稿上传（multipart）：file 模式 = 单个 file part（名任意，文件名取 Content-Disposition
+   *  filename）；folder 模式 = folder 字段（文件夹名）+ 每个 file part 的 part name =
+   *  文件夹内相对路径——浏览器 webkitdirectory 的 webkitRelativePath 在 multipart 序列化中
+   *  不保留，part name 是唯一可带相对路径的载体。响应 = admit 产物（引用形状，客户端
+   *  存着等发送时回传） */
+  app.post("/api/sessions/:id/attachments", async (c) => {
+    const entry = await requireEntry(c, deps);
+    if (entry === undefined) {
+      return c.json({ error: "session not found", code: "SESSION_NOT_FOUND" }, 404);
+    }
+    let attachments: AttachmentService;
+    try {
+      attachments = entry.ctx.get("attachments");
+    } catch {
+      return c.json({ error: "attachments unavailable", code: "ATTACHMENTS_UNAVAILABLE" }, 404);
+    }
+    let body: Record<string, string | File | (string | File)[]>;
+    try {
+      body = await c.req.parseBody();
+    } catch {
+      return c.json({ error: "multipart body required", code: "ATTACHMENT_INVALID_INPUT" }, 400);
+    }
+    const folderName =
+      typeof body.folder === "string" && body.folder.length > 0 ? body.folder : undefined;
+    const files: { name: string; mime?: string; data: Uint8Array }[] = [];
+    for (const [key, value] of Object.entries(body)) {
+      if (key === "folder") continue;
+      const file = Array.isArray(value) ? value.find((v): v is File => v instanceof File) : value;
+      if (!(file instanceof File)) continue;
+      files.push({
+        name: folderName !== undefined ? key : file.name,
+        mime: file.type !== "" ? file.type : undefined,
+        data: new Uint8Array(await file.arrayBuffer()),
+      });
+    }
+    if (files.length === 0) {
+      return c.json({ error: "file part required", code: "ATTACHMENT_INVALID_INPUT" }, 400);
+    }
+    try {
+      const admitted: AdmittedAttachment = await attachments.admit(
+        folderName !== undefined
+          ? {
+              kind: "folder",
+              name: folderName,
+              entries: files.map((f) => ({ relPath: f.name, mime: f.mime, data: f.data })),
+            }
+          : {
+              kind: "file",
+              name: files[0].name,
+              mime: files[0].mime,
+              data: files[0].data,
+            },
+      );
+      return c.json(admitted);
+    } catch (err) {
+      if (err instanceof AttachmentError) {
+        return c.json({ error: err.message, code: err.code }, 400);
+      }
+      throw err;
+    }
+  });
+
+  // 草稿删除（删除对称，attachment.md §1.4）：已发送归消息 → 409 永不删
+  app.delete("/api/sessions/:id/attachments/:attachmentId", async (c) => {
+    const entry = await requireEntry(c, deps);
+    if (entry === undefined) {
+      return c.json({ error: "session not found", code: "SESSION_NOT_FOUND" }, 404);
+    }
+    let attachments: AttachmentService;
+    try {
+      attachments = entry.ctx.get("attachments");
+    } catch {
+      return c.json({ error: "attachments unavailable", code: "ATTACHMENTS_UNAVAILABLE" }, 404);
+    }
+    try {
+      await attachments.discard(c.req.param("attachmentId"));
+      return c.json({ ok: true });
+    } catch (err) {
+      if (err instanceof AttachmentError) {
+        const status = err.code === "ATTACHMENT_SENT" ? 409 : 400;
+        return c.json({ error: err.message, code: err.code }, status);
+      }
+      throw err;
+    }
+  });
+
+  /** 内容取回（缩略图 / 预览 tab 用，attachment.md §1.5）：file 单元 → 原字节按扩展名给
+   *  Content-Type；folder 单元无单一内容 → 400。读盘经服务 resolve（`attachments/`
+   *  唯一写者纪律的读侧同源） */
+  app.get("/api/sessions/:id/attachments/:attachmentId/content", async (c) => {
+    const entry = await requireEntry(c, deps);
+    if (entry === undefined) {
+      return c.json({ error: "session not found", code: "SESSION_NOT_FOUND" }, 404);
+    }
+    let attachments: AttachmentService;
+    try {
+      attachments = entry.ctx.get("attachments");
+    } catch {
+      return c.json({ error: "attachments unavailable", code: "ATTACHMENTS_UNAVAILABLE" }, 404);
+    }
+    const resolved = await attachments.resolve(c.req.param("attachmentId"));
+    if (resolved === undefined) {
+      return c.json({ error: "attachment not found", code: "ATTACHMENT_MISSING" }, 404);
+    }
+    if (resolved.kind === "folder") {
+      return c.json(
+        { error: "folder attachment has no single content", code: "ATTACHMENT_IS_FOLDER" },
+        400,
+      );
+    }
+    const data = await fs.readFile(resolved.absolutePath);
+    const ext = resolved.name.includes(".")
+      ? (resolved.name.split(".").pop() ?? "").toLowerCase()
+      : "";
+    const mime = ATTACHMENT_CONTENT_MIME_BY_EXT[ext] ?? "application/octet-stream";
+    return c.body(new Uint8Array(data), 200, { "content-type": mime });
+  });
 
   // 轮尾分叉（E4；session.md §6）：按 seq 前缀复制出新会话并装配入册，返回子会话 id；
   // atSeq 缺省 = 复制到最新；越界切点 400（ForkCutOutOfRangeError）

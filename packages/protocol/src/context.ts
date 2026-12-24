@@ -4,6 +4,7 @@
 
 import type { HarnessContext } from "@henira/kernel";
 import type { ApprovalService } from "./approval.js";
+import type { AttachmentService } from "./attachment.js";
 import type { CommandService } from "./commands.js";
 import type { CompactionService } from "./compaction.js";
 import type { ConfigService } from "./config.js";
@@ -24,7 +25,8 @@ import type { WebService } from "./web.js";
  *  mcp 槽随 plugin-mcp 落码进入（D-064）；fs / shell 槽随批 B 落码进入（D-065）；
  *  web 槽随 web 族落码进入（D-096）；subagents 槽随 plugin-subagent 落码、agentHost 槽
  *  随宿主装配落码进入（M5 批 1，subagent.md §4.1 #1）；skills 槽随 plugin-skills 落码进入
- *  （M6，skills.md §4）；pluginAdmin 槽随宿主装配落码进入（M7 / D-105，agentHost 同款宿主缝） */
+ *  （M6，skills.md §4）；pluginAdmin 槽随宿主装配落码进入（M7 / D-105，agentHost 同款宿主缝）；
+ *  attachments 槽随 plugin-attachments 落码进入（D-108，attachment.md §1.8） */
 export interface SlotMap {
   session: SessionService;
   llm: LlmService;
@@ -36,6 +38,7 @@ export interface SlotMap {
   mcp: McpService;
   fs: FsService;
   goal: GoalService;
+  attachments: AttachmentService;
   shell: ShellService;
   compaction: CompactionService;
   web: WebService;

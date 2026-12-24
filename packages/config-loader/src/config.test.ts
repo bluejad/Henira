@@ -232,16 +232,13 @@ describe("models.dev 字典同步（D-040）", () => {
   });
 });
 
-describe("validateAttachments（session.md §2.2 宿主入口校验）", () => {
+describe("validateAttachments（session.md §2.2 四帽的 D-108 处置：图片 5MB 入口帽作废）", () => {
   const att = (p: string, mime?: string) => ({ path: p, mime });
 
   it("超单文件 / 超总量 / 超个数 → 抛", () => {
     expect(() => validateAttachments([att("a.bin")], [ATTACHMENT_LIMITS.fileBytes + 1])).toThrow(
       /exceeds/,
     );
-    expect(() =>
-      validateAttachments([att("a.png", "image/png")], [ATTACHMENT_LIMITS.imageBytes + 1]),
-    ).toThrow(/exceeds/);
     expect(() =>
       validateAttachments(
         Array.from({ length: 101 }, (_, i) => att(`f${i}`)),
@@ -256,7 +253,10 @@ describe("validateAttachments（session.md §2.2 宿主入口校验）", () => {
     ).toThrow(/total/);
   });
 
-  it("限内通过；图片按更严上限", () => {
+  it("图片与文件同帽（D-108：旧 5MB 图片入口帽作废——20MB 大图合法）", () => {
     expect(() => validateAttachments([att("a.png", "image/png")], [100])).not.toThrow();
+    expect(() =>
+      validateAttachments([att("big.png", "image/png")], [ATTACHMENT_LIMITS.fileBytes]),
+    ).not.toThrow();
   });
 });

@@ -4,7 +4,7 @@
 import type { ContextBudget } from "./context-budget.js";
 import type { ContextReading } from "./context-meter.js";
 import type { LlmError, ModelConfig, ReasoningEffort, WireToolSchema } from "./llm.js";
-import type { ModelMessage } from "./services.js";
+import type { ModelMessage, SessionAttachment } from "./services.js";
 
 /** 权限模式两值（D-080）：ask = 改动前询问（默认、fail-closed）；full = 完全访问
  * （审批水瀑之后自动放行；硬拒清单 / deny 规则 / hook deny 不受影响） */
@@ -66,6 +66,11 @@ export interface PromptOptions {
    *  = 展示文本（用户原文，投影行渲染），`modelText` = 模型组装实际使用的合成文本
    *  （derive 优先生效；缺席 = 用 content，老账本零破坏）。斜杠命令 token 展开走此通道 */
   modelText?: string;
+  /** 附件引用（D-108 / attachment.md §1.1）：发送只带引用列表——字节已在 admit 时落盘
+   *  `attachments/`，confirm（服务端以盘重算）之后的引用形状。只进开场 `user/message`
+   *  （steer / veto 不带）；随队列条目持久化（重启恢复不丢）。句柄文本注入在请求装配
+   *  （kernel derive，attachment.md §1.2），不在本层 */
+  attachments?: SessionAttachment[];
 }
 
 /** 队列条目类型（D-092）：prompt = 普通消息；compact = 手动压缩维护意图；notice =
@@ -114,6 +119,8 @@ export interface QueuedPrompt {
   /** 模型面文本（commands 三次修订；随条目持久化——冲刷开回合时落 user/message.modelText，
    *  账本 content 保留展示原文） */
   modelText?: string;
+  /** 附件引用（D-108；prompt 条目可带，随条目持久化——冲刷开回合时落 user/message.attachments） */
+  attachments?: SessionAttachment[];
 }
 
 /** loop/pre-step 载荷（waterfall；compaction.md §4.1）：在 runStep 内、派生之后

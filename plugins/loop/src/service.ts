@@ -317,6 +317,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               reasoningEffort: next.reasoningEffort,
               permissionMode: next.permissionMode,
               modelText: next.modelText,
+              ...(next.attachments !== undefined ? { attachments: next.attachments } : {}),
             },
             next.id,
             // 来源透传（评审批 I-2）：notice/goal-round 恒带；prompt 条目带 source 时
@@ -482,6 +483,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               modelId: opts?.modelId,
               reasoningEffort: opts?.reasoningEffort,
               permissionMode: opts?.permissionMode,
+              ...(opts?.attachments !== undefined ? { attachments: opts.attachments } : {}),
             });
             broadcastQueue();
             return entry;
@@ -495,6 +497,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
               modelId: opts?.modelId,
               reasoningEffort: opts?.reasoningEffort,
               permissionMode: opts?.permissionMode,
+              ...(opts?.attachments !== undefined ? { attachments: opts.attachments } : {}),
             });
             queueParked = false;
             broadcastQueue();
@@ -512,6 +515,7 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             modelId: opts?.modelId,
             reasoningEffort: opts?.reasoningEffort,
             permissionMode: opts?.permissionMode,
+            ...(opts?.attachments !== undefined ? { attachments: opts.attachments } : {}),
           });
           return { id: "", kind: "prompt", text: prompt, steer: false }; // id 空 = 未排队（直接开跑）
         },
@@ -597,6 +601,8 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
             permissionMode: entry.permissionMode,
             // 展示/模型面分离（整体审查 P1-3）：promote 与正常冲刷同款透传 modelText
             ...(entry.modelText !== undefined ? { modelText: entry.modelText } : {}),
+            // 附件引用同款透传（D-108）
+            ...(entry.attachments !== undefined ? { attachments: entry.attachments } : {}),
           });
           return true;
         },

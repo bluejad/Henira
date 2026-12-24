@@ -1,4 +1,5 @@
 export * from "./approval.js";
+export * from "./attachment.js";
 export * from "./commands.js";
 export * from "./compaction.js";
 export * from "./config.js";

@@ -4,13 +4,22 @@
 
 import type { SessionEvent, SessionEventInput, SessionHeader } from "./envelope.js";
 
-/** 附件引用：路径必须相对会话目录（session.md §2.2——禁止绝对路径、禁止嵌 sessionId，fork 零改写的前提） */
+/** 附件引用：路径必须相对会话目录（session.md §2.2——禁止绝对路径、禁止嵌 sessionId，fork 零改写的前提）。
+ *  D-108 扩展：bytes / digest = 句柄文本素材（attachment.md §1.2——digest 为 sha256 全 hex，
+ *  句柄文本只取前 8 位）；files = 文件夹展开文件数（folder 引用专用）。三者皆可选——
+ *  手打路径无引用字段，M1 老账本零破坏 */
 export interface SessionAttachment {
   path: string;
   /** 可选：MIME 提示 */
   mime?: string;
   /** 可选：展示名 */
   name?: string;
+  /** 可选：字节大小（服务端 admit / confirm 以盘上 stat 为准，客户端回显不作数） */
+  bytes?: number;
+  /** 可选：sha256 全 hex（file 单元；folder 单元无） */
+  digest?: string;
+  /** 可选：folder 单元的展开文件数 */
+  files?: number;
 }
 
 /** 派生历史里的工具调用：arguments 恒为模型原始 JSON 文本（P3-1 argsText 不变量在日志侧的对偶） */

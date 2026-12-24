@@ -5,7 +5,9 @@ import type { InteractionAnswer, InteractionRequest, InteractionService } from "
 import { FINISH_REASONS, LlmError } from "./llm.js";
 import { TURN_END_REASONS } from "./loop.js";
 
-// 槽位清单编译期钉死：SlotMap 扩项 / 减项时此数组立即类型报错
+// 槽位清单编译期钉死：SlotMap 扩项 / 减项时此数组立即类型报错。
+// 历史注：数组自 M1 起为「增量登记」不是全量清单（goal/subagents/skills 等后续槽未逐个补录），
+// 断言只锁数组长度随登记递增——新槽落码时在此补一行
 const EXPECTED_SLOTS: readonly (keyof SlotMap)[] = [
   "session",
   "llm",
@@ -17,6 +19,7 @@ const EXPECTED_SLOTS: readonly (keyof SlotMap)[] = [
   "mcp",
   "fs",
   "shell",
+  "attachments",
 ];
 
 describe("protocol 契约", () => {
@@ -40,9 +43,9 @@ describe("protocol 契约", () => {
     ]);
   });
 
-  it("SlotMap = 10 槽（commands 随 M6 进入）", () => {
-    expect(EXPECTED_SLOTS).toHaveLength(10);
-    expect(EXPECTED_SLOTS).not.toContain("commands");
+  it("SlotMap 登记清单随落码递增（attachments 随 D-108 进入）", () => {
+    expect(EXPECTED_SLOTS).toHaveLength(11);
+    expect(EXPECTED_SLOTS).toContain("attachments");
   });
 
   it("LlmError：携带 code / status，rejection 通道不进 StreamEvent", () => {

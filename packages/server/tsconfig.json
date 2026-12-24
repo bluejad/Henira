@@ -90,6 +90,9 @@
       "path": "../../plugins/goal"
     },
     {
+      "path": "../../plugins/attachments"
+    },
+    {
       "path": "../../plugins/skills"
     },
     {

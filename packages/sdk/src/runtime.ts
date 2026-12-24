@@ -41,6 +41,7 @@ import { askUserPlugin } from "@henira/plugin-ask-user";
 import { breakerPlugin } from "@henira/plugin-breaker";
 import { commandsPlugin } from "@henira/plugin-commands";
 import { compactionPlugin } from "@henira/plugin-compaction";
+import { attachmentsPlugin } from "@henira/plugin-attachments";
 import { fsPlugin } from "@henira/plugin-fs";
 import { fsSearchPlugin } from "@henira/plugin-fs-search";
 import { fsToolsPlugin } from "@henira/plugin-fs-tools";
@@ -350,6 +351,10 @@ function builtinDefinition(
       // 任务清单（D-099 / todo.md）：外圈官方件——defaultPreset 在册，工厂在此注册；
       // 缺 case 会走 default 静默跳过（工具不注册但 /api/plugins 照数清单，假绿）
       return entry.definition ?? todoPlugin();
+    case "plugin-attachments":
+      // 会话附件（D-108 / attachment.md）：attachments 服务槽（attachments/ 唯一写者）。
+      // inject session——装配侧零入参；与 server 同构。子 harness 不装配（child 排除）
+      return entry.definition ?? attachmentsPlugin();
     case "plugin-goal":
       // 长时目标（D-099 / goal.md v1.1）：与 server 同构——goal 服务槽 + 三工具 + 驱动器；
       // 投轮档位快照每次投轮时重取（ui-state 与输入框提交同源）
@@ -797,12 +802,14 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       seen.add(entry.id);
       // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
       // 也不装长时目标与插件管理件（goal 批 / M7 D-105：子代理不管理插件）
+      // 与会话附件（D-108：子会话附件 §5 范围外，v1 主会话先行）
       if (
         ctx.child !== undefined &&
         (entry.id === "plugin-subagent" ||
           entry.id === "plugin-subagent-tools" ||
           entry.id === "plugin-goal" ||
-          entry.id === "plugin-manager")
+          entry.id === "plugin-manager" ||
+          entry.id === "plugin-attachments")
       ) {
         continue;
       }

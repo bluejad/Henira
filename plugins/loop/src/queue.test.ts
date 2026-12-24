@@ -41,7 +41,7 @@ describe("PromptQueue（D-092 队列意图分型）", () => {
     const raw = JSON.parse(await fs.readFile(path.join(root, "queue.json"), "utf8")) as {
       version: number;
     };
-    expect(raw.version).toBe(3);
+    expect(raw.version).toBe(4); // v4（D-108：prompt 条目可带 attachments）
   });
 
   it("v1 文件兼容读：缺 kind 的旧条目不丢，按 prompt 处理", async () => {
@@ -116,10 +116,41 @@ describe("PromptQueue（D-092 队列意图分型）", () => {
       version: number;
       entries: { id: string }[];
     };
-    expect(raw.version).toBe(3);
+    expect(raw.version).toBe(4);
     expect(raw.entries.map((entry) => entry.id)).toEqual(queue.pending.map((entry) => entry.id));
     const reloaded = new PromptQueue(root);
     await reloaded.load();
     expect(reloaded.pending).toHaveLength(24);
+  });
+
+  it("prompt 条目 attachments 随队列持久化（D-108 v4）；缺席 = 无附件老形状", async () => {
+    const queue = new PromptQueue(root);
+    await queue.load();
+    const withRefs = await queue.enqueue("带附件", false, {
+      attachments: [
+        {
+          path: "attachments/u1/pic.png",
+          name: "pic.png",
+          mime: "image/png",
+          bytes: 3,
+          digest: "a".repeat(64),
+        },
+      ],
+    });
+    const plain = await queue.enqueue("无附件", false);
+    expect(withRefs.attachments).toHaveLength(1);
+    expect(plain.attachments).toBeUndefined();
+    const reloaded = new PromptQueue(root);
+    await reloaded.load();
+    expect(reloaded.pending[0].attachments).toEqual([
+      {
+        path: "attachments/u1/pic.png",
+        name: "pic.png",
+        mime: "image/png",
+        bytes: 3,
+        digest: "a".repeat(64),
+      },
+    ]);
+    expect(reloaded.pending[1].attachments).toBeUndefined();
   });
 });

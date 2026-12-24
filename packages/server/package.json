@@ -36,6 +36,7 @@
     "@henira/kernel": "workspace:*",
     "@henira/plugin-approval": "workspace:*",
     "@henira/plugin-ask-user": "workspace:*",
+    "@henira/plugin-attachments": "workspace:*",
     "@henira/plugin-breaker": "workspace:*",
     "@henira/plugin-commands": "workspace:*",
     "@henira/plugin-compaction": "workspace:*",

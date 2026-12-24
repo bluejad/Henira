@@ -186,6 +186,9 @@ importers:
       '@henira/plugin-ask-user':
         specifier: workspace:*
         version: link:../../plugins/ask-user
+      '@henira/plugin-attachments':
+        specifier: workspace:*
+        version: link:../../plugins/attachments
       '@henira/plugin-breaker':
         specifier: workspace:*
         version: link:../../plugins/breaker
@@ -274,6 +277,9 @@ importers:
       '@henira/plugin-ask-user':
         specifier: workspace:*
         version: link:../../plugins/ask-user
+      '@henira/plugin-attachments':
+        specifier: workspace:*
+        version: link:../../plugins/attachments
       '@henira/plugin-breaker':
         specifier: workspace:*
         version: link:../../plugins/breaker
@@ -441,6 +447,19 @@ importers:
         version: 24.19.2
 
   plugins/ask-user:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+
+  plugins/attachments:
     dependencies:
       '@henira/protocol':
         specifier: workspace:*

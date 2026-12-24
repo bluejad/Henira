@@ -37,6 +37,7 @@ import { createHarness } from "@henira/kernel";
 import { approvalPlugin, sessionAllowance } from "@henira/plugin-approval";
 import { askUserPlugin } from "@henira/plugin-ask-user";
 import { breakerPlugin } from "@henira/plugin-breaker";
+import { attachmentsPlugin } from "@henira/plugin-attachments";
 import { commandsPlugin } from "@henira/plugin-commands";
 import { compactionPlugin } from "@henira/plugin-compaction";
 import { fsPlugin } from "@henira/plugin-fs";
@@ -725,12 +726,14 @@ export class SessionRegistry {
       // 子 harness 不装子代理族（深度 1 的结构锁——服务件与工具件都不在，§14）
       // 也不装长时目标（goal 批：自动续跑只属顶层会话——子 harness 由父驱动，无续跑语义）
       // 与插件管理件（M7 / D-105：子代理不管理插件）
+      // 与会话附件（D-108：子会话附件 §5 范围外，v1 主会话先行——子 harness 无上传消费者）
       if (
         ctx.child !== undefined &&
         (entry.id === "plugin-subagent" ||
           entry.id === "plugin-subagent-tools" ||
           entry.id === "plugin-goal" ||
-          entry.id === "plugin-manager")
+          entry.id === "plugin-manager" ||
+          entry.id === "plugin-attachments")
       ) {
         continue;
       }
@@ -1118,6 +1121,11 @@ export class SessionRegistry {
         // 插件管理件（M7 / D-105 决定 2）：plugin_manager 工具面（能力住宿主 pluginAdmin
         // 缝）。子 harness 不装配（child 排除，见 #baseDefinitions）——装配侧无差别
         return entry.definition ?? pluginManagerPlugin();
+      case "plugin-attachments":
+        // 会话附件（D-108 / attachment.md）：attachments 服务槽（attachments/ 唯一写者）。
+        // inject session——目录与会话账本都从 session 槽取，装配侧零入参；REST 三端点桥
+        // 经 entry.ctx.get("attachments")（app.ts，goal 同款）。子 harness 不装配（child 排除）
+        return entry.definition ?? attachmentsPlugin();
       default:
         if (entry.definition !== undefined) return entry.definition;
         console.warn(`[server] 插件：清单条目 "${entry.id}" 无 definition——跳过`);

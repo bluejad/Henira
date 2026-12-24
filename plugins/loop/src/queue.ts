@@ -4,6 +4,8 @@
 // v2：条目分型 kind = prompt | compact（手动压缩与消息同一条 FIFO）；v1 文件按 prompt 读（D-092）。
 // v3：kind 增 notice（M5 批 1）与 goal-round（goal 批）；prompt 条目可带 source
 //（评审批 I-2——冲刷时透传为开场 user/message 来源，interfaces loop 段）；读侧 version≤3 兼容。
+// v4：prompt 条目可带 attachments（D-108 附件批——引用随条目持久化，冲刷时落
+// user/message.attachments）；纯增量字段，读侧 version≤4 兼容（旧条目缺席即无附件）。
 
 import { promises as fs } from "node:fs";
 import {
@@ -18,8 +20,8 @@ export interface QueueEntry extends QueuedPrompt {
 }
 
 const QUEUE_FILE = "queue.json";
-/** 写入版本（读兼容 ≤3：旧条目没有 kind 按 prompt 处理、没有 source 按缺省来源处理） */
-const QUEUE_VERSION = 3;
+/** 写入版本（读兼容 ≤4：旧条目没有 kind 按 prompt 处理、没有 source / attachments 按缺省处理） */
+const QUEUE_VERSION = 4;
 
 async function atomicWrite(filePath: string, data: string): Promise<void> {
   const tmp = `${filePath}.tmp-${process.pid}-${Math.random().toString(16).slice(2, 10)}`;
@@ -86,6 +88,8 @@ export class PromptQueue {
       ...(opts?.modelId !== undefined ? { modelId: opts.modelId } : {}),
       ...(opts?.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
       ...(opts?.permissionMode !== undefined ? { permissionMode: opts.permissionMode } : {}),
+      // 附件引用随条目持久化（D-108：引用已由 prompt 端点 confirm 过——落队列即最终形状）
+      ...(opts?.attachments !== undefined ? { attachments: opts.attachments } : {}),
       queuedAt: Date.now(),
     });
   }
@@ -258,6 +262,11 @@ function normalizeEntry(value: unknown): QueueEntry | undefined {
       : {}),
     ...(kind === "prompt" && typeof entry.modelText === "string"
       ? { modelText: entry.modelText }
+      : {}),
+    // 附件引用（D-108 v4 增补）：prompt 条目可带，形状不逐字段重验（写侧已 confirm 过，
+    // 读侧信队列文件——queue.json 不是对话事实源，损坏即整队丢弃）
+    ...(kind === "prompt" && Array.isArray(entry.attachments)
+      ? { attachments: entry.attachments as QueueEntry["attachments"] }
       : {}),
     ...(kind === "prompt" && typeof entry.source === "string" ? { source: entry.source } : {}),
     ...(kind === "compact" && typeof entry.instructions === "string"

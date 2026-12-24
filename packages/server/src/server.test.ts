@@ -4226,7 +4226,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(26); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks（M6）+ plugin-manager（M7 / D-105）
+      expect(list.plugins).toHaveLength(27); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks（M6）+ plugin-manager（M7 / D-105）+ plugin-attachments（D-108）
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",
@@ -4245,6 +4245,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
         "plugin-commands",
         "plugin-hooks",
         "plugin-manager",
+        "plugin-attachments",
       ]) {
         expect(ids).toContain(id);
       }
@@ -5456,6 +5457,133 @@ describe("goal UI 端点（goal 批 + 评审批 I-6③）：404/400/409 分型�
       expect(final.state.busy).toBe(false);
       expect(final.state.queueParked).not.toBe(true); // 新消息唤醒后 park 解除
       expect(mock.requests).toHaveLength(3); // 挂起轮 + 保留待办 + 唤醒新消息；无额外自动轮
+    } finally {
+      await cleanup();
+    }
+  });
+});
+
+describe("附件 REST 三端点（D-108 批 1：goal 端点桥同款）", () => {
+  it("file：POST 落盘回引用 → GET content 原字节 + Content-Type → DELETE 草稿删 → 404", async () => {
+    const { base, cleanup } = await makeServer([]);
+    try {
+      const id = await createSession(base);
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob([new Uint8Array([1, 2, 3, 4])], { type: "image/png" }),
+        "pic.png",
+      );
+      const post = await fetch(`${base}/api/sessions/${id}/attachments`, {
+        method: "POST",
+        body: form,
+      });
+      expect(post.status).toBe(200);
+      const ref = (await post.json()) as {
+        id: string;
+        name: string;
+        mime: string;
+        bytes: number;
+        digest: string;
+        path: string;
+      };
+      expect(ref).toMatchObject({
+        name: "pic.png",
+        mime: "image/png",
+        bytes: 4,
+        path: `attachments/${ref.id}/pic.png`,
+      });
+      expect(ref.digest).toMatch(/^[0-9a-f]{64}$/);
+
+      const content = await fetch(`${base}/api/sessions/${id}/attachments/${ref.id}/content`);
+      expect(content.status).toBe(200);
+      expect(content.headers.get("content-type")).toBe("image/png");
+      expect(new Uint8Array(await content.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+
+      const del = await fetch(`${base}/api/sessions/${id}/attachments/${ref.id}`, {
+        method: "DELETE",
+      });
+      expect(del.status).toBe(200);
+      const gone = await fetch(`${base}/api/sessions/${id}/attachments/${ref.id}/content`);
+      expect(gone.status).toBe(404);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("folder：part name 携带相对路径 → files 计数；folder 无单一内容 400；prompt 引缺失路径 400（confirm 在 send 前，消息不发）", async () => {
+    const { base, cleanup, mock } = await makeServer([]);
+    try {
+      const id = await createSession(base);
+      const form = new FormData();
+      form.append("folder", "src");
+      form.append("a.ts", new Blob([new Uint8Array([65])], { type: "text/plain" }));
+      form.append("sub/b.md", new Blob([new Uint8Array([66])]));
+      const post = await fetch(`${base}/api/sessions/${id}/attachments`, {
+        method: "POST",
+        body: form,
+      });
+      expect(post.status).toBe(200);
+      const ref = (await post.json()) as { id: string; path: string; files: number };
+      expect(ref.files).toBe(2);
+      expect(ref.path).toBe(`attachments/${ref.id}/src`);
+      const content = await fetch(`${base}/api/sessions/${id}/attachments/${ref.id}/content`);
+      expect(content.status).toBe(400);
+      expect(((await content.json()) as { code: string }).code).toBe("ATTACHMENT_IS_FOLDER");
+
+      const bad = await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: "看这个",
+          attachments: [{ path: "attachments/00000000-0000-4000-8000-000000000000/gone.png" }],
+        }),
+      });
+      expect(bad.status).toBe(400);
+      expect(((await bad.json()) as { code: string }).code).toBe("ATTACHMENT_MISSING");
+      expect(mock.requests).toHaveLength(0); // confirm 失败 = 消息不发、不投模型
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("发送后归消息：prompt 带引用 → user/message 落账 → DELETE 409 永不删", async () => {
+    const { base, cleanup } = await makeServer([
+      [mockText("收到"), mockUsage({ inputTokens: 1, outputTokens: 1 }), mockFinish("stop")],
+    ]);
+    try {
+      const id = await createSession(base);
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob([new Uint8Array([9, 9, 9])], { type: "text/plain" }),
+        "note.txt",
+      );
+      const post = await fetch(`${base}/api/sessions/${id}/attachments`, {
+        method: "POST",
+        body: form,
+      });
+      const ref = (await post.json()) as { id: string; path: string };
+      const send = await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          text: "看附件",
+          attachments: [{ path: ref.path, name: "note.txt", mime: "text/plain" }],
+        }),
+      });
+      expect(send.status).toBe(200);
+      await waitFor(async () => {
+        const snap = (await (await fetch(`${base}/api/sessions/${id}/snapshot`)).json()) as {
+          rows: { kind: string; text?: string }[];
+        };
+        return snap.rows.some((r) => r.kind === "user" && r.text === "看附件") ? true : undefined;
+      });
+      const del = await fetch(`${base}/api/sessions/${id}/attachments/${ref.id}`, {
+        method: "DELETE",
+      });
+      expect(del.status).toBe(409);
+      expect(((await del.json()) as { code: string }).code).toBe("ATTACHMENT_SENT");
     } finally {
       await cleanup();
     }
