@@ -118,8 +118,8 @@ describe("toAiInstructions", () => {
   });
 });
 
-describe("读图水合块映射（D-108 §1.3）", () => {
-  it("tool 消息带 images → tool-result output=content（text + file media part）", () => {
+describe("读图水合块映射（D-108 §1.3；活体验收修正——openai-compatible tool 消息不带图）", () => {
+  it("tool 消息带 images → tool 文本结果 + 紧随 user image 消息（openai-compatible 协议 tool 消息不支持 image content）", () => {
     const msgs = toAiMessages([
       {
         role: "tool",
@@ -130,20 +130,35 @@ describe("读图水合块映射（D-108 §1.3）", () => {
         images: [{ mediaType: "image/png", data: "aGVsbG8=" }],
       },
     ]);
-    expect(msgs).toHaveLength(1);
-    const part = (msgs[0].content as Array<Record<string, unknown>>)[0];
-    expect(part.type).toBe("tool-result");
-    const output = part.output as { type: string; value: Array<Record<string, unknown>> };
-    expect(output.type).toBe("content");
-    expect(output.value[0]).toMatchObject({
+    expect(msgs).toHaveLength(2);
+    const toolPart = (msgs[0].content as Array<Record<string, unknown>>)[0];
+    expect(toolPart.type).toBe("tool-result");
+    expect(toolPart.output).toEqual({
       type: "text",
-      text: "Read image /ws/pic.png (image/png, 8x8)",
+      value: "Read image /ws/pic.png (image/png, 8x8)",
     });
-    expect(output.value[1]).toMatchObject({
-      type: "file",
-      data: { type: "data", data: "aGVsbG8=" },
-      mediaType: "image/png",
-    });
+    const user = msgs[1] as { role: string; content: Array<Record<string, unknown>> };
+    expect(user.role).toBe("user");
+    expect(user.content[0]).toEqual({ type: "image", image: "aGVsbG8=" });
+    expect(user.content[1]).toMatchObject({ type: "text", text: /read call c1/ });
+  });
+
+  it("并行 tool 组归并：合成 user 消息排整组 tool 之后（OpenAI 协议 tool 消息必须连续）", () => {
+    const msgs = toAiMessages([
+      {
+        role: "tool",
+        callId: "c-img",
+        name: "read",
+        content: "Read image /ws/pic.png (image/png)",
+        isError: false,
+        images: [{ mediaType: "image/png", data: "aGk=" }],
+      },
+      { role: "tool", callId: "c-txt", name: "read", content: "text body", isError: false },
+    ]);
+    const roles = msgs.map((m) => (m as { role: string }).role);
+    expect(roles).toEqual(["tool", "tool", "user"]); // 合成 user 不插在两条 tool 中间
+    const last = msgs[2] as { content: Array<Record<string, unknown>> };
+    expect(last.content[0]).toEqual({ type: "image", image: "aGk=" });
   });
 
   it("无 images 的 tool 消息走原形状（text / error-text 输出，零牵动）", () => {

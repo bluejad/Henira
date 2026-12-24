@@ -64,6 +64,29 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
               >
                 {ctx.t("composer.attach.retry")}
               </span>
+            ) : // 媒体草稿 ✕（判据 3 删除对称——活体验收补，ZCode 缩略块 hover ✕ 同款）：
+            // ready 态 hover 显现；嵌按钮限制用 span 承接（同上方重试钮）
+            a.state === "ready" ? (
+              // biome-ignore lint/a11y/useSemanticElements: 缩略块本体是 <button>，✕ 不能嵌按钮
+              <span
+                role="button"
+                tabIndex={0}
+                className="henira-attach-thumb-x"
+                aria-label={ctx.t("composer.attach.remove")}
+                title={ctx.t("composer.attach.remove")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  api.removeAttachment(a.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  api.removeAttachment(a.id);
+                }}
+              >
+                ✕
+              </span>
             ) : null}
           </button>
         ) : (
