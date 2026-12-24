@@ -32,8 +32,8 @@ import { zh } from "./locales/zh.js";
 import { defaultPreviewViews, defaultToolViews, webUiModule } from "./module.js";
 import { ApprovalCard, ApprovalQueueCard, ApprovalSettledRow } from "./parts/approval-card.js";
 import { parseCompactCommand, useCommandFace } from "./parts/command-face.js";
-import { AttachmentRail } from "./parts/composer-attachments.js";
 import { Composer } from "./parts/composer.js";
+import { AttachmentRail } from "./parts/composer-attachments.js";
 import {
   approvalTakeover,
   ComposerDock,
