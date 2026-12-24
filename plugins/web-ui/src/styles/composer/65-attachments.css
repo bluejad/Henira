@@ -1,0 +1,200 @@
+/* 附件面（D-108 批 3，样式基准 = ZCode ConversationComposer：媒体 48px 圆角缩略块带边框、
+   文件胶囊 h-12 w-fit border+bg、媒体在前文件在后、组内保持添加序）。
+   基线纪律：.henira-app 全局按钮基线（特异性 0-1-1）压过裸单类——所有按钮规则必须
+   .henira-app 前缀起头（henira-button-baseline-specificity）。 */
+
+/* 附件行 = 输入卡内顶部第一段（dsh InputBar / ZCode topContent 同位；队列卡在卡外 dock） */
+.henira-attach-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+.henira-attach-rail:empty {
+  display: none;
+}
+
+/* 媒体缩略块（48px 圆角带边框；背景图 = 内容端点直链） */
+.henira-app .henira-attach-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  border: 1px solid var(--henira-border);
+  background-color: var(--henira-bg-subtle, var(--henira-bg));
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+}
+.henira-app .henira-attach-thumb:disabled {
+  cursor: default;
+}
+.henira-attach-state {
+  position: absolute;
+  inset: auto 0 0 0;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  background: color-mix(in srgb, var(--henira-bg) 78%, transparent);
+  color: var(--henira-text-dim);
+}
+.henira-attach-state.henira-attach-error {
+  color: var(--henira-danger-text, #b42318);
+  cursor: pointer;
+}
+
+/* 文件 / 文件夹胶囊（h-12 w-fit border+bg；名称+元信息+移除 ✕，内衬右侧留给 ✕） */
+.henira-attach-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: 260px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--henira-border);
+  border-radius: 8px;
+  background: var(--henira-bg-subtle, var(--henira-bg));
+  font-size: 12px;
+}
+.henira-attach-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--henira-text);
+}
+.henira-attach-pill-meta {
+  color: var(--henira-text-dim);
+  white-space: nowrap;
+}
+.henira-app .henira-attach-remove {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  color: var(--henira-text-dim);
+  cursor: pointer;
+  line-height: 1;
+}
+.henira-app .henira-attach-remove:hover {
+  color: var(--henira-text);
+}
+.henira-app .henira-attach-remove:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.henira-app .henira-attach-retry {
+  border: none;
+  background: none;
+  padding: 2px 4px;
+  color: var(--henira-danger-text, #b42318);
+  cursor: pointer;
+}
+
+/* `+` 钮与上拉菜单（工具排最左；与模型席/权限 chip 同排风格） */
+.henira-attach-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.henira-app .henira-attach-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  color: var(--henira-text-dim);
+  cursor: pointer;
+  padding: 0;
+}
+.henira-app .henira-attach-add:hover {
+  background: var(--henira-bg-subtle, var(--henira-bg));
+  color: var(--henira-text);
+}
+.henira-attach-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: 4px;
+  border: 1px solid var(--henira-border);
+  border-radius: 10px;
+  background: var(--henira-bg-elevated, var(--henira-bg));
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+.henira-app .henira-attach-menu > button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--henira-text);
+  cursor: pointer;
+}
+.henira-app .henira-attach-menu > button:hover {
+  background: var(--henira-bg-subtle, var(--henira-bg));
+}
+
+/* 拖拽悬停：输入卡边框高亮（ZCode 同款 ring 语义） */
+.henira-composer-card-drop {
+  outline: 2px solid var(--henira-accent, var(--henira-border));
+  outline-offset: -2px;
+}
+
+/* 消息侧：附件行在气泡外上方（dsh UserContent 拓扑——无删除钮，发送后归消息） */
+.henira-msg-attach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0;
+  justify-content: flex-end;
+}
+.henira-msg-attach-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  border: 1px solid var(--henira-border);
+  background-size: cover;
+  background-position: center;
+  padding: 0;
+  cursor: zoom-in;
+}
+.henira-msg-attach-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: 260px;
+  padding: 0 10px;
+  border: 1px solid var(--henira-border);
+  border-radius: 8px;
+  background: var(--henira-bg-subtle, var(--henira-bg));
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--henira-text);
+}
+
+/* 灯箱（点图全屏，Esc / 点击关闭） */
+.henira-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 72%);
+  cursor: zoom-out;
+}
+.henira-lightbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: 6px;
+}

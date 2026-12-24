@@ -4,6 +4,7 @@
 
 import type { Disposable } from "@henira/kernel";
 import type {
+  AdmittedAttachment,
   ApprovalRow,
   CommandInfo,
   Decision,
@@ -29,6 +30,7 @@ import type {
   Row,
   RowsPage,
   ServerFrame,
+  SessionAttachment,
   SessionSnapshot,
   SessionState,
   SessionSummary,
@@ -66,8 +68,23 @@ export interface HeniraClientLike {
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
       permissionMode?: PermissionMode;
+      /** 附件引用（D-108：confirm 后的列表——uploadAttachment 产物原样回传） */
+      attachments?: { path: string; name?: string; mime?: string }[];
     },
   ): Promise<PromptReceipt>;
+  /** 附件上传（D-108，可选——宿主缺方法 = 上传入口禁用）；folder 模式 part name = 相对路径；
+   *  onProgress = 上传进度回调（0–1） */
+  uploadAttachment?(
+    sessionId: string,
+    input:
+      | { kind: "file"; file: File }
+      | { kind: "folder"; name: string; entries: { relPath: string; file: File }[] },
+    onProgress?: (fraction: number) => void,
+  ): Promise<AdmittedAttachment>;
+  /** 草稿附件删除（可选；已发送 409 → reject 带 code=ATTACHMENT_SENT） */
+  deleteAttachment?(sessionId: string, id: string): Promise<boolean>;
+  /** 附件内容直链（可选；<img> 缩略图 src 用——token 走查询串，服务端 ?token= 位回环三件套既有） */
+  attachmentContentUrl?(sessionId: string, id: string): string;
   steer(sessionId: string, entryId: string): Promise<boolean>;
   /** 立即发送（抢占式：停止当前回合并以该条开新回合；可选——旧嵌入方缺省时面板立即发送钮禁用） */
   promoteQueueEntry?(sessionId: string, entryId: string): Promise<boolean>;
@@ -428,6 +445,23 @@ export interface CatalogProvider {
 /** 模型目录快照（listModels 的 providers 面，types 与件共用命名；R183 从内联形状提出） */
 export type ModelCatalog = Record<string, CatalogProvider>;
 
+/** 附件草稿单元（D-108 批 3）：上传生命周期 uploading（spinner/进度）→ ready（可发送、
+ *  可删除=删盘上副本）→ error（重试/移除）。data = admit 产物（发送时取 path/name/mime） */
+export interface ComposerAttachment {
+  /** 上传成功后的单元 id（上传中 = 本地临时 id） */
+  id: string;
+  name: string;
+  mime?: string;
+  bytes: number;
+  /** 相对会话目录的引用路径（ready 后有——发送回传 + 预览寻址） */
+  path?: string;
+  /** 文件夹单元的展开文件数 */
+  files?: number;
+  state: "uploading" | "ready" | "error";
+  progress?: number;
+  error?: string;
+}
+
 /** 交给输入框的请求（host.prefill 的投递载体，D-092）：常驻 ctx.prefillRequest 直到被消费——
  *  输入框运行时处理完（回填，或因已有草稿而跳过）必须调 ack() 让宿主清除。只回填不发送。 */
 export interface PrefillRequest {
@@ -491,6 +525,15 @@ export interface ComposerApi {
    *  首词命中命令表（commands.md §3 / D-102）→ prompt 展开 直发 / action 立即执行；
    *  未命中照常当消息发 */
   submit(text?: string, opts?: { steer?: boolean }): void;
+  /** 附件草稿态（D-108 批 3）：上传中 spinner / 进度、失败重试；发送只带 ready 引用
+   *  （submit 自动附带并清场）；有上传未完 = 提交被拦（先传后发）。宿主缺上传方法 =
+   *  addFiles 不可用（+ 钮 / 粘贴 / 拖拽全禁） */
+  readonly attachments: readonly ComposerAttachment[];
+  readonly attachmentsUploading: boolean;
+  addFiles(files: readonly File[]): void;
+  addFolderFiles(files: readonly File[]): void;
+  removeAttachment(id: string): void;
+  retryAttachment(id: string): void;
   /** 命令菜单态（commands.md §3 / D-102；composer-state 唯一真源，bar 只渲染 + 键盘路由） */
   readonly commandMenu: {
     open: boolean;
@@ -647,6 +690,13 @@ export type WebPart = (ctx: WebPartContext) => ReactNode;
 /** keyed 工具卡视图（tool.call.view.<工具名>，D-057）：件拿得到行数据（工具名/参数/输出/状态） */
 export type ToolCallView = (args: { ctx: WebPartContext; row: ToolRow }) => ReactNode;
 
+/** 消息图片画廊件参数（conversation.images，D-108）：件拿到会话上下文 + 该消息的图片附件
+ * 引用（缩略图 src 由件经 attachmentContentUrl 自取——文件 / 文件夹胶囊不进本缝） */
+export type ConversationImagesView = (args: {
+  ctx: WebPartContext;
+  attachments: SessionAttachment[];
+}) => ReactNode;
+
 /** keyed 审批卡视图（approval.view.<工具名>，E6/D-057 延伸）：件拿得到审批行（toolName/args
  * 完整原样/reason）与队列计数；官方默认件经 module.ts defaultApprovalViews 注册进缝，插件
  * replaceSlot 顶替、卸载回落通用卡 */
@@ -662,8 +712,14 @@ export type ApprovalCardView = (args: {
 }) => ReactNode;
 
 /** 槽位件联合：区域槽/追加位 = WebPart；keyed 工具卡 = ToolCallView；keyed 审批卡 =
- * ApprovalCardView；keyed 预览体 = PreviewView（消费侧按槽种收窄） */
-export type SlotPart = WebPart | ToolCallView | ApprovalCardView | PreviewView;
+ * ApprovalCardView；keyed 预览体 = PreviewView；消息图片画廊 = ConversationImagesView
+ *（D-108——消费侧按槽种收窄） */
+export type SlotPart =
+  | WebPart
+  | ToolCallView
+  | ApprovalCardView
+  | PreviewView
+  | ConversationImagesView;
 
 /** chain 槽条目（R182，dsh SlotKind 行为层）：select 纯函数按 owner 判定是否当选
  *（null = 让给下一条）；priority 升序、同值按注册顺序；Component 以组件方式渲染（hooks 合法）。

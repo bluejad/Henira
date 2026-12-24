@@ -13,14 +13,14 @@ import {
   type UserRow,
 } from "@henira/protocol";
 import { memo, useState } from "react";
-import type { WebPart, WebPartContext } from "../../types.js";
+import type { ConversationImagesView, WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
 import { CopyButton } from "../copy-button.js";
 import { CaretDownGlyph, TargetGlyph } from "../icons.js";
 import { Pill } from "../row-chrome.js";
 import { tokenSpans } from "../slash-tokens.js";
-import { SlotBoundary } from "../slot-boundary.js";
 import { formatTurnClock } from "./format.js";
+import { isImageRef, MessageImagesGallery } from "./images-gallery.js";
 import { ReasoningView } from "./reasoning.js";
 import { NoticeView, SubagentCardView } from "./subagent.js";
 import { ToolRowView } from "./tool-row.js";
@@ -103,6 +103,63 @@ const RowView = memo(
     a.partner === b.partner,
 );
 
+/** 消息附件行（D-108 批 3，dsh UserContent 拓扑）：附件行在气泡外上方、气泡只装文字；
+ *  媒体缩略块在前、文件 / 文件夹胶囊在后（ZCode 排序）；无删除钮——发送后归消息所有。
+ *  媒体缩略块经 `conversation.images` 槽显示（官方画廊件 = 默认件、第三方 replaceSlot
+ *  可顶替——dsh conversation.chat.user.images 同缝语义；槽缺席 = 未注册通道，内置体
+ *  直用兜底）；文件胶囊点开右栏预览（attachments/ 前缀走内容端点桥，preview.tsx）；
+ *  文件夹胶囊 v1 不可点（内容端点无目录视图，dsh 图片缝同样不开目录） */
+function MessageAttachments({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
+  const atts = row.attachments ?? [];
+  if (atts.length === 0 || ctx.sessionId === null) return null;
+  const media = atts.filter(isImageRef);
+  const rest = atts.filter((a) => !media.includes(a));
+  const Gallery = ctx.slots.get("conversation.images")?.[0] as ConversationImagesView | undefined;
+  return (
+    <>
+      {media.length > 0 ? (
+        Gallery !== undefined ? (
+          <Gallery ctx={ctx} attachments={media} />
+        ) : (
+          <MessageImagesGallery ctx={ctx} attachments={media} />
+        )
+      ) : null}
+      {rest.length > 0 ? (
+        <div className="henira-msg-attach">
+          {rest.map((ref) => {
+            const label = ref.name ?? ref.path;
+            const meta =
+              ref.files !== undefined
+                ? ctx.t("composer.attach.folderFiles").replace("{count}", String(ref.files))
+                : ref.bytes !== undefined
+                  ? `${Math.max(1, Math.round(ref.bytes / 1024))} KB`
+                  : "";
+            return ref.files === undefined ? (
+              <button
+                key={ref.path}
+                type="button"
+                className="henira-msg-attach-pill"
+                title={label}
+                onClick={() => {
+                  ctx.preview?.open({ kind: "file", path: ref.path, rowId: row.rowId });
+                }}
+              >
+                <span>{label}</span>
+                <span className="henira-attach-pill-meta">{meta}</span>
+              </button>
+            ) : (
+              <span key={ref.path} className="henira-msg-attach-pill" title={label}>
+                <span>{label}</span>
+                <span className="henira-attach-pill-meta">{meta}</span>
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
   return (
     <div className="henira-user-group">
@@ -113,6 +170,7 @@ function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
           </Pill>
         </div>
       ) : null}
+      <MessageAttachments row={row} ctx={ctx} />
       <div className="henira-user-bubble">{renderUserText(row.text)}</div>
       <div className="henira-user-actions" data-actions-reveal="hover">
         {row.time !== undefined ? (
@@ -155,7 +213,6 @@ function AssistantView({
   skipReasoning?: boolean;
 }): React.ReactNode {
   const streaming = row.streaming;
-  const gallery = ctx.slots.get("conversation.images")?.[0] as WebPart | undefined;
   const reasoning = row.reasoning !== undefined && row.reasoning !== "" ? row.reasoning : undefined;
   return (
     <div className="henira-assistant">
@@ -165,16 +222,6 @@ function AssistantView({
       <div className={streaming ? "henira-streaming" : undefined}>
         {ctx.host.renderMarkdown(row.text, { streaming })}
       </div>
-      {gallery !== undefined
-        ? (() => {
-            const Gallery = gallery; // 组件渲染（hooks 合法——批 C 修正）
-            return (
-              <SlotBoundary label="conversation.images">
-                <Gallery {...ctx} />
-              </SlotBoundary>
-            );
-          })()
-        : null}
     </div>
   );
 }

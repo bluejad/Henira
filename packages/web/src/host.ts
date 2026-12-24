@@ -16,6 +16,7 @@ import {
   defaultComposerBar,
   defaultComposerDockExtras,
   defaultComposerSeats,
+  defaultConversationImages,
   defaultParts,
   defaultPreviewViews,
   defaultToolViews,
@@ -303,6 +304,8 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       for (const [name, view] of Object.entries(defaultPreviewViews)) {
         official.registerSlot(name, view as SlotPart);
       }
+      // D-108：消息图片画廊官方默认件（与插件通道 webUiModule 同表）
+      official.registerSlot("conversation.images", defaultConversationImages as SlotPart);
       official.registerSlot("composer.bar", defaultComposerBar);
       // R183 四席官方默认件（model 认领 single、dock 排队面板；left/right 官方空）
       for (const [name, part] of Object.entries(defaultComposerSeats)) {

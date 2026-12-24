@@ -12,6 +12,7 @@ import type { GoalState } from "./goal.js";
 import type { QuestionAnswer, QuestionSpec } from "./interaction.js";
 import type { ReasoningEffort, TokenUsage } from "./llm.js";
 import type { PermissionMode, QueuedPrompt } from "./loop.js";
+import type { SessionAttachment } from "./services.js";
 import type { SubagentStatus } from "./subagent.js";
 
 /** 行标识：`a:{turn}:{step}` / `t:{turn}:{step}:{callId}` / `u:{seq}` / `p:{requestId}` /
@@ -31,6 +32,9 @@ export interface UserRow {
   /** 排队条目 id（R203/D-086：只在队列冲刷产生的回合出现——`onTurnFinished` 把排队回执
    *  对回回合；直接发送 / 插话 / promote 不带） */
   queueId?: string;
+  /** 附件引用（D-108：发送时 confirm 后的引用列表；缩略图从 attachments/ 重新水合——
+   *  <img> src 走 GET content 端点） */
+  attachments?: SessionAttachment[];
   /** 消息时刻（账本 user/message 事件 time，epoch ms——消息外壳时间戳，E4） */
   time?: number;
 }

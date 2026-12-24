@@ -11,6 +11,7 @@ import type { Disposable } from "@henira/kernel";
 import { ApprovalCard } from "./parts/approval-card.js";
 import { Composer } from "./parts/composer.js";
 import { approvalTakeover, ComposerDock, questionTakeover } from "./parts/composer-dock.js";
+import { MessageImagesGallery } from "./parts/conversation/images-gallery.js";
 import { Conversation } from "./parts/conversation.js";
 import { GoalDock } from "./parts/goal-dock.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
@@ -39,6 +40,7 @@ import {
 import type {
   ApprovalCardView,
   ChainEntry,
+  ConversationImagesView,
   PreviewView,
   SlotPart,
   ToolCallView,
@@ -126,6 +128,11 @@ export const defaultPreviewViews: Record<string, PreviewView> = {
   [PREVIEW_WILDCARD_SLOT]: OfficialPreviewView,
 };
 
+/** 消息图片画廊（D-108）：`conversation.images` 槽官方默认件——用户消息图片显示的正式缝
+ * （dsh conversation.chat.user.images 同缝语义）；消费取第一件（plugins.md §4 口径），
+ * 第三方 replaceSlot 顶替、卸载回落本件。安全模式 host.ts 同表同灌。 */
+export const defaultConversationImages: ConversationImagesView = MessageImagesGallery;
+
 /** UI 模块装载入口：把官方件注册进宿主槽位；返回卸载函数 */
 export function webUiModule(ctx: UiModuleContext): Disposable {
   const disposables: Disposable[] = [];
@@ -142,6 +149,8 @@ export function webUiModule(ctx: UiModuleContext): Disposable {
   for (const [name, view] of Object.entries(defaultPreviewViews)) {
     disposables.push(ctx.registerSlot(name, view as SlotPart));
   }
+  // D-108：消息图片画廊官方默认件（list 槽首件消费；第三方 replaceSlot 顶替、卸载回落）
+  disposables.push(ctx.registerSlot("conversation.images", defaultConversationImages as SlotPart));
   // R182：输入座位子槽 + 接管 chain 条目（官方同走公共注册路径；第三方顶替/卸载回落）
   disposables.push(ctx.registerSlot("composer.bar", defaultComposerBar));
   // R183：四席官方默认件（model 单槽认领、dock 列表；left/right 官方空）

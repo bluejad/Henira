@@ -28,6 +28,7 @@
 @import "./styles/composer/50-trace.css";
 @import "./styles/composer/55-command-menu.css";
 @import "./styles/composer/60-permission.css";
+@import "./styles/composer/65-attachments.css";
 @import "./styles/sidebar/10-session-row.css";
 @import "./styles/sidebar/20-dirs.css";
 @import "./styles/sidebar/30-menu.css";

@@ -24,6 +24,7 @@ import type {
   ToolRowOutput,
   UserRow,
 } from "./server-events.js";
+import type { SessionAttachment } from "./services.js";
 
 /** rowId 全部由账本事实确定性派生——直播路径与回放路径产出完全一致的标识 */
 const rowId = {
@@ -120,6 +121,10 @@ export class Projection {
           source,
           // D-086：排队回执对账键（只在队列冲刷回合出现；旧账本无字段同义）
           ...(typeof data.queueId === "string" ? { queueId: data.queueId } : {}),
+          // 附件引用（D-108：发送时 confirm 后的列表；缩略图水合走 GET content 端点）
+          ...(Array.isArray(data.attachments)
+            ? { attachments: data.attachments as SessionAttachment[] }
+            : {}),
           time: event.time,
         };
         this.push(row);

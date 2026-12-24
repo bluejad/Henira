@@ -22,8 +22,8 @@ import {
 } from "@henira/plugin-session";
 import type { CommandInfo, CommandService } from "@henira/protocol";
 import {
-  APPROVAL_FEEDBACK_MAX,
   type AdmittedAttachment,
+  APPROVAL_FEEDBACK_MAX,
   AttachmentError,
   type AttachmentRefInput,
   type AttachmentService,

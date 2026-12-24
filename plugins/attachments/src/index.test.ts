@@ -5,13 +5,13 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  AttachmentError,
   ATTACHMENT_LIMITS,
+  AttachmentError,
   type SessionAttachment,
   type SessionEvent,
 } from "@henira/protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAttachmentsService } from "./index.js";
 
 let dir: string;

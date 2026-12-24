@@ -19,6 +19,12 @@ import type { ReactNode } from "react";
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import type { ComposerApi, WebPart, WebPartContext } from "../types.js";
 import { CommandMenu } from "./command-menu.js";
+import {
+  AttachButton,
+  AttachmentRail,
+  useDropFiles,
+  usePasteFiles,
+} from "./composer-attachments.js";
 import { ComposerInput } from "./composer-input.js";
 import { ContextUsageButton } from "./context-usage.js";
 import { useDismiss } from "./dropdown.js";
@@ -153,8 +159,12 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
   // D-092：压缩也是一段「该排队」的活跃时段——发送键/占位与回合忙时同口径
   const waiting = api.busy || compacting;
   const showStop = waiting && !hasDraft; // 有草稿恒为发送（排队）；压缩中空草稿 = 停止
+  // 先传后发（D-108）：附件上传中 = 提交拦（键盘 Enter 已拦，按钮同步禁用 + 提示）
+  const uploading = api.attachmentsUploading;
   // 忙/压缩+有草稿：发送=排队、Ctrl+Enter=插话（E1 发送模式 UI——按钮文案同步切换）
   const sendLabel = waiting ? ctx.t("composer.queueSend") : ctx.t("composer.send");
+  const pasteFiles = usePasteFiles(api);
+  const drop = useDropFiles(api);
 
   // 占位三态（ZCode 行为层）：忙=排队提示 / 空会话=新提问 / 有历史=追问。键盘说明退场
   //（Enter/Shift+Enter 属平台惯例，修饰键提示由发送钮 tooltip 承担）。
@@ -185,7 +195,17 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
           onSelect={(item) => menu.acceptItem(item)}
         />
       ) : null}
-      <div className="henira-composer-card">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: 粘贴/拖拽入口挂卡容器（D-108）——
+          键盘路径走卡内输入框本体，容器只收剪贴板与投放 */}
+      <div
+        className={`henira-composer-card${drop.dragging ? " henira-composer-card-drop" : ""}`}
+        onPaste={pasteFiles}
+        onDragOver={drop.onDragOver}
+        onDragLeave={drop.onDragLeave}
+        onDrop={drop.onDrop}
+      >
+        {/* 附件行 = 卡内第一段（D-108 §1.5；dsh InputBar.tsx / ZCode topContent 同位） */}
+        <AttachmentRail ctx={ctx} api={api} />
         <ComposerInput
           draft={draft}
           placeholder={placeholder}
@@ -195,6 +215,9 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
           onKeyDown={onKeyDown}
         />
         <div className="henira-composer-bar">
+          {/* `+` 附件入口（D-108 批 3）：工具排最左（模型席左侧；ZCode 同位）——直通控件
+              先例同权限 chip；官方缺省件不经槽（第三方 composer.left 仍可追加） */}
+          <AttachButton ctx={ctx} api={api} />
           {/* 权限 chip（D-080）：模型席左侧；不是槽——引擎安全语义的直通控件（同发送/停止） */}
           <PermissionChip {...ctx} />
           {/* 模型席（单槽）：官方默认件 = ModelSeat（模型 + 思考档）；第三方 replaceSlot 顶替 */}
@@ -223,11 +246,17 @@ function ComposerBar({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): R
               type="button"
               className="henira-icon-round henira-primary"
               aria-label={sendLabel}
-              title={api.busy ? ctx.t("composer.sendHint") : sendLabel}
               onClick={() => {
                 api.submit();
               }}
-              disabled={!hasDraft || api.sessionId === null}
+              disabled={!hasDraft || api.sessionId === null || uploading}
+              title={
+                uploading
+                  ? ctx.t("composer.attach.waitUpload")
+                  : api.busy
+                    ? ctx.t("composer.sendHint")
+                    : sendLabel
+              }
             >
               <SendGlyph size={16} />
             </button>

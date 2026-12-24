@@ -7,12 +7,12 @@
 // 能力门控：gate.supportsImages = false（loop 按 ModelConfig.vision 注入，缺省 false
 // fail-closed）→ MODEL_DOES_NOT_SUPPORT_IMAGES（[dsh] read_image 同款错误码）。
 
-import { promises as fsp } from "node:fs";
+import { promises as fsp, type Stats } from "node:fs";
 import path from "node:path";
-import sharp from "sharp";
 import type { FsGate, FsImageRef, FsImageResult } from "@henira/protocol";
+import sharp from "sharp";
+import type { ReadState } from "./capabilities.js";
 import { type Fence, FsError } from "./fence.js";
-import { ReadState } from "./capabilities.js";
 
 export const IMAGE_INPUT_MAX_BYTES = 20_000_000;
 export const IMAGE_TARGET_RAW_BYTES = 3_750_000;
@@ -143,7 +143,7 @@ export function createImageReader({ fence, readState, refFor }: ImageReaderDeps)
         `"${absolute}" is not a readable image format (png / jpeg / webp / gif)`,
       );
     }
-    let stat;
+    let stat: Stats;
     try {
       stat = await fsp.stat(absolute);
     } catch (err) {

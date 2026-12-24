@@ -12,15 +12,12 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { ServiceDefinition } from "@henira/kernel";
 import {
-  asHeniraContext,
-  AttachmentError,
-  ATTACHMENT_LIMITS,
   type AdmittedAttachment,
-  type AttachmentAdmitInput,
+  ATTACHMENT_LIMITS,
   type AttachmentEntryInput,
-  type AttachmentRefInput,
+  AttachmentError,
   type AttachmentService,
-  type ResolvedAttachment,
+  asHeniraContext,
   type SessionAttachment,
   type SessionEvent,
 } from "@henira/protocol";

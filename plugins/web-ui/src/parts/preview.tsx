@@ -6,6 +6,7 @@
 import type { ToolRow, WorkspaceFileContent } from "@henira/protocol";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { PreviewTabPayload, PreviewTarget, PreviewView, WebPartContext } from "../types.js";
+import { attachmentIdOf } from "./conversation/images-gallery.js";
 import { XGlyph } from "./icons.js";
 import { PREVIEW_SLOT_PREFIX, pickPreviewSlot, previewExt } from "./preview-slot.js";
 import { SlotBoundary } from "./slot-boundary.js";
@@ -13,6 +14,18 @@ import { EditPreviewBody } from "./tool-cards/diff.js";
 import { parseInput, str } from "./tool-cards/shell.js";
 
 export type { PreviewTabPayload } from "../types.js";
+
+/** 附件图片扩展名（服务端 GET content mime 表同族；其它扩展名按文本回落） */
+const ATTACHMENT_IMAGE_PATH_RE = /\.(png|jpe?g|webp|gif)$/i;
+
+/** 附件内容直链（D-108 预览桥）：`attachments/<id>/…` 前缀 + 宿主有直链能力才可得 */
+function attachmentContentUrlOf(ctx: WebPartContext, path: string | undefined): string | undefined {
+  const id = attachmentIdOf(path ?? "");
+  if (id === undefined || ctx.sessionId === null || ctx.client.attachmentContentUrl === undefined) {
+    return undefined;
+  }
+  return ctx.client.attachmentContentUrl(ctx.sessionId, id);
+}
 
 function FilePreviewBody(props: { row: ToolRow; ctx: WebPartContext }): ReactNode {
   const { row, ctx } = props;
@@ -108,6 +121,18 @@ function BuiltinPreviewBody(props: {
       </div>
     );
   }
+  // 附件图片（D-108 预览桥）：会话 attachments/ 区不走 workspace 读（cwd 围栏会拒）——
+  // 内容端点直链渲染；第三方按后缀注册的缝件照常可经 pickPreviewSlot 顶替
+  if (tab.kind === "preview-file" && ATTACHMENT_IMAGE_PATH_RE.test(tab.path ?? "")) {
+    const url = attachmentContentUrlOf(ctx, tab.path);
+    if (url !== undefined) {
+      return (
+        <div className="henira-preview-image-wrap">
+          <img className="henira-preview-image" src={url} alt={tab.path ?? ""} />
+        </div>
+      );
+    }
+  }
   if (props.row !== undefined) {
     return <FilePreviewBody row={props.row} ctx={ctx} />;
   }
@@ -139,10 +164,30 @@ export function PreviewBody(props: { tab: PreviewTabPayload; ctx: WebPartContext
     if (tab.kind !== "preview-file" || tab.path === undefined || tab.path === "") {
       throw new Error("preview target has no file path");
     }
+    // 附件桥（D-108）：attachments/<id>/ 前缀住会话目录、不在 cwd 围栏内——workspace 读会
+    // 403。路由到附件内容端点取文本（图片内置体走直链不经此处；无截断——正文端点原样，
+    // 超大文本 v1 接受；文件夹端点 400 → 报「无法读取」，消息行文件夹胶囊 v1 已不可点）
+    const attId = attachmentIdOf(tab.path);
+    if (attId !== undefined) {
+      const contentUrl = ctx.client.attachmentContentUrl;
+      if (contentUrl === undefined || ctx.sessionId === null) {
+        throw new Error("host cannot read attachment content");
+      }
+      const res = await fetch(contentUrl(ctx.sessionId, attId));
+      if (!res.ok) throw new Error(`attachment content ${res.status}`);
+      const text = await res.text();
+      const size = Number.parseInt(res.headers.get("content-length") ?? "", 10);
+      return {
+        path: tab.path,
+        encoding: "utf8",
+        content: text,
+        size: Number.isNaN(size) ? text.length : size,
+      };
+    }
     const reader = ctx.host.readWorkspaceFile;
     if (reader === undefined) throw new Error("host cannot read workspace files");
     return reader(tab.path);
-  }, [ctx.host, tab.kind, tab.path]);
+  }, [ctx.client, ctx.sessionId, ctx.host, tab.kind, tab.path]);
   const ext = tab.kind === "preview-file" ? previewExt(tab.path) : "";
   const seam = pickPreviewSlot(
     ctx.slots.keys(),

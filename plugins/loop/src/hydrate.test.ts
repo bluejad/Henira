@@ -4,8 +4,8 @@
 
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { LoopDeps } from "./turn.js";
 import { hydrateImages } from "./hydrate.js";
+import type { LoopDeps } from "./turn.js";
 
 const toolMsg = (ref: {
   base: "cwd" | "session";

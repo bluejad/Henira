@@ -38,10 +38,10 @@ import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
 import { approvalPlugin, sessionAllowance } from "@henira/plugin-approval";
 import { askUserPlugin } from "@henira/plugin-ask-user";
+import { attachmentsPlugin } from "@henira/plugin-attachments";
 import { breakerPlugin } from "@henira/plugin-breaker";
 import { commandsPlugin } from "@henira/plugin-commands";
 import { compactionPlugin } from "@henira/plugin-compaction";
-import { attachmentsPlugin } from "@henira/plugin-attachments";
 import { fsPlugin } from "@henira/plugin-fs";
 import { fsSearchPlugin } from "@henira/plugin-fs-search";
 import { fsToolsPlugin } from "@henira/plugin-fs-tools";
@@ -1713,6 +1713,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         modelId: opts?.modelId,
         reasoningEffort: opts?.reasoningEffort,
         permissionMode: opts?.permissionMode,
+        // 附件引用透传（D-108：进程内嵌形态无上传端点，引用由嵌入方自备——confirm 缺席，
+        // 直接 send 时 loop 原样落账）
+        ...(opts?.attachments !== undefined ? { attachments: opts.attachments } : {}),
       });
       return { queued: receipt.id !== "", id: receipt.id === "" ? null : receipt.id };
     },

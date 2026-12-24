@@ -4,17 +4,17 @@
 import { promises as fsp } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import sharp from "sharp";
 import type { FsGate } from "@henira/protocol";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReadState } from "./capabilities.js";
 import { createFence } from "./fence.js";
 import {
+  createImageReader,
   IMAGE_BASE64_HARD_BYTES,
   IMAGE_INPUT_MAX_BYTES,
   IMAGE_MAX_SIDE,
   IMAGE_TARGET_RAW_BYTES,
-  createImageReader,
   imageExtensionOf,
 } from "./image.js";
 

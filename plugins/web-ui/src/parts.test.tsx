@@ -68,6 +68,7 @@ import { AskUserCard, McpCard, ReadCard, WebFetchCard, WebSearchCard } from "./p
 import type {
   ComposerApi,
   HeniraClientLike,
+  PreviewApi,
   PreviewViewArgs,
   RowStoreLike,
   SlotPart,
@@ -3630,10 +3631,25 @@ describe("行级挂载点（D-057）", () => {
     expect(container.textContent).toContain("回合尾追加块乙");
   });
 
-  it("conversation.images 槽在场即渲染画廊位（缺席默认 = markdown 内联图，无附加块）", () => {
+  it("conversation.images 槽（D-108 消费搬家）：用户行图片附件经槽件渲染、assistant 行不再消费", () => {
     const slots = new Map<string, readonly SlotPart[]>([
-      ["conversation.images", [() => "画廊位在场"]],
+      [
+        "conversation.images",
+        [
+          ({ attachments }: { attachments: { path: string }[] }) =>
+            `画廊位:${attachments.length}:${attachments[0]?.path ?? ""}`,
+        ],
+      ],
     ]);
+    const userRow: Row = {
+      kind: "user",
+      rowId: "u:t-1:0",
+      rowSeq: 1,
+      turn: "t-1",
+      text: "看图",
+      source: "send",
+      attachments: [{ path: "attachments/att-1/pic.png", name: "pic.png", mime: "image/png" }],
+    };
     const assistantRow: Row = {
       kind: "assistant",
       rowId: "a:t-1:1",
@@ -3643,8 +3659,8 @@ describe("行级挂载点（D-057）", () => {
       text: "看图",
       streaming: false,
     };
-    render(<Conversation {...ctxWithRows([assistantRow], slots)} />);
-    expect(screen.getByText("画廊位在场")).toBeDefined();
+    render(<Conversation {...ctxWithRows([userRow, assistantRow], slots)} />);
+    expect(screen.getByText("画廊位:1:attachments/att-1/pic.png")).toBeDefined();
   });
 
   it("usage 不上屏：token 数不进对话区（数据仍留在行上）", () => {
@@ -3689,6 +3705,7 @@ describe("行级挂载点（D-057）", () => {
     // R184：ask_user 痕迹卡入 keyed 缝；提问接管条目入 chain（priority 5 压过审批）
     // todo 批 2026-12-13：composer.dock 第二官方件 TodoDock（order −10 排排队面板上方）
     // goal 批 2026-12-14：composer.dock 第三官方件 GoalDock（order 5 最贴输入卡）
+    // D-108：conversation.images 官方画廊件入列（消息图片显示正主，第三方可顶替）
     expect([...registered].sort()).toEqual([
       "approval.view.bash",
       "approval.view.edit",
@@ -3706,6 +3723,7 @@ describe("行级挂载点（D-057）", () => {
       "composer.dock",
       "composer.model",
       "conversation",
+      "conversation.images",
       "layout",
       "sidebar",
       "sidebar.right",
@@ -3740,6 +3758,7 @@ describe("行级挂载点（D-057）", () => {
           n === "composer.bar" ||
           n === "composer.model" ||
           n === "composer.dock" ||
+          n === "conversation.images" || // D-108 官方画廊件（词表区域内追加位）
           n.startsWith("tool.call.view.") ||
           n.startsWith("approval.view.") ||
           n.startsWith("sidebar.right.preview."),
@@ -4556,6 +4575,120 @@ describe("右栏 tab 框架（D-062 sidebar.right 官方默认件）", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: t("rightPanel.list") }));
     expect(screen.getAllByRole("menuitem", { name: t("subagent.panel") }).length).toBe(1);
+  });
+});
+
+describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
+  /** 带附件直链能力的会话 ctx（store 快照带行；preview API 按需注入） */
+  function attachCtxWithRows(rows: Row[], preview?: PreviewApi): WebPartContext {
+    const snapshot = { rows, state: { busy: false } };
+    const base = fixtureCtx({
+      store: {
+        getSession: () => snapshot,
+        subscribe: () => () => {},
+      },
+    });
+    return {
+      ...base,
+      client: {
+        ...base.client,
+        attachmentContentUrl: (sessionId: string, id: string): string =>
+          `/api/sessions/${sessionId}/attachments/${id}/content?token=t`,
+      },
+      ...(preview !== undefined ? { preview } : {}),
+    };
+  }
+
+  const imageRow: Row = {
+    kind: "user",
+    rowId: "u:1",
+    rowSeq: 1,
+    turn: "t-1",
+    text: "图",
+    source: "send",
+    attachments: [{ path: "attachments/att-1/pic.png", name: "pic.png", mime: "image/png" }],
+  };
+
+  it("槽缺席 = 内置画廊兜底：缩略块走内容直链，点图开灯箱、Esc 关", () => {
+    const { container } = render(<Conversation {...attachCtxWithRows([imageRow])} />);
+    const thumb = container.querySelector<HTMLElement>(".henira-msg-attach-thumb");
+    expect(thumb).not.toBeNull();
+    expect(thumb?.style.backgroundImage).toContain("/attachments/att-1/content");
+    fireEvent.click(thumb as HTMLElement);
+    expect(document.querySelector(".henira-lightbox img")).not.toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.querySelector(".henira-lightbox")).toBeNull();
+  });
+
+  it("文件胶囊点开预览（preview.open 带行引用）；文件夹胶囊不可点", () => {
+    const open = vi.fn();
+    const preview: PreviewApi = {
+      open,
+      setMode: () => {},
+      close: () => {},
+      modal: null,
+      settings: { file: "panel", image: "modal" },
+    };
+    const row: Row = {
+      kind: "user",
+      rowId: "u:2",
+      rowSeq: 2,
+      turn: "t-1",
+      text: "件",
+      source: "send",
+      attachments: [
+        { path: "attachments/att-2/src", name: "src", files: 12 },
+        { path: "attachments/att-3/a.txt", name: "a.txt", bytes: 2048 },
+      ],
+    };
+    render(<Conversation {...attachCtxWithRows([row], preview)} />);
+    const filePill = screen.getByTitle("a.txt");
+    expect(filePill.tagName).toBe("BUTTON");
+    fireEvent.click(filePill);
+    expect(open).toHaveBeenCalledWith({
+      kind: "file",
+      path: "attachments/att-3/a.txt",
+      rowId: "u:2",
+    });
+    expect(screen.getByTitle("src").tagName).toBe("SPAN"); // 文件夹 v1 不可点
+    expect(
+      screen.getByText(t("composer.attach.folderFiles").replace("{count}", "12")),
+    ).toBeDefined();
+  });
+
+  it("预览桥：附件图片 = 内容端点直链 <img>（不走 workspace 读）", () => {
+    const { container } = render(
+      <PreviewBody
+        tab={{ kind: "preview-file", path: "attachments/att-1/pic.png" }}
+        ctx={attachCtxWithRows([])}
+      />,
+    );
+    const img = container.querySelector(".henira-preview-image");
+    expect(img?.getAttribute("src")).toContain("/attachments/att-1/content");
+  });
+
+  it("预览桥：附件文本 read() 路由内容端点（不撞 cwd 围栏）", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => "附件正文",
+      headers: { get: () => "12" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { container } = render(
+        <PreviewBody
+          tab={{ kind: "preview-file", path: "attachments/att-3/a.txt" }}
+          ctx={attachCtxWithRows([])}
+        />,
+      );
+      await waitFor(() => {
+        expect(container.querySelector(".henira-preview-text")?.textContent).toBe("附件正文");
+      });
+      expect(fetchMock).toHaveBeenCalledWith("/api/sessions/s-1/attachments/att-3/content?token=t");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

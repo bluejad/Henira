@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type {
   CommandMenuItem,
   ComposerApi,
+  ComposerAttachment,
   ComposerInputFace,
   ModelCatalog,
   PrefillRequest,
@@ -33,6 +34,11 @@ export { parseCompactCommand } from "./command-face.js";
 
 const EMPTY_ROWS: readonly Row[] = [];
 const EMPTY_CATALOG: ModelCatalog = {};
+
+/** 附件上传入参（HeniraClientLike.uploadAttachment 第二参的同构本地形——避免条件类型体操） */
+type ComposerUploadInput =
+  | { kind: "file"; file: File }
+  | { kind: "folder"; name: string; entries: { relPath: string; file: File }[] };
 
 /** 压缩提交被拒的原因文案键（D-092；键集沿用 context.compact*——与余量面板同一批词） */
 function compactRejectKey(reason: string | undefined): string {
@@ -332,6 +338,164 @@ export function useComposerRuntime(
     },
     [ctx, clearDraft, restoreDraft],
   );
+  // ── 附件草稿（D-108 批 3）：上传生命周期 uploading→ready/error 住本座（座位共享态，
+  //   bar 附件行与发送键同源）；File 留 ref 供重试；发送只带 ready 引用并清场，有上传
+  //   未完拦截提交（先传后发）。宿主缺 uploadAttachment = 全入口禁用（结构化可选降级）──
+  const [attachmentDraft, setAttachmentDraft] = useState<ComposerAttachment[]>([]);
+  const attachmentFilesRef = useRef(new Map<string, File>());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ctx.sessionId 刻意触发信号——切会话清场（setState/ref 均稳定，无需入表）
+  useEffect(() => {
+    // 会话切换：草稿引用属于该会话目录——清本地态（盘上草稿留给该会话，不跨会话顶替）
+    setAttachmentDraft([]);
+    attachmentFilesRef.current.clear();
+  }, [ctx.sessionId]);
+
+  const uploadUnit = useCallback(
+    (localId: string, input: ComposerUploadInput) => {
+      const sessionId = ctx.sessionId;
+      const upload = ctx.client.uploadAttachment;
+      if (sessionId === null || upload === undefined) return;
+      upload
+        .call(ctx.client, sessionId, input, (fraction) => {
+          setAttachmentDraft((list) =>
+            list.map((a) => (a.id === localId ? { ...a, progress: fraction } : a)),
+          );
+        })
+        .then((admitted) => {
+          attachmentFilesRef.current.delete(localId);
+          setAttachmentDraft((list) =>
+            list.map((a) =>
+              a.id === localId
+                ? {
+                    ...a,
+                    id: admitted.id,
+                    name: admitted.name,
+                    mime: admitted.mime,
+                    bytes: admitted.bytes,
+                    files: admitted.files,
+                    path: admitted.path,
+                    state: "ready",
+                    progress: 1,
+                  }
+                : a,
+            ),
+          );
+        })
+        .catch((err: unknown) => {
+          setAttachmentDraft((list) =>
+            list.map((a) =>
+              a.id === localId
+                ? {
+                    ...a,
+                    state: "error",
+                    error: err instanceof Error ? err.message : undefined,
+                  }
+                : a,
+            ),
+          );
+        });
+    },
+    [ctx],
+  );
+
+  const addFiles = useCallback(
+    (files: readonly File[]) => {
+      const upload = ctx.client.uploadAttachment;
+      if (ctx.sessionId === null || upload === undefined || files.length === 0) return;
+      const entries: ComposerAttachment[] = [];
+      const pending: { localId: string; file: File }[] = [];
+      for (const file of files) {
+        const localId = `local-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+        entries.push({
+          id: localId,
+          name: file.name,
+          mime: file.type !== "" ? file.type : undefined,
+          bytes: file.size,
+          state: "uploading",
+        });
+        pending.push({ localId, file });
+      }
+      setAttachmentDraft((list) => [...list, ...entries]);
+      for (const item of pending) {
+        attachmentFilesRef.current.set(item.localId, item.file);
+        uploadUnit(item.localId, { kind: "file", file: item.file });
+      }
+    },
+    [ctx.client.uploadAttachment, ctx.sessionId, uploadUnit],
+  );
+
+  const addFolderFiles = useCallback(
+    (files: readonly File[]) => {
+      const upload = ctx.client.uploadAttachment;
+      if (ctx.sessionId === null || upload === undefined || files.length === 0) return;
+      // webkitRelativePath 首段 = 文件夹名；其余段 = 文件夹内相对路径（multipart part name）
+      const first = files[0];
+      const rel = (
+        typeof first.webkitRelativePath === "string" && first.webkitRelativePath !== ""
+          ? first.webkitRelativePath
+          : first.name
+      ).split("/");
+      const folderName = rel.length > 1 ? rel[0] : first.name;
+      const entries: ComposerAttachment[] = [
+        {
+          id: `local-${Date.now()}-folder`,
+          name: folderName,
+          bytes: files.reduce((n, f) => n + f.size, 0),
+          files: files.length,
+          state: "uploading",
+        },
+      ];
+      const localId = entries[0].id;
+      setAttachmentDraft((list) => [...list, ...entries]);
+      uploadUnit(localId, {
+        kind: "folder",
+        name: folderName,
+        entries: files.map((file) => {
+          const parts =
+            typeof file.webkitRelativePath === "string" && file.webkitRelativePath !== ""
+              ? file.webkitRelativePath.split("/")
+              : [file.name];
+          return { relPath: parts.slice(1).join("/") || file.name, file };
+        }),
+      });
+    },
+    [ctx.client.uploadAttachment, ctx.sessionId, uploadUnit],
+  );
+
+  const removeAttachment = useCallback(
+    (id: string) => {
+      const target = attachmentDraft.find((a) => a.id === id);
+      if (target === undefined || target.state === "uploading") return; // 上传中不可删（盘上尚无副本）
+      setAttachmentDraft((list) => list.filter((a) => a.id !== id));
+      if (
+        target.state === "ready" &&
+        ctx.client.deleteAttachment !== undefined &&
+        ctx.sessionId !== null
+      ) {
+        // 删除对称（D-108）：ready = 盘上有副本——同步删；409（已发送）理论不可达（草稿态）
+        void ctx.client.deleteAttachment(ctx.sessionId, id).catch(() => {});
+      }
+    },
+    [attachmentDraft, ctx],
+  );
+
+  const retryAttachment = useCallback(
+    (id: string) => {
+      const file = attachmentFilesRef.current.get(id);
+      const target = attachmentDraft.find((a) => a.id === id);
+      if (file === undefined || target === undefined || target.state !== "error") return;
+      setAttachmentDraft((list) =>
+        list.map((a) =>
+          a.id === id ? { ...a, state: "uploading", progress: 0, error: undefined } : a,
+        ),
+      );
+      uploadUnit(id, { kind: "file", file });
+    },
+    [attachmentDraft, uploadUnit],
+  );
+
+  const attachmentsUploading = attachmentDraft.some((a) => a.state === "uploading");
+
   const commandFace = useCommandFace({
     ctx,
     sessionId: ctx.sessionId,
@@ -349,6 +513,8 @@ export function useComposerRuntime(
       //（commands 活体竞态实锚）；正常打字两者恒等
       const submitted = (text ?? inputRef.current?.getText() ?? draft).trim();
       if (submitted === "" || ctx.sessionId === null) return;
+      // 先传后发（D-108）：有附件仍在上传 = 提交被拦（发送键同步禁用——键盘 Enter 同口径）
+      if (attachmentDraft.some((a) => a.state === "uploading")) return;
       // 接管兜底：未答交互（审批/提问）在位时输入栏虽隐藏，键盘/程序化触发也不得越过
       //（可见态由 ComposerDock 管）。判据来自 answered 过滤结果——乐观已答不再拦
       //（卡已离场、输入栏已回来，拦 = 发送被静默吞掉，审查 P2）
@@ -369,6 +535,18 @@ export function useComposerRuntime(
             reasoningEffort: effort ?? undefined,
             // 权限模式按次携带（D-080）：显式记忆 → 设置默认 → ask（fail-closed）
             permissionMode: permission ?? defaultPermission,
+            // 附件引用（D-108）：ready 引用随消息发送；uploading 已被提交闸拦下
+            ...(attachmentDraft.some((a) => a.state === "ready")
+              ? {
+                  attachments: attachmentDraft
+                    .filter((a): a is ComposerAttachment & { path: string } => a.state === "ready")
+                    .map((a) => ({ path: a.path, name: a.name, mime: a.mime })),
+                }
+              : {}),
+          })
+          .then(() => {
+            // 发送成功：ready 附件归消息所有——清场（盘上副本不删；失败保留，随草稿重发）
+            setAttachmentDraft((list) => list.filter((a) => a.state !== "ready"));
           })
           .catch(() => {
             restoreDraft(submitted); // 恢复原始草稿（不是合成文本，盲审 P3-5 同款）
@@ -387,6 +565,7 @@ export function useComposerRuntime(
       });
     },
     [
+      attachmentDraft,
       clearDraft,
       commandFace,
       ctx,
@@ -427,6 +606,12 @@ export function useComposerRuntime(
       submit,
       stop,
       registerInput,
+      attachments: attachmentDraft,
+      attachmentsUploading,
+      addFiles,
+      addFolderFiles,
+      removeAttachment,
+      retryAttachment,
       commandMenu: {
         open: commandFace.menuOpen,
         items: [...commandFace.menuItems],
@@ -461,6 +646,12 @@ export function useComposerRuntime(
       submit,
       stop,
       registerInput,
+      attachmentDraft,
+      attachmentsUploading,
+      addFiles,
+      addFolderFiles,
+      removeAttachment,
+      retryAttachment,
     ],
   );
 }

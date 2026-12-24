@@ -4,6 +4,7 @@
 
 import type { PluginDataUsage } from "@henira/config-loader";
 import type {
+  AdmittedAttachment,
   CommandInfo,
   CompactionResponse,
   DirBrowse,
@@ -167,8 +168,91 @@ export function createClient(opts: ClientOptions): HeniraFacade {
           modelId: opts?.modelId,
           reasoningEffort: opts?.reasoningEffort,
           permissionMode: opts?.permissionMode,
+          attachments: opts?.attachments,
         }),
       });
+    },
+
+    // 附件上传（D-108 批 3）：XHR（fetch 无上传进度事件）；multipart content-type 由
+    // 浏览器自带 boundary，不手动设。folder 模式 part name = 相对路径（服务端取键）。
+    // XHR 走全局结构化最小类型（sdk 零 DOM lib 依赖；缺席环境 = 上传不可用拒绝）
+    uploadAttachment(sessionId, input, onProgress) {
+      type MiniXhr = {
+        open(method: string, url: string): void;
+        setRequestHeader(name: string, value: string): void;
+        send(body: FormData): void;
+        upload: {
+          onprogress:
+            | ((event: { lengthComputable: boolean; loaded: number; total: number }) => void)
+            | null;
+        };
+        onload: (() => void) | null;
+        onerror: (() => void) | null;
+        status: number;
+        responseText: string;
+      };
+      const XHR = (globalThis as { XMLHttpRequest?: new () => MiniXhr }).XMLHttpRequest;
+      return new Promise<AdmittedAttachment>((resolve, reject) => {
+        if (XHR === undefined) {
+          reject(new Error("upload not supported in this environment"));
+          return;
+        }
+        const xhr = new XHR();
+        xhr.open("POST", url(`/api/sessions/${sessionId}/attachments`));
+        if (opts.token !== undefined) {
+          xhr.setRequestHeader("authorization", `Bearer ${opts.token}`);
+        }
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              resolve(JSON.parse(xhr.responseText) as AdmittedAttachment);
+            } catch (err) {
+              reject(err instanceof Error ? err : new Error(String(err)));
+            }
+            return;
+          }
+          let code = "";
+          let message = "";
+          try {
+            const body = JSON.parse(xhr.responseText) as { code?: string; error?: string };
+            code = body.code ?? "";
+            message = body.error ?? "";
+          } catch {
+            // 非 JSON 错误体——裸状态码
+          }
+          const err = new Error(message !== "" ? message : `upload failed (${xhr.status})`);
+          (err as Error & { code?: string; status?: number }).code = code;
+          (err as Error & { code?: string; status?: number }).status = xhr.status;
+          reject(err);
+        };
+        xhr.onerror = () => reject(new Error("upload failed (network error)"));
+        const form = new FormData();
+        if (input.kind === "folder") {
+          form.append("folder", input.name);
+          for (const entry of input.entries) form.append(entry.relPath, entry.file);
+        } else {
+          form.append("file", input.file);
+        }
+        xhr.send(form);
+      });
+    },
+
+    async deleteAttachment(sessionId, id) {
+      const res = await requestJson<{ ok: boolean }>(
+        `/api/sessions/${sessionId}/attachments/${id}`,
+        { method: "DELETE" },
+      );
+      return res.ok === true;
+    },
+
+    attachmentContentUrl(sessionId, id) {
+      return url(
+        `/api/sessions/${sessionId}/attachments/${id}/content`,
+        opts.token !== undefined ? { token: opts.token } : undefined,
+      );
     },
 
     async steer(sessionId, entryId) {

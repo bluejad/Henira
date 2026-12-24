@@ -4,6 +4,7 @@
 
 import type { PluginDataUsage, PluginState, UiAssets } from "@henira/config-loader";
 import type {
+  AdmittedAttachment,
   CommandInfo,
   CompactionResponse,
   Decision,
@@ -127,6 +128,20 @@ export interface HeniraFacade {
     text: string,
     opts?: PromptOptions & { steer?: boolean },
   ): Promise<PromptReceipt>;
+  /** 附件上传（D-108，可选——零服务拓扑（进程内嵌③）与旧嵌入方缺省 = UI 上传入口禁用）：
+   *  file 模式单文件；folder 模式 name + entries（相对路径随条目携带——浏览器
+   *  webkitRelativePath 在 multipart 序列化中不保留）。onProgress = 上传进度回调（0–1） */
+  uploadAttachment?(
+    sessionId: string,
+    input:
+      | { kind: "file"; file: File }
+      | { kind: "folder"; name: string; entries: { relPath: string; file: File }[] },
+    onProgress?: (fraction: number) => void,
+  ): Promise<AdmittedAttachment>;
+  /** 草稿附件删除（D-108 删除对称；已发送 409 → reject 带 code） */
+  deleteAttachment?(sessionId: string, id: string): Promise<boolean>;
+  /** 附件内容直链（缩略图 / 预览 img src；token 走查询串） */
+  attachmentContentUrl?(sessionId: string, id: string): string;
   steer(sessionId: string, entryId: string): Promise<boolean>;
   /** 立即发送（抢占式）：停止当前回合并以该条开新回合；条目不存在返回 false */
   promoteQueueEntry(sessionId: string, entryId: string): Promise<boolean>;
