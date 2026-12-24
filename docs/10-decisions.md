@@ -1542,3 +1542,18 @@
 - **理由**：dsh 敢不列表靠查活体，我们没有活体查询——静态词表是结构差异逼出的替代位，不是自造发明；版本定位免费（技能包与产品同仓同版发布，知识冻在技能包里天然跟版本走，无需 dsh 的 locate-docs 三路安装形态定位）；人写叙述类知识随批更新（plugin-creator 近期每轮同批改 pack-format 已验证走得通），枚举类靠测试锁。
 - **非目标**：审查 / 升级节（等真实需求）、`cordis_inspect` 等价活体槽探查、文档生成器机制（对账测试已够）、docs/ 目录结构改动（零动）。
 - **备注**：落点 = plugins.md §6.1 / §6.3 / §6.4、skills.md §5 标题行、interfaces.md 创建技能行、slot-vocabulary.ts 头注释、commands.e2e 技能行断言、`plugins/skills/skills/henira-doc/`（SKILL.md + ui-slots.md + 三创建篇 + 三模板）+ `packages/web/src/slot-doc-sync.test.ts`。
+
+## D-108 附件批定案：图片 / 文件 / 文件夹上传——全附件入会话 attachments/、模型只收路径句柄按需 read
+
+- **状态**：已定 · 2026-12-24 · 用户点名批次（50-open「输入面后续能力」真需求进场；四家取证后三轮裁决定稿）；设计页 [attachment.md](./20-architecture/attachment.md) 定稿，**未落码**。
+- **背景**：用户拍板做文件 + 图片上传。四家取证（dsh @e018ed8b99 / ZCode @82a618d4 / opencode @f42d8a81d / CC 行为层）后逐入口对照：粘贴图四家全是 base64 直发、无一家发路径；文件两家句柄 / 路径引用不给字节（dsh 句柄文本 + ZCode 路径引用双证）；呈现两派——附件 rail 不进文本流（dsh / ZCode）vs mention chip 进文本流（ZCode chip / opencode `[Image N]` / CC @）——后者才需要 Lexical 级编辑器。
+- **决定**：
+  1. **数据链**：全附件（图 / 文件 / 文件夹）经粘贴 / 拖拽 / 按钮三入口**当场拷进会话 `attachments/`**（草稿态上传，dsh 式先传后发，带进度 / 重试）；模型只收句柄文本（名 / 字节 / 摘要前缀 / 绝对路径 + 读指令）；**手打路径 = 原位引用不拷贝**；账本只存引用、永不存 base64（P9）；图片上下文 = 模型 read（工具结果存引用、derive 从盘水合——ZCode file-part-hydration 同构，冷恢复不改历史前缀）。
+  2. **read 图片分支**：机制住 fs 服务（读字节→降尺寸→base64 图片块；D-049 纯适配器纪律——fs-tools 不自带文件实现，只动 ToolDefinition 形状与格式化）——限额照 ZCode / CC 同值（输入 20MB / base64 硬帽 5MB / 目标 3.75MB / 最大边 2000px）；非图二进制仍报错；无图片能力路由报 `MODEL_DOES_NOT_SUPPORT_IMAGES`（dsh read_image 同款错误码）；fs 围栏（fence.resolve 词法判定加一条）把会话 `attachments/` 划为区内（否则模型每读一次附件弹一次审批卡）。
+  3. **生命周期**：加 = 拷进；草稿删 = 同步删盘上副本；发送后归消息永不自动删；重复附加 = 独立副本避撞名（**不做内容去重**——去重 + 删除会断另一条消息的引用；dsh 内容去重故只能规定附件永不删，两制取一）。
+  4. **UI**：工具排最左 `+` 钮上拉菜单两项（文件… / 文件夹…——用户提案，浏览器 webkitdirectory 机制现成，补四家都缺的「按钮选文件夹」）；附件行 = 输入卡内顶部（媒体缩略块在前、文件 / 文件夹胶囊在后，ZCode 同位）；发送后 dsh 拓扑（附件行在气泡外上方、气泡只装文字）；点图灯箱、点文件右栏预览 tab（复用 `sidebar.right.preview` 缝）；消息图片显示 = 已预留的 `conversation.images` 槽（dsh `conversation.chat.user.images` 同名先例）。
+  5. **限额**：2026-11-13 四帽（session.md §2.2）逐帽处置——单文件 20MB 沿用（图片同帽）、单消息 100 个沿用（文件夹展开计数同帽）、单条总量 50MB 保留兜底、旧图片 5MB 入口帽**作废**（成因是 base64 内联字节帽，存原图方案下无意义）；图片存原图不入口 resize（发路径方案下 resize 无意义），读图时才走降尺寸阶梯。
+  6. **插件分工**：`plugin-attachments` 新服务件（`attachments` 能力服务槽，D-049 单件先例 todo/goal 同款）+ plugin-fs / plugin-web-ui / packages/protocol / kernel derive / packages/server 各一段；第三方可整槽顶替（换附件存储后端的位置）。
+- **理由**：文件不给字节 = dsh + ZCode 双证（句柄让模型按需读，复用现有 fs read 工具）；呈现取 rail 派 = 装饰层 v1 扛得住、Lexical 整迁免了（50-open 该问题的本批答案）；独立副本 = 会话自包含（fork / 回放 / 原文件被删都不断链，D-014「附件随目录走」的自然延伸）；先传后发 = 删除对称成立（草稿态盘上有实体可删）+ 发送快。
+- **非目标**：音视频附件、@引用 / chip 化、子会话附件、秒传 / 断点续传 / 附件 GC（attachment.md §5）。
+- **备注**：权威版本 = attachment.md（含四家对照表 file:line 与四张 UI 图）；四家取证底账在私有记忆 attachment-four-vendor-catalog；50-open 挂账四件中两件进本批、@引用 / chip 化留、Lexical 结论 = 本批不迁移。
