@@ -1,14 +1,27 @@
 // 轮内渲染项派生（R178）：过程分组以「项」计数——思考行也算一项，≥2 项才折叠；
-// 未知工具/MCP 是边界不分组；完成轮历史折叠把过程收进「已工作」，最终回答留在外面。
+// 未登记工具是边界不分组（skill/plugin_manager/mcp__ 已入表，2026-12-24；todo_write
+// 整行滤除）；完成轮历史折叠把过程收进「已工作」，最终回答留在外面。
 // 纯函数、无 React；折叠裁决放 turn.tsx（需要运行态/手动开合）。
 import type { AssistantRow, Row, SubagentRow, ToolRow } from "@henira/protocol";
 
-export type WorkCategory = "explore" | "run" | "change" | "session" | "web" | "goal";
+export type WorkCategory =
+  | "explore"
+  | "skill"
+  | "run"
+  | "change"
+  | "session"
+  | "web"
+  | "goal"
+  | "plugin";
 
 export interface WorkStats {
   explore: number;
   run: number;
   change: number;
+  /** skill 工具调用次数（技能加载；2026-12-24 起入组计数，组头单列「已加载技能 N 次」） */
+  skills: number;
+  /** 插件/MCP 工具调用次数（plugin_manager + mcp__*；同批入组，组头单列「插件操作 N 次」） */
+  pluginOps: number;
   /** web 搜索次数（web_search；R221 起网页搜索/抓取单列一类，组头分开计数） */
   webSearches: number;
   /** web 抓取页数（web_fetch） */
@@ -64,7 +77,8 @@ export interface TurnLayout {
   abnormal: boolean;
 }
 
-/** 工具身份 → 过程类别；未知工具/MCP 返回 null（边界，不参与分组/统计）。 */
+/** 工具身份 → 过程类别；未登记工具返回 null（边界，不参与分组/统计）。
+ *  todo_write 不在本表：它在轮布局层整行滤除（见 buildTurnLayout），连边界都不当。 */
 export function categoryOf(name: string): WorkCategory | null {
   if (name === "read" || name === "glob" || name === "grep") return "explore";
   if (name === "bash" || name === "powershell") return "run";
@@ -74,6 +88,11 @@ export function categoryOf(name: string): WorkCategory | null {
   // goal 三工具单列一类（熔断定标批 2026-12-21）：此前未登记 → null 边界散行，
   // 目标轮收尾一串裸 Update Goal 出不了组（用户实拍指认）
   if (name === "create_goal" || name === "get_goal" || name === "update_goal") return "goal";
+  // 插件工具两族入组（2026-12-24 用户实拍指认：插件重载轮里 Skill/Plugin Manager
+  // 全散行，把连续工作切碎成孤件墙）。ZCode 对 MCP 仍留边界散行，我们按用户裁定
+  // 收账——技能加载与插件/MCP 操作在 Henira 都是高频主干动作，不配当边界。
+  if (name === "skill") return "skill";
+  if (name === "plugin_manager" || name.startsWith("mcp__")) return "plugin";
   return null;
 }
 
@@ -82,6 +101,8 @@ function emptyStats(): WorkStats {
     explore: 0,
     run: 0,
     change: 0,
+    skills: 0,
+    pluginOps: 0,
     webSearches: 0,
     webFetches: 0,
     goalOps: 0,
@@ -159,6 +180,10 @@ export function buildProcessItems(rows: readonly Row[]): TurnItem[] {
           else stats.webFetches += 1;
         } else if (category === "goal") {
           stats.goalOps += 1;
+        } else if (category === "skill") {
+          stats.skills += 1;
+        } else if (category === "plugin") {
+          stats.pluginOps += 1;
         } else if (category !== null) {
           stats[category] += 1;
         }
@@ -198,6 +223,10 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
       row.kind !== "approval" &&
       row.kind !== "question" &&
       !(row.kind === "error" && row.fatal === false) &&
+      // todo_write 整行不画（2026-12-24 用户裁定，ZCode 同款：行分发处裁剪、零 DOM——
+      // ConversationRowView.tsx:2113 注释原文「设置关闭时不产生任何 Todo DOM」）。
+      // 清单呈现由 TodoDock 承载；过滤必须在分组前，行不存在才不会把相邻组切成两段
+      !(row.kind === "tool" && row.name === "todo_write") &&
       // 结算通知并进卡片（状态/报告都在 SubagentRow 上）：时间线不再单独占一行。
       // 队列里的 notice 条目保留——模型下一轮仍要看到；这里只是不重复画。
       !(row.kind === "notice" && row.source === "subagent-settled") &&
@@ -247,6 +276,14 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
       row.kind === "subagent" ||
       row.kind === "notice"
     ) {
+      work.push(row);
+      continue;
+    }
+    // 熔断注入行（source=veto，goal 轮超步时系统注入的 user 行）是过程不是用户输入：
+    // 进工作段跟着折叠（stall 提醒同款待遇），不再把整轮判成不可折叠——2026-12-24
+    // 真验收实锚：168 行大轮被轮尾一条熔断行永久展开。真人插话（steer）不在此列，
+    // 仍按散行断折叠保持可见
+    if (row.kind === "user" && row.source === "veto") {
       work.push(row);
       continue;
     }

@@ -10,6 +10,7 @@ import { ArrowLineUpIcon } from "@phosphor-icons/react/dist/csr/ArrowLineUp";
 import { ArrowsInIcon } from "@phosphor-icons/react/dist/csr/ArrowsIn";
 import { ArrowsOutIcon } from "@phosphor-icons/react/dist/csr/ArrowsOut";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
+import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
 import { BrainIcon } from "@phosphor-icons/react/dist/csr/Brain";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/csr/CaretLeft";
@@ -100,6 +101,11 @@ export function PlusGlyph(props: Props) {
 
 export function BrainGlyph(props: Props) {
   return <BrainIcon size={props.size ?? 14} color={props.color} weight="bold" />;
+}
+
+/** 技能工具行图标（2026-12-24：skill 身份/技能账目段——翻开的书=装载技能内容） */
+export function BookOpenGlyph(props: Props) {
+  return <BookOpenIcon size={props.size ?? 14} color={props.color} weight="bold" />;
 }
 
 /** 网络工具行图标（D-096：web_search / web_fetch 身份——与状态语义无关） */

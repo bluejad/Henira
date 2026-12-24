@@ -88,7 +88,7 @@ function TurnBlock({
     if (segment.kind === "text") {
       // R229：折叠轮只留**最终回答**在明面，中间回答收进折叠体（展开时按原序现身）；
       // 回答自带的思考渲染在自己文字上方（归属不漂移），收起时随折叠隐藏；
-      // 不折叠轮：思考跟着行内渲染。is-text = 文字边界档（上下 12px，40-turn.css 查表）。
+      // 不折叠轮：思考跟着行内渲染。is-text = 文字边界档（上下 20px，40-turn.css 查表）。
       const answer = (
         <div className="henira-answer-block is-text" key={segmentKey(segment, index)}>
           {open && segment.reasoning !== undefined ? (

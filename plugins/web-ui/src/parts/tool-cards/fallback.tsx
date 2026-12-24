@@ -88,7 +88,7 @@ export function ToolView({ row, ctx }: CardProps): React.ReactNode {
             {failed ? ctx.t("tool.error") : ctx.t("tool.result")}
           </h4>
           {row.output !== undefined && row.output.content !== "" ? (
-            <pre className={`henira-tool-pre${failed ? " is-error" : ""}`}>
+            <pre className={`henira-tool-pre is-output${failed ? " is-error" : ""}`}>
               {tryFormatJson(row.output.content) ?? row.output.content}
             </pre>
           ) : (

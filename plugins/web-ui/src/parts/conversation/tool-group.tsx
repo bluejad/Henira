@@ -21,6 +21,12 @@ function statsLabel(stats: WorkStats, ctx: WebPartContext, completed: boolean): 
       `${ctx.t(completed ? "tools.groupExplore" : "tools.groupExploreActive")} ${stats.explore} ${ctx.t("tools.unitItems")}`,
     );
   }
+  // 技能加载单列账目段（2026-12-24）：skill 工具入表后随组计数
+  if (stats.skills > 0) {
+    parts.push(
+      `${ctx.t(completed ? "tools.groupSkill" : "tools.groupSkillActive")} ${stats.skills} ${ctx.t("tools.unitCalls")}`,
+    );
+  }
   // R221：网页搜索/抓取单列两类计数（dsh「已搜索网页并访问网页」阶段组的同形，词形沿用本组统计句）
   if (stats.webSearches > 0) {
     parts.push(
@@ -37,6 +43,10 @@ function statsLabel(stats: WorkStats, ctx: WebPartContext, completed: boolean): 
     parts.push(
       `${ctx.t(completed ? "tools.groupRun" : "tools.groupRunActive")} ${commands} ${ctx.t("tools.unitCommands")}`,
     );
+  }
+  // 插件/MCP 操作单列账目段（2026-12-24）：「已插件操作」不成话，照 goal 段先例两态同形
+  if (stats.pluginOps > 0) {
+    parts.push(`${ctx.t("tools.groupPlugin")} ${stats.pluginOps} ${ctx.t("tools.unitCalls")}`);
   }
   // goal 三工具单列账目段（熔断定标批 2026-12-21）：措辞两态同形「目标操作 N 次」——
   // 用户逐字拍板；「已目标操作」不成话，不照抄已-前缀通例
@@ -69,13 +79,15 @@ function activeItem(rows: readonly Row[]): ToolRow | AssistantRow | undefined {
   return undefined;
 }
 
-/** 代表图标：change > run > goal > explore > web > reasoning（组收起时只露一个图标）。 */
+/** 代表图标：change > run > plugin > goal > explore > skill > web > reasoning（组收起时只露一个图标）。 */
 function groupGlyph(rows: readonly Row[]): React.ReactNode {
   let hasExplore = false;
   let hasRun = false;
   let hasChange = false;
   let hasWeb = false;
   let hasGoal = false;
+  let hasSkill = false;
+  let hasPlugin = false;
   for (const row of rows) {
     if (row.kind !== "tool") continue;
     const name = row.name;
@@ -85,11 +97,15 @@ function groupGlyph(rows: readonly Row[]): React.ReactNode {
     else if (name === "web_search" || name === "web_fetch") hasWeb = true;
     else if (name === "create_goal" || name === "get_goal" || name === "update_goal")
       hasGoal = true;
+    else if (name === "skill") hasSkill = true;
+    else if (name === "plugin_manager" || name.startsWith("mcp__")) hasPlugin = true;
   }
   if (hasChange) return categoryGlyph("change");
   if (hasRun) return categoryGlyph("run");
+  if (hasPlugin) return categoryGlyph("plugin");
   if (hasGoal) return <TargetGlyph size={16} />;
   if (hasExplore) return categoryGlyph("explore");
+  if (hasSkill) return categoryGlyph("skill");
   if (hasWeb) return categoryGlyph("web");
   return <BrainGlyph size={16} />;
 }

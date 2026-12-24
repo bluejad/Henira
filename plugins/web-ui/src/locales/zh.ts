@@ -88,6 +88,12 @@ export const zh = {
   // 「已目标操作」不成话，不照抄已-前缀通例
   "tools.groupGoal": "目标操作",
   "tools.groupGoalActive": "目标操作",
+  // 插件工具账目段（2026-12-24：skill/plugin_manager/mcp__ 入表）：技能走已-前缀通例；
+  // 「已插件操作」不成话，插件段照 goal 先例两态同形
+  "tools.groupSkill": "已加载技能",
+  "tools.groupSkillActive": "加载技能",
+  "tools.groupPlugin": "插件操作",
+  "tools.groupPluginActive": "插件操作",
   "tools.unitItems": "项",
   "tools.unitCommands": "命令",
   "tools.unitFiles": "文件",

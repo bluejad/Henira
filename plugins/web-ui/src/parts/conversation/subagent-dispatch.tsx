@@ -79,7 +79,7 @@ function NestedTask({ label, text }: { label: string; text: string }) {
         {label}
         <span className={`henira-subagent-nested-caret${open ? " is-open" : ""}`}>▸</span>
       </button>
-      {open ? <pre className="henira-tool-pre">{text}</pre> : null}
+      {open ? <pre className="henira-tool-pre is-output">{text}</pre> : null}
     </div>
   );
 }

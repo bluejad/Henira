@@ -96,6 +96,7 @@
      （[ZCode] ToolCallBody 预览体 max-h-60 同值） */
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 /* ── 行 chrome ── */
@@ -353,6 +354,7 @@
   padding: var(--henira-space-3) 0 0 var(--henira-space-3);
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   color: var(--henira-text-subtlest);
   font-size: var(--henira-fs-base);
   line-height: var(--henira-line-height);
@@ -389,13 +391,17 @@
   overflow-wrap: anywhere;
   color: var(--henira-text-subtle);
 }
+/* 结果/参数帽（2026-12-24 统一 240px，[ZCode] ToolCallBody max-h-60 全站同值；
+   此前 is-output 100 / is-args 288 三种散值——用户指认「有的滚动有的全铺」） */
 .henira-tool-pre.is-output {
-  max-height: 100px;
+  max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .henira-tool-pre.is-args {
-  max-height: 288px;
+  max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   font-size: var(--henira-fs-md);
 }
 .henira-tool-pre.is-error {
@@ -562,8 +568,9 @@
   font-size: var(--henira-fs-sm);
 }
 .henira-mcp-result.is-code .henira-tool-pre {
-  max-height: 288px;
+  max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: var(--henira-space-2) var(--henira-space-3);
 }
 .henira-app .henira-mcp-copy {
@@ -591,8 +598,9 @@
 }
 .henira-app .henira-mcp-details .henira-tool-pre {
   margin-top: var(--henira-space-2);
-  max-height: 288px;
+  max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: var(--henira-space-2) var(--henira-space-3);
   border: 1px solid var(--henira-border);
   border-radius: var(--henira-radius);
@@ -628,6 +636,7 @@
 .henira-detail-body {
   max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .henira-mono-block {
   margin: 0;
@@ -651,8 +660,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 280px;
+  max-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .henira-web-result {
   font-size: var(--henira-fs-sm);

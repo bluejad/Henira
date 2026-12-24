@@ -2,6 +2,7 @@
 // 运行/失败由类别词扫光与状态词表达，图标固定 tool 身份。
 import type { WorkCategory } from "./conversation/turn-items.js";
 import {
+  BookOpenGlyph,
   BrainGlyph,
   GlobeGlyph,
   ListChecksGlyph,
@@ -23,6 +24,9 @@ function toolGlyph(name: string, size = 16): React.ReactNode {
   }
   if (name === "edit" || name === "write") return <PencilGlyph size={size} />;
   if (name.startsWith("mcp__") || name === "mcp") return <PlugGlyph size={size} />;
+  // skill 入表（2026-12-24：此前落扳手兜底；插件管理件同批——插件身份沿用插头）
+  if (name === "skill") return <BookOpenGlyph size={size} />;
+  if (name === "plugin_manager") return <PlugGlyph size={size} />;
   if (name === "ask_user") return <QuestionGlyph size={size} />;
   if (name === "todo_write") return <ListChecksGlyph size={size} />;
   // goal 三件入表（行级图标批 2026-12-21）：卡自带靶心绕过本表，登记只为表完整——
@@ -46,11 +50,14 @@ function categoryGlyph(category: WorkCategory | "reasoning" | null, size = 16): 
   switch (category) {
     case "explore":
       return <MagnifierGlyph size={size} />;
+    case "skill":
+      return <BookOpenGlyph size={size} />;
     case "run":
       return <TerminalGlyph size={size} />;
     case "change":
       return <PencilGlyph size={size} />;
     case "session":
+    case "plugin":
       return <PlugGlyph size={size} />;
     case "web":
       return <GlobeGlyph size={size} />;

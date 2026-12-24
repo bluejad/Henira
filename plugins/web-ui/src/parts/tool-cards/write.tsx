@@ -74,7 +74,7 @@ export function WriteCard({ row, ctx }: CardProps): React.ReactNode {
               ]}
             />
           ) : (
-            <pre className="henira-tool-pre">{content}</pre>
+            <pre className="henira-tool-pre is-output">{content}</pre>
           )}
         </div>
       </ToolRow>

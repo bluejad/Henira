@@ -136,8 +136,8 @@ describe("buildProcessItems（过程分组）", () => {
     expect(single.every((item) => item.kind === "row")).toBe(true);
   });
 
-  it("未知工具 / MCP 是边界：断组且各成一行", () => {
-    for (const boundary of ["echo", "mcp__office__read_doc"]) {
+  it("未知工具是边界：断组且各成一行（mcp__ 已入表不再是边界，2026-12-24）", () => {
+    for (const boundary of ["echo", "roll_dice"]) {
       const items = buildProcessItems([
         tool("read", { file_path: "a.ts" }),
         tool(boundary),
@@ -145,6 +145,26 @@ describe("buildProcessItems（过程分组）", () => {
       ]);
       expect(items.map((item) => item.kind)).toEqual(["row", "row", "row"]);
     }
+  });
+
+  it("skill / plugin_manager / mcp__ 入组（2026-12-24）：技能与插件操作分开计", () => {
+    const items = buildProcessItems([
+      tool("skill"),
+      tool("plugin_manager", { action: "list" }),
+      tool("mcp__time__now"),
+      tool("read", { file_path: "a.ts" }),
+    ]);
+    expect(items).toHaveLength(1);
+    const first = items[0];
+    if (first?.kind !== "group") throw new Error("应为组");
+    expect(first.stats.skills).toBe(1);
+    expect(first.stats.pluginOps).toBe(2);
+    expect(first.stats.explore).toBe(1);
+  });
+
+  it("单个 skill 行不折组：孤件照旧平铺", () => {
+    const items = buildProcessItems([tool("skill")]);
+    expect(items.map((item) => item.kind)).toEqual(["row"]);
   });
 
   it("web 搜索/抓取进组（R221）：搜索次数与抓取页数分开计", () => {
@@ -283,6 +303,51 @@ describe("buildTurnLayout（轮布局）", () => {
     const answer = layout.segments[1];
     if (answer?.kind !== "text") throw new Error("末段应为回答");
     expect(answer.row.text).toBe("完成");
+  });
+
+  it("todo_write 整行滤除（2026-12-24，ZCode 同款零 DOM）：不进布局、相邻行照常成组", () => {
+    const layout = buildTurnLayout([
+      user("做清单"),
+      tool("read", { file_path: "a.ts" }),
+      tool("todo_write", { todos: [] }),
+      tool("read", { file_path: "b.ts" }),
+      text("完成"),
+    ]);
+    const workItems = layout.segments.flatMap((segment) =>
+      segment.kind === "work" ? segment.items : [],
+    );
+    expect(workItems).toHaveLength(1);
+    const group = workItems[0];
+    if (group?.kind !== "group") throw new Error("todo 滤除后相邻两查阅应成组");
+    expect(group.rows).toHaveLength(2);
+    expect(group.stats.explore).toBe(2);
+    const names = group.rows.map((row) => (row.kind === "tool" ? row.name : row.kind));
+    expect(names).not.toContain("todo_write");
+  });
+
+  it("熔断注入行（source=veto）进工作段跟着折叠：不把整轮判成不可折叠（2026-12-24）", () => {
+    const vetoRow: Row = {
+      kind: "user",
+      ...nextId("veto"),
+      turn: "t-1",
+      text: "Circuit breaker: wrap up now.",
+      source: "veto",
+    };
+    const layout = buildTurnLayout([
+      user("干活"),
+      tool("read", { file_path: "a.ts" }),
+      vetoRow,
+      tool("read", { file_path: "b.ts" }),
+      text("收口完成"),
+    ]);
+    expect(layout.foldable).toBe(true);
+    // veto 行留在工作段里（展开可见、折叠随收），不落散行
+    const workItems = layout.segments.flatMap((segment) =>
+      segment.kind === "work" ? segment.items : [],
+    );
+    const kinds = workItems.map((item) => (item.kind === "group" ? "group" : item.row.kind));
+    expect(kinds).toContain("user");
+    expect(layout.segments.every((segment) => segment.kind !== "raw")).toBe(true);
   });
 
   it("goal-round chip 行归前置行（P3 复审 2026-12-18）：不进过程容器、不进散行", () => {
