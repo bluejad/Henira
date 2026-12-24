@@ -15,6 +15,9 @@ async function tmpWorkdir(): Promise<string> {
   return fsp.mkdtemp(path.join(tmpdir(), "henira-fs-test-"));
 }
 
+/** 读图引用桩（文本能力测试不触图——形状占位） */
+const stubRefFor = (absolute: string) => ({ base: "cwd" as const, path: absolute });
+
 function gate(overrides?: Partial<FsGate> & { decision?: string }): FsGate {
   const requestPermission = vi.fn(async () => ({
     decision: (overrides?.decision ?? "allowed-once") as never,
@@ -33,6 +36,18 @@ afterEach(() => {
 });
 
 describe("fence（词法围栏）", () => {
+  it("区内特例根（D-108 §1.3.5：attachments/ 划区内）——extraInsideRoots 落点即区内、其余照旧区外", () => {
+    const cwd = path.resolve("/ws");
+    const extra = path.resolve("/home/x/sessions/s1/attachments");
+    const fence = createFence(cwd, [extra]);
+    expect(fence.resolve(path.join(extra, "u1", "pic.png")).inside).toBe(true);
+    expect(fence.resolve(extra).inside).toBe(true); // 根本身 = 区内
+    expect(fence.resolve(path.resolve("/home/x/sessions/s1")).inside).toBe(false); // 特例根的父目录不连带
+    expect(fence.resolve(path.resolve("/home/x/other.txt")).inside).toBe(false);
+    expect(fence.resolve("a.txt").inside).toBe(true); // cwd 区内照旧
+    expect(fence.resolve("../out.txt").inside).toBe(false);
+  });
+
   it("相对路径按 cwd 解析为区内；绝对路径区内外判定正确", () => {
     const cwd = path.resolve("/ws");
     const fence = createFence(cwd);
@@ -111,7 +126,7 @@ describe("read / write / edit（读态守卫住服务层）", () => {
   it("read：行号分页事实 + 尾行截断 + 二进制 / 空文件 / 越界 offset", async () => {
     const dir = await tmpWorkdir();
     const fence = createFence(dir);
-    const caps = createCapabilities({ fence, readState: new ReadState() });
+    const caps = createCapabilities({ fence, readState: new ReadState(), refFor: stubRefFor });
     const g = gate();
 
     await fsp.writeFile(path.join(dir, "f.txt"), "l1\nl2\nl3\nl4\n", "utf8");
@@ -137,7 +152,11 @@ describe("read / write / edit（读态守卫住服务层）", () => {
 
   it("read：每行 2000 字符截尾 + 选区 50KB 字节帽（truncatedByBytes）", async () => {
     const dir = await tmpWorkdir();
-    const caps = createCapabilities({ fence: createFence(dir), readState: new ReadState() });
+    const caps = createCapabilities({
+      fence: createFence(dir),
+      readState: new ReadState(),
+      refFor: stubRefFor,
+    });
     const longLine = "x".repeat(3000);
     await fsp.writeFile(path.join(dir, "long.txt"), `${longLine}\n`, "utf8");
     const r = await caps.read("long.txt", gate());
@@ -153,7 +172,11 @@ describe("read / write / edit（读态守卫住服务层）", () => {
 
   it("read：>50MB 文件先帽后读直接拒（稀疏文件，分页也不放行——整文件读）", async () => {
     const dir = await tmpWorkdir();
-    const caps = createCapabilities({ fence: createFence(dir), readState: new ReadState() });
+    const caps = createCapabilities({
+      fence: createFence(dir),
+      readState: new ReadState(),
+      refFor: stubRefFor,
+    });
     const huge = path.join(dir, "huge.log");
     await fsp.writeFile(huge, "");
     await fsp.truncate(huge, MAX_SCAN_BYTES + 1); // 稀疏文件：stat 报 size、不占盘不读内容
@@ -166,7 +189,7 @@ describe("read / write / edit（读态守卫住服务层）", () => {
   it("write：新建免读；外部已存在的文件未读拒；读过放行并刷新读态（无需回读；连写两轮合法）", async () => {
     const dir = await tmpWorkdir();
     const fence = createFence(dir);
-    const caps = createCapabilities({ fence, readState: new ReadState() });
+    const caps = createCapabilities({ fence, readState: new ReadState(), refFor: stubRefFor });
 
     const created = await caps.write("new.txt", "hello", gate());
     expect(created.created).toBe(true);
@@ -188,7 +211,11 @@ describe("read / write / edit（读态守卫住服务层）", () => {
 
   it("write：stale（读后被外部改）拒；部分读（offset/limit）不满足覆盖条件；父目录自动创建", async () => {
     const dir = await tmpWorkdir();
-    const caps = createCapabilities({ fence: createFence(dir), readState: new ReadState() });
+    const caps = createCapabilities({
+      fence: createFence(dir),
+      readState: new ReadState(),
+      refFor: stubRefFor,
+    });
 
     await fsp.writeFile(path.join(dir, "s.txt"), "v1", "utf8");
     await caps.read("s.txt", gate());
@@ -199,6 +226,7 @@ describe("read / write / edit（读态守卫住服务层）", () => {
     const caps2 = createCapabilities({
       fence: createFence(partialDir),
       readState: new ReadState(),
+      refFor: stubRefFor,
     });
     await fsp.writeFile(path.join(partialDir, "p.txt"), "a\nb\nc\nd\n", "utf8");
     await caps2.read("p.txt", gate(), { limit: 2 });
@@ -210,7 +238,11 @@ describe("read / write / edit（读态守卫住服务层）", () => {
 
   it("edit：唯一性 / replace_all / not-found 提示 / no-change / LF 归一保留原换行符", async () => {
     const dir = await tmpWorkdir();
-    const caps = createCapabilities({ fence: createFence(dir), readState: new ReadState() });
+    const caps = createCapabilities({
+      fence: createFence(dir),
+      readState: new ReadState(),
+      refFor: stubRefFor,
+    });
 
     await caps.write("e.txt", "alpha beta alpha\n", gate());
     await expect(caps.edit("e.txt", { old: "alpha", new: "A" }, gate())).rejects.toThrow(
@@ -240,7 +272,11 @@ describe("read / write / edit（读态守卫住服务层）", () => {
 
   it("edit：混合换行文件只受理单行编辑（其余行原样）；多行 old 报 mixed_line_endings", async () => {
     const dir = await tmpWorkdir();
-    const caps = createCapabilities({ fence: createFence(dir), readState: new ReadState() });
+    const caps = createCapabilities({
+      fence: createFence(dir),
+      readState: new ReadState(),
+      refFor: stubRefFor,
+    });
     await caps.write("mixed.txt", "a\r\nb\nc", gate()); // 混合：CRLF 行 + 裸 LF 行
     await caps.read("mixed.txt", gate());
     await caps.edit("mixed.txt", { old: "b", new: "B" }, gate());
@@ -254,7 +290,11 @@ describe("read / write / edit（读态守卫住服务层）", () => {
 
   it("read：显式 limit 覆盖全文件不算部分读（随后 write 放行）；未覆盖仍拒", async () => {
     const dir = await tmpWorkdir();
-    const caps = createCapabilities({ fence: createFence(dir), readState: new ReadState() });
+    const caps = createCapabilities({
+      fence: createFence(dir),
+      readState: new ReadState(),
+      refFor: stubRefFor,
+    });
     await fsp.writeFile(path.join(dir, "full.txt"), "a\nb\nc\n", "utf8");
     await caps.read("full.txt", gate(), { limit: 2000 }); // 显式 limit 但读完 3 行
     const w = await caps.write("full.txt", "x", gate());
@@ -267,7 +307,11 @@ describe("read / write / edit（读态守卫住服务层）", () => {
 
   it("edit：未读拒 + stale 拒；区外路径走 floor ask（放行才动手）", async () => {
     const dir = await tmpWorkdir();
-    const caps = createCapabilities({ fence: createFence(dir), readState: new ReadState() });
+    const caps = createCapabilities({
+      fence: createFence(dir),
+      readState: new ReadState(),
+      refFor: stubRefFor,
+    });
 
     await expect(caps.edit("never-read.txt", { old: "a", new: "b" }, gate())).rejects.toThrow(
       /not found/,

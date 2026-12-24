@@ -4,8 +4,9 @@
 
 import { promises as fsp } from "node:fs";
 import path from "node:path";
-import type { FsGate, FsReadResult } from "@henira/protocol";
+import type { FsGate, FsImageRef, FsReadResult } from "@henira/protocol";
 import { type Fence, FsError } from "./fence.js";
+import { createImageReader } from "./image.js";
 
 export const READ_MAX_LINES = 2000;
 export const READ_MAX_LINE_CHARS = 2000;
@@ -123,9 +124,11 @@ async function atomicWrite(absolute: string, data: string): Promise<void> {
 export interface CapabilityDeps {
   fence: Fence;
   readState: ReadState;
+  /** 读图引用回调（D-108 §1.3：cwd 区内 → base:"cwd"；会话附件区 → base:"session"——image.ts） */
+  refFor: (absolute: string) => FsImageRef;
 }
 
-export function createCapabilities({ fence, readState }: CapabilityDeps) {
+export function createCapabilities({ fence, readState, refFor }: CapabilityDeps) {
   async function ensureWriteAccess(target: string, gate: FsGate): Promise<string> {
     const { absolute, inside } = fence.resolve(target);
     await fence.ensureAccess({
@@ -139,7 +142,11 @@ export function createCapabilities({ fence, readState }: CapabilityDeps) {
     return absolute;
   }
 
+  const readImage = createImageReader({ fence, readState, refFor });
+
   return {
+    readImage,
+
     async read(
       target: string,
       gate: FsGate,

@@ -24,6 +24,8 @@ export interface ModelConfig {
   reasoningOptions?: ReasoningOption[];
   /** 思维链回传声明（models.dev interleaved——开思考时历史 assistant 回传 reasoning_content） */
   interleaved?: InterleavedSpec;
+  /** 图片输入（models.dev modalities.input 派生——readImage 能力门控判据，D-108 §1.3） */
+  vision?: boolean;
 }
 
 export interface TokenUsage {

@@ -115,6 +115,7 @@ export function createConfigService(opts: ConfigLoaderOptions): HeniraConfigServ
         maxOutputTokens: modelOverride?.maxOutputTokens ?? capabilities.maxOutputTokens,
         reasoningOptions: capabilities.reasoningOptions,
         interleaved: capabilities.interleaved,
+        vision: capabilities.vision,
       };
     },
 

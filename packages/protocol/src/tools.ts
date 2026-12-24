@@ -40,6 +40,9 @@ export interface ToolContext {
   /** 当前回合 id（loop 构造 ctx 时注入——callId 同款先例；hooks 落账 turn 来源，
    *  hooks 批 2026-12-17 增补） */
   turn?: string;
+  /** 本回合模型是否声明图片输入（loop 按 ModelConfig.vision 注入；缺省 false = fail-closed。
+   *  read 图片分支的门控判据——D-108 §1.3 / §1.7，dsh read_image 同款路由能力门控） */
+  supportsImages?: boolean;
 }
 
 export interface ToolResult {

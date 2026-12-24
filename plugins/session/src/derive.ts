@@ -10,12 +10,20 @@ import type {
   SessionEvent,
   SurfaceEntry,
   ToolCallDraft,
+  ToolImageRef,
 } from "@henira/protocol";
+import { renderAttachmentHandleText } from "@henira/protocol";
 import { overlaps, type ReplaceInterval, readSurfaceOp } from "./surface-op.js";
 
 const MESSAGE_TYPES = new Set(["user/message", "system/message", "assistant/message"]);
 const CALL_TYPES = new Set(["tool/call", "tool/result"]);
 const ORPHAN_RESULT = "[no tool result recorded: the call was interrupted]";
+
+/** 派生选项（D-108 §1.2）：sessionDirectory = 附件句柄文本的绝对路径素材（缺席 = 不注入
+ *  句柄文本——老测试与纯形状消费者零牵动） */
+export interface DeriveOptions {
+  sessionDirectory?: string;
+}
 
 interface CallEntry {
   draft: ToolCallDraft;
@@ -28,7 +36,10 @@ interface Anchor {
   message: ModelMessage;
 }
 
-export function deriveSurface(events: readonly SessionEvent[]): SurfaceEntry[] {
+export function deriveSurface(
+  events: readonly SessionEvent[],
+  opts?: DeriveOptions,
+): SurfaceEntry[] {
   const latestByKey = latestKeySeqs(events);
   const { intervals, acceptedByRecordSeq } = collectAcceptedIntervals(events);
   const isReplaced = (seq: number): boolean =>
@@ -53,7 +64,11 @@ export function deriveSurface(events: readonly SessionEvent[]): SurfaceEntry[] {
       if (isReplaced(event.seq)) continue;
       // 替换：区间内全部事件被跳过（isReplaced），摘要消息插在区间起点
       currentAssistant = null;
-      anchors.push({ seq: interval.startSeq, order: anchors.length, message: toMessage(event) });
+      anchors.push({
+        seq: interval.startSeq,
+        order: anchors.length,
+        message: toMessage(event, opts?.sessionDirectory),
+      });
       continue;
     }
     if (isReplaced(event.seq)) continue;
@@ -76,6 +91,8 @@ export function deriveSurface(events: readonly SessionEvent[]): SurfaceEntry[] {
       const entry = pendingCalls.get(data.callId);
       if (entry === undefined) continue; // 孤儿 result：审计事实，不进模型历史
       pendingCalls.delete(data.callId);
+      // 读图引用透传（D-108 §1.2.3）：账本 meta.imageRef → 模型面 imageRef——请求装配时
+      // 按它从盘水合（loop step），冷恢复不改历史前缀（ZCode pathReferenceText 同纪律）
       anchors.push({
         seq: event.seq,
         order: anchors.length,
@@ -85,12 +102,13 @@ export function deriveSurface(events: readonly SessionEvent[]): SurfaceEntry[] {
           name: entry.draft.name,
           content: data.content,
           isError: data.isError,
+          ...(data.meta?.imageRef !== undefined ? { imageRef: data.meta.imageRef } : {}),
         },
       });
       continue;
     }
 
-    const message = toMessage(event);
+    const message = toMessage(event, opts?.sessionDirectory);
     anchors.push({ seq: event.seq, order: anchors.length, message });
     currentAssistant = message.role === "assistant" ? message : null;
   }
@@ -130,8 +148,11 @@ export function deriveSurface(events: readonly SessionEvent[]): SurfaceEntry[] {
 }
 
 /** 模型历史（session.md §4）：表面的去 seq 投影——deriveMessages 与计量器共用同一份折叠（I-1） */
-export function deriveMessages(events: readonly SessionEvent[]): ModelMessage[] {
-  return deriveSurface(events).map((entry) => entry.message);
+export function deriveMessages(
+  events: readonly SessionEvent[],
+  opts?: DeriveOptions,
+): ModelMessage[] {
+  return deriveSurface(events, opts).map((entry) => entry.message);
 }
 
 interface ToolCallEventData {
@@ -144,9 +165,11 @@ interface ToolResultEventData {
   callId: string;
   content: string;
   isError: boolean;
+  /** 带外元数据（P4；loop 落账）——imageRef = 读图引用（D-108 §1.2.3） */
+  meta?: { imageRef?: ToolImageRef };
 }
 
-function toMessage(event: SessionEvent): ModelMessage {
+function toMessage(event: SessionEvent, sessionDirectory?: string): ModelMessage {
   const data = event.data as {
     content: string;
     modelText?: string;
@@ -154,13 +177,24 @@ function toMessage(event: SessionEvent): ModelMessage {
     reasoning?: string;
   };
   switch (event.type) {
-    case "user/message":
+    case "user/message": {
+      const baseContent = data.modelText ?? data.content;
+      // 附件句柄文本（D-108 §1.2，模型面唯一附件可见面）：模型永不收附件字节——
+      // 引用在请求装配时投影成路径句柄，模型按需用文件工具读。只进模型面（content
+      // 合成文本），展示行（projection）不受影响；缺席 sessionDirectory 不注入（老测试零牵动）
+      const handleText =
+        data.attachments !== undefined &&
+        data.attachments.length > 0 &&
+        sessionDirectory !== undefined
+          ? renderAttachmentHandleText(data.attachments, sessionDirectory)
+          : undefined;
       return {
         role: "user",
         // 展示/模型面分离（commands 三次修订）：模型面优先合成文本，缺席回落展示原文
-        content: data.modelText ?? data.content,
+        content: handleText !== undefined ? `${baseContent}\n\n${handleText}` : baseContent,
         ...(data.attachments !== undefined && { attachments: data.attachments }),
       };
+    }
     case "system/message":
       return { role: "system", content: data.content };
     case "assistant/message":

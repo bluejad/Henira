@@ -29,6 +29,25 @@ export interface ToolCallDraft {
   arguments: string;
 }
 
+/** 读图结果在账本里的稳定引用（D-108 §1.3；derive 从 tool/result.meta.imageRef 透传——
+ *  fork 零改写，session.md §2.2 同纪律）。形状与 FsImageRef 对齐（base 双根 + 相对路径） */
+export interface ToolImageRef {
+  base: "cwd" | "session";
+  path: string;
+  mediaType: string;
+  bytes: number;
+  width?: number;
+  height?: number;
+}
+
+/** 请求装配时水合出的图片块（不落账本——derive 产 ref，loop 装配时读盘重走降尺寸阶梯，
+ *  确定性降尺寸同输入同输出；适配器翻译成 provider 原生 image part） */
+export interface ModelImagePart {
+  mediaType: string;
+  /** base64（无 data: 前缀） */
+  data: string;
+}
+
 /** 引擎内消息形状：deriveMessages 的产物；llm 适配器（M2）翻译成 provider 格式 */
 export type ModelMessage =
   | { role: "system"; content: string }
@@ -41,7 +60,17 @@ export type ModelMessage =
        * 适配器回传 provider（DeepSeek V4.1+ 带 tool_calls 不回传 400——端点实证） */
       reasoning?: string;
     }
-  | { role: "tool"; callId: string; name: string; content: string; isError: boolean };
+  | {
+      role: "tool";
+      callId: string;
+      name: string;
+      content: string;
+      isError: boolean;
+      /** 读图引用（D-108：derive 从账本 meta.imageRef 透传；请求装配时据此水合 images） */
+      imageRef?: ToolImageRef;
+      /** 水合产物（不落账本；适配器转 provider 原生 media part——AI SDK tool-result file part） */
+      images?: ModelImagePart[];
+    };
 
 /** 派生表面的一条消息：seq = 账本锚点（替换摘要在区间起点、孤儿结果在 call 处）。
  *  计量器靠它切「锚点之后」的增量（compaction.md §4.2、I-1） */

@@ -256,3 +256,115 @@ describe("ignorable 与未知域", () => {
     expect(deriveMessages(events)).toEqual([{ role: "user", content: "hi" }]);
   });
 });
+
+describe("附件句柄文本（D-108 §1.2）", () => {
+  it("带 sessionDirectory：模型面 content 追加句柄行；展示原文不动（attachments 字段原样透传）", () => {
+    reset();
+    const events = [
+      ev("user/message", {
+        turn: "t1",
+        step: 0,
+        content: "看看这个",
+        source: "user",
+        attachments: [
+          {
+            path: "attachments/u1/报告.xlsx",
+            name: "报告.xlsx",
+            mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            bytes: 123,
+            digest: "abcdef1234567890",
+          },
+        ],
+      }),
+    ];
+    const [msg] = deriveMessages(events, { sessionDirectory: "/home/x/sessions/s1" });
+    expect(msg.role).toBe("user");
+    if (msg.role !== "user") throw new Error("unreachable");
+    expect(msg.content).toContain("看看这个");
+    expect(msg.content).toContain(
+      '[Attached application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: "报告.xlsx" (123 bytes, sha256:abcdef12)',
+    );
+    expect(msg.content).toContain(
+      '"attachments/u1/报告.xlsx"'.replace("attachments/u1", "/home/x/sessions/s1/attachments/u1"),
+    );
+    expect(msg.content).toContain("Use your file reading tools on that path");
+    expect(msg.attachments).toHaveLength(1);
+  });
+
+  it("folder 引用 → Folder 句柄（文件计数）", () => {
+    reset();
+    const events = [
+      ev("user/message", {
+        turn: "t1",
+        step: 0,
+        content: "看目录",
+        source: "user",
+        attachments: [{ path: "attachments/u1/src", name: "src", files: 12 }],
+      }),
+    ];
+    const [msg] = deriveMessages(events, { sessionDirectory: "/s" });
+    if (msg.role !== "user") throw new Error("unreachable");
+    expect(msg.content).toContain('[Folder "src" (12 files)');
+  });
+
+  it("缺席 sessionDirectory：不注入句柄（老调用零牵动）；无 attachments 也不注入", () => {
+    reset();
+    const withAtt = [
+      ev("user/message", {
+        turn: "t1",
+        step: 0,
+        content: "原文",
+        source: "user",
+        attachments: [{ path: "attachments/u1/a.txt", bytes: 1 }],
+      }),
+    ];
+    expect(deriveMessages(withAtt)[0]).toMatchObject({ content: "原文" });
+    reset();
+    expect(deriveMessages([userMsg("普通")], { sessionDirectory: "/s" })).toEqual([
+      { role: "user", content: "普通" },
+    ]);
+  });
+});
+
+describe("读图引用透传（D-108 §1.2.3）", () => {
+  it("tool/result.meta.imageRef → 模型面 tool 消息 imageRef", () => {
+    reset();
+    const events = [
+      call("c1", "read"),
+      ev("tool/result", {
+        turn: "t1",
+        step: 0,
+        callId: "c1",
+        isError: false,
+        content: "Read image",
+        durationMs: 2,
+        meta: {
+          imageRef: {
+            base: "session",
+            path: "attachments/u1/pic.png",
+            mediaType: "image/png",
+            bytes: 99,
+          },
+        },
+      }),
+    ];
+    const msgs = deriveMessages(events, { sessionDirectory: "/s" });
+    const tool = msgs.find((m) => m.role === "tool");
+    if (tool === undefined || tool.role !== "tool") throw new Error("unreachable");
+    expect(tool.imageRef).toEqual({
+      base: "session",
+      path: "attachments/u1/pic.png",
+      mediaType: "image/png",
+      bytes: 99,
+    });
+    expect(tool.images).toBeUndefined(); // 水合是装配时的事，derive 不读盘
+  });
+
+  it("无 meta 的 tool/result 零牵动", () => {
+    reset();
+    const events = [call("c2", "read"), result("c2", "text")];
+    const tool = deriveMessages(events).find((m) => m.role === "tool");
+    if (tool === undefined || tool.role !== "tool") throw new Error("unreachable");
+    expect(tool.imageRef).toBeUndefined();
+  });
+});

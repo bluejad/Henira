@@ -149,6 +149,7 @@ describe("glob/grep execute __meta（搜索卡数据源，E5）", () => {
       await toolsWithFs({
         resolve: (p) => ({ absolute: p, inside: true }),
         read: async () => null as never,
+        readImage: async () => null as never,
         write: async () => null as never,
         edit: async () => null as never,
         glob: async () => ({ files: ["/ws/a.txt", "/ws/b.txt"], total: 2 }),
@@ -166,6 +167,7 @@ describe("glob/grep execute __meta（搜索卡数据源，E5）", () => {
       await toolsWithFs({
         resolve: (p) => ({ absolute: p, inside: true }),
         read: async () => null as never,
+        readImage: async () => null as never,
         write: async () => null as never,
         edit: async () => null as never,
         glob: async () => null as never,

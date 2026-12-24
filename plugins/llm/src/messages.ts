@@ -69,6 +69,27 @@ export function toAiMessages(
         ];
       }
       case "tool": {
+        // 读图水合块（D-108 §1.3）：AI SDK v7 tool-result 的 content 输出支持内嵌 file
+        // part——适配器在此翻成各 provider 原生 image 输入；无水合（默认路径）零变化
+        if (message.images !== undefined && message.images.length > 0) {
+          const part: ToolResultPart = {
+            type: "tool-result",
+            toolCallId: message.callId,
+            toolName: message.name,
+            output: {
+              type: "content",
+              value: [
+                { type: "text", text: message.content },
+                ...message.images.map((image) => ({
+                  type: "file" as const,
+                  data: { type: "data" as const, data: image.data },
+                  mediaType: image.mediaType,
+                })),
+              ],
+            },
+          };
+          return [{ role: "tool", content: [part] }];
+        }
         const part: ToolResultPart = {
           type: "tool-result",
           toolCallId: message.callId,

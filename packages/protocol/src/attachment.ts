@@ -39,6 +39,37 @@ export function validateAttachments(
     throw new Error(`attachments exceed ${ATTACHMENT_LIMITS.totalBytes} bytes total`);
 }
 
+/** 附件句柄文本（D-108 §1.2，模型面唯一附件可见面）——derive 请求装配时从账本引用生成的
+ *  纯函数。模板结构出处 [dsh] llm content.ts fileHandleText + [zcode] attachment-path-reference：
+ *  名 / 字节 / 摘要前缀 8 位 / 绝对路径 + 读指令四要素；模型面语言恒英文（grep/glob 空态同规）。
+ *  字节 / 摘要缺席（老账本）时省略该段；mime 缺省 file。协议层零 node 依赖——路径拼接手写。 */
+export function renderAttachmentHandleText(
+  refs: readonly SessionAttachment[],
+  sessionDirectory: string,
+): string {
+  const root = sessionDirectory.replace(/[\\/]+$/, "");
+  const lines = refs.map((ref) => {
+    const name = ref.name ?? ref.path.split("/").pop() ?? ref.path;
+    const absolutePath = `${root}/${ref.path}`;
+    if (typeof ref.files === "number") {
+      return `[Folder "${name}" (${ref.files} files) — read-only copy saved at "${absolutePath}". Browse it with your file tools when you need its contents.]`;
+    }
+    const mime = ref.mime ?? "file";
+    const digest =
+      typeof ref.digest === "string" && ref.digest.length > 0
+        ? `sha256:${ref.digest.slice(0, 8)}`
+        : "";
+    const size =
+      typeof ref.bytes === "number"
+        ? ` (${ref.bytes} bytes${digest === "" ? "" : `, ${digest}`})`
+        : digest === ""
+          ? ""
+          : ` (${digest})`;
+    return `[Attached ${mime}: "${name}"${size} — verbatim read-only copy saved at "${absolutePath}". Use your file reading tools on that path when you need its contents.]`;
+  });
+  return lines.join("\n");
+}
+
 /** admit 输入：一次选择 = 一个单元（file 或 folder）。folder 的 relPath 由客户端按
  *  multipart part name 携带（浏览器 webkitdirectory 的 File.webkitRelativePath 在
  *  multipart 序列化中不保留——part name 是唯一可带相对路径的载体） */

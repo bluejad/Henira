@@ -5,11 +5,14 @@
 import type { ApprovalOptions, PermissionRequest, PermissionResult } from "./approval.js";
 
 /** 围栏放行通道：区外访问经判定链问（floor:"ask" 抬高默认放行层）——服务不绕链直问 interaction。
- *  tool / args = 调用方工具名与原始 args（区外弹卡 PermissionRequest 用，卡上显示真实调用） */
+ *  tool / args = 调用方工具名与原始 args（区外弹卡 PermissionRequest 用，卡上显示真实调用）。
+ *  supportsImages = 本回合模型是否声明图片输入（loop 按 ModelConfig.vision 注入——
+ *  readImage 能力门控的唯一判据，D-108 §1.3；缺省 false = fail-closed） */
 export interface FsGate {
   tool: string;
   args?: unknown;
   signal?: AbortSignal;
+  supportsImages?: boolean;
   requestPermission(req: PermissionRequest, opts?: ApprovalOptions): Promise<PermissionResult>;
 }
 
@@ -24,6 +27,32 @@ export interface FsReadResult {
   totalLines: number;
   /** 选区超过 50KB 时截断为 true（content 只含放得下的头部行） */
   truncatedByBytes?: boolean;
+}
+
+/** 读图结果在账本里的稳定引用（D-108 §1.3；fork 零改写——session.md §2.2 同纪律）：
+ *  base = cwd（会话工作区内文件）/ session（会话目录附件区特例——attachment.md §1.3.5） */
+export interface FsImageRef {
+  base: "cwd" | "session";
+  /** 相对路径（"/" 分隔） */
+  path: string;
+}
+
+/** read 的图片变体（D-108 §1.3，[zcode]/[CC] 同款限额）：扩展名 + magic 双探命中 →
+ *  读字节 → 降尺寸阶梯（先降质量后缩边 ≤2000px）→ base64（无 data: 前缀）。
+ *  帽：输入文件 20MB / 软目标原始 3.75MB / base64 硬帽 5MB；错误码
+ *  MODEL_DOES_NOT_SUPPORT_IMAGES / IMAGE_UNSUPPORTED_FORMAT / IMAGE_TOO_LARGE /
+ *  IMAGE_BUDGET_EXCEEDED（[dsh] read_image 同款命名，message 恒英文 D-050） */
+export interface FsImageResult {
+  mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  /** 处理后字节的 base64 */
+  data: string;
+  /** 处理后字节大小与尺寸（提示语用） */
+  bytes: number;
+  width?: number;
+  height?: number;
+  originalBytes: number;
+  /** 账本稳定引用（请求装配时按它从盘重走阶梯水合——确定性降尺寸，同输入同输出） */
+  ref: FsImageRef;
 }
 
 export interface FsGlobResult {
@@ -82,6 +111,9 @@ export interface FsService {
     gate: FsGate,
     opts?: { offset?: number; limit?: number },
   ): Promise<FsReadResult>;
+  /** 读图（D-108 §1.3）：非图格式 → IMAGE_UNSUPPORTED_FORMAT（调用方回落文本 read）；
+   *  读态刷新同 read（read-before-mutate 守卫一致） */
+  readImage(path: string, gate: FsGate): Promise<FsImageResult>;
   /** 已存在的文件必须先 read（未见 / stale / 部分读三类守卫）；新建自动建父目录；写后刷新读态 */
   write(path: string, content: string, gate: FsGate): Promise<{ created: boolean; path: string }>;
   /** old_string 唯一性强制（>1 命中且未 replaceAll → 抛错带计数）；LF 归一匹配、保留原换行符；

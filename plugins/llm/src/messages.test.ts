@@ -117,3 +117,49 @@ describe("toAiInstructions", () => {
     expect(toAiInstructions([{ role: "user", content: "hi" }])).toBe("");
   });
 });
+
+describe("读图水合块映射（D-108 §1.3）", () => {
+  it("tool 消息带 images → tool-result output=content（text + file media part）", () => {
+    const msgs = toAiMessages([
+      {
+        role: "tool",
+        callId: "c1",
+        name: "read",
+        content: "Read image /ws/pic.png (image/png, 8x8)",
+        isError: false,
+        images: [{ mediaType: "image/png", data: "aGVsbG8=" }],
+      },
+    ]);
+    expect(msgs).toHaveLength(1);
+    const part = (msgs[0].content as Array<Record<string, unknown>>)[0];
+    expect(part.type).toBe("tool-result");
+    const output = part.output as { type: string; value: Array<Record<string, unknown>> };
+    expect(output.type).toBe("content");
+    expect(output.value[0]).toMatchObject({
+      type: "text",
+      text: "Read image /ws/pic.png (image/png, 8x8)",
+    });
+    expect(output.value[1]).toMatchObject({
+      type: "file",
+      data: { type: "data", data: "aGVsbG8=" },
+      mediaType: "image/png",
+    });
+  });
+
+  it("无 images 的 tool 消息走原形状（text / error-text 输出，零牵动）", () => {
+    const ok = toAiMessages([
+      { role: "tool", callId: "c2", name: "read", content: "plain", isError: false },
+    ]);
+    expect((ok[0].content as Array<Record<string, unknown>>)[0].output).toEqual({
+      type: "text",
+      value: "plain",
+    });
+    const bad = toAiMessages([
+      { role: "tool", callId: "c3", name: "read", content: "boom", isError: true },
+    ]);
+    expect((bad[0].content as Array<Record<string, unknown>>)[0].output).toEqual({
+      type: "error-text",
+      value: "boom",
+    });
+  });
+});

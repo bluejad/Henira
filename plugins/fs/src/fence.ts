@@ -46,8 +46,19 @@ export interface Fence {
   ensureAccess(args: AccessArgs): Promise<void>;
 }
 
-export function createFence(cwd: string): Fence {
+export function createFence(cwd: string, extraInsideRoots: readonly string[] = []): Fence {
   const root = path.resolve(cwd);
+  /** 区内特例根（D-108 §1.3.5：会话 attachments/ ——附件目录是用户亲手放进来的数据，
+   *  区内直行语义与 cwd 一致；其余 HOME 路径照旧区外） */
+  const extraRoots = extraInsideRoots.map((r) => path.resolve(r));
+  const underAny = (absolute: string): boolean => {
+    const under = (base: string): boolean => {
+      // path.win32.relative 本身大小写不敏感（Node 语义）；rel 为空 = 根本身
+      const rel = path.relative(base, absolute);
+      return rel === "" || !(rel.startsWith("..") || path.isAbsolute(rel));
+    };
+    return under(root) || extraRoots.some(under);
+  };
 
   const fence: Fence = {
     resolve(p: string) {
@@ -55,10 +66,7 @@ export function createFence(cwd: string): Fence {
         throw new FsError("invalid_path", "path must be a non-empty string");
       }
       const absolute = path.resolve(root, expandHome(p));
-      // path.win32.relative 本身大小写不敏感（Node 语义）；rel 为空 = 根本身
-      const rel = path.relative(root, absolute);
-      const inside = rel === "" || !(rel.startsWith("..") || path.isAbsolute(rel));
-      return { absolute, inside };
+      return { absolute, inside: underAny(absolute) };
     },
     async ensureAccess({
       absolute,

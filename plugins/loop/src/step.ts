@@ -25,6 +25,7 @@ import {
   type TurnEndReason,
 } from "@henira/protocol";
 import type { DeltaBatcher } from "./batcher.js";
+import { hydrateImages } from "./hydrate.js";
 import type { ContextMeter } from "./meter.js";
 import type { LoopDeps } from "./turn.js"; // 仅类型引用（type import 擦除，无运行时环）
 
@@ -135,6 +136,13 @@ export async function runStep(args: StepArgs): Promise<StepResult> {
   if (effective.messages !== preStep.messages) meter.setReading(post.reading);
   // request-failed 重试后再派发时的读数口径：跟表面走（重试前重算），不陈回首次
   let latestPost = post;
+
+  // 读图水合（D-108 §1.2.3）：工具结果 imageRef → 从盘重走降尺寸阶梯（确定性）。
+  // 无 imageRef 零开销直通（hydrateImages 内判）；无 vision 模型整体跳过
+  effective.messages = await hydrateImages(effective.messages, deps, {
+    supportsImages: effectiveModel.vision === true,
+    signal,
+  });
 
   // 思维链回传与否：与适配器同一判定（开思考 + interleaved 声明）——写进 request/header，
   // 计量器据此扣减不进下一条 prompt 的思考 token（compaction.md §4.2）
@@ -413,6 +421,8 @@ export async function runStep(args: StepArgs): Promise<StepResult> {
     artifactsDir: path.join(session.directory, "artifacts"),
     // hooks 落账 turn 来源（hooks 批 2026-12-17；callId 同款注入先例）
     turn,
+    // 图片能力门控（D-108 §1.3）：本回合模型声明 vision 才放行 readImage
+    supportsImages: effectiveModel.vision === true,
   };
   for (const call of calls) {
     await session.append({

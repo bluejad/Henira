@@ -100,8 +100,10 @@ function wrapStore(store: SessionStore): SessionHandle {
     header: () => store.header,
     append: (input: SessionEventInput) => store.append(input),
     events: () => store.events(),
-    deriveMessages: (): ModelMessage[] => deriveMessages(store.events()),
-    deriveSurface: (): SurfaceEntry[] => deriveSurface(store.events()),
+    deriveMessages: (): ModelMessage[] =>
+      deriveMessages(store.events(), { sessionDirectory: store.directory }),
+    deriveSurface: (): SurfaceEntry[] =>
+      deriveSurface(store.events(), { sessionDirectory: store.directory }),
     fork: async (atSeq?: number) =>
       wrapStore(
         await forkSession({
