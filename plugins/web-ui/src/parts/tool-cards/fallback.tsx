@@ -53,6 +53,23 @@ function ParameterBlock({
   return <pre className="henira-tool-pre is-args">{JSON.stringify(input, null, 2)}</pre>;
 }
 
+/** 无卡官方工具的行头主文案（2026-12-24 用户指认「Skill 不显示用了啥 skill」——read/bash
+ *  有专属卡显示目标，这两件落通用卡却只有裸类别词）。窄表只认自家两件：skill 显示技能名、
+ *  plugin_manager 显示 action（+id）；第三方未知工具仍只报工具名（ZCode 对未知工具不猜入参） */
+function rowPrimary(name: string, input: Record<string, unknown> | null): string | undefined {
+  if (name === "skill") {
+    const value = input?.name;
+    return typeof value === "string" && value !== "" ? value : undefined;
+  }
+  if (name === "plugin_manager") {
+    const action = input?.action;
+    if (typeof action !== "string" || action === "") return undefined;
+    const id = input?.id;
+    return typeof id === "string" && id !== "" ? `${action} ${id}` : action;
+  }
+  return undefined;
+}
+
 export function ToolView({ row, ctx }: CardProps): React.ReactNode {
   const awaiting = useAwaitingApproval(row.callId);
   const input = parseInput(row);
@@ -68,11 +85,12 @@ export function ToolView({ row, ctx }: CardProps): React.ReactNode {
     <ToolRow
       icon={toolGlyph(row.name)}
       kindLabel={kind}
+      primary={rowPrimary(row.name, input)}
       secondary={awaiting ? ctx.t("tool.kind.awaitingApproval") : running ? status : undefined}
       busy={running}
       canToggle={input !== null || row.output !== undefined}
       persistKey={`${ctx.sessionId ?? "none"}:${row.callId}`}
-      rowTitle={`${row.name} (${row.callId})`}
+      rowTitle={row.name}
       status={failed ? status : undefined}
       statusTitle={failureTitle(row)}
     >

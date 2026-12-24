@@ -437,6 +437,50 @@ describe("buildTurnLayout（轮布局）", () => {
     expect(answerSegment.reasoning?.text).toBe("想一想再答");
   });
 
+  it("思考首条可见制（2026-12-24 跟 ZCode）：第二条起的纯思考步零 DOM、不破组", () => {
+    const layout = buildTurnLayout([
+      user("干活"),
+      thinking("第一段思考"),
+      tool("read", { file_path: "a.ts" }),
+      thinking("第二段思考"),
+      tool("read", { file_path: "b.ts" }),
+      text("最终"),
+    ]);
+    const work = layout.segments[0];
+    if (work?.kind !== "work") throw new Error("首段应为工作段");
+    expect(work.items).toHaveLength(1);
+    const group = work.items[0];
+    if (group?.kind !== "group") throw new Error("两查阅应成组");
+    const shape = group.rows.map((row) =>
+      row.kind === "assistant" ? "think" : row.kind === "tool" ? row.name : row.kind,
+    );
+    expect(shape).toEqual(["think", "read", "read"]);
+  });
+
+  it("思考首条可见制：挂正文的思考非首条时剥掉，正文照常渲染", () => {
+    const answer: Row = {
+      kind: "assistant",
+      ...nextId("a"),
+      turn: "t-1",
+      step: 1,
+      text: "旁白",
+      streaming: false,
+      reasoning: "第二条思考",
+    };
+    const layout = buildTurnLayout([
+      user("干活"),
+      thinking("首条思考"),
+      tool("read", { file_path: "a.ts" }),
+      answer,
+      text("最终"),
+    ]);
+    const seg = layout.segments.find(
+      (segment) => segment.kind === "text" && segment.row.text === "旁白",
+    );
+    if (seg?.kind !== "text") throw new Error("旁白段应存在");
+    expect(seg.reasoning).toBeUndefined();
+  });
+
   it("以工具收尾不折叠：回答之后还有工具，过程全展开", () => {
     const layout = buildTurnLayout([
       user("干活"),

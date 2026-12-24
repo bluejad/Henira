@@ -72,11 +72,14 @@ function ReasoningView({
           ) : (
             <>
               <span>{ctx.t("row.reasoning.done")}</span>
-              <span className="henira-reasoning-duration">
-                {elapsedSeconds === null
-                  ? ctx.t("row.reasoning.fewSeconds")
-                  : `${ctx.t("row.reasoning.durationPrefix")} ${elapsedSeconds} ${ctx.t("tool.unitSec")}`}
-              </span>
+              {/* 历史行没有真实时长（协议无 reasoning 时间戳）就不显示时间——不编数字
+                 （2026-12-24 跟 ZCode ConversationRowView.tsx:1754 durationMs 缺省不给 duration）。
+                 此前一律写「持续了几秒」是硬编码占位，思考三分钟也叫几秒 */}
+              {elapsedSeconds !== null ? (
+                <span className="henira-reasoning-duration">
+                  {`${ctx.t("row.reasoning.durationPrefix")} ${elapsedSeconds} ${ctx.t("tool.unitSec")}`}
+                </span>
+              ) : null}
             </>
           )}
         </span>

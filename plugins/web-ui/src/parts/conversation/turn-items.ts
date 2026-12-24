@@ -202,8 +202,9 @@ function isAnswerText(row: Row): boolean {
   return row.kind === "assistant" && row.text.trim() !== "" && row.streaming !== true;
 }
 
-/** 轮布局（R228）：工作段（思考/工具，可折）与回答段（永远在明面）按真实顺序交替；
- *  回答行自带的思考挂在回答段自己头上（展开时渲染在自己文字上方，归属不漂移）。
+/** 轮布局（R228；2026-12-24 思考首条可见制修订——可见性跟 ZCode，每轮只显第一条）：
+ *  工作段（思考/工具，可折）与回答段（永远在明面）按真实顺序交替；
+ *  首条思考（纯思考步或挂在回答上的）照常渲染，其余思考零 DOM（见下方过滤）。
  *  审批/提问行不进官方对话流（参照实现的行模型无这两种交互行；data 仍留在 store）；
  *  压缩失败的非致命 error 行同理不进正文（痕迹由压缩行承载，compaction.md §4.11）。 */
 export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
@@ -218,23 +219,44 @@ export function buildTurnLayout(rawRows: readonly Row[]): TurnLayout {
       .filter((row): row is ToolRow => row.kind === "tool" && SUBAGENT_DISPATCH_TOOLS.has(row.name))
       .map((row) => row.callId),
   );
-  const rows = rawRows.filter(
-    (row) =>
-      row.kind !== "approval" &&
-      row.kind !== "question" &&
-      !(row.kind === "error" && row.fatal === false) &&
-      // todo_write 整行不画（2026-12-24 用户裁定，ZCode 同款：行分发处裁剪、零 DOM——
-      // ConversationRowView.tsx:2113 注释原文「设置关闭时不产生任何 Todo DOM」）。
-      // 清单呈现由 TodoDock 承载；过滤必须在分组前，行不存在才不会把相邻组切成两段
-      !(row.kind === "tool" && row.name === "todo_write") &&
-      // 结算通知并进卡片（状态/报告都在 SubagentRow 上）：时间线不再单独占一行。
-      // 队列里的 notice 条目保留——模型下一轮仍要看到；这里只是不重复画。
-      !(row.kind === "notice" && row.source === "subagent-settled") &&
-      // 配对的 start/settled 行被派发卡消费（卡在派发工具行位置）；无配对工具行的
-      // start 行（异常边）仍自占一行走旧卡兜底，不丢呈现
-      !(row.kind === "subagent" && dispatchCallIds.has(row.callId)),
-  );
-  // 前置用户行（可有多条 steer；goal-round chip 同为轮开口行——P3 复审 2026-12-18）不进过程容器
+  // 首条思考可见制（2026-12-24 用户裁定跟 ZCode，自家 R228 旧拍板不作挡箭牌）：
+  // ZCode 默认只显每轮第一条思考（ConversationRowView.tsx:2102-2107「首条 reasoning 是
+  // 该轮最小必要思考提示」+ conversationRowContext.ts:233 isConversationReasoningRowVisible），
+  // 其余零 DOM。过滤在分组前（ZCode buildAssistantWorkRenderItems visibleRows 同位）：
+  // 纯思考步被剥掉思考后落进空步剔除（不破组）；带正文的剥思考留正文（不再出独立思考块）。
+  // 运行中的实时思考由组头活动项预览承接，不靠行上显示
+  let firstReasoningKey: string | undefined;
+  for (const row of rawRows) {
+    if (row.kind === "assistant" && row.reasoning !== undefined && row.reasoning !== "") {
+      firstReasoningKey = row.rowId;
+      break;
+    }
+  }
+  const rows = rawRows
+    .filter(
+      (row) =>
+        row.kind !== "approval" &&
+        row.kind !== "question" &&
+        !(row.kind === "error" && row.fatal === false) &&
+        // todo_write 整行不画（2026-12-24 用户裁定，ZCode 同款：行分发处裁剪、零 DOM——
+        // ConversationRowView.tsx:2113 注释原文「设置关闭时不产生任何 Todo DOM」）。
+        // 清单呈现由 TodoDock 承载；过滤必须在分组前，行不存在才不会把相邻组切成两段
+        !(row.kind === "tool" && row.name === "todo_write") &&
+        // 结算通知并进卡片（状态/报告都在 SubagentRow 上）：时间线不再单独占一行。
+        // 队列里的 notice 条目保留——模型下一轮仍要看到；这里只是不重复画。
+        !(row.kind === "notice" && row.source === "subagent-settled") &&
+        // 配对的 start/settled 行被派发卡消费（卡在派发工具行位置）；无配对工具行的
+        // start 行（异常边）仍自占一行走旧卡兜底，不丢呈现
+        !(row.kind === "subagent" && dispatchCallIds.has(row.callId)),
+    )
+    .map((row) =>
+      row.kind === "assistant" &&
+      row.reasoning !== undefined &&
+      row.reasoning !== "" &&
+      row.rowId !== firstReasoningKey
+        ? { ...row, reasoning: undefined }
+        : row,
+    );
   let leadEnd = 0;
   while (
     leadEnd < rows.length &&

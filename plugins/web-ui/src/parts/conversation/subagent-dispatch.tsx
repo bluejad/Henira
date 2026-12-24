@@ -253,7 +253,7 @@ export function SubagentDispatchCard({
       prompt={input?.prompt ?? ""}
       failReason={failReason}
       persistKey={`${ctx.sessionId ?? ""}:${row.callId}`}
-      rowTitle={`${row.name} (${row.callId})`}
+      rowTitle={row.name}
     />
   );
 }
@@ -295,7 +295,7 @@ export function SubagentPanelCard({
       prompt="" // 面板数据源不带派发 prompt——任务内容节自动缺席
       failReason={undefined} // 失败信息走 partner.error
       persistKey={`${ctx.sessionId ?? ""}:panel:${key}`}
-      rowTitle={`${agent.name} (${key})`}
+      rowTitle={agent.name}
     />
   );
 }
