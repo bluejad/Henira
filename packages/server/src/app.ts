@@ -643,7 +643,9 @@ export function createApp(deps: AppDeps): Hono {
     }
     let body: Record<string, string | File | (string | File)[]>;
     try {
-      body = await c.req.parseBody();
+      // all: true——同键多 part 保留成数组（缺省语义是后写覆盖：数据在 parse 内部就丢了，
+      // 审查批实锚）；file 模式同键多 part 由此在下方 fail-loud 400
+      body = await c.req.parseBody({ all: true });
     } catch {
       return c.json({ error: "multipart body required", code: "ATTACHMENT_INVALID_INPUT" }, 400);
     }
@@ -652,16 +654,27 @@ export function createApp(deps: AppDeps): Hono {
     const files: { name: string; mime?: string; data: Uint8Array }[] = [];
     for (const [key, value] of Object.entries(body)) {
       if (key === "folder") continue;
-      const file = Array.isArray(value) ? value.find((v): v is File => v instanceof File) : value;
-      if (!(file instanceof File)) continue;
-      files.push({
-        name: folderName !== undefined ? key : file.name,
-        mime: file.type !== "" ? file.type : undefined,
-        data: new Uint8Array(await file.arrayBuffer()),
-      });
+      // 同键多 part = 数组（Hono parseBody 语义）——逐候选展开（审查批修正：原 find 只取
+      // 第一个，多 part 静默塌缩；file 模式下由此触发下方 fail-loud 400）
+      const candidates = Array.isArray(value) ? value : [value];
+      for (const candidate of candidates) {
+        if (!(candidate instanceof File)) continue;
+        files.push({
+          name: folderName !== undefined ? key : candidate.name,
+          mime: candidate.type !== "" ? candidate.type : undefined,
+          data: new Uint8Array(await candidate.arrayBuffer()),
+        });
+      }
     }
     if (files.length === 0) {
       return c.json({ error: "file part required", code: "ATTACHMENT_INVALID_INPUT" }, 400);
+    }
+    // file 模式只收一个 file part——多 part 静默丢弃是数据丢失（fail-loud，审查批实锚）
+    if (folderName === undefined && files.length > 1) {
+      return c.json(
+        { error: "file mode accepts a single file part", code: "ATTACHMENT_INVALID_INPUT" },
+        400,
+      );
     }
     try {
       const admitted: AdmittedAttachment = await attachments.admit(

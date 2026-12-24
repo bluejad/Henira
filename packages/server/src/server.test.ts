@@ -5547,6 +5547,24 @@ describe("附件 REST 三端点（D-108 批 1：goal 端点桥同款）", () => 
     }
   });
 
+  it("file 模式多 file part → 400 fail-loud（静默丢弃 = 数据丢失，审查批实锚）", async () => {
+    const { base, cleanup } = await makeServer([]);
+    try {
+      const id = await createSession(base);
+      const form = new FormData();
+      form.append("file", new Blob([new Uint8Array([1])], { type: "text/plain" }), "a.txt");
+      form.append("file", new Blob([new Uint8Array([2])], { type: "text/plain" }), "b.txt");
+      const post = await fetch(`${base}/api/sessions/${id}/attachments`, {
+        method: "POST",
+        body: form,
+      });
+      expect(post.status).toBe(400);
+      expect(((await post.json()) as { code: string }).code).toBe("ATTACHMENT_INVALID_INPUT");
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("发送后归消息：prompt 带引用 → user/message 落账 → DELETE 409 永不删", async () => {
     const { base, cleanup } = await makeServer([
       [mockText("收到"), mockUsage({ inputTokens: 1, outputTokens: 1 }), mockFinish("stop")],

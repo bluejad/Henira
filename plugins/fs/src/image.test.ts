@@ -133,4 +133,22 @@ describe("readImage（D-108 批 2）", () => {
     expect(IMAGE_BASE64_HARD_BYTES).toBe(5_000_000);
     expect(IMAGE_MAX_SIDE).toBe(2000);
   });
+
+  it("GIF 帽：动图不重编码——超 base64 硬帽 → IMAGE_BUDGET_EXCEEDED（帽检查在透传前，审查批实锚）；帽内原样透传", async () => {
+    // compress 的 gif 分支不进 sharp——合成字节即可（magic 只探前 3 字节 "GIF"）
+    const bigGif = Buffer.concat([
+      Buffer.from("GIF89a"),
+      Buffer.alloc(IMAGE_BASE64_HARD_BYTES), // raw 5MB → base64 ~6.7MB，超帽
+    ]);
+    await fsp.writeFile(path.join(dir, "big.gif"), bigGif);
+    await expect(reader()("big.gif", gate())).rejects.toMatchObject({
+      code: "IMAGE_BUDGET_EXCEEDED",
+    });
+    const smallGif = Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(1024)]);
+    await fsp.writeFile(path.join(dir, "small.gif"), smallGif);
+    const r = await reader()("small.gif", gate());
+    expect(r.mediaType).toBe("image/gif");
+    expect(r.bytes).toBe(smallGif.length);
+    expect(r.data).toBe(smallGif.toString("base64"));
+  });
 });

@@ -114,8 +114,10 @@ test("attachments flow: upload via + menu → composer rail → send → message
     expect(beforeDiscard.length).toBe(3);
     await rail.locator(".henira-attach-pill").last().locator(".henira-attach-remove").click();
     await expect(rail.locator(".henira-attach-pill")).toHaveCount(1);
-    const afterDiscard = await attachmentIds(dataDir);
-    expect(afterDiscard.length).toBe(2);
+    // ✕ 后 UI 计数同步落、DELETE XHR 异步在途——盘上断言用 poll（审查批加固：直读有竞态）
+    await expect
+      .poll(async () => (await attachmentIds(dataDir)).length, { timeout: 10_000 })
+      .toBe(2);
 
     // 发送（先传后发——rail 引用随 prompt 透传）→ mock 回合收尾
     await sendPrompt(page, "check my attachments");

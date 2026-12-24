@@ -54,6 +54,14 @@ interface Encoded {
  *  边档 1600/1200/900/640；每档过 base64 硬帽即收。GIF 原样透传（不重编码）。 */
 async function compress(buf: Buffer, mediaType: FsImageResult["mediaType"]): Promise<Encoded> {
   if (mediaType === "image/gif") {
+    // 动图不重编码（重编码 = 静帧化丢信息）；超 base64 硬帽直接报错不硬转（帽检查
+    // 必须在透传之前——2026-12-24 审查实锚：原实现先 return 后检查永不生效）
+    if (base64Length(buf.length) > IMAGE_BASE64_HARD_BYTES) {
+      throw new FsError(
+        "IMAGE_BUDGET_EXCEEDED",
+        `gif exceeds the ${IMAGE_BASE64_HARD_BYTES}-byte base64 cap (animated gif is not re-encoded)`,
+      );
+    }
     return { data: buf };
   }
   const source = sharp(buf, { failOn: "none" });

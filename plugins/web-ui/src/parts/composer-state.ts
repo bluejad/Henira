@@ -40,6 +40,10 @@ type ComposerUploadInput =
   | { kind: "file"; file: File }
   | { kind: "folder"; name: string; entries: { relPath: string; file: File }[] };
 
+/** 重试素材（D-108 审查批）：单文件存 File、文件夹存整单元——error 态重试按原形状重传
+ *  （审查实锚：文件夹单元原来只认单 File，重试钮点了静默无操作） */
+type ComposerRetrySource = File | Extract<ComposerUploadInput, { kind: "folder" }>;
+
 /** 压缩提交被拒的原因文案键（D-092；键集沿用 context.compact*——与余量面板同一批词） */
 function compactRejectKey(reason: string | undefined): string {
   switch (reason) {
@@ -342,7 +346,7 @@ export function useComposerRuntime(
   //   bar 附件行与发送键同源）；File 留 ref 供重试；发送只带 ready 引用并清场，有上传
   //   未完拦截提交（先传后发）。宿主缺 uploadAttachment = 全入口禁用（结构化可选降级）──
   const [attachmentDraft, setAttachmentDraft] = useState<ComposerAttachment[]>([]);
-  const attachmentFilesRef = useRef(new Map<string, File>());
+  const attachmentFilesRef = useRef(new Map<string, ComposerRetrySource>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: ctx.sessionId 刻意触发信号——切会话清场（setState/ref 均稳定，无需入表）
   useEffect(() => {
     // 会话切换：草稿引用属于该会话目录——清本地态（盘上草稿留给该会话，不跨会话顶替）
@@ -447,7 +451,7 @@ export function useComposerRuntime(
       ];
       const localId = entries[0].id;
       setAttachmentDraft((list) => [...list, ...entries]);
-      uploadUnit(localId, {
+      const folderInput: Extract<ComposerUploadInput, { kind: "folder" }> = {
         kind: "folder",
         name: folderName,
         entries: files.map((file) => {
@@ -457,7 +461,9 @@ export function useComposerRuntime(
               : [file.name];
           return { relPath: parts.slice(1).join("/") || file.name, file };
         }),
-      });
+      };
+      attachmentFilesRef.current.set(localId, folderInput);
+      uploadUnit(localId, folderInput);
     },
     [ctx.client.uploadAttachment, ctx.sessionId, uploadUnit],
   );
@@ -481,15 +487,15 @@ export function useComposerRuntime(
 
   const retryAttachment = useCallback(
     (id: string) => {
-      const file = attachmentFilesRef.current.get(id);
+      const source = attachmentFilesRef.current.get(id);
       const target = attachmentDraft.find((a) => a.id === id);
-      if (file === undefined || target === undefined || target.state !== "error") return;
+      if (source === undefined || target === undefined || target.state !== "error") return;
       setAttachmentDraft((list) =>
         list.map((a) =>
           a.id === id ? { ...a, state: "uploading", progress: 0, error: undefined } : a,
         ),
       );
-      uploadUnit(id, { kind: "file", file });
+      uploadUnit(id, source instanceof File ? { kind: "file", file: source } : source);
     },
     [attachmentDraft, uploadUnit],
   );
