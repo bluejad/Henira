@@ -75,7 +75,7 @@ describe("StreamEventMapper", () => {
     });
   });
 
-  it("invalid tool-call（不可解析 / 不存在工具）不产事件——无 dangling、模型重试", async () => {
+  it("invalid tool-call（不可解析 / 不存在工具）照发事件——pipeline 报错回模型当步自纠", async () => {
     const events = await collect(
       parts(
         { type: "tool-input-start", id: "bad", toolName: "write" },
@@ -95,7 +95,34 @@ describe("StreamEventMapper", () => {
         },
       ),
     );
-    expect(events).toEqual([{ type: "finish", reason: "tool-calls" }]);
+    expect(events).toEqual([
+      { type: "tool-call", callId: "bad", name: "write", argsText: "{截断的" },
+      { type: "finish", reason: "tool-calls" },
+    ]);
+  });
+
+  it("invalid 且无 deltas（未注册工具）→ argsText 回退 stringify(input)", async () => {
+    const events = await collect(
+      parts(
+        {
+          type: "tool-call",
+          toolCallId: "ghost",
+          toolName: "roll_dice",
+          input: { count: 3 },
+          invalid: true,
+        },
+        {
+          type: "finish",
+          finishReason: "tool-calls",
+          rawFinishReason: "tool_calls",
+          totalUsage: {},
+        },
+      ),
+    );
+    expect(events).toEqual([
+      { type: "tool-call", callId: "ghost", name: "roll_dice", argsText: '{"count":3}' },
+      { type: "finish", reason: "tool-calls" },
+    ]);
   });
 
   it("不变量②：finish part 携带 usage → usage 先于 finish", async () => {

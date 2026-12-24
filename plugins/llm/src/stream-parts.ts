@@ -3,7 +3,10 @@
 // P3 三不变量在这里落地：①argsText 恒原始文本（装配器自攒，不靠 SDK 的已解析 input）
 // ②usage 先于 finish（finish part 携带 usage → 先吐 usage 再吐 finish）
 // ③tool-call 流末集中（deltas 只攒不吐，tool-call part 到达才发）。
-// 截断 / 不可解析的 tool 调用不产 tool-call 事件（dsh max-tokens 丢块难题在我们契约下不存在）。
+// 截断的 tool 调用不产 tool-call 事件（SDK 不发 tool-call part，dsh max-tokens 丢块难题在
+// 我们契约下不存在）；invalid（不可解析 / 不存在的工具）照发 tool-call 事件——pipeline 按
+// unknown tool / 坏参数回结构化错误，模型拿到当步自纠的依据（静默丢弃曾让空手 finish 无痕
+// 收尾：2026-12-24 真验收首回合静死实锚）。
 
 import type { FinishReason, StreamEvent, TokenUsage } from "@henira/protocol";
 import type {
@@ -92,8 +95,8 @@ export class StreamEventMapper {
       case "tool-input-end":
         return [];
       case "tool-call": {
-        // invalid（不可解析 / 不存在的工具）→ 不产事件：不落账本、无 dangling、模型下一步重试
-        if ("invalid" in part && part.invalid === true) return [];
+        // invalid（不可解析 / 不存在的工具）照发：pipeline 会按 unknown tool / 坏参数回结构化
+        // 错误结果，模型当步自纠；此前静默丢弃=空手 finish 无痕收尾（真验收静死实锚）
         return [
           {
             type: "tool-call",
