@@ -32,6 +32,7 @@ import { zh } from "./locales/zh.js";
 import { defaultPreviewViews, defaultToolViews, webUiModule } from "./module.js";
 import { ApprovalCard, ApprovalQueueCard, ApprovalSettledRow } from "./parts/approval-card.js";
 import { parseCompactCommand, useCommandFace } from "./parts/command-face.js";
+import { AttachmentRail } from "./parts/composer-attachments.js";
 import { Composer } from "./parts/composer.js";
 import {
   approvalTakeover,
@@ -4644,6 +4645,8 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     render(<Conversation {...attachCtxWithRows([row], preview)} />);
     const filePill = screen.getByTitle("a.txt");
     expect(filePill.tagName).toBe("BUTTON");
+    // 名字 span 带省略号类（无 nowrap 时长名换行撑破 32px 胶囊——2026-12-25 活体实锚）
+    expect(filePill.querySelector(".henira-attach-pill-name")).not.toBeNull();
     fireEvent.click(filePill);
     expect(open).toHaveBeenCalledWith({
       kind: "file",
@@ -4654,6 +4657,48 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     expect(
       screen.getByText(t("composer.attach.folderFiles").replace("{count}", "12")),
     ).toBeDefined();
+  });
+
+  it("草稿附件行：ready 媒体缩略块点击开灯箱（dsh ImageLightbox 同款）；✕ 不触发灯箱", () => {
+    const api = {
+      attachments: [
+        {
+          id: "att-9",
+          name: "pic.png",
+          mime: "image/png",
+          bytes: 10,
+          path: "attachments/att-9/pic.png",
+          state: "ready",
+        },
+        {
+          id: "att-10",
+          name: "a.txt",
+          bytes: 10,
+          path: "attachments/att-10/a.txt",
+          state: "ready",
+        },
+      ],
+      removeAttachment: vi.fn(),
+      retryAttachment: vi.fn(),
+    };
+    const { container } = render(
+      <AttachmentRail
+        ctx={attachCtxWithRows([])}
+        api={api as unknown as Parameters<typeof AttachmentRail>[0]["api"]}
+      />,
+    );
+    const thumb = container.querySelector<HTMLElement>(".henira-attach-thumb");
+    expect(thumb).not.toBeNull();
+    fireEvent.click(thumb as HTMLElement);
+    const img = document.querySelector(".henira-lightbox img");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("src")).toContain("/attachments/att-9/content");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.querySelector(".henira-lightbox")).toBeNull();
+    // ✕ 是缩略块内 span（stopPropagation）——删除归删除，不开灯箱
+    fireEvent.click(container.querySelector(".henira-attach-thumb-x") as HTMLElement);
+    expect(api.removeAttachment).toHaveBeenCalledWith("att-9");
+    expect(document.querySelector(".henira-lightbox")).toBeNull();
   });
 
   it("预览桥：附件图片 = 内容端点直链 <img>（不走 workspace 读）", () => {

@@ -88,7 +88,7 @@
                                                     └──────────────────┘
 ```
 
-**弹层**：点图 → 全屏灯箱（大图，Esc / 点击关闭）；点文件 → 右栏预览 tab（复用 `sidebar.right.preview.<后缀>` 缝 + §1.1 内容端点；无右栏壳回落弹窗，[zcode] ConversationComposer 预览桥同构）。图片显示缝 = **`conversation.images`**（**✓ 已落码（批 3）**：官方画廊件（缩略块 + 灯箱）注册为默认件——module.ts 插件通道与 host.ts 安全模式双通道同灌；消费点 = **用户消息附件行**（设计原文写「assistant 行消费取第一件」实为无数据假缝——assistant 行没有附件数据，D-107 turn.tail「有消费面零注册零数据」同款，落码搬正）；件形状 = `{ctx, attachments}`（该消息的图片引用），第三方 `replaceSlot` 顶替、槽缺席内置体兜底；[dsh] 同名先例 `conversation.chat.user.images` keyed 缝——两家都给「用户消息图片显示」开了可顶替的正式缝）。
+**弹层**：点图 → 全屏灯箱（大图，Esc / 点击关闭；草稿 rail 的媒体缩略块同款——[dsh] AttachmentRail 点图开 ImageLightbox，2026-12-25 活体补）；点文件 → 右栏预览 tab（复用 `sidebar.right.preview.<后缀>` 缝 + §1.1 内容端点；无右栏壳回落弹窗，[zcode] ConversationComposer 预览桥同构）。图片显示缝 = **`conversation.images`**（**✓ 已落码（批 3）**：官方画廊件（缩略块 + 灯箱）注册为默认件——module.ts 插件通道与 host.ts 安全模式双通道同灌；消费点 = **用户消息附件行**（设计原文写「assistant 行消费取第一件」实为无数据假缝——assistant 行没有附件数据，D-107 turn.tail「有消费面零注册零数据」同款，落码搬正）；件形状 = `{ctx, attachments}`（该消息的图片引用），第三方 `replaceSlot` 顶替、槽缺席内置体兜底；[dsh] 同名先例 `conversation.chat.user.images` keyed 缝——两家都给「用户消息图片显示」开了可顶替的正式缝）。
 
 ### 1.6 限额与校验（2026-11-13 四帽处置 + 本批细化）
 

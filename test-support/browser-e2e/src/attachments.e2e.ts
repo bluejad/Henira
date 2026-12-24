@@ -81,9 +81,16 @@ test("attachments flow: upload via + menu → composer rail → send → message
 }) => {
   const { server, dataDir, stop } = await startServer();
   try {
-    // 素材：一张假 png（缩略块走内容直链即可）+ 一个文本文件（预览桥取文本）
+    // 素材：一张真 1×1 PNG（灯箱 <img> 要可解码——纯 magic 头解码失败=零尺寸=hidden）
+    // + 一个文本文件（预览桥取文本）
     const pngPath = path.join(dataDir, "fix.png");
-    await fs.writeFile(pngPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    await fs.writeFile(
+      pngPath,
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    );
     const txtPath = path.join(dataDir, "notes.txt");
     await fs.writeFile(txtPath, "attachment body text", "utf8");
 
@@ -102,6 +109,12 @@ test("attachments flow: upload via + menu → composer rail → send → message
     await expect(rail.locator(".henira-attach-thumb")).toHaveCount(1);
     await expect(rail.locator(".henira-attach-pill")).toHaveCount(1);
     await expect(rail.locator(".henira-attach-state")).toHaveCount(0); // uploading 条已退场
+
+    // 草稿媒体缩略块点击开灯箱（dsh AttachmentRail 点图开 ImageLightbox 同款）
+    await rail.locator(".henira-attach-thumb").click();
+    await expect(page.locator(".henira-lightbox img")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".henira-lightbox")).toHaveCount(0);
 
     // 草稿删除对称（判据 3 前半）：先备一个第三文件，✕ 后盘上少一个 id
     await page.getByRole("button", { name: zh["composer.attach.add"] }).click();
@@ -129,10 +142,24 @@ test("attachments flow: upload via + menu → composer rail → send → message
     const thumb = page.locator(".henira-msg-attach-thumb");
     await expect(thumb).toHaveCount(1);
     await expect(thumb).toHaveAttribute("style", /attachments\/[^/]+\/content/);
+    // 基线干扰回归锁：thumb 是 <button>——裸单类会被 .henira-app button 基线的
+    // background 简写重置成 auto/0% 0%（图按原尺寸画进 48px 盒只露左上角=白块事故
+    // 2026-12-25）；前缀生效 = cover + 零内衬
+    expect(
+      await thumb.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return `${cs.backgroundSize}/${cs.backgroundPosition}/${cs.paddingTop}`;
+      }),
+    ).toBe("cover/50% 50%/0px"); // center 的 computed 序列化是 50% 50%
     const pill = page.locator(".henira-msg-attach-pill");
     await expect(pill).toHaveCount(1);
     await expect(pill).toContainText("notes.txt");
     await shot(page, "01-attachments-message-row.png");
+    // 消息缩略块点击灯箱（发送后归消息——无删除钮，点图全屏）
+    await thumb.click();
+    await expect(page.locator(".henira-lightbox img")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".henira-lightbox")).toHaveCount(0);
 
     // 点文件胶囊 → 右栏预览 tab：附件桥（内容端点文本，不撞 cwd 围栏）
     await pill.click();

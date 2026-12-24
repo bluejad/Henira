@@ -144,12 +144,14 @@ function MessageAttachments({ row, ctx }: { row: UserRow; ctx: WebPartContext })
                   ctx.preview?.open({ kind: "file", path: ref.path, rowId: row.rowId });
                 }}
               >
-                <span>{label}</span>
+                {/* 名字复用 composer 胶囊的省略号类——无 nowrap 时长名换行撑破 32px 胶囊
+                    （2026-12-25 活体实锚：xls 名两行溢出） */}
+                <span className="henira-attach-pill-name">{label}</span>
                 <span className="henira-attach-pill-meta">{meta}</span>
               </button>
             ) : (
               <span key={ref.path} className="henira-msg-attach-pill" title={label}>
-                <span>{label}</span>
+                <span className="henira-attach-pill-name">{label}</span>
                 <span className="henira-attach-pill-meta">{meta}</span>
               </span>
             );

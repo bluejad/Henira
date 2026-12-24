@@ -18,113 +18,146 @@ export function isImageMime(mime: string | undefined, name: string): boolean {
   return /\.(png|jpe?g|webp|gif)$/i.test(name);
 }
 
-/** 附件行（卡内第一段；ZCode 形状：媒体 48px 圆角缩略块带边框、文件 h-12 胶囊 + ✕ 移除） */
+/** 附件行（卡内第一段；ZCode 形状：媒体 48px 圆角缩略块带边框、文件 h-12 胶囊 + ✕ 移除）。
+ *  ready 媒体缩略块点击开灯箱（[dsh] AttachmentRail 点图开 ImageLightbox 同款——
+ *  2026-12-25 活体补：此前无 onClick，草稿态点击无任何反应） */
 export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): ReactNode {
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  useEffect(() => {
+    if (lightbox === null) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setLightbox(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [lightbox]);
   const items = api.attachments;
   if (items.length === 0) return null;
   const media = items.filter((a) => isImageMime(a.mime, a.name) && a.files === undefined);
   const rest = items.filter((a) => !media.includes(a));
   const ordered = [...media, ...rest];
   return (
-    <div className="henira-attach-rail" data-testid="attach-rail">
-      {ordered.map((a) =>
-        a.files === undefined && isImageMime(a.mime, a.name) ? (
-          <button
-            key={a.id}
-            type="button"
-            className="henira-attach-thumb"
-            title={a.name}
-            disabled={a.state === "uploading"}
-            style={
-              a.state === "ready" && a.path !== undefined && ctx.sessionId !== null
-                ? {
-                    backgroundImage: `url(${ctx.client.attachmentContentUrl?.(ctx.sessionId, a.id) ?? ""})`,
-                  }
-                : undefined
-            }
-          >
-            {a.state === "uploading" ? (
-              <span className="henira-attach-state">{ctx.t("composer.attach.uploading")}</span>
-            ) : a.state === "error" ? (
-              // biome-ignore lint/a11y/useSemanticElements: 缩略块是禁用态 <button>——重试不能嵌按钮，span 承接点击
-              <span
-                role="button"
-                tabIndex={0}
-                className="henira-attach-state henira-attach-error"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  api.retryAttachment(a.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" && e.key !== " ") return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  api.retryAttachment(a.id);
-                }}
-              >
-                {ctx.t("composer.attach.retry")}
+    <>
+      <div className="henira-attach-rail" data-testid="attach-rail">
+        {ordered.map((a) =>
+          a.files === undefined && isImageMime(a.mime, a.name) ? (
+            <button
+              key={a.id}
+              type="button"
+              className="henira-attach-thumb"
+              title={a.name}
+              disabled={a.state === "uploading"}
+              onClick={() => {
+                if (a.state !== "ready" || a.path === undefined || ctx.sessionId === null) return;
+                const url = ctx.client.attachmentContentUrl?.(ctx.sessionId, a.id);
+                if (url !== undefined) setLightbox(url);
+              }}
+              style={
+                a.state === "ready" && a.path !== undefined && ctx.sessionId !== null
+                  ? {
+                      backgroundImage: `url(${ctx.client.attachmentContentUrl?.(ctx.sessionId, a.id) ?? ""})`,
+                    }
+                  : undefined
+              }
+            >
+              {a.state === "uploading" ? (
+                <span className="henira-attach-state">{ctx.t("composer.attach.uploading")}</span>
+              ) : a.state === "error" ? (
+                // biome-ignore lint/a11y/useSemanticElements: 缩略块是禁用态 <button>——重试不能嵌按钮，span 承接点击
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="henira-attach-state henira-attach-error"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    api.retryAttachment(a.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    api.retryAttachment(a.id);
+                  }}
+                >
+                  {ctx.t("composer.attach.retry")}
+                </span>
+              ) : // 媒体草稿 ✕（判据 3 删除对称——活体验收补，ZCode 缩略块 hover ✕ 同款）：
+              // ready 态 hover 显现；嵌按钮限制用 span 承接（同上方重试钮）
+              a.state === "ready" ? (
+                // biome-ignore lint/a11y/useSemanticElements: 缩略块本体是 <button>，✕ 不能嵌按钮
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="henira-attach-thumb-x"
+                  aria-label={ctx.t("composer.attach.remove")}
+                  title={ctx.t("composer.attach.remove")}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    api.removeAttachment(a.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    api.removeAttachment(a.id);
+                  }}
+                >
+                  ✕
+                </span>
+              ) : null}
+            </button>
+          ) : (
+            <span key={a.id} className="henira-attach-pill" title={a.name}>
+              <span className="henira-attach-pill-name">{a.name}</span>
+              <span className="henira-attach-pill-meta">
+                {a.files !== undefined
+                  ? ctx.t("composer.attach.folderFiles").replace("{count}", String(a.files))
+                  : `${Math.max(1, Math.round(a.bytes / 1024))} KB`}
               </span>
-            ) : // 媒体草稿 ✕（判据 3 删除对称——活体验收补，ZCode 缩略块 hover ✕ 同款）：
-            // ready 态 hover 显现；嵌按钮限制用 span 承接（同上方重试钮）
-            a.state === "ready" ? (
-              // biome-ignore lint/a11y/useSemanticElements: 缩略块本体是 <button>，✕ 不能嵌按钮
-              <span
-                role="button"
-                tabIndex={0}
-                className="henira-attach-thumb-x"
+              {a.state === "uploading" ? (
+                <span className="henira-attach-state">{ctx.t("composer.attach.uploading")}</span>
+              ) : a.state === "error" ? (
+                <button
+                  type="button"
+                  className="henira-attach-retry"
+                  onClick={() => {
+                    api.retryAttachment(a.id);
+                  }}
+                >
+                  {ctx.t("composer.attach.retry")}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="henira-attach-remove"
                 aria-label={ctx.t("composer.attach.remove")}
-                title={ctx.t("composer.attach.remove")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  api.removeAttachment(a.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" && e.key !== " ") return;
-                  e.preventDefault();
-                  e.stopPropagation();
+                disabled={a.state === "uploading"}
+                onClick={() => {
                   api.removeAttachment(a.id);
                 }}
               >
                 ✕
-              </span>
-            ) : null}
-          </button>
-        ) : (
-          <span key={a.id} className="henira-attach-pill" title={a.name}>
-            <span className="henira-attach-pill-name">{a.name}</span>
-            <span className="henira-attach-pill-meta">
-              {a.files !== undefined
-                ? ctx.t("composer.attach.folderFiles").replace("{count}", String(a.files))
-                : `${Math.max(1, Math.round(a.bytes / 1024))} KB`}
-            </span>
-            {a.state === "uploading" ? (
-              <span className="henira-attach-state">{ctx.t("composer.attach.uploading")}</span>
-            ) : a.state === "error" ? (
-              <button
-                type="button"
-                className="henira-attach-retry"
-                onClick={() => {
-                  api.retryAttachment(a.id);
-                }}
-              >
-                {ctx.t("composer.attach.retry")}
               </button>
-            ) : null}
-            <button
-              type="button"
-              className="henira-attach-remove"
-              aria-label={ctx.t("composer.attach.remove")}
-              disabled={a.state === "uploading"}
-              onClick={() => {
-                api.removeAttachment(a.id);
-              }}
-            >
-              ✕
-            </button>
-          </span>
-        ),
-      )}
-    </div>
+            </span>
+          ),
+        )}
+      </div>
+      {lightbox !== null ? (
+        // biome-ignore lint/a11y/useKeyWithClickEvents: 键盘 Esc 另有全局监听（上方 useEffect）；点遮罩关闭是鼠标辅助行为
+        <div
+          className="henira-lightbox"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            setLightbox(null);
+          }}
+        >
+          <img src={lightbox} alt="" />
+        </div>
+      ) : null}
+    </>
   );
 }
 

@@ -178,7 +178,10 @@
   outline-offset: -2px;
 }
 
-/* 消息侧：附件行在气泡外上方（dsh UserContent 拓扑——无删除钮，发送后归消息） */
+/* 消息侧：附件行在气泡外上方（dsh UserContent 拓扑——无删除钮，发送后归消息）。
+   thumb/pill 是 <button>——必须 .henira-app 前缀起头（0-2-0 压基线 0-1-1），否则基线的
+   background 简写把 background-size/position 重置回 auto/0% 0%（图按原尺寸画进 48px 盒
+   只露左上角=白块）、padding/圆角也被涂——2026-12-25 活体实锚，基线坑原样复踩 */
 .henira-msg-attach {
   display: flex;
   flex-wrap: wrap;
@@ -186,17 +189,18 @@
   margin: 4px 0;
   justify-content: flex-end;
 }
-.henira-msg-attach-thumb {
+.henira-app .henira-msg-attach-thumb {
   width: 48px;
   height: 48px;
   border-radius: 8px;
   border: 1px solid var(--henira-border);
+  background-color: var(--henira-bg-subtle, var(--henira-bg));
   background-size: cover;
   background-position: center;
   padding: 0;
   cursor: zoom-in;
 }
-.henira-msg-attach-pill {
+.henira-app .henira-msg-attach-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
