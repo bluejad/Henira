@@ -2,6 +2,11 @@
   "name": "@henira/plugin-commands",
   "version": "0.3.0",
   "description": "命令读者件：commands/<名>.md 文本展开模型 + builtin /plugin + 菜单/提交查表面（commands.md v1.1 / D-102）",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/commands"
+  },
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
