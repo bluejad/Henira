@@ -72,9 +72,16 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
     const area = page.getByTestId("composer-input");
     await expect(area).toBeVisible({ timeout: 20_000 });
 
-    // `/` 起手 → 菜单两区：命令区（builtin plugin + 包命令 deploy）
+    // `/` 起手 → 菜单两区：命令区（builtin plugin + 包命令 deploy）。
+    // 慢机加固（R166 家规同款，CI 51585780934 实锤）：菜单首开依赖 commands 目录首拉
+    // （建会话 + 装配 + 扫描），慢机可超默认 10s——短等一次未现身则重 fill 再给足 30s
     await area.fill("/");
-    await expect(page.locator(MENU)).toBeVisible();
+    try {
+      await expect(page.locator(MENU)).toBeVisible({ timeout: 3_000 });
+    } catch {
+      await area.fill("/");
+      await expect(page.locator(MENU)).toBeVisible({ timeout: 30_000 });
+    }
     // 锚定正则：内建 /plugin 行（随包知识技能更名 /henira-doc 后不再共前缀）——模糊
     // getByText 撞 strict mode、exact 又被 action 徽章内嵌破坏（行名 span =
     // "/plugin回车执行"），行级锚定 ^\/plugin(?![-A-Za-z0-9]) 才是唯一内建行；
