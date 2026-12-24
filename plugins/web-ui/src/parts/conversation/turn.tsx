@@ -86,21 +86,38 @@ function TurnBlock({
   );
   const renderSegment = (segment: TurnSegment, index: number): React.ReactNode => {
     if (segment.kind === "text") {
-      // R229：折叠轮只留**最终回答**在明面，中间回答收进折叠体（展开时按原序现身）；
-      // 回答自带的思考渲染在自己文字上方（归属不漂移），收起时随折叠隐藏；
-      // 不折叠轮：思考跟着行内渲染。is-text = 文字边界档（上下 20px，40-turn.css 查表）。
+      // R229：折叠轮只留**最终回答**在明面，中间回答收进折叠体（展开时按原序现身）。
+      // 思考与正文拆成两个兄弟块（2026-12-24 用户实拍指认：黏块内思考→正文只有块内 4px，
+      // 与相邻文字块 20px 边界同屏对比读作间距不齐；[ZCode] 思考恒独立行、思考→文字恒
+      // 文字边界 20px——ConversationTurnGroup.tsx:746 文字块 mt-5）：各自吃 is-text 档，
+      // 收起时随折叠隐藏。is-text = 文字边界档（上下 20px，40-turn.css 查表）。
+      const answerKey = segmentKey(segment, index);
       const answer = (
-        <div className="henira-answer-block is-text" key={segmentKey(segment, index)}>
-          {open && segment.reasoning !== undefined ? (
-            <ReasoningView reasoning={segment.reasoning.text} streaming={false} ctx={ctx} />
-          ) : null}
+        <div className="henira-answer-block is-text">
           <RowView row={segment.row} ctx={ctx} skipReasoning />
         </div>
       );
+      const reasoningBlock =
+        open && segment.reasoning !== undefined ? (
+          <div className="is-text" key={`reasoning:${segment.row.rowId}`}>
+            <ReasoningView reasoning={segment.reasoning.text} streaming={false} ctx={ctx} />
+          </div>
+        ) : null;
       if (!canFold) {
-        return answer;
+        return (
+          <Fragment key={answerKey}>
+            {reasoningBlock}
+            {answer}
+          </Fragment>
+        );
       }
-      return index === lastTextIndex || open ? answer : null;
+      if (index !== lastTextIndex && !open) return null;
+      return (
+        <Fragment key={answerKey}>
+          {reasoningBlock}
+          {answer}
+        </Fragment>
+      );
     }
     if (segment.kind === "raw") {
       // 散行（致命错误等）按文字边界档给呼吸
