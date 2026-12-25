@@ -28,7 +28,7 @@ import type {
   WebPartContext,
   WebSlotName,
 } from "@henira/ui-foundation";
-import { defineChainEntry, zh } from "@henira/ui-foundation";
+import { defineChainEntry, HeniraSelect, zh } from "@henira/ui-foundation";
 import {
   act,
   cleanup,
@@ -61,7 +61,6 @@ import {
 } from "./parts/conversation/subagent.js";
 import { SubagentDispatchCard } from "./parts/conversation/subagent-dispatch.js";
 import { Conversation } from "./parts/conversation.js";
-import { HeniraSelect } from "@henira/ui-foundation";
 import { GoalDock } from "./parts/goal-dock.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
 import { ModelSeat } from "./parts/model-seat.js";
@@ -6796,14 +6795,7 @@ describe("插件页两级下转（2026-12-22）", () => {
   });
 });
 
-describe("统一下拉基础件·消费面（HeniraSelect 专项已随 ui-foundation 包——拆包批 1）", () => {
-  const opts = [
-    { value: "off", label: "关" },
-    { value: "low", label: "低" },
-    { value: "high", label: "高" },
-    { value: "max", label: "最高" },
-  ];
-
+describe("统一下拉基础件·消费面（HeniraSelect 专项已随 ui-foundation 包——拆包批 1；选项数组自建）", () => {
   it("排队卡行操作钮 = henira-iconbtn 基类 + hover 浮现容器（浮现语义收口在 CSS，此处锁 class 结构）", () => {
     const queue = [{ id: "q1", kind: "prompt" as const, text: "第一条排队", steer: false }];
     const queueCtx = fixtureCtx({

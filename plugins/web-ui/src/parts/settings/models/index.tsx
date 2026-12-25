@@ -3,8 +3,9 @@
 // disconnect / setModelEnabled / putCustomProvider（宿主缺 = 只渲染默认模型页）。
 // key 形态纪律（D-030）：password 输入只写 credentials.json，永不回显。
 // 请求头不收——引擎不消费的字段不造假配置。
-import { type ReactNode, useEffect, useState } from "react";
+
 import type { WebPartContext } from "@henira/ui-foundation";
+import { type ReactNode, useEffect, useState } from "react";
 import { KnownProviderForm } from "./connect.js";
 import { CustomProviderForm } from "./custom.js";
 import { ModelsList } from "./list.js";

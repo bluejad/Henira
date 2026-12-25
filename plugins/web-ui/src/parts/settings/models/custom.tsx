@@ -1,8 +1,8 @@
 // 模型管理·自定义 OpenAI 兼容厂商视图（R187 拆分：原 settings/models.tsx CustomProviderForm，行为零变化）。
 
+import type { WebPartContext } from "@henira/ui-foundation";
 import { XGlyph } from "@henira/ui-foundation";
 import { type ReactNode, useRef, useState } from "react";
-import type { WebPartContext } from "@henira/ui-foundation";
 
 interface CustomModelRow {
   key: number;

@@ -33,7 +33,19 @@ export type {
   WebPartContext,
   WebSlotName,
 } from "@henira/ui-foundation";
-export { type Dict, defineChainEntry, electChain, makeT, zh } from "@henira/ui-foundation";
+export {
+  CodeGlyph,
+  DetailPane,
+  type Dict,
+  DisclosureRow,
+  type DisclosureRowProps,
+  defineChainEntry,
+  electChain,
+  makeT,
+  Pill,
+  SlotBoundary,
+  zh,
+} from "@henira/ui-foundation";
 export {
   defaultApprovalViews,
   defaultChainEntries,
@@ -68,7 +80,6 @@ export {
 } from "./parts/composer-state.js";
 export { Conversation, CopyButton } from "./parts/conversation.js";
 export { GoalDock } from "./parts/goal-dock.js";
-export { CodeGlyph } from "@henira/ui-foundation";
 export { LayoutFrame } from "./parts/layout-frame.js";
 export { ModelSeat } from "./parts/model-seat.js";
 export { ModelSelect } from "./parts/model-select.js";
@@ -80,10 +91,8 @@ export {
 export { QuestionAnswers, QuestionCard } from "./parts/question-card.js";
 export { QueueDock } from "./parts/queue-dock.js";
 export { RightPanel } from "./parts/right-panel.js";
-export { DetailPane, DisclosureRow, type DisclosureRowProps, Pill } from "@henira/ui-foundation";
 export { SessionList } from "./parts/session-list.js";
 export { SettingsModal } from "./parts/settings-modal.js";
-export { SlotBoundary } from "@henira/ui-foundation";
 export { TodoDock } from "./parts/todo-dock.js";
 export {
   AskUserCard,
