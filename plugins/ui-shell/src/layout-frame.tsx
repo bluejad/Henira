@@ -13,6 +13,7 @@ import {
   SidebarGlyph,
   SlotBoundary,
 } from "@henira/ui-foundation";
+import { SettingsModal } from "@henira/ui-settings";
 import {
   type ReactNode,
   useEffect,
@@ -22,7 +23,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { SettingsModal } from "./settings-modal.js";
 
 /** 侧栏拖宽钳位（D-063；tokens.css --henira-sidebar-width 260 为未拖过时的 var 缺省） */
 const SIDEBAR_MIN = 200;

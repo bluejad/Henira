@@ -992,6 +992,138 @@ importers:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
 
+  plugins/ui-settings:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@henira/ui-composer':
+        specifier: workspace:*
+        version: link:../ui-composer
+      '@henira/ui-foundation':
+        specifier: workspace:*
+        version: link:../ui-foundation
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@henira/ui-attachment':
+        specifier: workspace:*
+        version: link:../ui-attachment
+      '@henira/ui-conversation':
+        specifier: workspace:*
+        version: link:../ui-conversation
+      '@testing-library/react':
+        specifier: ^16.1.0
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.0
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+
+  plugins/ui-shell:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@henira/ui-conversation':
+        specifier: workspace:*
+        version: link:../ui-conversation
+      '@henira/ui-foundation':
+        specifier: workspace:*
+        version: link:../ui-foundation
+      '@henira/ui-settings':
+        specifier: workspace:*
+        version: link:../ui-settings
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@henira/ui-attachment':
+        specifier: workspace:*
+        version: link:../ui-attachment
+      '@henira/ui-composer':
+        specifier: workspace:*
+        version: link:../ui-composer
+      '@testing-library/react':
+        specifier: ^16.1.0
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.0
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+
+  plugins/ui-sidebar:
+    dependencies:
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@henira/ui-foundation':
+        specifier: workspace:*
+        version: link:../ui-foundation
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+    devDependencies:
+      '@henira/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@henira/ui-attachment':
+        specifier: workspace:*
+        version: link:../ui-attachment
+      '@henira/ui-composer':
+        specifier: workspace:*
+        version: link:../ui-composer
+      '@henira/ui-conversation':
+        specifier: workspace:*
+        version: link:../ui-conversation
+      '@testing-library/react':
+        specifier: ^16.1.0
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.0
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+
   plugins/web:
     dependencies:
       '@henira/protocol':
@@ -1073,6 +1205,15 @@ importers:
       '@henira/ui-foundation':
         specifier: workspace:*
         version: link:../ui-foundation
+      '@henira/ui-settings':
+        specifier: workspace:*
+        version: link:../ui-settings
+      '@henira/ui-shell':
+        specifier: workspace:*
+        version: link:../ui-shell
+      '@henira/ui-sidebar':
+        specifier: workspace:*
+        version: link:../ui-sidebar
       '@phosphor-icons/react':
         specifier: ^2.1.1
         version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

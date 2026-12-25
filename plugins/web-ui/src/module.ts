@@ -50,9 +50,8 @@ import type {
   WebPart,
   WebSlotName,
 } from "@henira/ui-foundation";
-import { LayoutFrame } from "./parts/layout-frame.js";
-import { RightPanel } from "./parts/right-panel.js";
-import { SessionList } from "./parts/session-list.js";
+import { LayoutFrame, RightPanel } from "@henira/ui-shell";
+import { SessionList } from "@henira/ui-sidebar";
 
 /** 槽位 → 官方件映射（默认组合只是一种排列——D-043 第 8 条；区域级五名各有官方默认件）
  * R182：composer 座位 = ComposerDock（chain 接管路由 + fallback composer.bar）。 */

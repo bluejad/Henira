@@ -1,0 +1,52 @@
+{
+  "name": "@henira/ui-sidebar",
+  "version": "0.3.0",
+  "description": "侧栏域界面包：会话列表（分组/行/时间/右键菜单/删除确认/目录弹窗）（官方 UI 域包，对齐 dsh ui-sidebar 包粒度）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/ui-sidebar"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles/*": "./dist/styles/*"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "@henira/ui-foundation": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@henira/ui-attachment": "workspace:*",
+    "@henira/ui-composer": "workspace:*",
+    "@henira/ui-conversation": "workspace:*",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^25.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

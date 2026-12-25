@@ -1,0 +1,54 @@
+{
+  "name": "@henira/ui-shell",
+  "version": "0.3.0",
+  "description": "外壳域界面包：三栏布局框架（layout 槽）与右栏 tab 框架（sidebar.right 槽）（官方 UI 域包，对齐 dsh ui-shell 包粒度）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/ui-shell"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles/*": "./dist/styles/*"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "@henira/ui-conversation": "workspace:*",
+    "@henira/ui-foundation": "workspace:*",
+    "@henira/ui-settings": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@henira/ui-attachment": "workspace:*",
+    "@henira/ui-composer": "workspace:*",
+    "@henira/ui-conversation": "workspace:*",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^25.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

@@ -19,6 +19,9 @@ const ROOTS = [
   "plugins/ui-attachment/src",
   "plugins/ui-composer/src",
   "plugins/ui-conversation/src",
+  "plugins/ui-sidebar/src",
+  "plugins/ui-settings/src",
+  "plugins/ui-shell/src",
 ];
 const CJK = /[\u4e00-\u9fff\u3400-\u4dbf]/;
 const SOURCE = /\.(ts|tsx)$/;

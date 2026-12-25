@@ -116,6 +116,15 @@
       "path": "plugins/ui-conversation"
     },
     {
+      "path": "plugins/ui-sidebar"
+    },
+    {
+      "path": "plugins/ui-settings"
+    },
+    {
+      "path": "plugins/ui-shell"
+    },
+    {
       "path": "plugins/web-ui"
     }
   ]

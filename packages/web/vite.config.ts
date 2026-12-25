@@ -13,6 +13,9 @@ const approval = fileURLToPath(new URL("../../plugins/ui-approval/src", import.m
 const attachment = fileURLToPath(new URL("../../plugins/ui-attachment/src", import.meta.url));
 const composer = fileURLToPath(new URL("../../plugins/ui-composer/src", import.meta.url));
 const conversation = fileURLToPath(new URL("../../plugins/ui-conversation/src", import.meta.url));
+const sidebar = fileURLToPath(new URL("../../plugins/ui-sidebar/src", import.meta.url));
+const settings = fileURLToPath(new URL("../../plugins/ui-settings/src", import.meta.url));
+const shell = fileURLToPath(new URL("../../plugins/ui-shell/src", import.meta.url));
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
@@ -51,6 +54,22 @@ export default defineConfig(({ command }) => ({
               replacement: `${conversation}/styles/$1`,
             },
             { find: "@henira/ui-conversation", replacement: `${conversation}/index.ts` },
+            // 侧栏/设置/外壳域包（拆包批 5）：同形双条（css 子路径正则在包名 alias 之前）
+            {
+              find: /^@henira\/ui-sidebar\/styles\/(.*)$/,
+              replacement: `${sidebar}/styles/$1`,
+            },
+            { find: "@henira/ui-sidebar", replacement: `${sidebar}/index.ts` },
+            {
+              find: /^@henira\/ui-settings\/styles\/(.*)$/,
+              replacement: `${settings}/styles/$1`,
+            },
+            { find: "@henira/ui-settings", replacement: `${settings}/index.ts` },
+            {
+              find: /^@henira\/ui-shell\/styles\/(.*)$/,
+              replacement: `${shell}/styles/$1`,
+            },
+            { find: "@henira/ui-shell", replacement: `${shell}/index.ts` },
           ],
         },
         server: {

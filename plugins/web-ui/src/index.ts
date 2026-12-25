@@ -94,6 +94,9 @@ export {
   tryFormatJson,
   zh,
 } from "@henira/ui-foundation";
+export { SettingsModal } from "@henira/ui-settings";
+export { LayoutFrame, RightPanel } from "@henira/ui-shell";
+export { SessionList } from "@henira/ui-sidebar";
 export {
   defaultApprovalViews,
   defaultChainEntries,
@@ -106,7 +109,3 @@ export {
   defaultToolViews,
   webUiModule,
 } from "./module.js";
-export { LayoutFrame } from "./parts/layout-frame.js";
-export { RightPanel } from "./parts/right-panel.js";
-export { SessionList } from "./parts/session-list.js";
-export { SettingsModal } from "./parts/settings-modal.js";

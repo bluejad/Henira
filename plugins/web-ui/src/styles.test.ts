@@ -33,6 +33,19 @@ const conversationStylesDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../ui-conversation/src/styles",
 );
+// 拆包批 5：侧栏/设置/外壳域样式随包
+const sidebarStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-sidebar/src/styles",
+);
+const settingsStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-settings/src/styles",
+);
+const shellStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-shell/src/styles",
+);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -50,6 +63,9 @@ describe("styles token", () => {
       ...walk(attachmentStylesDir),
       ...walk(composerStylesDir),
       ...walk(conversationStylesDir),
+      ...walk(sidebarStylesDir),
+      ...walk(settingsStylesDir),
+      ...walk(shellStylesDir),
     ];
     const defined = new Set<string>();
     for (const f of files) {

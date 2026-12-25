@@ -16,6 +16,10 @@ const PACKAGES = [
   { src: "plugins/ui-composer/src", dist: "plugins/ui-composer/dist" },
   // 拆包批 4：对话域包同形
   { src: "plugins/ui-conversation/src", dist: "plugins/ui-conversation/dist" },
+  // 拆包批 5：侧栏/设置/外壳域包同形
+  { src: "plugins/ui-sidebar/src", dist: "plugins/ui-sidebar/dist" },
+  { src: "plugins/ui-settings/src", dist: "plugins/ui-settings/dist" },
+  { src: "plugins/ui-shell/src", dist: "plugins/ui-shell/dist" },
 ];
 
 function copyStyles(from, to) {
