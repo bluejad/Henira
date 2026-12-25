@@ -18,10 +18,16 @@
 // 空队列不渲染（不打扰）；审批接管不受影响（胶囊在 bar 外、接管卡上方）。
 
 import type { QueuedPrompt } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import {
+  CaretDownGlyph,
+  PencilGlyph,
+  QueueGlyph,
+  SendNowGlyph,
+  useDismiss,
+  XGlyph,
+} from "@henira/ui-foundation";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
-import type { WebPartContext } from "../types.js";
-import { useDismiss } from "./dropdown.js";
-import { CaretDownGlyph, PencilGlyph, QueueGlyph, SendNowGlyph, XGlyph } from "./icons.js";
 
 const EMPTY_QUEUE: QueuedPrompt[] = [];
 

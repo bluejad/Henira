@@ -1,8 +1,9 @@
 // 终端卡（R178）：类别词「已执行/正在执行」+ 命令；展开卡 = 命令（3lh，可展开）+ 输出（5lh）。
 // 不显示单次耗时/退出码胶囊；失败用行尾状态词表达，详情仍在结果里。
+
+import { ToolRow } from "@henira/ui-foundation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useAwaitingApproval } from "../approval-pending.js";
-import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import { ToolView } from "./fallback.js";
 import { asMeta, bool, type CardProps, num, parseInput, str, toolFailure } from "./shell.js";

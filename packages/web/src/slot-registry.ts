@@ -8,7 +8,7 @@
 // 与 replaceSlot 同走「认领 + 卸载回落前件」语义，第二家第三方报冲突；list 槽保持追加。
 // 判据由宿主传入（isSingleSlot），登记簿不硬编码词表。
 
-import type { ChainEntry, SlotPart } from "@henira/plugin-web-ui";
+import type { ChainEntry, SlotPart } from "@henira/ui-foundation";
 
 export interface SlotRegistryOptions {
   /** 词表闸（§7.2）：词表外槽名忽略，走告警出口 */

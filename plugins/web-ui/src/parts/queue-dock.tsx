@@ -3,8 +3,8 @@
 // 接管时随 bar 一起 display:none；R183 移出 bar 后接管期间仍贴在审批卡上沿。
 // 编辑回填走 ComposerApi（setDraft + focus）——草稿真源在运行时，不在本件。
 
+import type { WebPart } from "@henira/ui-foundation";
 import { useCallback } from "react";
-import type { WebPart } from "../types.js";
 import { QueuePanel } from "./queue-panel.js";
 
 export const QueueDock: WebPart = (ctx) => {

@@ -14,10 +14,11 @@
 // 本件必须在 ComposerDock 内渲染（需要 ctx.composer）；单独装配请用 ComposerDock 整座。
 
 import { COMPACT_COMMAND } from "@henira/protocol";
+import type { ComposerApi, WebPart, WebPartContext } from "@henira/ui-foundation";
+import { SendGlyph, SlotBoundary, StopGlyph, useDismiss } from "@henira/ui-foundation";
 import type React from "react";
 import type { ReactNode } from "react";
 import { useCallback, useRef, useSyncExternalStore } from "react";
-import type { ComposerApi, WebPart, WebPartContext } from "../types.js";
 import { CommandMenu } from "./command-menu.js";
 import {
   AttachButton,
@@ -27,10 +28,7 @@ import {
 } from "./composer-attachments.js";
 import { ComposerInput } from "./composer-input.js";
 import { ContextUsageButton } from "./context-usage.js";
-import { useDismiss } from "./dropdown.js";
-import { SendGlyph, StopGlyph } from "./icons.js";
 import { PermissionChip } from "./permission-menu.js";
-import { SlotBoundary } from "./slot-boundary.js";
 
 /** 座位列表（list/single 通用渲染；空席不占位）。件拿 partCtx（含 ctx.composer） */
 function ComposerSeats({ ctx, name }: { ctx: WebPartContext; name: string }): ReactNode {

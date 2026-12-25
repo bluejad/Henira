@@ -38,6 +38,7 @@
     "@henira/plugin-web-ui": "workspace:*",
     "@henira/protocol": "workspace:*",
     "@henira/sdk": "workspace:*",
+    "@henira/ui-foundation": "workspace:*",
     "@phosphor-icons/react": "^2.1.1",
     "@shikijs/langs": "^4.6.0",
     "react": "^19.0.0",

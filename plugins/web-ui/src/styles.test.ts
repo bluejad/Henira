@@ -8,6 +8,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const stylesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "styles");
+// 拆包批 1：token 定义（01-tokens 等）迁 @henira/ui-foundation——锁跨包扫描两处 styles
+//（定义集含 foundation，引用查全域；拆包期 arrangement，壳退化批再定锁最终归属）
+const foundationStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-foundation/src/styles",
+);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -18,7 +24,7 @@ function walk(dir: string): string[] {
 
 describe("styles token", () => {
   it("无 fallback 的 var(--henira-*) 引用都有定义（幽灵 token 回归锁）", () => {
-    const files = walk(stylesDir);
+    const files = [...walk(stylesDir), ...walk(foundationStylesDir)];
     const defined = new Set<string>();
     for (const f of files) {
       for (const m of readFileSync(f, "utf8").matchAll(/(--henira-[a-z0-9-]+)\s*:/g))

@@ -1,10 +1,11 @@
 // diff 卡（R178）：edit——类别词「已编辑/正在编辑」+ 文件链接 + ±N；展开 = 行号 diff（240px 上限）。
 // R188：按扩展名做语法高亮（宿主 shiki token 化；异步、120k 上限、失败降纯文本）。
+
+import type { WebPartContext } from "@henira/ui-foundation";
+import { ToolRow } from "@henira/ui-foundation";
 import { structuredPatch } from "diff";
 import { useEffect, useState } from "react";
-import type { WebPartContext } from "../../types.js";
 import { useAwaitingApproval } from "../approval-pending.js";
-import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import { ToolView } from "./fallback.js";
 import { FileChip, FilePreviewDialog } from "./file-preview.js";

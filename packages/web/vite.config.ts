@@ -8,6 +8,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const ui = fileURLToPath(new URL("../../plugins/web-ui/src", import.meta.url));
+const foundation = fileURLToPath(new URL("../../plugins/ui-foundation/src", import.meta.url));
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
@@ -17,6 +18,12 @@ export default defineConfig(({ command }) => ({
           alias: [
             { find: "@henira/plugin-web-ui/tokens.css", replacement: `${ui}/tokens.css` },
             { find: "@henira/plugin-web-ui", replacement: `${ui}/index.ts` },
+            // 底座包（拆包批 1）：子路径 css 直连源码热更；正则在包名 alias 之前匹配 styles/*
+            {
+              find: /^@henira\/ui-foundation\/styles\/(.*)$/,
+              replacement: `${foundation}/styles/$1`,
+            },
+            { find: "@henira/ui-foundation", replacement: `${foundation}/index.ts` },
           ],
         },
         server: {

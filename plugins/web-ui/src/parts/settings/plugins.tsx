@@ -2,10 +2,10 @@
 // 统一 switch；卸载 hover 浮现（系统内确认弹窗——ConfirmDialog，不用浏览器原生 confirm）。
 // D-096：plugin-web 行内搜索源 / 抓取源下拉——只列真实源（「自动」非真实模式，R218 退场），
 // 显示值走 resolved 解析面；缺 key 项灰样式可点，点击展开行内填 key 表单（putCredential）。
+
+import type { PluginDataUsage, WebPartContext } from "@henira/ui-foundation";
+import { ConfirmDialog, HeniraSelect } from "@henira/ui-foundation";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import type { PluginDataUsage, WebPartContext } from "../../types.js";
-import { ConfirmDialog } from "../confirm-dialog.js";
-import { HeniraSelect } from "../dropdown.js";
 
 // ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 版本切换 / 卸载 / 数据区 +
 // 装载告警 ──（2026-12-02 补版本下拉与数据区展示/删除，D-029）

@@ -101,6 +101,9 @@
       "path": "plugins/hooks"
     },
     {
+      "path": "plugins/ui-foundation"
+    },
+    {
       "path": "plugins/web-ui"
     }
   ]

@@ -10,10 +10,9 @@ import {
   type PermissionRulesView,
   permissionRuleKey,
 } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { CopyButton, HeniraSelect } from "@henira/ui-foundation";
 import { type ReactNode, useEffect, useState } from "react";
-import type { WebPartContext } from "../../types.js";
-import { CopyButton } from "../copy-button.js";
-import { HeniraSelect } from "../dropdown.js";
 import { PermissionRuleLine } from "../permission-rule.js";
 
 const MODES: PermissionMode[] = ["ask", "full"];

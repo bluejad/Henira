@@ -1,10 +1,13 @@
 /* CSS 入口（R177 拆分；R187 二次拆分）：只做汇总，@import 顺序 = 原单文件顺序（级联零变化）。
    实际规则在 styles/ 下按组件/功能区就近存放（conversation/ composer/ sidebar/ dialogs/
    layout/ settings/）；宿主 import "@henira/plugin-web-ui/tokens.css" 不变。 */
-@import "./styles/01-tokens.css";
-@import "./styles/02-scrollbar.css";
-@import "./styles/03-tokens-dark.css";
-@import "./styles/04-typography.css";
+/* 拆包批 1：基座七件迁 @henira/ui-foundation——本文件在原位逐条引 foundation 对应件，
+   @import 位置一一对位（级联顺序零变化；不打包汇总——06-controls/12-reduced-motion
+   的位置在域样式之间，打包到头会改变覆盖顺序）。 */
+@import "@henira/ui-foundation/styles/01-tokens.css";
+@import "@henira/ui-foundation/styles/02-scrollbar.css";
+@import "@henira/ui-foundation/styles/03-tokens-dark.css";
+@import "@henira/ui-foundation/styles/04-typography.css";
 @import "./styles/conversation/00-motion.css";
 @import "./styles/conversation/10-markdown.css";
 @import "./styles/conversation/20-actions.css";
@@ -14,7 +17,7 @@
 @import "./styles/conversation/45-compaction.css";
 @import "./styles/conversation/50-empty.css";
 @import "./styles/conversation/55-subagent.css";
-@import "./styles/06-controls.css";
+@import "@henira/ui-foundation/styles/06-controls.css";
 @import "./styles/07-conversation-shell.css";
 @import "./styles/composer/00-shell.css";
 @import "./styles/composer/10-model-select.css";
@@ -32,7 +35,7 @@
 @import "./styles/sidebar/10-session-row.css";
 @import "./styles/sidebar/20-dirs.css";
 @import "./styles/sidebar/30-menu.css";
-@import "./styles/dialogs/00-dialog.css";
+@import "@henira/ui-foundation/styles/dialogs/00-dialog.css";
 @import "./styles/dialogs/10-dir-tree.css";
 @import "./styles/dialogs/20-actions.css";
 @import "./styles/layout/00-header.css";
@@ -40,7 +43,7 @@
 @import "./styles/layout/10-right-panel.css";
 @import "./styles/layout/20-settings-shell.css";
 @import "./styles/layout/30-new-session.css";
-@import "./styles/12-reduced-motion.css";
+@import "@henira/ui-foundation/styles/12-reduced-motion.css";
 @import "./styles/settings/10-list.css";
 @import "./styles/settings/20-switch.css";
 @import "./styles/settings/30-picker.css";

@@ -16,9 +16,9 @@ import {
   type QuestionRow,
   type QuestionSpec,
 } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { CaretGlyph, CaretLeftGlyph, CheckGlyph } from "@henira/ui-foundation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WebPartContext } from "../types.js";
-import { CaretGlyph, CaretLeftGlyph, CheckGlyph } from "./icons.js";
 
 interface Draft {
   selected: string[];

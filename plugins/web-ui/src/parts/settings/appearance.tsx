@@ -2,9 +2,9 @@
 // 设置字段 = settings.json ui.preview（D-030 程序写面）；宿主 ctx.preview 缺席 = 旧宿主，
 // 预览行不渲染（主题行照旧）。
 import type { PreviewKind, PreviewOpenMode } from "@henira/protocol";
+import type { UiAssetTheme, WebPartContext } from "@henira/ui-foundation";
+import { HeniraSelect } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
-import type { UiAssetTheme, WebPartContext } from "../../types.js";
-import { HeniraSelect } from "../dropdown.js";
 
 function ModeSegment(props: {
   value: PreviewOpenMode;

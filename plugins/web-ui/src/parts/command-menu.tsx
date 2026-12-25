@@ -3,9 +3,9 @@
 // 键盘路由在 composer.tsx 的输入面 onKeyDown（ComposerInput 件）。DOM 一律文本节点（React 默认转义，
 // commands.md §6——命令名/描述不进 dangerouslySetInnerHTML）。
 
+import type { CommandMenuItem, WebPartContext } from "@henira/ui-foundation";
 import type React from "react";
 import { useEffect, useRef } from "react";
-import type { CommandMenuItem, WebPartContext } from "../types.js";
 
 export function CommandMenu(props: {
   ctx: WebPartContext;

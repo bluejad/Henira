@@ -8,9 +8,9 @@
 // 文件 / 文件夹胶囊不在本件——MessageAttachments 直排（attachment.md §1.5 拓扑）。
 
 import type { SessionAttachment } from "@henira/protocol";
+import type { ConversationImagesView } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { ConversationImagesView } from "../../types.js";
 import { attachmentIdOf, isImagePath } from "../attachment-kind.js";
 import { ImageViewer, type ViewerImage } from "../image-viewer.js";
 

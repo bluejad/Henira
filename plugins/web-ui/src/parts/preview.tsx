@@ -4,16 +4,20 @@
 // R190：sidebar.right.preview.<后缀> 有件用件（官方兜底体注册在通配 *），无件回落内置体；
 // 件渲染崩溃由 SlotBoundary 隔离并回落内置体。
 import type { ToolRow, WorkspaceFileContent } from "@henira/protocol";
+import type {
+  PreviewTabPayload,
+  PreviewTarget,
+  PreviewView,
+  WebPartContext,
+} from "@henira/ui-foundation";
+import { SlotBoundary, XGlyph } from "@henira/ui-foundation";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import type { PreviewTabPayload, PreviewTarget, PreviewView, WebPartContext } from "../types.js";
 import { attachmentIdOf, isImagePath, isTextLikePath, looksBinary } from "./attachment-kind.js";
-import { XGlyph } from "./icons.js";
 import { PREVIEW_SLOT_PREFIX, pickPreviewSlot, previewExt } from "./preview-slot.js";
-import { SlotBoundary } from "./slot-boundary.js";
 import { EditPreviewBody } from "./tool-cards/diff.js";
 import { parseInput, str } from "./tool-cards/shell.js";
 
-export type { PreviewTabPayload } from "../types.js";
+export type { PreviewTabPayload } from "@henira/ui-foundation";
 
 /** 附件内容直链（D-108 预览桥）：`attachments/<id>/…` 前缀 + 宿主有直链能力才可得 */
 function attachmentContentUrlOf(ctx: WebPartContext, path: string | undefined): string | undefined {

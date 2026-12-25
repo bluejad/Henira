@@ -4,8 +4,8 @@
 // 最上层（.henira-confirm-overlay z-index 高于设置弹窗）。Esc / 点遮罩只关本层。
 import { type ReactNode, useEffect } from "react";
 import { createPortal } from "react-dom";
-import type { WebPartContext } from "../types.js";
 import { XGlyph } from "./icons.js";
+import type { WebPartContext } from "./types.js";
 
 export function ConfirmDialog(props: {
   ctx: WebPartContext;

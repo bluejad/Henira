@@ -8,6 +8,17 @@
 // "tool.call.view.mcp" 是 MCP 工具总缝（动态 wire 名无法逐个注册，ToolRowView 前缀路由）。
 
 import type { Disposable } from "@henira/kernel";
+import type {
+  ApprovalCardView,
+  ChainEntry,
+  ConversationImagesView,
+  PreviewView,
+  SlotPart,
+  ToolCallView,
+  UiModuleContext,
+  WebPart,
+  WebSlotName,
+} from "@henira/ui-foundation";
 import { ApprovalCard } from "./parts/approval-card.js";
 import { Composer } from "./parts/composer.js";
 import { approvalTakeover, ComposerDock, questionTakeover } from "./parts/composer-dock.js";
@@ -37,17 +48,6 @@ import {
   WebSearchCard,
   WriteCard,
 } from "./parts/tool-cards.js";
-import type {
-  ApprovalCardView,
-  ChainEntry,
-  ConversationImagesView,
-  PreviewView,
-  SlotPart,
-  ToolCallView,
-  UiModuleContext,
-  WebPart,
-  WebSlotName,
-} from "./types.js";
 
 /** 槽位 → 官方件映射（默认组合只是一种排列——D-043 第 8 条；区域级五名各有官方默认件）
  * R182：composer 座位 = ComposerDock（chain 接管路由 + fallback composer.bar）。 */

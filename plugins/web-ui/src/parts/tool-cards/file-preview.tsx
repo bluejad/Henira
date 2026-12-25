@@ -1,8 +1,9 @@
 // 文件链接与预览弹窗（R178）：read 的文件名本身就是入口——内联文件图标+文件名，
 // 不用行尾胶囊、不占展开位。内容取账本已捕获的 tool output，不新增后端接口。
+
+import { FileGlyph } from "@henira/ui-foundation";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { FileGlyph } from "../icons.js";
 import { baseName } from "./shell.js";
 
 export function FilePreviewDialog(props: {

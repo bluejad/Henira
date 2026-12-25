@@ -1,6 +1,7 @@
 // 侧栏右键菜单（R177 拆分）：目录/会话两种目标。
+
+import type { WebPartContext } from "@henira/ui-foundation";
 import { type ReactNode, useEffect, useRef } from "react";
-import type { WebPartContext } from "../../types.js";
 import type { MenuState, PendingDelete } from "./groups.js";
 
 /** 右键菜单（非模态，点外/Escape 关）：目录=新建会话/复制路径/删除目录；会话=删除 */

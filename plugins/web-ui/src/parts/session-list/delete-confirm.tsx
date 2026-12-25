@@ -1,8 +1,8 @@
 // 删除确认弹窗（R177 拆分）：硬删不可恢复，目录删除带 busy 守卫。
 import type { SessionSummary } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { XGlyph } from "@henira/ui-foundation";
 import { useState } from "react";
-import type { WebPartContext } from "../../types.js";
-import { XGlyph } from "../icons.js";
 import { type PendingDelete, sameCwd } from "./groups.js";
 
 /** 删除确认弹窗（硬删除不可恢复；目录删除带 busy 前置守卫） */

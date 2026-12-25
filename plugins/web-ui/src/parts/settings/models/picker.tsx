@@ -1,7 +1,8 @@
 // 模型管理·厂商选择视图（R187 拆分；R188 视觉收口：页头/说明左对齐、厂商标记、分区计数）。
+
+import { GearGlyph } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
-import type { WebPartContext } from "../../../types.js";
-import { GearGlyph } from "../../icons.js";
+import type { WebPartContext } from "@henira/ui-foundation";
 import { HOT_PROVIDERS, type ModelPreset, type ProviderGroup, providerMark } from "./shared.js";
 
 export function ModelsPicker(props: {

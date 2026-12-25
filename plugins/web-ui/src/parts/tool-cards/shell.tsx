@@ -1,6 +1,6 @@
 // 行壳与 meta 工具（R178）：六卡共用窄化 helpers；行 chrome 走 ToolRow（row-chrome）。
 import type { ToolRow } from "@henira/protocol";
-import type { WebPartContext } from "../../types.js";
+import type { WebPartContext } from "@henira/ui-foundation";
 
 export interface CardProps {
   row: ToolRow;

@@ -17,14 +17,13 @@ import type {
   TokenUsage,
 } from "@henira/protocol";
 import { COMPACTION_INSTRUCTIONS_MAX } from "@henira/protocol";
+import type { ComposerInputFace, ModelCatalog, WebPartContext } from "@henira/ui-foundation";
+import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph, useDismiss } from "@henira/ui-foundation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ComposerInputFace, ModelCatalog, WebPartContext } from "../../types.js";
 import { actionCommandFace, useCommandFace } from "../command-face.js";
 import { CommandMenu } from "../command-menu.js";
 import { ComposerInput } from "../composer-input.js";
 import { ContextUsageButton, formatTokens } from "../context-usage.js";
-import { useDismiss } from "../dropdown.js";
-import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph } from "../icons.js";
 import { ModelSeatView } from "../model-seat.js";
 import { PermissionChipView } from "../permission-menu.js";
 import { formatWorkDuration } from "./format.js";

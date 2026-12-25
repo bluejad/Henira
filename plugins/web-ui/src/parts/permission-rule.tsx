@@ -2,8 +2,8 @@
 // 共用的摘要渲染。命令约束长文由 CSS 截断 + title 看全文，不在这里做业务折叠。
 
 import type { PermissionRule } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
-import type { WebPartContext } from "../types.js";
 
 function constraintsOf(rule: PermissionRule | undefined, t: (key: string) => string): string[] {
   if (rule === undefined) return [t("permission.rule.wholeTool")];

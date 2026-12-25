@@ -4,10 +4,10 @@
 // 宿主缺方法时本弹窗不渲染——调用侧 feature-detect）。
 
 import type { RegisteredDir } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { CaretDownGlyph, CaretGlyph, XGlyph } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { WebPartContext } from "../types.js";
-import { CaretDownGlyph, CaretGlyph, XGlyph } from "./icons.js";
 
 const DRIVES_ROOT = "__drives__";
 

@@ -5,10 +5,7 @@
 // 注册件各成一 tab（官方 tab 与插件 tab 并存，D-062），标签暂取件名；顶替 sidebar.right 本体
 // = 整条右栏替换（D-043 区域替换语义）。⤢ 最大化 = 覆盖视口的瞬态视图，不落盘。
 
-import { type ReactNode, useRef, useState } from "react";
-import type { WebPart, WebPartContext } from "../types.js";
-import { SubagentSessionView, SubagentsPanelView } from "./conversation/subagent.js";
-import { useDismiss } from "./dropdown.js";
+import type { WebPart, WebPartContext } from "@henira/ui-foundation";
 import {
   ArrowsInGlyph,
   ArrowsOutGlyph,
@@ -17,8 +14,11 @@ import {
   ImageGlyph,
   PlusGlyph,
   SidebarGlyph,
+  useDismiss,
   XGlyph,
-} from "./icons.js";
+} from "@henira/ui-foundation";
+import { type ReactNode, useRef, useState } from "react";
+import { SubagentSessionView, SubagentsPanelView } from "./conversation/subagent.js";
 import { PreviewBody, type PreviewTabPayload } from "./preview.js";
 import { baseName } from "./tool-cards/shell.js";
 

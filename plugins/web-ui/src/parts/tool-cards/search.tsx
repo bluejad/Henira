@@ -3,11 +3,10 @@
 // 聊天流 8 行封顶、超出给「… 其余 N 行结果」；头行计数与截断说明、整卡复制。
 // 数据源 = 工具结果 __meta（plugins/fs-search 产 matches/files/counts/totalSeen），
 // 字段窄化不过一律退回静态行（dsh「宁缺毋滥」纪律）。
+
+import { CaretGlyph, CopyButton, ToolRow } from "@henira/ui-foundation";
 import { useState } from "react";
 import { useAwaitingApproval } from "../approval-pending.js";
-import { CopyButton } from "../copy-button.js";
-import { CaretGlyph } from "../icons.js";
-import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import {
   asMeta,

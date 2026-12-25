@@ -12,13 +12,18 @@ import {
   type SubagentRow,
   type UserRow,
 } from "@henira/protocol";
+import type { ConversationImagesView, WebPartContext } from "@henira/ui-foundation";
+import {
+  CaretDownGlyph,
+  CopyButton,
+  FileGlyph,
+  FolderGlyph,
+  Pill,
+  TargetGlyph,
+} from "@henira/ui-foundation";
 import { memo, useState } from "react";
-import type { ConversationImagesView, WebPartContext } from "../../types.js";
 import { attachmentTypeLabel } from "../composer-attachments.js";
 import { formatTokens } from "../context-usage.js";
-import { CopyButton } from "../copy-button.js";
-import { CaretDownGlyph, FileGlyph, FolderGlyph, TargetGlyph } from "../icons.js";
-import { Pill } from "../row-chrome.js";
 import { tokenSpans } from "../slash-tokens.js";
 import { formatTurnClock } from "./format.js";
 import { isImageRef, MessageImagesGallery } from "./images-gallery.js";

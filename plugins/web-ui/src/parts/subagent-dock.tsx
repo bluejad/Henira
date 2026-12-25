@@ -12,11 +12,10 @@
 // 窄窗跟中间栏收缩 + 省略号）。
 
 import type { Row } from "@henira/protocol";
+import type { WebPart, WebPartContext } from "@henira/ui-foundation";
+import { CaretDownGlyph, RobotGlyph, useDismiss } from "@henira/ui-foundation";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { WebPart, WebPartContext } from "../types.js";
 import { openSubagentTab, StatusGlyph } from "./conversation/subagent-shared.js";
-import { useDismiss } from "./dropdown.js";
-import { CaretDownGlyph, RobotGlyph } from "./icons.js";
 
 const EMPTY_ROWS: readonly Row[] = [];
 

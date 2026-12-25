@@ -5,7 +5,12 @@
 // 图标 = Phosphor 圆盘族（icons.tsx「状态实心圆盘族」2026-12-04 家族）：形状承担语义，
 // 不用文本符号（符号不是图标，15px 下也糊）。状态词供 title / 屏幕阅读器。
 
-import { CheckDiscGlyph, DashedDiscGlyph, HalfDiscGlyph, ProhibitGlyph } from "./icons.js";
+import {
+  CheckDiscGlyph,
+  DashedDiscGlyph,
+  HalfDiscGlyph,
+  ProhibitGlyph,
+} from "@henira/ui-foundation";
 
 export type TodoStatus = "pending" | "in_progress" | "completed" | "cancelled";
 

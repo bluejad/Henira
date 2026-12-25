@@ -1,12 +1,11 @@
 // 过程组（R178）：相邻思考/工具项聚合（含思考 ≥2 项折叠）。组头 = 运行中当前活动项的
 // 摘要行（不挂详情/交互）或统计「已查阅 N 项，已执行 N 命令，已修改 N 文件」；展开 = 原序子行 + 左导线。
 import type { AssistantRow, Row, ToolRow } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { BrainGlyph, CaretGlyph, TargetGlyph, ToolPreviewContext } from "@henira/ui-foundation";
 import { useState } from "react";
-import type { WebPartContext } from "../../types.js";
-import { BrainGlyph, CaretGlyph, TargetGlyph } from "../icons.js";
 import { baseName } from "../tool-cards/shell.js";
 import { categoryGlyph } from "../tool-icons.js";
-import { ToolPreviewContext } from "../tool-preview.js";
 import { reasoningPreview } from "./format.js";
 import { RowView } from "./rows.js";
 import type { WorkStats } from "./turn-items.js";

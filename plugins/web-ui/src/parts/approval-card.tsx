@@ -17,12 +17,10 @@
 // 回选项；卡根 Tab 兜底把确认钮/卡容器上的 Tab 送回选中行，Tab 不出卡。
 
 import { APPROVAL_FEEDBACK_MAX, type ApprovalRow } from "@henira/protocol";
+import type { ApprovalCardView, WebPartContext } from "@henira/ui-foundation";
+import { CheckGlyph, DisclosureRow, SlotBoundary, XGlyph } from "@henira/ui-foundation";
 import { useEffect, useRef, useState } from "react";
-import type { ApprovalCardView, WebPartContext } from "../types.js";
 import { ApprovalPreview } from "./approval-preview.js";
-import { CheckGlyph, XGlyph } from "./icons.js";
-import { DisclosureRow } from "./row-chrome.js";
-import { SlotBoundary } from "./slot-boundary.js";
 import { argsSummaryText, MonoBlock } from "./tool-cards.js";
 
 type Decision = "allowed-once" | "rejected";

@@ -1,8 +1,8 @@
 // 轮尾操作行（R177 拆分）：时间戳 · 复制 · fork。
 import type { AssistantRow, SessionState } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { CopyButton } from "@henira/ui-foundation";
 import { useMemo, useState } from "react";
-import type { WebPartContext } from "../../types.js";
-import { CopyButton } from "../copy-button.js";
 import { formatTurnClock, turnEndsWithText } from "./format.js";
 import type { TurnUnit } from "./turn-units.js";
 

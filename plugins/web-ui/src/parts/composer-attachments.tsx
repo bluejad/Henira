@@ -5,13 +5,12 @@
 // 粘贴（clipboardData.files）与拖拽（卡高亮 + 投放）双入口。上传生命周期态在 composer-state
 // （座位共享）；本件纯视图 + 入口收集。宿主缺 uploadAttachment = 全入口禁用（降级不炸）。
 
+import type { ComposerApi, ComposerAttachment, WebPartContext } from "@henira/ui-foundation";
+import { FileGlyph, FolderGlyph, PlusGlyph, useDismiss } from "@henira/ui-foundation";
 import type React from "react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { ComposerApi, ComposerAttachment, WebPartContext } from "../types.js";
 import { isImagePath } from "./attachment-kind.js";
-import { useDismiss } from "./dropdown.js";
-import { FileGlyph, FolderGlyph, PlusGlyph } from "./icons.js";
 import { ImageViewer, type ViewerImage } from "./image-viewer.js";
 
 /** 图片 mime 判定（媒体缩略块在前 / 文件胶囊在后 + 缩略图走内容端点；扩展名族 = attachment-kind 单源） */

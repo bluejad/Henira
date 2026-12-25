@@ -10,20 +10,20 @@
 // state.updated；armed=「进行中」、disarmed=「待点火」）。
 
 import type { GoalActionResult, GoalBanner as GoalBannerState, GoalState } from "@henira/protocol";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { WebPart, WebPartContext } from "../types.js";
-import { ConfirmDialog } from "./confirm-dialog.js";
-import { useDismiss } from "./dropdown.js";
+import type { WebPart, WebPartContext } from "@henira/ui-foundation";
 import {
   CaretDownGlyph,
   CheckGlyph,
+  ConfirmDialog,
   PauseGlyph,
   PencilGlyph,
   PlayGlyph,
   TargetGlyph,
   TrashGlyph,
+  useDismiss,
   XGlyph,
-} from "./icons.js";
+} from "@henira/ui-foundation";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 function phaseLabel(goal: GoalBannerState, t: WebPartContext["t"]): string {
   if (goal.phase === "active") {

@@ -5,8 +5,8 @@
 // 绝不渲染坏预览。edit/write 复用 E5 diff 机器（CC FileEditToolDiff 同组件复用行为层）。
 
 import type { ApprovalRow } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
-import type { WebPartContext } from "../types.js";
 import {
   bool,
   buildDiffRows,

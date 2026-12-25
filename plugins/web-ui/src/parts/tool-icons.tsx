@@ -1,6 +1,6 @@
 // 工具行图标分派（R178）：工具身份 → 16px 语义图标。状态不再占用图标色——
 // 运行/失败由类别词扫光与状态词表达，图标固定 tool 身份。
-import type { WorkCategory } from "./conversation/turn-items.js";
+
 import {
   BookOpenGlyph,
   BrainGlyph,
@@ -14,7 +14,8 @@ import {
   TargetGlyph,
   TerminalGlyph,
   WrenchGlyph,
-} from "./icons.js";
+} from "@henira/ui-foundation";
+import type { WorkCategory } from "./conversation/turn-items.js";
 
 function toolGlyph(name: string, size = 16): React.ReactNode {
   if (name === "bash" || name === "powershell") return <TerminalGlyph size={size} />;

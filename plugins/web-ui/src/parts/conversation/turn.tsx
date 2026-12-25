@@ -3,9 +3,9 @@
 // 此前按 'all' 档留全部回答，多步轮折叠后剩一串悬空旁白）；运行中不显示轮头、过程直接
 // 展开（组内仍按自己的开合）；中断/错误轮默认展开；用户手动开合优先。
 import type { SessionState } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { CaretGlyph } from "@henira/ui-foundation";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import type { WebPartContext } from "../../types.js";
-import { CaretGlyph } from "../icons.js";
 import { TurnTailActions } from "./actions.js";
 import { formatWorkDuration } from "./format.js";
 import { ReasoningView } from "./reasoning.js";

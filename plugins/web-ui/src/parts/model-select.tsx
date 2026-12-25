@@ -9,6 +9,14 @@
 // 活动项滚进可视区）；外点/Esc 收走 useDismiss 统一出口（原自写一份且监听 host 不一致）。
 // 复合面板（搜索+分组+管理入口）保留自研——不硬套 HeniraSelect 单选件。
 
+import type { CatalogModel, ModelCatalog, WebPartContext } from "@henira/ui-foundation";
+import {
+  BrainGlyph,
+  CaretDownGlyph,
+  GearGlyph,
+  MagnifierGlyph,
+  useDismiss,
+} from "@henira/ui-foundation";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -18,9 +26,6 @@ import {
   useRef,
   useState,
 } from "react";
-import type { CatalogModel, ModelCatalog, WebPartContext } from "../types.js";
-import { useDismiss } from "./dropdown.js";
-import { BrainGlyph, CaretDownGlyph, GearGlyph, MagnifierGlyph } from "./icons.js";
 
 /** 选择器目录类型 = 宿主目录类型（R186 去重：此前本地两份近重复形状，provider 级
  *  reasoning 只差一处，漂移风险由同一来源消除） */

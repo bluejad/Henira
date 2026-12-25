@@ -16,6 +16,7 @@
 // 跳行」）——投影层按 DOM 计换行（br=1、块级边界=1），重建统一物化回 \n 文本节点。
 // 挂账（50-open）：图片/文件上传、批注、命令 chip 化任一进场时评估整迁 Lexical。
 
+import type { ComposerInputFace } from "@henira/ui-foundation";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -24,7 +25,6 @@ import {
   useEffect,
   useRef,
 } from "react";
-import type { ComposerInputFace } from "../types.js";
 import { tokenSpans } from "./slash-tokens.js";
 
 const INPUT_MAX_HEIGHT = 160; // ZCode max-h-40（CSS 同值；autoGrow 上限）

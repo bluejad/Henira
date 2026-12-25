@@ -1,9 +1,9 @@
 // 会话行（R177 拆分；R188 内容真值）：标题走服务端派生 title（缺省回落目录名），
 // 右侧相对时间；busy 只留前置 spinner（不再每行一个无意义灰点+「进行中」文字）。
 import type { SessionSummary } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { SpinnerGlyph } from "@henira/ui-foundation";
 import { memo } from "react";
-import type { WebPartContext } from "../../types.js";
-import { SpinnerGlyph } from "../icons.js";
 import { dirBasename } from "./groups.js";
 import { formatRelativeTime } from "./time.js";
 

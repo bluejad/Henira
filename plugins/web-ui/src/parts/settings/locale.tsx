@@ -1,7 +1,8 @@
 // 语言页（R177 拆分）：官方 zh + 已装语言包。
+
+import type { UiAssetLocale, WebPartContext } from "@henira/ui-foundation";
+import { HeniraSelect } from "@henira/ui-foundation";
 import { type ReactNode, useState } from "react";
-import type { UiAssetLocale, WebPartContext } from "../../types.js";
-import { HeniraSelect } from "../dropdown.js";
 
 // ── 语言页：官方 zh + 已装语言包（fetch 字典交宿主覆盖，D-059 缺 key 回落官方）──
 

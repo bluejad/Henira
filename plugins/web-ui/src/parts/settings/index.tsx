@@ -1,7 +1,13 @@
 // 设置弹窗外壳（R177 拆分）：左菜单右内容 + 分区渲染。
+
+import type {
+  SettingsSection,
+  UiAssetLocale,
+  UiAssetTheme,
+  WebPartContext,
+} from "@henira/ui-foundation";
+import { XGlyph } from "@henira/ui-foundation";
 import { type ReactNode, useEffect, useState } from "react";
-import type { SettingsSection, UiAssetLocale, UiAssetTheme, WebPartContext } from "../../types.js";
-import { XGlyph } from "../icons.js";
 import { AppearancePage } from "./appearance.js";
 import { LocalePage } from "./locale.js";
 import { ModelsPage } from "./models.js";

@@ -15,11 +15,10 @@
 // inline 皮一并退役：现在两处都是折叠卡、动作都在展开体。面板数据源（listSubagents
 // → SubagentInfo）不带派发 prompt，「任务内容」节自动缺席，其余全同。
 import type { SubagentInfo, SubagentRow, SubagentStatus, ToolRow } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { EyeGlyph, StopGlyph, ToolRow as ToolRowChrome } from "@henira/ui-foundation";
 import { useState } from "react";
-import type { WebPartContext } from "../../types.js";
 import { formatTokens } from "../context-usage.js";
-import { EyeGlyph, StopGlyph } from "../icons.js";
-import { ToolRow as ToolRowChrome } from "../row-chrome.js";
 import { parseInput, str } from "../tool-cards/shell.js";
 import { formatWorkDuration } from "./format.js";
 import { openSubagentTab, StatusGlyph, type SubagentCardData } from "./subagent-shared.js";

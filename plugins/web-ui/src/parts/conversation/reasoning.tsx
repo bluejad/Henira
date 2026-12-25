@@ -1,9 +1,10 @@
 // 思考块（R178）：默认收起；触发行 = 脑图标 + 「正在思考」/「思考 持续了 N 秒」，
 // 流式收起态在同一行右侧显示最后一行摘要；展开体 = 左导线纯文本（14px/1.75）。
 // R194：流式中展开 → 内滚视口直接落在最新一行并继续跟随；用户上滚即暂停，回底恢复。
+
+import type { WebPartContext } from "@henira/ui-foundation";
+import { BrainGlyph, CaretGlyph } from "@henira/ui-foundation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { WebPartContext } from "../../types.js";
-import { BrainGlyph, CaretGlyph } from "../icons.js";
 import { reasoningPreview } from "./format.js";
 
 function ReasoningView({

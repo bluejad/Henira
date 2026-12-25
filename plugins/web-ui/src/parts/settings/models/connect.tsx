@@ -1,6 +1,6 @@
 // 模型管理·连接已知厂商视图（R187 拆分；R188 版式收口：页头/顶部返回/限宽表单卡）。
 import { type ReactNode, useState } from "react";
-import type { WebPartContext } from "../../../types.js";
+import type { WebPartContext } from "@henira/ui-foundation";
 
 export function KnownProviderForm(props: {
   ctx: WebPartContext;

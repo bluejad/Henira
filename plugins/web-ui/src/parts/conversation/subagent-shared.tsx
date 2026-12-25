@@ -2,8 +2,13 @@
 // 时间线卡/面板行（subagent.tsx）与派发卡（subagent-dispatch.tsx）两处共用。
 // 独立成模块只为断 import 环（面板 → 派发卡 → 共享件，单向）。
 import type { SubagentStatus, TokenUsage } from "@henira/protocol";
-import type { WebPartContext } from "../../types.js";
-import { CheckDiscGlyph, ProhibitGlyph, SpinnerDiscGlyph, XCircleGlyph } from "../icons.js";
+import type { WebPartContext } from "@henira/ui-foundation";
+import {
+  CheckDiscGlyph,
+  ProhibitGlyph,
+  SpinnerDiscGlyph,
+  XCircleGlyph,
+} from "@henira/ui-foundation";
 
 export const STATUS_TONE: Record<SubagentStatus, "ok" | "run" | "err" | "off"> = {
   queued: "run",

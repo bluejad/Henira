@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@henira/protocol": "workspace:*",
+    "@henira/ui-foundation": "workspace:*",
     "@phosphor-icons/react": "^2.1.1",
     "@tanstack/react-virtual": "^3.14.26",
     "diff": "^9.0.0",

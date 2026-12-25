@@ -13,10 +13,15 @@ import {
   permissionRuleKey,
   uniquePermissionRules,
 } from "@henira/protocol";
+import type { WebPart, WebPartContext } from "@henira/ui-foundation";
+import {
+  CaretDownGlyph,
+  HandGlyph,
+  ShieldWarnGlyph,
+  useDismiss,
+  WarnGlyph,
+} from "@henira/ui-foundation";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import type { WebPart, WebPartContext } from "../types.js";
-import { useDismiss } from "./dropdown.js";
-import { CaretDownGlyph, HandGlyph, ShieldWarnGlyph, WarnGlyph } from "./icons.js";
 import { PermissionRuleLine } from "./permission-rule.js";
 
 const MODES: PermissionMode[] = ["ask", "full"];

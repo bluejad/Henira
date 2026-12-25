@@ -4,11 +4,11 @@
 // ToolRow 默认收起——断言展开体前先点角色按钮（openCards helper）。
 
 import type { ToolRow } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { zh } from "@henira/ui-foundation";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { zh } from "../locales/zh.js";
-import type { WebPartContext } from "../types.js";
 import { PendingApprovalCallIds } from "./approval-pending.js";
 import {
   buildDiffRows,

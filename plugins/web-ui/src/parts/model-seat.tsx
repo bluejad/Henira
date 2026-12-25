@@ -14,10 +14,9 @@ import {
   reasoningCapability,
   reasoningLevels,
 } from "@henira/protocol";
+import type { ModelCatalog, WebPart, WebPartContext } from "@henira/ui-foundation";
+import { BrainGlyph, HeniraSelect } from "@henira/ui-foundation";
 import { type ReactNode, useEffect, useMemo } from "react";
-import type { ModelCatalog, WebPart, WebPartContext } from "../types.js";
-import { HeniraSelect } from "./dropdown.js";
-import { BrainGlyph } from "./icons.js";
 import { ModelSelect } from "./model-select.js";
 
 /** 模型席复用件（复用批）：模型选择弹层 + 思考档控件，状态外置（model/effort/catalog/

@@ -15,7 +15,6 @@ import {
   type ReasoningEffort,
   type Row,
 } from "@henira/protocol";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type {
   CommandMenuItem,
   ComposerApi,
@@ -25,7 +24,8 @@ import type {
   PrefillRequest,
   SettingsSection,
   WebPartContext,
-} from "../types.js";
+} from "@henira/ui-foundation";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { actionCommandFace, useCommandFace } from "./command-face.js";
 
 // 手动压缩命令解析（D-092）住 command-face（命令面同段）；composer-state 转出口——

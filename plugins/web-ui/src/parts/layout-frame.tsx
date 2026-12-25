@@ -4,6 +4,14 @@
 // 从 ctx.slots 渲染 sidebar / conversation / composer / sidebar.right；几何（列宽/拖宽/
 // 持久化）是框架的职责，区域件不自管列宽。宿主零界面 JSX——一切可见物都在本件与子件。
 
+import type { LayoutOption, WebPart, WebPartContext, WebSlotName } from "@henira/ui-foundation";
+import {
+  FolderGlyph,
+  GearGlyph,
+  HorseGlyph,
+  SidebarGlyph,
+  SlotBoundary,
+} from "@henira/ui-foundation";
 import {
   type ReactNode,
   useEffect,
@@ -13,11 +21,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { LayoutOption, WebPart, WebPartContext, WebSlotName } from "../types.js";
-import { FolderGlyph, GearGlyph, HorseGlyph, SidebarGlyph } from "./icons.js";
 import { PreviewModal } from "./preview.js";
 import { SettingsModal } from "./settings-modal.js";
-import { SlotBoundary } from "./slot-boundary.js";
 
 /** 侧栏拖宽钳位（D-063；tokens.css --henira-sidebar-width 260 为未拖过时的 var 缺省） */
 const SIDEBAR_MIN = 200;

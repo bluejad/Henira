@@ -17,10 +17,9 @@
 // 无新中断即消退（todo.md §6 不自动收口在 UI 面的表达：只提示，不改清单）。
 
 import type { Row, ToolRow } from "@henira/protocol";
+import type { WebPart, WebPartContext } from "@henira/ui-foundation";
+import { CaretDownGlyph, ListChecksGlyph, useDismiss } from "@henira/ui-foundation";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { WebPart, WebPartContext } from "../types.js";
-import { useDismiss } from "./dropdown.js";
-import { CaretDownGlyph, ListChecksGlyph } from "./icons.js";
 import { parseTodoMeta, type TodoList } from "./todo-meta.js";
 import { TodoStatusGlyph, todoStatusLabel } from "./todo-status.js";
 import { asMeta } from "./tool-cards/shell.js";

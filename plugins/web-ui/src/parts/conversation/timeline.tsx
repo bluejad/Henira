@@ -1,8 +1,8 @@
 // 时间线主体（R177 拆分）：虚拟化窗口挂载，无 ResizeObserver 环境降级全量。
 import type { SessionState } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo } from "react";
-import type { WebPartContext } from "../../types.js";
 import { VIRTUAL } from "./constants.js";
 import { TurnBlock } from "./turn.js";
 import type { TurnUnit } from "./turn-units.js";

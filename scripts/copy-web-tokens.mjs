@@ -1,11 +1,15 @@
 // web-ui tokens.css + styles/ → dist（构建脚本尾部；cmd 的 mkdir -p / cp 不可移植，node 直写）。
 // R178：conversation/ 子目录按功能分文件——dist 保持同形相对路径（@import 解析）。
 // R179：先清 dist/styles 再拷（源文件删除/改名后 dist 不残留旧 CSS）。
+// 拆包批 1：基座七件迁 plugins/ui-foundation——同形状拷其 styles/（tokens.css 头部逐位
+// 引 foundation 对应件，级联顺序零变化）。
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const SRC = "plugins/web-ui/src";
-const DIST = "plugins/web-ui/dist";
+const PACKAGES = [
+  { src: "plugins/web-ui/src", dist: "plugins/web-ui/dist" },
+  { src: "plugins/ui-foundation/src", dist: "plugins/ui-foundation/dist" },
+];
 
 function copyStyles(from, to) {
   mkdirSync(to, { recursive: true });
@@ -20,7 +24,12 @@ function copyStyles(from, to) {
   }
 }
 
-mkdirSync(DIST, { recursive: true });
-rmSync(join(DIST, "styles"), { recursive: true, force: true });
-copyFileSync(`${SRC}/tokens.css`, `${DIST}/tokens.css`);
-copyStyles(`${SRC}/styles`, `${DIST}/styles`);
+for (const { src, dist } of PACKAGES) {
+  mkdirSync(dist, { recursive: true });
+  rmSync(join(dist, "styles"), { recursive: true, force: true });
+  // foundation 无 tokens.css（无汇总入口——web-ui tokens.css 逐位引其 styles/*）；有则拷
+  if (statSync(join(src, "tokens.css"), { throwIfNoEntry: false }) !== undefined) {
+    copyFileSync(`${src}/tokens.css`, `${dist}/tokens.css`);
+  }
+  copyStyles(`${src}/styles`, `${dist}/styles`);
+}

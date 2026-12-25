@@ -1,9 +1,9 @@
 // 侧栏目录区主件（R177 拆分）：目录 + 会话两层、刷新、弹窗与菜单接线。
 import type { RegisteredDir, SessionSummary } from "@henira/protocol";
+import type { WebPart, WebPartContext } from "@henira/ui-foundation";
+import { CaretGlyph, PlusGlyph } from "@henira/ui-foundation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { WebPart, WebPartContext } from "../../types.js";
 import { DirectoryDialog } from "../directory-dialog.js";
-import { CaretGlyph, PlusGlyph } from "../icons.js";
 import { ContextMenu } from "./context-menu.js";
 import { DeleteConfirm } from "./delete-confirm.js";
 import {

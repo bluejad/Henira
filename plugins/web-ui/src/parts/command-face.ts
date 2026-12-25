@@ -6,8 +6,8 @@
 //（plain / send / consumed / failed），不触网发送。
 
 import { COMPACT_COMMAND, type CommandInfo, type SkillSummary } from "@henira/protocol";
+import type { CommandMenuItem, ComposerInputFace, WebPartContext } from "@henira/ui-foundation";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CommandMenuItem, ComposerInputFace, WebPartContext } from "../types.js";
 import { activeSlashSegment, composeExpandedMessage, parseSlashTokens } from "./slash-tokens.js";
 
 /** 目录快照（client.commands 的命令 + 技能两区数据） */

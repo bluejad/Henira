@@ -5,8 +5,9 @@
 // R221：展开体挂线缩进（.henira-row-detail，ZCode 同形——样式基准是 ZCode；此前裸列表从
 // 行首起排「顶头」）。摘要来自 __meta.results[].snippet：provider 自带（tavily）或服务层
 // 用抓取 provider 的页面 meta 描述补齐（deepseek 原生搜索只有 url+title，见 plugin-web）。
+
+import { ToolRow } from "@henira/ui-foundation";
 import { useAwaitingApproval } from "../approval-pending.js";
-import { ToolRow } from "../row-chrome.js";
 import { toolGlyph } from "../tool-icons.js";
 import {
   asMeta,

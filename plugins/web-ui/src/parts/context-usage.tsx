@@ -9,10 +9,10 @@
 // 发送），由用户在输入框点发送，与消息走同一个提交路径；本件不直发压缩请求。
 
 import { COMPACT_COMMAND } from "@henira/protocol";
+import type { WebPartContext } from "@henira/ui-foundation";
+import { useDismiss } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { WebPartContext } from "../types.js";
-import { useDismiss } from "./dropdown.js";
 
 const ICON_RADIUS = 10;
 const ICON_VIEWBOX = 24;

@@ -1,7 +1,7 @@
 // 工具行路由（R177 拆分）：keyed 槽 tool.call.view.<工具名> → MCP 总缝 → 派发卡 → 通用卡。
 import type { SubagentRow, ToolRow } from "@henira/protocol";
-import type { ToolCallView, WebPartContext } from "../../types.js";
-import { SlotBoundary } from "../slot-boundary.js";
+import type { ToolCallView, WebPartContext } from "@henira/ui-foundation";
+import { SlotBoundary } from "@henira/ui-foundation";
 import { ToolView } from "../tool-cards.js";
 import { SubagentDispatchCard } from "./subagent-dispatch.js";
 import { SUBAGENT_DISPATCH_TOOLS } from "./turn-items.js";

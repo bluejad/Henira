@@ -23,7 +23,11 @@
   },
   "overrides": [
     {
-      "includes": ["plugins/web-ui/src/tokens.css", "plugins/web-ui/src/styles/**"],
+      "includes": [
+        "plugins/web-ui/src/tokens.css",
+        "plugins/web-ui/src/styles/**",
+        "plugins/ui-foundation/src/styles/**"
+      ],
       "linter": {
         "rules": {
           "complexity": {

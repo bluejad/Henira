@@ -17,6 +17,7 @@
   "references": [
     { "path": "../protocol" },
     { "path": "../sdk" },
+    { "path": "../../plugins/ui-foundation" },
     { "path": "../../plugins/web-ui" }
   ],
   "include": ["src"]
