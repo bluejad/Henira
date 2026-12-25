@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 // shell.test（拆包批 5 随包搬入）：外壳域行为（右栏 tab+LayoutFrame；自 web-ui parts.test 搬入）。
-
-// @vitest-environment jsdom
 // 官方件测试（jsdom）：locale 取字 / 交互回调 / 哑渲染。件纯呈现——数据经承重缝注入。
 
 import type {

@@ -3628,489 +3628,496 @@ describe("权限模式 chip（D-080）", () => {
 });
 
 // ── 拆包批 3 回搬（二）：提问痕迹卡（AskUserCard）与子代理卡/面板段（conversation 域卡集成）──
-
-const questionRow = {
-  kind: "question",
-  rowId: "q:r-q",
-  rowSeq: 1,
-  turn: "t-1",
-  step: 1,
-  requestId: "r-q",
-  questions: [
-    {
-      id: "q1",
-      question: "选哪个方案？",
-      header: "方案",
-      options: [{ label: "甲" }, { label: "乙", description: "慢但稳" }],
-    },
-  ],
-  status: "pending",
-} as QuestionRow;
-
-it("痕迹卡：运行中「提问中」；完成逐题问答；取消「已取消」", () => {
-  const ctx = fixtureCtx();
-  const base: ToolRow = {
-    kind: "tool",
-    rowId: "t:t-1:1:c1",
+// 审查批 2026-12-25：批 3 回搬时这批用例悬在文件顶层（无 describe，测试报告无分组名）——
+// 归组为独立 describe，标签如实写「跨域组合留壳」，不冒用相邻权限 chip 组。
+describe("子代理卡/派发卡/痕迹卡（跨域组合留壳；批 3 回搬）", () => {
+  const questionRow = {
+    kind: "question",
+    rowId: "q:r-q",
     rowSeq: 1,
     turn: "t-1",
     step: 1,
-    callId: "c1",
-    name: "ask_user",
-    status: "running",
-    input: JSON.stringify({ questions: questionRow.questions }),
-  };
-  const running = render(<AskUserCard ctx={ctx} row={base} />);
-  expect(screen.getByText(t("question.asking"))).toBeDefined();
-  running.unmount();
-
-  const done: ToolRow = {
-    ...base,
-    status: "done",
-    output: {
-      content: "The user answered your questions",
-      isError: false,
-      durationMs: 1,
-      meta: {
-        kind: "ask_user",
-        questions: questionRow.questions,
-        answers: [{ id: "q1", selected: ["乙"] }],
+    requestId: "r-q",
+    questions: [
+      {
+        id: "q1",
+        question: "选哪个方案？",
+        header: "方案",
+        options: [{ label: "甲" }, { label: "乙", description: "慢但稳" }],
       },
-    },
-  };
-  const answered = render(<AskUserCard ctx={ctx} row={done} />);
-  // R223：答复后默认折叠（与其余工具行同一默认）；点行才展开逐题问答对
-  expect(screen.queryByText("选哪个方案？")).toBeNull();
-  fireEvent.click(answered.container.querySelector(".henira-row-trigger") as HTMLElement);
-  expect(screen.getAllByText("选哪个方案？").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("乙").length).toBeGreaterThan(0);
-  // R220 挂线：问答对在竖线缩进壳里（此前顶到行首、对齐不上行标题列）
-  expect(screen.getAllByText("选哪个方案？")[0]?.closest(".henira-row-detail")).not.toBeNull();
-  answered.unmount();
+    ],
+    status: "pending",
+  } as QuestionRow;
 
-  const cancelled: ToolRow = {
-    ...base,
-    status: "error",
-    output: {
-      content: "cancelled",
-      isError: true,
-      durationMs: 1,
-      meta: { kind: "ask_user", questions: questionRow.questions, cancelled: true },
-    },
-  };
-  render(<AskUserCard ctx={ctx} row={cancelled} />);
-  expect(screen.getByText(t("question.cancelled"))).toBeDefined();
-});
+  it("痕迹卡：运行中「提问中」；完成逐题问答；取消「已取消」", () => {
+    const ctx = fixtureCtx();
+    const base: ToolRow = {
+      kind: "tool",
+      rowId: "t:t-1:1:c1",
+      rowSeq: 1,
+      turn: "t-1",
+      step: 1,
+      callId: "c1",
+      name: "ask_user",
+      status: "running",
+      input: JSON.stringify({ questions: questionRow.questions }),
+    };
+    const running = render(<AskUserCard ctx={ctx} row={base} />);
+    expect(screen.getByText(t("question.asking"))).toBeDefined();
+    running.unmount();
 
-it("子代理卡片：停止失败当场露错（不吞 404）——interruptSubagent 拒绝 → 卡上错误行", async () => {
-  // 2026-12-03 活体：404 被 .catch(() => {}) 吞掉，停止按了没反应
-  const ctx = fixtureCtx();
-  (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
-    .fn()
-    .mockRejectedValue(new Error("subagent not found"));
-  const cardRow = {
-    kind: "subagent",
-    rowId: "r:1",
-    rowSeq: 1,
-    turn: "t1",
-    step: 0,
-    callId: "call-1",
-    name: "agent-1",
-    agent: "general-purpose",
-    description: "probe",
-    childSessionId: "run-1",
-    status: "running",
-  } as SubagentRow;
-  const { container } = render(<SubagentCardView row={cardRow} ctx={ctx} />);
-  fireEvent.click(screen.getByRole("button", { name: t("subagent.stop") }));
-  await waitFor(() =>
-    expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
-      "subagent not found",
-    ),
-  );
-});
+    const done: ToolRow = {
+      ...base,
+      status: "done",
+      output: {
+        content: "The user answered your questions",
+        isError: false,
+        durationMs: 1,
+        meta: {
+          kind: "ask_user",
+          questions: questionRow.questions,
+          answers: [{ id: "q1", selected: ["乙"] }],
+        },
+      },
+    };
+    const answered = render(<AskUserCard ctx={ctx} row={done} />);
+    // R223：答复后默认折叠（与其余工具行同一默认）；点行才展开逐题问答对
+    expect(screen.queryByText("选哪个方案？")).toBeNull();
+    fireEvent.click(answered.container.querySelector(".henira-row-trigger") as HTMLElement);
+    expect(screen.getAllByText("选哪个方案？").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("乙").length).toBeGreaterThan(0);
+    // R220 挂线：问答对在竖线缩进壳里（此前顶到行首、对齐不上行标题列）
+    expect(screen.getAllByText("选哪个方案？")[0]?.closest(".henira-row-detail")).not.toBeNull();
+    answered.unmount();
 
-it("子代理卡片：打开子会话走宿主门面（宿主读当前 uiState 合并，行旧快照不参与）", () => {
-  const openTab = vi.fn();
-  const base = fixtureCtx();
-  (base.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
-  const ctx = fixtureCtx({
-    client: base.client,
-    host: { ...base.host, openSubagentTab: openTab },
+    const cancelled: ToolRow = {
+      ...base,
+      status: "error",
+      output: {
+        content: "cancelled",
+        isError: true,
+        durationMs: 1,
+        meta: { kind: "ask_user", questions: questionRow.questions, cancelled: true },
+      },
+    };
+    render(<AskUserCard ctx={ctx} row={cancelled} />);
+    expect(screen.getByText(t("question.cancelled"))).toBeDefined();
   });
-  const cardRow = {
-    kind: "subagent",
-    rowId: "r:2",
-    rowSeq: 2,
-    turn: "t1",
-    step: 0,
-    callId: "call-2",
-    name: "agent-2",
-    agent: "general-purpose",
-    description: "probe",
-    childSessionId: "run-2",
-    status: "running",
-  } as SubagentRow;
-  render(<SubagentCardView row={cardRow} ctx={ctx} />);
-  fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
-  expect(openTab).toHaveBeenCalledWith("run-2", "agent-2", "probe"); // title=人读描述（2026-12-04 拍板）
-});
 
-// ── 派发卡（2026-12-04 十二修，用户拍板「一张脸全折叠」）──────────────────
-// 行面 = 状态盘+描述+工种+箭头（点行折/展，与读文件行同交互）；展开 = 调用结果 +
-// 任务内容；动作（👁/⏹）住展开体。派发失败不再落通用卡画整墙参数（用户截图指认）。
-// 2026-12-05 十三修：收据块废「·」连行→henira-param-list 一行一词；状态行只记
-// 最新一笔（停止者词 > 出错 > 终态词 > 已启动），完结卡也写词（已完成）。
-const dispatchRow: ToolRow = {
-  kind: "tool",
-  rowId: "t:t1:3:call-d1",
-  rowSeq: 10,
-  turn: "t1",
-  step: 3,
-  callId: "call-d1",
-  name: "subagent",
-  status: "error",
-  input: JSON.stringify({
-    name: "disk-scout",
-    description: "扫描C盘可迁移空间",
-    agent: "general-purpose",
-    prompt: "你是磁盘侦察兵。任务：只读扫描。",
-  }),
-  output: { content: "并发已满（8/8）", isError: true, durationMs: 5 },
-};
-
-it("派发卡：折着只有 描述/工种/箭头（无参数墙），展开才有 调用结果+任务内容", () => {
-  const ctx = fixtureCtx();
-  const { container } = render(<SubagentDispatchCard row={dispatchRow} ctx={ctx} />);
-  expect(screen.getByText("扫描C盘可迁移空间")).toBeDefined();
-  expect(screen.getByText("general-purpose")).toBeDefined();
-  expect(screen.queryByText(t("subagent.dispatch.receipt"))).toBeNull();
-  expect(screen.queryByText(t("tool.params"))).toBeNull(); // 参数墙绝迹
-  fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
-  expect(screen.getByText(t("subagent.dispatch.receipt"))).toBeDefined();
-  const list = container.querySelector(".henira-param-list")?.textContent ?? "";
-  expect(list).toContain(t("subagent.dispatch.status")); // 一行一词：状态/任务名称/失败信息
-  expect(list).toContain(t("subagent.dispatch.notStarted"));
-  expect(list).toContain(t("subagent.dispatch.description"));
-  expect(list).toContain(t("subagent.dispatch.failInfo"));
-  expect(list).toContain("并发已满（8/8）");
-  expect(container.textContent).toContain(t("subagent.dispatch.code"));
-  expect(container.textContent).toContain("disk-scout");
-  // 任务内容嵌套折：头可见、prompt 收着，点开才见
-  expect(screen.getByText(t("subagent.dispatch.task"))).toBeDefined();
-  expect(screen.queryByText("你是磁盘侦察兵。任务：只读扫描。")).toBeNull();
-  fireEvent.click(screen.getByText(t("subagent.dispatch.task")));
-  expect(screen.getByText("你是磁盘侦察兵。任务：只读扫描。")).toBeDefined();
-});
-
-it("派发卡：配对 start 行 → 展开体给 已启动/子会话/耗时，👁 走宿主门面", () => {
-  const openTab = vi.fn();
-  const base = fixtureCtx();
-  (base.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
-  const ctx = fixtureCtx({
-    client: base.client,
-    host: { ...base.host, openSubagentTab: openTab },
+  it("子代理卡片：停止失败当场露错（不吞 404）——interruptSubagent 拒绝 → 卡上错误行", async () => {
+    // 2026-12-03 活体：404 被 .catch(() => {}) 吞掉，停止按了没反应
+    const ctx = fixtureCtx();
+    (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
+      .fn()
+      .mockRejectedValue(new Error("subagent not found"));
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:1",
+      rowSeq: 1,
+      turn: "t1",
+      step: 0,
+      callId: "call-1",
+      name: "agent-1",
+      agent: "general-purpose",
+      description: "probe",
+      childSessionId: "run-1",
+      status: "running",
+    } as SubagentRow;
+    const { container } = render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.stop") }));
+    await waitFor(() =>
+      expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
+        "subagent not found",
+      ),
+    );
   });
-  const partner = {
-    kind: "subagent",
-    rowId: "s:t1:call-d2",
-    rowSeq: 11,
+
+  it("子代理卡片：打开子会话走宿主门面（宿主读当前 uiState 合并，行旧快照不参与）", () => {
+    const openTab = vi.fn();
+    const base = fixtureCtx();
+    (base.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const ctx = fixtureCtx({
+      client: base.client,
+      host: { ...base.host, openSubagentTab: openTab },
+    });
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:2",
+      rowSeq: 2,
+      turn: "t1",
+      step: 0,
+      callId: "call-2",
+      name: "agent-2",
+      agent: "general-purpose",
+      description: "probe",
+      childSessionId: "run-2",
+      status: "running",
+    } as SubagentRow;
+    render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
+    expect(openTab).toHaveBeenCalledWith("run-2", "agent-2", "probe"); // title=人读描述（2026-12-04 拍板）
+  });
+
+  // ── 派发卡（2026-12-04 十二修，用户拍板「一张脸全折叠」）──────────────────
+  // 行面 = 状态盘+描述+工种+箭头（点行折/展，与读文件行同交互）；展开 = 调用结果 +
+  // 任务内容；动作（👁/⏹）住展开体。派发失败不再落通用卡画整墙参数（用户截图指认）。
+  // 2026-12-05 十三修：收据块废「·」连行→henira-param-list 一行一词；状态行只记
+  // 最新一笔（停止者词 > 出错 > 终态词 > 已启动），完结卡也写词（已完成）。
+  const dispatchRow: ToolRow = {
+    kind: "tool",
+    rowId: "t:t1:3:call-d1",
+    rowSeq: 10,
     turn: "t1",
     step: 3,
-    callId: "call-d2",
-    name: "disk-scout",
-    agent: "general-purpose",
-    description: "扫描C盘可迁移空间",
-    childSessionId: "run-d2",
-    status: "completed",
-    durationMs: 94_400,
-    usage: { inputTokens: 1000, outputTokens: 20 },
-  } as SubagentRow;
-  const settled: ToolRow = {
-    ...dispatchRow,
-    rowId: "t:t1:3:call-d2",
-    callId: "call-d2",
-    status: "done",
-    output: { content: "", isError: false, durationMs: 5 },
+    callId: "call-d1",
+    name: "subagent",
+    status: "error",
+    input: JSON.stringify({
+      name: "disk-scout",
+      description: "扫描C盘可迁移空间",
+      agent: "general-purpose",
+      prompt: "你是磁盘侦察兵。任务：只读扫描。",
+    }),
+    output: { content: "并发已满（8/8）", isError: true, durationMs: 5 },
   };
-  const { container } = render(<SubagentDispatchCard row={settled} ctx={ctx} partner={partner} />);
-  expect(container.querySelector(".henira-subagent-state--ok")).not.toBeNull(); // 活态盘 ✓
-  fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
-  const list = container.querySelector(".henira-param-list")?.textContent ?? "";
-  expect(list).toContain(t("subagent.status.completed")); // 状态行=最新一笔：完结卡写已完成
-  expect(list).toContain(t("subagent.dispatch.child"));
-  expect(list).toContain("run-d2");
-  expect(list).toContain(t("subagent.dispatch.description"));
-  expect(container.textContent).toContain("1 分 34 秒"); // 时长=已工作同款格式（九修）
-  fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
-  expect(openTab).toHaveBeenCalledWith("run-d2", "disk-scout", "扫描C盘可迁移空间");
-});
 
-it("派发卡：运行中展开体有 ⏹，停止失败当场露错（不吞错）", async () => {
-  const ctx = fixtureCtx();
-  (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
-    .fn()
-    .mockRejectedValue(new Error("subagent not found"));
-  const { container } = render(
-    <SubagentDispatchCard
-      row={{
-        ...dispatchRow,
-        rowId: "t:t1:3:call-d3",
-        callId: "call-d3",
-        status: "done",
-        output: { content: "", isError: false, durationMs: 5 },
-      }}
-      ctx={ctx}
-      partner={{
-        kind: "subagent",
-        rowId: "s:t1:call-d3",
-        rowSeq: 12,
-        turn: "t1",
-        step: 3,
-        callId: "call-d3",
-        name: "disk-scout",
-        agent: "general-purpose",
-        description: "扫描C盘可迁移空间",
-        childSessionId: "run-d3",
-        status: "running",
-      }}
-    />,
-  );
-  expect(container.querySelector(".henira-subagent-state--run")).not.toBeNull();
-  fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
-  expect(container.querySelector(".henira-param-list")?.textContent ?? "").toContain(
-    t("subagent.dispatch.started"),
-  ); // 运行卡状态行=已启动
-  fireEvent.click(screen.getByRole("button", { name: t("subagent.stop") }));
-  await waitFor(() =>
-    expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
-      "subagent not found",
-    ),
-  );
-});
+  it("派发卡：折着只有 描述/工种/箭头（无参数墙），展开才有 调用结果+任务内容", () => {
+    const ctx = fixtureCtx();
+    const { container } = render(<SubagentDispatchCard row={dispatchRow} ctx={ctx} />);
+    expect(screen.getByText("扫描C盘可迁移空间")).toBeDefined();
+    expect(screen.getByText("general-purpose")).toBeDefined();
+    expect(screen.queryByText(t("subagent.dispatch.receipt"))).toBeNull();
+    expect(screen.queryByText(t("tool.params"))).toBeNull(); // 参数墙绝迹
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    expect(screen.getByText(t("subagent.dispatch.receipt"))).toBeDefined();
+    const list = container.querySelector(".henira-param-list")?.textContent ?? "";
+    expect(list).toContain(t("subagent.dispatch.status")); // 一行一词：状态/任务名称/失败信息
+    expect(list).toContain(t("subagent.dispatch.notStarted"));
+    expect(list).toContain(t("subagent.dispatch.description"));
+    expect(list).toContain(t("subagent.dispatch.failInfo"));
+    expect(list).toContain("并发已满（8/8）");
+    expect(container.textContent).toContain(t("subagent.dispatch.code"));
+    expect(container.textContent).toContain("disk-scout");
+    // 任务内容嵌套折：头可见、prompt 收着，点开才见
+    expect(screen.getByText(t("subagent.dispatch.task"))).toBeDefined();
+    expect(screen.queryByText("你是磁盘侦察兵。任务：只读扫描。")).toBeNull();
+    fireEvent.click(screen.getByText(t("subagent.dispatch.task")));
+    expect(screen.getByText("你是磁盘侦察兵。任务：只读扫描。")).toBeDefined();
+  });
 
-it("派发卡：停止词优先——被用户停的卡状态行=由用户停止（不回落已取消/已启动）", () => {
-  const ctx = fixtureCtx();
-  const { container } = render(
-    <SubagentDispatchCard
-      row={{
-        ...dispatchRow,
-        rowId: "t:t1:3:call-d4",
-        callId: "call-d4",
-        status: "done",
-        output: { content: "", isError: false, durationMs: 5 },
-      }}
-      ctx={ctx}
-      partner={{
-        kind: "subagent",
-        rowId: "s:t1:call-d4",
-        rowSeq: 13,
-        turn: "t1",
-        step: 3,
-        callId: "call-d4",
-        name: "disk-scout",
-        agent: "general-purpose",
-        description: "扫描C盘可迁移空间",
-        childSessionId: "run-d4",
-        status: "cancelled",
-        stoppedBy: "user",
-        durationMs: 1000,
-      }}
-    />,
-  );
-  fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
-  const list = container.querySelector(".henira-param-list")?.textContent ?? "";
-  expect(list).toContain(t("subagent.stoppedBy.user")); // 只记最新一笔：停止者词压过状态词
-  expect(list).not.toContain(t("subagent.dispatch.started"));
-  expect(list).not.toContain(t("subagent.status.cancelled"));
-});
-
-it("子代理面板（十四修）：行=派发卡本卡——折面只有描述/工种，展开体有 👁/⏹；停止失败当场露错；已结算卡无停止钮", async () => {
-  const ctx = fixtureCtx();
-  const agents = [
-    {
-      name: "run-a",
+  it("派发卡：配对 start 行 → 展开体给 已启动/子会话/耗时，👁 走宿主门面", () => {
+    const openTab = vi.fn();
+    const base = fixtureCtx();
+    (base.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const ctx = fixtureCtx({
+      client: base.client,
+      host: { ...base.host, openSubagentTab: openTab },
+    });
+    const partner = {
+      kind: "subagent",
+      rowId: "s:t1:call-d2",
+      rowSeq: 11,
+      turn: "t1",
+      step: 3,
+      callId: "call-d2",
+      name: "disk-scout",
       agent: "general-purpose",
-      description: "在跑",
-      status: "running",
-      childSessionId: "run-a-id",
-      startedAt: 1,
-    },
-    {
-      name: "done-b",
-      agent: "general-purpose",
-      description: "完事",
+      description: "扫描C盘可迁移空间",
+      childSessionId: "run-d2",
       status: "completed",
-      childSessionId: "done-b-id",
-      startedAt: 1,
-      endedAt: 2,
-    },
-  ];
-  (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
-    .fn()
-    .mockResolvedValue({ running: 1, limit: 8, queued: 0, agents });
-  (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
-    .fn()
-    .mockRejectedValue(new Error("subagent not found"));
-  (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
-  const { container } = render(<SubagentsPanelView ctx={ctx} />);
-  await waitFor(() => expect(screen.getByText("在跑")).toBeDefined());
-  // 十四修：折面不露代号/动作（与时间线一像素不差）；代号收进展开体收据
-  expect(screen.queryByText("run-a")).toBeNull();
-  const triggers = container.querySelectorAll(".henira-row-trigger");
-  fireEvent.click(triggers[0] as Element); // 展开运行中卡（首张 = run-a）
-  const stop = screen.getByRole("button", { name: t("subagent.stop") });
-  expect(stop.classList.contains("henira-subagent-body-action")).toBe(true);
-  expect(stop.querySelector("svg")).not.toBeNull();
-  expect(stop.textContent).toContain(t("subagent.stop"));
-  const view = screen.getByRole("button", { name: t("subagent.open") });
-  expect(view.classList.contains("henira-subagent-body-action")).toBe(true);
-  expect(view.querySelector("svg")).not.toBeNull();
-  fireEvent.click(stop);
-  await waitFor(() =>
-    expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
-      "subagent not found",
-    ),
-  );
-  const cards = container.querySelectorAll(".henira-subagent-dispatch");
-  expect(cards.length).toBe(2);
-  fireEvent.click(triggers[1] as Element); // 展开已结算卡
-  // 已结算卡展开体无停止钮（运行卡的 ⏹ 不掺判——卡内 scope）
-  expect(cards[1]?.querySelector(`button[aria-label='${t("subagent.stop")}']`)).toBeNull();
-});
+      durationMs: 94_400,
+      usage: { inputTokens: 1000, outputTokens: 20 },
+    } as SubagentRow;
+    const settled: ToolRow = {
+      ...dispatchRow,
+      rowId: "t:t1:3:call-d2",
+      callId: "call-d2",
+      status: "done",
+      output: { content: "", isError: false, durationMs: 5 },
+    };
+    const { container } = render(
+      <SubagentDispatchCard row={settled} ctx={ctx} partner={partner} />,
+    );
+    expect(container.querySelector(".henira-subagent-state--ok")).not.toBeNull(); // 活态盘 ✓
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    const list = container.querySelector(".henira-param-list")?.textContent ?? "";
+    expect(list).toContain(t("subagent.status.completed")); // 状态行=最新一笔：完结卡写已完成
+    expect(list).toContain(t("subagent.dispatch.child"));
+    expect(list).toContain("run-d2");
+    expect(list).toContain(t("subagent.dispatch.description"));
+    expect(container.textContent).toContain("1 分 34 秒"); // 时长=已工作同款格式（九修）
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.open") }));
+    expect(openTab).toHaveBeenCalledWith("run-d2", "disk-scout", "扫描C盘可迁移空间");
+  });
 
-// 2026-12-04 用户指认：右栏面板行没有「由用户停止」（信息在协议/服务件/面板行三层各断一处，
-// 已逐层补：SubagentInfo.stoppedBy → list() 投影 → 两处共用 SubagentRow 渲染）
-it("子代理行：面板与时间线卡都露停止来源（stoppedBy）", async () => {
-  const ctx = fixtureCtx();
-  const agents = [
-    {
+  it("派发卡：运行中展开体有 ⏹，停止失败当场露错（不吞错）", async () => {
+    const ctx = fixtureCtx();
+    (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
+      .fn()
+      .mockRejectedValue(new Error("subagent not found"));
+    const { container } = render(
+      <SubagentDispatchCard
+        row={{
+          ...dispatchRow,
+          rowId: "t:t1:3:call-d3",
+          callId: "call-d3",
+          status: "done",
+          output: { content: "", isError: false, durationMs: 5 },
+        }}
+        ctx={ctx}
+        partner={{
+          kind: "subagent",
+          rowId: "s:t1:call-d3",
+          rowSeq: 12,
+          turn: "t1",
+          step: 3,
+          callId: "call-d3",
+          name: "disk-scout",
+          agent: "general-purpose",
+          description: "扫描C盘可迁移空间",
+          childSessionId: "run-d3",
+          status: "running",
+        }}
+      />,
+    );
+    expect(container.querySelector(".henira-subagent-state--run")).not.toBeNull();
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    expect(container.querySelector(".henira-param-list")?.textContent ?? "").toContain(
+      t("subagent.dispatch.started"),
+    ); // 运行卡状态行=已启动
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.stop") }));
+    await waitFor(() =>
+      expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
+        "subagent not found",
+      ),
+    );
+  });
+
+  it("派发卡：停止词优先——被用户停的卡状态行=由用户停止（不回落已取消/已启动）", () => {
+    const ctx = fixtureCtx();
+    const { container } = render(
+      <SubagentDispatchCard
+        row={{
+          ...dispatchRow,
+          rowId: "t:t1:3:call-d4",
+          callId: "call-d4",
+          status: "done",
+          output: { content: "", isError: false, durationMs: 5 },
+        }}
+        ctx={ctx}
+        partner={{
+          kind: "subagent",
+          rowId: "s:t1:call-d4",
+          rowSeq: 13,
+          turn: "t1",
+          step: 3,
+          callId: "call-d4",
+          name: "disk-scout",
+          agent: "general-purpose",
+          description: "扫描C盘可迁移空间",
+          childSessionId: "run-d4",
+          status: "cancelled",
+          stoppedBy: "user",
+          durationMs: 1000,
+        }}
+      />,
+    );
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    const list = container.querySelector(".henira-param-list")?.textContent ?? "";
+    expect(list).toContain(t("subagent.stoppedBy.user")); // 只记最新一笔：停止者词压过状态词
+    expect(list).not.toContain(t("subagent.dispatch.started"));
+    expect(list).not.toContain(t("subagent.status.cancelled"));
+  });
+
+  it("子代理面板（十四修）：行=派发卡本卡——折面只有描述/工种，展开体有 👁/⏹；停止失败当场露错；已结算卡无停止钮", async () => {
+    const ctx = fixtureCtx();
+    const agents = [
+      {
+        name: "run-a",
+        agent: "general-purpose",
+        description: "在跑",
+        status: "running",
+        childSessionId: "run-a-id",
+        startedAt: 1,
+      },
+      {
+        name: "done-b",
+        agent: "general-purpose",
+        description: "完事",
+        status: "completed",
+        childSessionId: "done-b-id",
+        startedAt: 1,
+        endedAt: 2,
+      },
+    ];
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 1, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).interruptSubagent = vi
+      .fn()
+      .mockRejectedValue(new Error("subagent not found"));
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("在跑")).toBeDefined());
+    // 十四修：折面不露代号/动作（与时间线一像素不差）；代号收进展开体收据
+    expect(screen.queryByText("run-a")).toBeNull();
+    const triggers = container.querySelectorAll(".henira-row-trigger");
+    fireEvent.click(triggers[0] as Element); // 展开运行中卡（首张 = run-a）
+    const stop = screen.getByRole("button", { name: t("subagent.stop") });
+    expect(stop.classList.contains("henira-subagent-body-action")).toBe(true);
+    expect(stop.querySelector("svg")).not.toBeNull();
+    expect(stop.textContent).toContain(t("subagent.stop"));
+    const view = screen.getByRole("button", { name: t("subagent.open") });
+    expect(view.classList.contains("henira-subagent-body-action")).toBe(true);
+    expect(view.querySelector("svg")).not.toBeNull();
+    fireEvent.click(stop);
+    await waitFor(() =>
+      expect(container.querySelector(".henira-subagent-error")?.textContent).toContain(
+        "subagent not found",
+      ),
+    );
+    const cards = container.querySelectorAll(".henira-subagent-dispatch");
+    expect(cards.length).toBe(2);
+    fireEvent.click(triggers[1] as Element); // 展开已结算卡
+    // 已结算卡展开体无停止钮（运行卡的 ⏹ 不掺判——卡内 scope）
+    expect(cards[1]?.querySelector(`button[aria-label='${t("subagent.stop")}']`)).toBeNull();
+  });
+
+  // 2026-12-04 用户指认：右栏面板行没有「由用户停止」（信息在协议/服务件/面板行三层各断一处，
+  // 已逐层补：SubagentInfo.stoppedBy → list() 投影 → 两处共用 SubagentRow 渲染）
+  it("子代理行：面板与时间线卡都露停止来源（stoppedBy）", async () => {
+    const ctx = fixtureCtx();
+    const agents = [
+      {
+        name: "stop-u",
+        agent: "general-purpose",
+        description: "被停的",
+        status: "cancelled",
+        childSessionId: "stop-u-id",
+        startedAt: 1,
+        endedAt: 3,
+        stoppedBy: "user",
+        usage: { inputTokens: 100, outputTokens: 50 },
+      },
+    ];
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("被停的")).toBeDefined());
+    // 十四修：停止来源进收据（折着不露，展开看）——与派发卡十三修口径同源
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    const panelList = container.querySelector(".henira-param-list")?.textContent ?? "";
+    expect(panelList).toContain(t("subagent.stoppedBy.user"));
+    // 时间线卡同源同形
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:9",
+      rowSeq: 9,
+      turn: "t1",
+      step: 0,
+      callId: "call-9",
       name: "stop-u",
       agent: "general-purpose",
       description: "被停的",
-      status: "cancelled",
       childSessionId: "stop-u-id",
-      startedAt: 1,
-      endedAt: 3,
+      status: "cancelled",
       stoppedBy: "user",
       usage: { inputTokens: 100, outputTokens: 50 },
-    },
-  ];
-  (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
-    .fn()
-    .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
-  (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
-  const { container } = render(<SubagentsPanelView ctx={ctx} />);
-  await waitFor(() => expect(screen.getByText("被停的")).toBeDefined());
-  // 十四修：停止来源进收据（折着不露，展开看）——与派发卡十三修口径同源
-  fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
-  const panelList = container.querySelector(".henira-param-list")?.textContent ?? "";
-  expect(panelList).toContain(t("subagent.stoppedBy.user"));
-  // 时间线卡同源同形
-  const cardRow = {
-    kind: "subagent",
-    rowId: "r:9",
-    rowSeq: 9,
-    turn: "t1",
-    step: 0,
-    callId: "call-9",
-    name: "stop-u",
-    agent: "general-purpose",
-    description: "被停的",
-    childSessionId: "stop-u-id",
-    status: "cancelled",
-    stoppedBy: "user",
-    usage: { inputTokens: 100, outputTokens: 50 },
-  } as SubagentRow;
-  const cardRender = render(<SubagentCardView row={cardRow} ctx={ctx} />);
-  expect(cardRender.container.querySelector(".henira-subagent-stoppedby")?.textContent).toBe(
-    t("subagent.stoppedBy.user"),
-  );
-  // 2026-12-04 用户指认「又丢信息了」：工种是行内容，两处都必须可见
-  // （十四修面板折面 primary 槽 = 派发卡折面同位）；用量悬停兜底——行内不得再有 .henira-subagent-usage
-  const panelCard = container.querySelector(".henira-subagent-dispatch");
-  expect(panelCard?.querySelector(".henira-row-primary")?.textContent).toBe("general-purpose");
-  expect(container.querySelector(".henira-subagent-usage")).toBeNull();
-  expect(cardRender.container.querySelector(".henira-subagent-kind")?.textContent).toBe(
-    "general-purpose",
-  );
-  expect(cardRender.container.querySelector(".henira-subagent-usage")).toBeNull();
-});
+    } as SubagentRow;
+    const cardRender = render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    expect(cardRender.container.querySelector(".henira-subagent-stoppedby")?.textContent).toBe(
+      t("subagent.stoppedBy.user"),
+    );
+    // 2026-12-04 用户指认「又丢信息了」：工种是行内容，两处都必须可见
+    // （十四修面板折面 primary 槽 = 派发卡折面同位）；用量悬停兜底——行内不得再有 .henira-subagent-usage
+    const panelCard = container.querySelector(".henira-subagent-dispatch");
+    expect(panelCard?.querySelector(".henira-row-primary")?.textContent).toBe("general-purpose");
+    expect(container.querySelector(".henira-subagent-usage")).toBeNull();
+    expect(cardRender.container.querySelector(".henira-subagent-kind")?.textContent).toBe(
+      "general-purpose",
+    );
+    expect(cardRender.container.querySelector(".henira-subagent-usage")).toBeNull();
+  });
 
-// 2026-12-04 用户令：行内时长与回合尾「已工作」同款（formatWorkDuration，中文单位最多两段）
-it("子代理行：时长显示 n天n时n分n秒（同「已工作」格式），两处同形", async () => {
-  const ctx = fixtureCtx();
-  const agents = [
-    {
+  // 2026-12-04 用户令：行内时长与回合尾「已工作」同款（formatWorkDuration，中文单位最多两段）
+  it("子代理行：时长显示 n天n时n分n秒（同「已工作」格式），两处同形", async () => {
+    const ctx = fixtureCtx();
+    const agents = [
+      {
+        name: "dur-1",
+        agent: "general-purpose",
+        description: "时长格式",
+        status: "completed",
+        childSessionId: "dur-1-id",
+        startedAt: 0,
+        endedAt: 94_400, // 94.4s → 「1 分 34 秒」
+        usage: { inputTokens: 10, outputTokens: 5 },
+      },
+    ];
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("时长格式")).toBeDefined());
+    fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
+    expect(container.querySelector(".henira-param-list")?.textContent ?? "").toContain(
+      "1 分 34 秒",
+    );
+    // 时间线卡同源同形
+    const cardRow = {
+      kind: "subagent",
+      rowId: "r:10",
+      rowSeq: 10,
+      turn: "t1",
+      step: 0,
+      callId: "call-10",
       name: "dur-1",
       agent: "general-purpose",
       description: "时长格式",
-      status: "completed",
       childSessionId: "dur-1-id",
-      startedAt: 0,
-      endedAt: 94_400, // 94.4s → 「1 分 34 秒」
+      status: "completed",
+      durationMs: 94_400,
       usage: { inputTokens: 10, outputTokens: 5 },
-    },
-  ];
-  (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
-    .fn()
-    .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
-  (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
-  const { container } = render(<SubagentsPanelView ctx={ctx} />);
-  await waitFor(() => expect(screen.getByText("时长格式")).toBeDefined());
-  fireEvent.click(container.querySelector(".henira-row-trigger") as Element);
-  expect(container.querySelector(".henira-param-list")?.textContent ?? "").toContain("1 分 34 秒");
-  // 时间线卡同源同形
-  const cardRow = {
-    kind: "subagent",
-    rowId: "r:10",
-    rowSeq: 10,
-    turn: "t1",
-    step: 0,
-    callId: "call-10",
-    name: "dur-1",
-    agent: "general-purpose",
-    description: "时长格式",
-    childSessionId: "dur-1-id",
-    status: "completed",
-    durationMs: 94_400,
-    usage: { inputTokens: 10, outputTokens: 5 },
-  } as SubagentRow;
-  const cardRender = render(<SubagentCardView row={cardRow} ctx={ctx} />);
-  expect(cardRender.container.querySelector(".henira-subagent-duration")?.textContent).toBe(
-    "1 分 34 秒",
-  );
-});
+    } as SubagentRow;
+    const cardRender = render(<SubagentCardView row={cardRow} ctx={ctx} />);
+    expect(cardRender.container.querySelector(".henira-subagent-duration")?.textContent).toBe(
+      "1 分 34 秒",
+    );
+  });
 
-// 2026-12-04 十修（用户拍板）：面板分页——首屏 20 条（最新在前），「加载更多」每次 +20，
-// 到底后按钮消失；shownCount 跨 2s 轮询保持
-it("子代理面板：分页首屏 20 条 + 加载更多", async () => {
-  const ctx = fixtureCtx();
-  const agents = Array.from({ length: 45 }, (_, i) => ({
-    name: `p-${i}`,
-    agent: "general-purpose",
-    description: `分页 ${i}`,
-    status: "completed",
-    childSessionId: `p-${i}-id`,
-    startedAt: 1_700_000_000_000 + i,
-    endedAt: 1_700_000_000_000 + i + 1_000,
-  })).reverse(); // 服务端契约：创建时间倒序（最新在前）；面板不排序只翻页
-  (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
-    .fn()
-    .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
-  (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
-  const { container } = render(<SubagentsPanelView ctx={ctx} />);
-  await waitFor(() => expect(screen.getByText("分页 44")).toBeDefined());
-  // 创建时间倒序：最新（p-44）在首屏，最老（p-0）未进页（十四修：折面露描述）
-  expect(screen.queryByText("分页 0")).toBeNull();
-  expect(container.querySelectorAll(".henira-subagent-dispatch")).toHaveLength(20);
-  // 十一修：头右端「已加载 N/M」随翻页走（N=已渲染、M=全量）
-  expect(screen.getByText("已加载 20/45")).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
-  expect(container.querySelectorAll(".henira-subagent-dispatch")).toHaveLength(40);
-  expect(screen.getByText("已加载 40/45")).toBeDefined();
-  fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
-  expect(container.querySelectorAll(".henira-subagent-dispatch")).toHaveLength(45);
-  expect(screen.getByText("已加载 45/45")).toBeDefined();
-  expect(screen.queryByRole("button", { name: t("subagent.loadMore") })).toBeNull();
+  // 2026-12-04 十修（用户拍板）：面板分页——首屏 20 条（最新在前），「加载更多」每次 +20，
+  // 到底后按钮消失；shownCount 跨 2s 轮询保持
+  it("子代理面板：分页首屏 20 条 + 加载更多", async () => {
+    const ctx = fixtureCtx();
+    const agents = Array.from({ length: 45 }, (_, i) => ({
+      name: `p-${i}`,
+      agent: "general-purpose",
+      description: `分页 ${i}`,
+      status: "completed",
+      childSessionId: `p-${i}-id`,
+      startedAt: 1_700_000_000_000 + i,
+      endedAt: 1_700_000_000_000 + i + 1_000,
+    })).reverse(); // 服务端契约：创建时间倒序（最新在前）；面板不排序只翻页
+    (ctx.client as unknown as Record<string, unknown>).listSubagents = vi
+      .fn()
+      .mockResolvedValue({ running: 0, limit: 8, queued: 0, agents });
+    (ctx.client as unknown as Record<string, unknown>).readSubagentSnapshot = vi.fn();
+    const { container } = render(<SubagentsPanelView ctx={ctx} />);
+    await waitFor(() => expect(screen.getByText("分页 44")).toBeDefined());
+    // 创建时间倒序：最新（p-44）在首屏，最老（p-0）未进页（十四修：折面露描述）
+    expect(screen.queryByText("分页 0")).toBeNull();
+    expect(container.querySelectorAll(".henira-subagent-dispatch")).toHaveLength(20);
+    // 十一修：头右端「已加载 N/M」随翻页走（N=已渲染、M=全量）
+    expect(screen.getByText("已加载 20/45")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
+    expect(container.querySelectorAll(".henira-subagent-dispatch")).toHaveLength(40);
+    expect(screen.getByText("已加载 40/45")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: t("subagent.loadMore") }));
+    expect(container.querySelectorAll(".henira-subagent-dispatch")).toHaveLength(45);
+    expect(screen.getByText("已加载 45/45")).toBeDefined();
+    expect(screen.queryByRole("button", { name: t("subagent.loadMore") })).toBeNull();
+  });
 });

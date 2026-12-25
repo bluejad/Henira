@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 // session-list.test（拆包批 5 随包搬入）：SessionList 域内行为（自 web-ui parts.test 搬入；夹具自包含——composerTree/座位件经 ui-composer devDep 测试装配）。
-
-// @vitest-environment jsdom
 // 官方件测试（jsdom）：locale 取字 / 交互回调 / 哑渲染。件纯呈现——数据经承重缝注入。
 
 import type {

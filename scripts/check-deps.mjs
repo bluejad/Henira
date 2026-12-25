@@ -11,7 +11,10 @@
 //         装载层拦截，M4 实装），不约束仓库内官方插件——官方插件是产品本体，
 //         契约依赖走 protocol（packages.md 规则 2 为准，docs > 脚本注释）。
 //         UI 域包子规则（拆包批 1）：@henira/ui-* 只许 ui-* 家族 / plugin-web-ui 消费，
-//         ui-foundation 基座不向上依赖（UI_PACKAGE_PREFIX 处）。
+//         ui-foundation 基座不向上依赖（UI_PACKAGE_PREFIX 处）；审查批 2026-12-25 起升级
+//         为逐包 DAG 白名单（UI_PACKAGE_EDGES）——锁 dependencies 运行时装配面，计划外
+//         单边（如 conversation→approval）家族级拦不住、逐包白名单拦得住；devDependencies
+//         测试通道豁免（环仍由规则 4 兜）。
 // 规则 3：宿主（config-loader / server / sdk / cli / web…）与 examples 聚合一切
 //         （kernel / protocol / plugins / 第三方），只查成环与工作区成员资格。
 // 规则 4：@henira/* 内部依赖不得成环。
@@ -32,6 +35,31 @@ const PLUGIN_PREFIX = "@henira/plugin-";
 // 消费面限 UI 栈内（ui-* 家族内部 + plugin-web-ui 装配壳）；服务侧 plugin-* 不 import
 // UI 实现（D-049 精神：插件互消费只经槽位）；ui-foundation 是基座，不依赖任何 ui-*。
 const UI_PACKAGE_PREFIX = "@henira/ui-";
+// 逐包 DAG（拆包审查批 2026-12-25，= docs 计划包图逐条机器化）：键=消费包，值=允许的
+// dependencies 白名单；只锁运行时装配面，devDependencies 测试通道豁免。
+const UI_PACKAGE_EDGES = {
+  "@henira/ui-approval": ["@henira/ui-foundation"],
+  "@henira/ui-attachment": ["@henira/ui-foundation"],
+  "@henira/ui-composer": ["@henira/ui-approval", "@henira/ui-attachment", "@henira/ui-foundation"],
+  "@henira/ui-conversation": [
+    "@henira/ui-attachment",
+    "@henira/ui-composer",
+    "@henira/ui-foundation",
+  ],
+  "@henira/ui-sidebar": ["@henira/ui-foundation"],
+  "@henira/ui-settings": ["@henira/ui-composer", "@henira/ui-foundation"],
+  "@henira/ui-shell": ["@henira/ui-conversation", "@henira/ui-foundation", "@henira/ui-settings"],
+  "@henira/plugin-web-ui": [
+    "@henira/ui-approval",
+    "@henira/ui-attachment",
+    "@henira/ui-composer",
+    "@henira/ui-conversation",
+    "@henira/ui-foundation",
+    "@henira/ui-settings",
+    "@henira/ui-shell",
+    "@henira/ui-sidebar",
+  ],
+};
 
 function listWorkspacePackages() {
   const found = [];
@@ -99,6 +127,13 @@ for (const { manifest: pkg, location } of packages) {
         } else if (!isUiPackage && pkg.name !== "@henira/plugin-web-ui") {
           failures.push(
             `${pkg.name}: ${dep} 出现在 ${section}（UI 域包只许 ui-* 家族 / plugin-web-ui 装配壳消费；服务侧插件互消费只经槽位）`,
+          );
+        } else if (
+          section === "dependencies" &&
+          !(UI_PACKAGE_EDGES[pkg.name] ?? []).includes(dep)
+        ) {
+          failures.push(
+            `${pkg.name}: ${dep} 出现在 dependencies（UI 域包逐包 DAG 白名单外——运行时装配面只许计划内边；devDependencies 测试通道豁免）`,
           );
         }
         continue;

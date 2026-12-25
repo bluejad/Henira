@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 // settings.test（拆包批 5 随包搬入）：设置域行为（设置弹窗+插件页×3；自 web-ui parts.test 搬入）。
-
-// @vitest-environment jsdom
 // 官方件测试（jsdom）：locale 取字 / 交互回调 / 哑渲染。件纯呈现——数据经承重缝注入。
 
 import type {
