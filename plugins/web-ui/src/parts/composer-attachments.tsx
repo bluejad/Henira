@@ -199,6 +199,15 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
                   onKeyDown={
                     openable
                       ? (e) => {
+                          // 事件源在胶囊内嵌 ✕/重试真钮上时不接管——否则 Enter 的 preventDefault
+                          // 会吞掉按钮自身的激活，键盘按 ✕ 反而开了预览（审查批二轮实锚）
+                          if (
+                            (e.target as Element).closest(
+                              ".henira-attach-retry, .henira-attach-remove",
+                            )
+                          ) {
+                            return;
+                          }
                           if (e.key !== "Enter" && e.key !== " ") return;
                           e.preventDefault();
                           openPreview(a);

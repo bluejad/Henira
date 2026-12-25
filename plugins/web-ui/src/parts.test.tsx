@@ -4765,6 +4765,11 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     // 上传中无 path——点了不开预览（也不炸）
     fireEvent.click(screen.getByTitle("slow.txt"));
     expect(open).toHaveBeenCalledTimes(2);
+    // 键盘回归锁（审查批二轮）：焦点在内嵌 ✕ 上按 Enter 不冒泡成「打开预览」
+    fireEvent.keyDown(screen.getAllByLabelText(t("composer.attach.remove"))[0], {
+      key: "Enter",
+    });
+    expect(open).toHaveBeenCalledTimes(2);
     // 胶囊两行形（名字 + 类型标签）与图标块（对齐批 2026-12-25）
     expect(screen.getByText("XLS")).toBeDefined();
     expect(
