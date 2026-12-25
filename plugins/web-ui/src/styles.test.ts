@@ -2,7 +2,7 @@
 // --henira-text）→ color-mix 计算期非法 → background 回退透明 → 选中态肉眼不可见
 // （用户实测「上下键没生效」；class/aria 都在动 = 假绿活体）。此后：CSS 中不带 fallback 的
 // var(--henira-*) 引用必须能在样式表里找到定义；运行时设置/遗留带兜底的引用不受此锁约束。
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -48,6 +48,9 @@ const shellStylesDir = path.join(
 );
 
 function walk(dir: string): string[] {
+  // 拆包批 5 后 web-ui 是纯装配壳——src/styles 可整目录不存在（git 不跟踪空目录，CI
+  // checkout 无此目录）；缺目录贡献零文件，锁照常跑全域
+  if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((name) => {
     const p = path.join(dir, name);
     return statSync(p).isDirectory() ? walk(p) : p.endsWith(".css") ? [p] : [];
