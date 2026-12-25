@@ -99,7 +99,7 @@ test("attachments flow: upload via + menu → composer rail → send → message
 
     // + 钮上拉菜单 → 「文件…」→ 隐藏 multiple input 喂两文件
     await page.getByRole("button", { name: zh["composer.attach.add"] }).click();
-    await page.getByRole("menuitem", { name: zh["composer.attach.menuFile"] }).click();
+    await page.getByRole("menuitem", { name: zh["composer.attach.menuFile"], exact: true }).click();
     const picker = page.locator('input[type="file"][multiple]');
     await picker.setInputFiles([pngPath, txtPath]);
 
@@ -128,7 +128,7 @@ test("attachments flow: upload via + menu → composer rail → send → message
 
     // 草稿删除对称（判据 3 前半）：先备一个第三文件，✕ 后盘上少一个 id
     await page.getByRole("button", { name: zh["composer.attach.add"] }).click();
-    await page.getByRole("menuitem", { name: zh["composer.attach.menuFile"] }).click();
+    await page.getByRole("menuitem", { name: zh["composer.attach.menuFile"], exact: true }).click();
     const draftPath = path.join(dataDir, "draft.txt");
     await fs.writeFile(draftPath, "to be discarded", "utf8");
     await picker.setInputFiles([draftPath]);
