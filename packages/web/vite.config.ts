@@ -12,6 +12,7 @@ const foundation = fileURLToPath(new URL("../../plugins/ui-foundation/src", impo
 const approval = fileURLToPath(new URL("../../plugins/ui-approval/src", import.meta.url));
 const attachment = fileURLToPath(new URL("../../plugins/ui-attachment/src", import.meta.url));
 const composer = fileURLToPath(new URL("../../plugins/ui-composer/src", import.meta.url));
+const conversation = fileURLToPath(new URL("../../plugins/ui-conversation/src", import.meta.url));
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
@@ -44,6 +45,12 @@ export default defineConfig(({ command }) => ({
               replacement: `${composer}/styles/$1`,
             },
             { find: "@henira/ui-composer", replacement: `${composer}/index.ts` },
+            // 对话域包（拆包批 4）：同形双条（css 子路径正则在包名 alias 之前）
+            {
+              find: /^@henira\/ui-conversation\/styles\/(.*)$/,
+              replacement: `${conversation}/styles/$1`,
+            },
+            { find: "@henira/ui-conversation", replacement: `${conversation}/index.ts` },
           ],
         },
         server: {

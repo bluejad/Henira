@@ -37,6 +37,7 @@
     "@henira/ui-approval": "workspace:*",
     "@henira/ui-attachment": "workspace:*",
     "@henira/ui-composer": "workspace:*",
+    "@henira/ui-conversation": "workspace:*",
     "@henira/ui-foundation": "workspace:*",
     "@phosphor-icons/react": "^2.1.1",
     "@tanstack/react-virtual": "^3.14.26",

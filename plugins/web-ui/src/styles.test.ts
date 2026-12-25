@@ -28,6 +28,11 @@ const composerStylesDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../ui-composer/src/styles",
 );
+// 拆包批 4：对话域样式迁 ui-conversation
+const conversationStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-conversation/src/styles",
+);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -44,6 +49,7 @@ describe("styles token", () => {
       ...walk(approvalStylesDir),
       ...walk(attachmentStylesDir),
       ...walk(composerStylesDir),
+      ...walk(conversationStylesDir),
     ];
     const defined = new Set<string>();
     for (const f of files) {

@@ -1,0 +1,52 @@
+{
+  "name": "@henira/ui-conversation",
+  "version": "0.3.0",
+  "description": "对话域界面包：对话面板（时间线/回合/行/思考/折叠组）、per-tool 富卡全家（keyed tool.call.view.*）、工具行与图标、右栏预览体与后缀缝、子代理卡与面板（官方 UI 域包，对齐 dsh ui-conversation+ui-tool 包粒度）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/ui-conversation"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles/*": "./dist/styles/*"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "@henira/ui-attachment": "workspace:*",
+    "@henira/ui-composer": "workspace:*",
+    "@henira/ui-foundation": "workspace:*",
+    "@tanstack/react-virtual": "^3.14.26",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^25.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

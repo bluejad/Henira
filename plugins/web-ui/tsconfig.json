@@ -19,6 +19,7 @@
     { "path": "../ui-approval" },
     { "path": "../ui-attachment" },
     { "path": "../ui-composer" },
+    { "path": "../ui-conversation" },
     { "path": "../ui-foundation" }
   ],
   "include": ["src"]

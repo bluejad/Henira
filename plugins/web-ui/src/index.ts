@@ -27,6 +27,22 @@ export {
   TodoDock,
   useComposerRuntime,
 } from "@henira/ui-composer";
+export {
+  AskUserCard,
+  Conversation,
+  CopyButton,
+  canonicalPreviewSlotName,
+  EditCard,
+  GlobCard,
+  GrepCard,
+  McpCard,
+  normalizePreviewSuffix,
+  PREVIEW_SLOT_PREFIX,
+  ReadCard,
+  TerminalCard,
+  ToolView,
+  WriteCard,
+} from "@henira/ui-conversation";
 export type {
   ApprovalCardView,
   ChainEntry,
@@ -90,24 +106,7 @@ export {
   defaultToolViews,
   webUiModule,
 } from "./module.js";
-export { Conversation, CopyButton } from "./parts/conversation.js";
 export { LayoutFrame } from "./parts/layout-frame.js";
-export {
-  canonicalPreviewSlotName,
-  normalizePreviewSuffix,
-  PREVIEW_SLOT_PREFIX,
-} from "./parts/preview-slot.js";
 export { RightPanel } from "./parts/right-panel.js";
 export { SessionList } from "./parts/session-list.js";
 export { SettingsModal } from "./parts/settings-modal.js";
-export {
-  AskUserCard,
-  EditCard,
-  GlobCard,
-  GrepCard,
-  McpCard,
-  ReadCard,
-  TerminalCard,
-  ToolView,
-  WriteCard,
-} from "./parts/tool-cards.js";

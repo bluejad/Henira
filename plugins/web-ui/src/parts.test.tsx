@@ -30,6 +30,21 @@ import {
   questionTakeover,
   useCommandFace,
 } from "@henira/ui-composer";
+import {
+  AskUserCard,
+  CompactionView,
+  Conversation,
+  McpCard,
+  PreviewBody,
+  ReadCard,
+  ReasoningView,
+  SubagentCardView,
+  SubagentDispatchCard,
+  SubagentSessionView,
+  SubagentsPanelView,
+  WebFetchCard,
+  WebSearchCard,
+} from "@henira/ui-conversation";
 import type {
   ComposerApi,
   HeniraClientLike,
@@ -53,21 +68,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultPreviewViews, defaultToolViews, webUiModule } from "./module.js";
-import { ReasoningView } from "./parts/conversation/reasoning.js";
-import { CompactionView } from "./parts/conversation/rows.js";
-import {
-  SubagentCardView,
-  SubagentSessionView,
-  SubagentsPanelView,
-} from "./parts/conversation/subagent.js";
-import { SubagentDispatchCard } from "./parts/conversation/subagent-dispatch.js";
-import { Conversation } from "./parts/conversation.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
-import { PreviewBody } from "./parts/preview.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { SessionList } from "./parts/session-list.js";
 import { SettingsModal } from "./parts/settings-modal.js";
-import { AskUserCard, McpCard, ReadCard, WebFetchCard, WebSearchCard } from "./parts/tool-cards.js";
 
 const t = (key: string): string => {
   const value = (zh as Record<string, string>)[key];

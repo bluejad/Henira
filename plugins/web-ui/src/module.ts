@@ -21,6 +21,24 @@ import {
   SubagentDock,
   TodoDock,
 } from "@henira/ui-composer";
+import {
+  AskUserCard,
+  Conversation,
+  EditCard,
+  GlobCard,
+  GoalToolCard,
+  GrepCard,
+  McpCard,
+  OfficialPreviewView,
+  PREVIEW_WILDCARD_SLOT,
+  ReadCard,
+  SubagentControlCard,
+  TerminalCard,
+  TodoCard,
+  WebFetchCard,
+  WebSearchCard,
+  WriteCard,
+} from "@henira/ui-conversation";
 import type {
   ApprovalCardView,
   ChainEntry,
@@ -32,26 +50,9 @@ import type {
   WebPart,
   WebSlotName,
 } from "@henira/ui-foundation";
-import { Conversation } from "./parts/conversation.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
-import { OfficialPreviewView, PREVIEW_WILDCARD_SLOT } from "./parts/preview.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { SessionList } from "./parts/session-list.js";
-import {
-  AskUserCard,
-  EditCard,
-  GlobCard,
-  GoalToolCard,
-  GrepCard,
-  McpCard,
-  ReadCard,
-  SubagentControlCard,
-  TerminalCard,
-  TodoCard,
-  WebFetchCard,
-  WebSearchCard,
-  WriteCard,
-} from "./parts/tool-cards.js";
 
 /** 槽位 → 官方件映射（默认组合只是一种排列——D-043 第 8 条；区域级五名各有官方默认件）
  * R182：composer 座位 = ComposerDock（chain 接管路由 + fallback composer.bar）。 */

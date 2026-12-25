@@ -14,6 +14,8 @@ const PACKAGES = [
   { src: "plugins/ui-attachment/src", dist: "plugins/ui-attachment/dist" },
   // 拆包批 3：输入域包同形
   { src: "plugins/ui-composer/src", dist: "plugins/ui-composer/dist" },
+  // 拆包批 4：对话域包同形
+  { src: "plugins/ui-conversation/src", dist: "plugins/ui-conversation/dist" },
 ];
 
 function copyStyles(from, to) {
