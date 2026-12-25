@@ -19,7 +19,7 @@ import type { WebPartContext } from "@henira/ui-foundation";
 import { EyeGlyph, StopGlyph, ToolRow as ToolRowChrome } from "@henira/ui-foundation";
 import { useState } from "react";
 import { formatTokens } from "../context-usage.js";
-import { parseInput, str } from "../tool-cards/shell.js";
+import { parseInput, str } from "@henira/ui-foundation";
 import { formatWorkDuration } from "./format.js";
 import { openSubagentTab, StatusGlyph, type SubagentCardData } from "./subagent-shared.js";
 

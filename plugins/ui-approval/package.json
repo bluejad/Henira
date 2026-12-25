@@ -1,0 +1,49 @@
+{
+  "name": "@henira/ui-approval",
+  "version": "0.3.0",
+  "description": "审批域界面包：审批卡外壳/通用卡/队首路由、per-tool 预览体（args 窄化 + diff 机器）、settled 痕迹行（官方 UI 域包，对齐 dsh ui-approval 包粒度）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/ui-approval"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles/*": "./dist/styles/*"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "@henira/ui-foundation": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^25.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

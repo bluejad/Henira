@@ -1,6 +1,8 @@
-// 行壳与 meta 工具（R178）：六卡共用窄化 helpers；行 chrome 走 ToolRow（row-chrome）。
+// 行壳与 meta 工具（R178；拆包批 2 从 web-ui tool-cards/shell.tsx 下沉）：工具卡/审批卡
+// 共用窄化 helpers 与 MonoBlock——两域（ui-conversation/ui-approval）都只依赖 foundation，
+// 断 conversation↔approval 实现环。行 chrome 原语走 ToolRow（row-chrome）。
 import type { ToolRow } from "@henira/protocol";
-import type { WebPartContext } from "@henira/ui-foundation";
+import type { WebPartContext } from "./types.js";
 
 export interface CardProps {
   row: ToolRow;

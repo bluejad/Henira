@@ -11,8 +11,8 @@ import type { SessionAttachment } from "@henira/protocol";
 import type { ConversationImagesView } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { attachmentIdOf, isImagePath } from "../attachment-kind.js";
-import { ImageViewer, type ViewerImage } from "../image-viewer.js";
+import { attachmentIdOf, isImagePath } from "./attachment-kind.js";
+import { ImageViewer, type ViewerImage } from "./image-viewer.js";
 
 /** 图片附件判定（mime 优先、扩展名兜底——attachment-kind 单源；文件夹永不入媒体列） */
 export function isImageRef(ref: SessionAttachment): boolean {

@@ -14,6 +14,7 @@
 // 以 `{...ctx, composer}` 注入全部 composer.* 件（bar / 四席 / 接管条目）——座位件不私存状态。
 
 import type { ApprovalRow, QuestionRow, Row } from "@henira/protocol";
+import { ApprovalQueueCard } from "@henira/ui-approval";
 import type { ComposerApi, WebPart, WebPartContext } from "@henira/ui-foundation";
 import { defineChainEntry, electChain, SlotBoundary } from "@henira/ui-foundation";
 import {
@@ -25,7 +26,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ApprovalQueueCard } from "./approval-card.js";
 import { useComposerRuntime } from "./composer-state.js";
 import { QuestionCard } from "./question-card.js";
 

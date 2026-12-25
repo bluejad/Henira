@@ -35,6 +35,7 @@
   "dependencies": {
     "@henira/protocol": "workspace:*",
     "@phosphor-icons/react": "^2.1.1",
+    "diff": "^9.0.0",
     "react": "^19.0.0"
   },
   "devDependencies": {

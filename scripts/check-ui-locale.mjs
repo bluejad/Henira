@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // 判据⑥机械闸（D-050 / roadmap M3）：界面源码**代码**零裸文案——用户可见中文只许出现在
 // 字典文件（web-ui / ui-foundation 的 src/locales/）。扫描 packages/web/src、
-// plugins/web-ui/src 与 plugins/ui-foundation/src（拆包批 1：底座包承载 locales 字典与
-// 共享组件，闸必须跟上，否则底座成裸文案法外之地）的
+// plugins/web-ui/src、plugins/ui-foundation/src（拆包批 1：底座包承载 locales 字典与
+// 共享组件，闸必须跟上，否则底座成裸文案法外之地）与 plugins/ui-approval、
+// plugins/ui-attachment（拆包批 2：域包落地即入扫描面——新 UI 包三件套纪律）的
 // .ts/.tsx（排除 locales/ 与 *.test.*），剥离注释后命中 CJK 即红（注释是维护者文档，
 // 不属于"用户可见文案"——D-050 管的是界面呈现给用户的字）。
 // 引擎消息英文不受此闸约束（D-050 第 2 款）；纯符号（✕ 等）非语言文字不在扫描范围。
@@ -10,7 +11,13 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-const ROOTS = ["packages/web/src", "plugins/web-ui/src", "plugins/ui-foundation/src"];
+const ROOTS = [
+  "packages/web/src",
+  "plugins/web-ui/src",
+  "plugins/ui-foundation/src",
+  "plugins/ui-approval/src",
+  "plugins/ui-attachment/src",
+];
 const CJK = /[\u4e00-\u9fff\u3400-\u4dbf]/;
 const SOURCE = /\.(ts|tsx)$/;
 

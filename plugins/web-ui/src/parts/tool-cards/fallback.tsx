@@ -1,16 +1,16 @@
 // 通用卡（R178）：keyed 缝查不到官方卡 / meta 校验不过 / 第三方工具的三路兜底。
 // 参数是键值表（扁平对象不露花括号），结果是文本/代码块；失败只给状态词不自动展开。
 
-import { ToolRow } from "@henira/ui-foundation";
-import { useAwaitingApproval } from "../approval-pending.js";
-import { toolGlyph } from "../tool-icons.js";
 import {
   type CardProps,
   failureTitle,
   formatToolName,
   parseInput,
+  ToolRow,
   tryFormatJson,
-} from "./shell.js";
+  useAwaitingApproval,
+} from "@henira/ui-foundation";
+import { toolGlyph } from "../tool-icons.js";
 
 function displayValue(value: unknown): string {
   if (typeof value === "string") return value;

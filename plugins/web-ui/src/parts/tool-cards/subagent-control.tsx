@@ -4,10 +4,17 @@
 // rowTitle 悬停（五家 call id 0/5 显示纪律不破坏）。wait_agent 四家无先例（ZCode 阻塞等
 // 已废弃、三家指引劝退），措辞按本仓词表纪律自拟。
 import type { ToolRow } from "@henira/protocol";
-import { ToolRow as ToolRowChrome } from "@henira/ui-foundation";
+import {
+  type CardProps,
+  failureTitle,
+  num,
+  parseInput,
+  str,
+  ToolRow as ToolRowChrome,
+  toolFailure,
+} from "@henira/ui-foundation";
 import { formatWorkDuration } from "../conversation/format.js";
 import { toolGlyph } from "../tool-icons.js";
-import { type CardProps, failureTitle, num, parseInput, str, toolFailure } from "./shell.js";
 
 /** 工具结果 content 里的 JSON 对象（wait_agent {timedOut} / list_agents {running,agents} /
  *  send_message、interrupt_agent {ok}）；非对象形状一律 null 降级短语 */

@@ -22,7 +22,7 @@ import { CaretDownGlyph, ListChecksGlyph, useDismiss } from "@henira/ui-foundati
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { parseTodoMeta, type TodoList } from "./todo-meta.js";
 import { TodoStatusGlyph, todoStatusLabel } from "./todo-status.js";
-import { asMeta } from "./tool-cards/shell.js";
+import { asMeta } from "@henira/ui-foundation";
 
 interface TodoProjection {
   list: TodoList;

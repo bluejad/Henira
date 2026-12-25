@@ -9,6 +9,9 @@ import { join } from "node:path";
 const PACKAGES = [
   { src: "plugins/web-ui/src", dist: "plugins/web-ui/dist" },
   { src: "plugins/ui-foundation/src", dist: "plugins/ui-foundation/dist" },
+  // 拆包批 2：审批/附件域包同形（无 tokens.css——web-ui tokens.css 逐位引其 styles/*）
+  { src: "plugins/ui-approval/src", dist: "plugins/ui-approval/dist" },
+  { src: "plugins/ui-attachment/src", dist: "plugins/ui-attachment/dist" },
 ];
 
 function copyStyles(from, to) {

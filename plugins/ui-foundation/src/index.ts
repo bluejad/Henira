@@ -4,9 +4,22 @@
 // 依赖 + 静态 import（dsh 域包对 primitives 的运行时依赖是同构先例）；宿主门面类型
 // 在此声明、宿主实现（packages/web）、域包消费——依赖方向单向无环。
 
+export {
+  PendingApprovalCallIds,
+  useAwaitingApproval,
+} from "./approval-pending.js";
 export { defineChainEntry, electChain } from "./chain.js";
 export { ConfirmDialog } from "./confirm-dialog.js";
 export { CopyButton } from "./copy-button.js";
+export type { DiffRow, DiffTokens } from "./diff.js";
+export {
+  buildDiffRows,
+  DIFF_FALLBACK_MAX_LINES,
+  DiffRowsView,
+  DiffTotals,
+  languageForPath,
+  useDiffTokens,
+} from "./diff.js";
 export {
   HeniraSelect,
   type HeniraSelectOption,
@@ -24,6 +37,25 @@ export {
   type ToolRowProps,
 } from "./row-chrome.js";
 export { SlotBoundary } from "./slot-boundary.js";
+export { toolGlyph } from "./tool-glyph.js";
+export {
+  argsSummaryText,
+  asMeta,
+  baseName,
+  bool,
+  CardProps,
+  failureTitle,
+  formatToolName,
+  linkLabelOf,
+  MonoBlock,
+  num,
+  parseInput,
+  safeHttpUrl,
+  str,
+  strArray,
+  toolFailure,
+  tryFormatJson,
+} from "./tool-meta.js";
 export { ToolPreviewContext, useToolPreview } from "./tool-preview.js";
 export type {
   ApprovalCardView,

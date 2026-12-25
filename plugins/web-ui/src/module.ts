@@ -8,6 +8,8 @@
 // "tool.call.view.mcp" 是 MCP 工具总缝（动态 wire 名无法逐个注册，ToolRowView 前缀路由）。
 
 import type { Disposable } from "@henira/kernel";
+import { ApprovalCard } from "@henira/ui-approval";
+import { MessageImagesGallery } from "@henira/ui-attachment";
 import type {
   ApprovalCardView,
   ChainEntry,
@@ -19,10 +21,8 @@ import type {
   WebPart,
   WebSlotName,
 } from "@henira/ui-foundation";
-import { ApprovalCard } from "./parts/approval-card.js";
 import { Composer } from "./parts/composer.js";
 import { approvalTakeover, ComposerDock, questionTakeover } from "./parts/composer-dock.js";
-import { MessageImagesGallery } from "./parts/conversation/images-gallery.js";
 import { Conversation } from "./parts/conversation.js";
 import { GoalDock } from "./parts/goal-dock.js";
 import { LayoutFrame } from "./parts/layout-frame.js";

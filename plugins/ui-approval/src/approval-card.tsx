@@ -18,10 +18,16 @@
 
 import { APPROVAL_FEEDBACK_MAX, type ApprovalRow } from "@henira/protocol";
 import type { ApprovalCardView, WebPartContext } from "@henira/ui-foundation";
-import { CheckGlyph, DisclosureRow, SlotBoundary, XGlyph } from "@henira/ui-foundation";
+import {
+  argsSummaryText,
+  CheckGlyph,
+  DisclosureRow,
+  MonoBlock,
+  SlotBoundary,
+  XGlyph,
+} from "@henira/ui-foundation";
 import { useEffect, useRef, useState } from "react";
 import { ApprovalPreview } from "./approval-preview.js";
-import { argsSummaryText, MonoBlock } from "./tool-cards.js";
 
 type Decision = "allowed-once" | "rejected";
 

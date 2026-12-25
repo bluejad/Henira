@@ -25,13 +25,13 @@
 @import "./styles/composer/20-queue.css";
 @import "./styles/composer/22-subagent-pill.css";
 @import "./styles/composer/25-todo.css";
-@import "./styles/composer/30-approval.css";
+@import "@henira/ui-approval/styles/30-approval.css";
 @import "./styles/composer/35-context.css";
 @import "./styles/composer/40-question.css";
 @import "./styles/composer/50-trace.css";
 @import "./styles/composer/55-command-menu.css";
 @import "./styles/composer/60-permission.css";
-@import "./styles/composer/65-attachments.css";
+@import "@henira/ui-attachment/styles/65-attachments.css";
 @import "./styles/sidebar/10-session-row.css";
 @import "./styles/sidebar/20-dirs.css";
 @import "./styles/sidebar/30-menu.css";

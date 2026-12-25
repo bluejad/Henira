@@ -4,7 +4,7 @@ import type { AssistantRow, Row, ToolRow } from "@henira/protocol";
 import type { WebPartContext } from "@henira/ui-foundation";
 import { BrainGlyph, CaretGlyph, TargetGlyph, ToolPreviewContext } from "@henira/ui-foundation";
 import { useState } from "react";
-import { baseName } from "../tool-cards/shell.js";
+import { baseName } from "@henira/ui-foundation";
 import { categoryGlyph } from "../tool-icons.js";
 import { reasoningPreview } from "./format.js";
 import { RowView } from "./rows.js";

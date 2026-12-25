@@ -3,11 +3,10 @@
 // meta 形状不过 → undefined 降级通用卡。
 // 2026-12-13 视觉统一：状态符号 = Phosphor 圆盘族（与 composer 上方任务面板同族，
 // todo-status.tsx 共享映射）；清单用 <ul>——任务清单不是序列，序号是假信息。
-import { ToolRow } from "@henira/ui-foundation";
+import { asMeta, type CardProps, failureTitle, ToolRow, toolFailure } from "@henira/ui-foundation";
 import { parseTodoMeta } from "../todo-meta.js";
 import { TodoStatusGlyph, todoStatusLabel } from "../todo-status.js";
 import { toolGlyph } from "../tool-icons.js";
-import { asMeta, type CardProps, failureTitle, toolFailure } from "./shell.js";
 
 function TodoCard({ row, ctx }: CardProps): React.ReactNode {
   const running = row.status === "running";

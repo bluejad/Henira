@@ -4,20 +4,22 @@
 // 数据源 = 工具结果 __meta（plugins/fs-search 产 matches/files/counts/totalSeen），
 // 字段窄化不过一律退回静态行（dsh「宁缺毋滥」纪律）。
 
-import { CaretGlyph, CopyButton, ToolRow } from "@henira/ui-foundation";
-import { useState } from "react";
-import { useAwaitingApproval } from "../approval-pending.js";
-import { toolGlyph } from "../tool-icons.js";
 import {
   asMeta,
   type CardProps,
+  CaretGlyph,
+  CopyButton,
   failureTitle,
   num,
   parseInput,
   str,
   strArray,
+  ToolRow,
   toolFailure,
-} from "./shell.js";
+  useAwaitingApproval,
+} from "@henira/ui-foundation";
+import { useState } from "react";
+import { toolGlyph } from "../tool-icons.js";
 
 /** 聊天流里结果卡的行上限（dsh CHAT_SEARCH_MAX_LINES 同值）。 */
 const MAX_VISIBLE_ROWS = 8;

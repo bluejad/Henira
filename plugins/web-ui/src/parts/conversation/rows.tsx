@@ -12,6 +12,7 @@ import {
   type SubagentRow,
   type UserRow,
 } from "@henira/protocol";
+import { attachmentTypeLabel, isImageRef, MessageImagesGallery } from "@henira/ui-attachment";
 import type { ConversationImagesView, WebPartContext } from "@henira/ui-foundation";
 import {
   CaretDownGlyph,
@@ -22,11 +23,9 @@ import {
   TargetGlyph,
 } from "@henira/ui-foundation";
 import { memo, useState } from "react";
-import { attachmentTypeLabel } from "../composer-attachments.js";
 import { formatTokens } from "../context-usage.js";
 import { tokenSpans } from "../slash-tokens.js";
 import { formatTurnClock } from "./format.js";
-import { isImageRef, MessageImagesGallery } from "./images-gallery.js";
 import { ReasoningView } from "./reasoning.js";
 import { NoticeView, SubagentCardView } from "./subagent.js";
 import { ToolRowView } from "./tool-row.js";

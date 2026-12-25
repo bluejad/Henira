@@ -2,6 +2,13 @@
 // 双通道：①编译期出口（本 index 直出的件——web 宿主安全模式与默认组合直接用，与插件用件
 // 同一零件库，import map 同口子）；②真插件公共注册路径（webUiModule 经 UiModuleContext 挂载）。
 
+export {
+  ApprovalCard,
+  ApprovalCardShell,
+  ApprovalPreview,
+  ApprovalQueueCard,
+  ApprovalSettledRow,
+} from "@henira/ui-approval";
 export type {
   ApprovalCardView,
   ChainEntry,
@@ -33,10 +40,15 @@ export type {
   WebPartContext,
   WebSlotName,
 } from "@henira/ui-foundation";
+// diff 机器与 meta 窄化 helpers 拆包批 2 下沉 @henira/ui-foundation——出口名不变（断链保护）
 export {
+  buildDiffRows,
   CodeGlyph,
   DetailPane,
+  DIFF_FALLBACK_MAX_LINES,
   type Dict,
+  DiffRowsView,
+  DiffTotals,
   DisclosureRow,
   type DisclosureRowProps,
   defineChainEntry,
@@ -44,6 +56,8 @@ export {
   makeT,
   Pill,
   SlotBoundary,
+  str,
+  tryFormatJson,
   zh,
 } from "@henira/ui-foundation";
 export {
@@ -58,13 +72,6 @@ export {
   defaultToolViews,
   webUiModule,
 } from "./module.js";
-export {
-  ApprovalCard,
-  ApprovalCardShell,
-  ApprovalQueueCard,
-  ApprovalSettledRow,
-} from "./parts/approval-card.js";
-export { ApprovalPreview } from "./parts/approval-preview.js";
 export { Composer } from "./parts/composer.js";
 export {
   approvalTakeover,
@@ -96,18 +103,12 @@ export { SettingsModal } from "./parts/settings-modal.js";
 export { TodoDock } from "./parts/todo-dock.js";
 export {
   AskUserCard,
-  buildDiffRows,
-  DIFF_FALLBACK_MAX_LINES,
-  DiffRowsView,
-  DiffTotals,
   EditCard,
   GlobCard,
   GrepCard,
   McpCard,
   ReadCard,
-  str,
   TerminalCard,
   ToolView,
-  tryFormatJson,
   WriteCard,
 } from "./parts/tool-cards.js";

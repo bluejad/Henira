@@ -4,9 +4,6 @@
 // R221：展开体挂线缩进（.henira-row-detail，样式基准 ZCode）；链接文字 = 完整 URL
 //（此前只有域名，[dsh] 同内容）。
 
-import { ToolRow } from "@henira/ui-foundation";
-import { useAwaitingApproval } from "../approval-pending.js";
-import { toolGlyph } from "../tool-icons.js";
 import {
   asMeta,
   type CardProps,
@@ -15,8 +12,11 @@ import {
   parseInput,
   safeHttpUrl,
   str,
+  ToolRow,
   toolFailure,
-} from "./shell.js";
+  useAwaitingApproval,
+} from "@henira/ui-foundation";
+import { toolGlyph } from "../tool-icons.js";
 
 function WebFetchCard({ row, ctx }: CardProps): React.ReactNode {
   const awaiting = useAwaitingApproval(row.callId);

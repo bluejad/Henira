@@ -14,18 +14,13 @@
 // 本件必须在 ComposerDock 内渲染（需要 ctx.composer）；单独装配请用 ComposerDock 整座。
 
 import { COMPACT_COMMAND } from "@henira/protocol";
+import { AttachButton, AttachmentRail, useDropFiles, usePasteFiles } from "@henira/ui-attachment";
 import type { ComposerApi, WebPart, WebPartContext } from "@henira/ui-foundation";
 import { SendGlyph, SlotBoundary, StopGlyph, useDismiss } from "@henira/ui-foundation";
 import type React from "react";
 import type { ReactNode } from "react";
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { CommandMenu } from "./command-menu.js";
-import {
-  AttachButton,
-  AttachmentRail,
-  useDropFiles,
-  usePasteFiles,
-} from "./composer-attachments.js";
 import { ComposerInput } from "./composer-input.js";
 import { ContextUsageButton } from "./context-usage.js";
 import { PermissionChip } from "./permission-menu.js";

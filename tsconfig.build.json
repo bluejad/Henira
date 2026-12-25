@@ -104,6 +104,12 @@
       "path": "plugins/ui-foundation"
     },
     {
+      "path": "plugins/ui-approval"
+    },
+    {
+      "path": "plugins/ui-attachment"
+    },
+    {
       "path": "plugins/web-ui"
     }
   ]

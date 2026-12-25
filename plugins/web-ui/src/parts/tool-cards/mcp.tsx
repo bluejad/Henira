@@ -1,18 +1,19 @@
 // MCP 卡（R178）：类别词「MCP」+ server + 工具名；展开先给结果（短结果小卡 / 长结果代码块），
 // 参数收进二级「调用详情」——不再把 {…} 参数对象摊在卡顶。
-import { CopyButton, ToolRow } from "@henira/ui-foundation";
-import { toolGlyph } from "../tool-icons.js";
-import { ToolView } from "./fallback.js";
 import {
   asMeta,
   type CardProps,
+  CopyButton,
   failureTitle,
   formatToolName,
   parseInput,
   str,
+  ToolRow,
   toolFailure,
   tryFormatJson,
-} from "./shell.js";
+} from "@henira/ui-foundation";
+import { toolGlyph } from "../tool-icons.js";
+import { ToolView } from "./fallback.js";
 
 const COMPACT_RESULT_MAX_LENGTH = 160;
 

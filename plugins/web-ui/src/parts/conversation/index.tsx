@@ -1,9 +1,8 @@
 // 对话面板主件（R177 拆分）：store 订阅 + 滚动裁决/翻页 + 时间线挂载。
 
 import type { WebPart, WebPartContext } from "@henira/ui-foundation";
-import { ArrowDownGlyph, SlotBoundary } from "@henira/ui-foundation";
+import { ArrowDownGlyph, PendingApprovalCallIds, SlotBoundary } from "@henira/ui-foundation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { PendingApprovalCallIds } from "../approval-pending.js";
 import { BOTTOM_EPSILON_PX, LOAD_OLDER_TRIGGER_PX, PAGE_SIZE } from "./constants.js";
 import { ConversationEmpty } from "./empty-state.js";
 import { formatWorkDuration } from "./format.js";

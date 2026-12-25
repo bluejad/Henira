@@ -1,12 +1,18 @@
 // 读取卡（R178）：静态一行——类别词「已读取/正在读取」+ 文件名链接；没有行号范围、
 // 没有耗时、行本身不可展开。文件内容点击文件名弹窗查看（内容取账本已捕获 tool output）。
 
-import { ToolRow } from "@henira/ui-foundation";
+import {
+  type CardProps,
+  failureTitle,
+  parseInput,
+  str,
+  ToolRow,
+  toolFailure,
+  useAwaitingApproval,
+} from "@henira/ui-foundation";
 import { useState } from "react";
-import { useAwaitingApproval } from "../approval-pending.js";
 import { toolGlyph } from "../tool-icons.js";
 import { FileChip, FilePreviewDialog } from "./file-preview.js";
-import { type CardProps, failureTitle, parseInput, str, toolFailure } from "./shell.js";
 
 export function ReadCard({ row, ctx }: CardProps): React.ReactNode {
   const awaiting = useAwaitingApproval(row.callId);

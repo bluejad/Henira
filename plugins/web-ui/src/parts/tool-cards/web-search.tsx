@@ -6,9 +6,6 @@
 // 行首起排「顶头」）。摘要来自 __meta.results[].snippet：provider 自带（tavily）或服务层
 // 用抓取 provider 的页面 meta 描述补齐（deepseek 原生搜索只有 url+title，见 plugin-web）。
 
-import { ToolRow } from "@henira/ui-foundation";
-import { useAwaitingApproval } from "../approval-pending.js";
-import { toolGlyph } from "../tool-icons.js";
 import {
   asMeta,
   type CardProps,
@@ -17,8 +14,11 @@ import {
   parseInput,
   safeHttpUrl,
   str,
+  ToolRow,
   toolFailure,
-} from "./shell.js";
+  useAwaitingApproval,
+} from "@henira/ui-foundation";
+import { toolGlyph } from "../tool-icons.js";
 
 /** 一条来源：标题/域名外链 + snippet 纯文本 + 发布时间（字段缺失即省略） */
 function WebSourceItem(props: { item: Record<string, unknown> }): React.ReactNode {

@@ -6,7 +6,6 @@
 
 import type { ApprovalRow } from "@henira/protocol";
 import type { WebPartContext } from "@henira/ui-foundation";
-import type { ReactNode } from "react";
 import {
   bool,
   buildDiffRows,
@@ -15,9 +14,10 @@ import {
   DiffTotals,
   formatToolName,
   str,
+  toolGlyph,
   tryFormatJson,
-} from "./tool-cards.js";
-import { toolGlyph } from "./tool-icons.js";
+} from "@henira/ui-foundation";
+import type { ReactNode } from "react";
 
 export interface ApprovalPreviewProps {
   row: ApprovalRow;

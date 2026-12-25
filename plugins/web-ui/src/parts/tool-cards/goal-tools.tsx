@@ -2,8 +2,15 @@
 // （类别词 + 动作/预算）+ 可展开参数/结果体（首版丢了展开体被用户打回：失败行看不到
 // 模型发了什么、错在哪）。目标详情本体住 GoalDock/横幅，卡不重复铺 JSON。
 
-import { TargetGlyph, ToolRow } from "@henira/ui-foundation";
-import { type CardProps, failureTitle, parseInput, toolFailure, tryFormatJson } from "./shell.js";
+import {
+  type CardProps,
+  failureTitle,
+  parseInput,
+  TargetGlyph,
+  ToolRow,
+  toolFailure,
+  tryFormatJson,
+} from "@henira/ui-foundation";
 
 function displayValue(value: unknown): string {
   if (typeof value === "string") return value;

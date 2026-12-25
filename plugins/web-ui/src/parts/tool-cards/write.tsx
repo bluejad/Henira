@@ -1,13 +1,6 @@
 // 写入卡（R178）：类别词「已写入/已更新」+ 文件链接 + +N；展开 = 全文 add diff（新建）
 // 或新内容（覆盖——服务不回传旧内容，不伪造 diff）。
 
-import { ToolRow } from "@henira/ui-foundation";
-import { useState } from "react";
-import { useAwaitingApproval } from "../approval-pending.js";
-import { toolGlyph } from "../tool-icons.js";
-import { DIFF_FALLBACK_MAX_LINES, DiffRowsView, DiffTotals } from "./diff.js";
-import { ToolView } from "./fallback.js";
-import { FileChip, FilePreviewDialog } from "./file-preview.js";
 import {
   asMeta,
   bool,
@@ -15,8 +8,15 @@ import {
   failureTitle,
   parseInput,
   str,
+  ToolRow,
   toolFailure,
-} from "./shell.js";
+  useAwaitingApproval,
+} from "@henira/ui-foundation";
+import { useState } from "react";
+import { toolGlyph } from "../tool-icons.js";
+import { DIFF_FALLBACK_MAX_LINES, DiffRowsView, DiffTotals } from "./diff.js";
+import { ToolView } from "./fallback.js";
+import { FileChip, FilePreviewDialog } from "./file-preview.js";
 
 export function WriteCard({ row, ctx }: CardProps): React.ReactNode {
   const awaiting = useAwaitingApproval(row.callId);

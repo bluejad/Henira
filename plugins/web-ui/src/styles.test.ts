@@ -14,6 +14,15 @@ const foundationStylesDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../ui-foundation/src/styles",
 );
+// 拆包批 2：审批/附件域样式迁各自域包——引用面随迁，定义集仍含 foundation
+const approvalStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-approval/src/styles",
+);
+const attachmentStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-attachment/src/styles",
+);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -24,7 +33,12 @@ function walk(dir: string): string[] {
 
 describe("styles token", () => {
   it("无 fallback 的 var(--henira-*) 引用都有定义（幽灵 token 回归锁）", () => {
-    const files = [...walk(stylesDir), ...walk(foundationStylesDir)];
+    const files = [
+      ...walk(stylesDir),
+      ...walk(foundationStylesDir),
+      ...walk(approvalStylesDir),
+      ...walk(attachmentStylesDir),
+    ];
     const defined = new Set<string>();
     for (const f of files) {
       for (const m of readFileSync(f, "utf8").matchAll(/(--henira-[a-z0-9-]+)\s*:/g))
