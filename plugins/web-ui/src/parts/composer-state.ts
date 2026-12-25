@@ -353,7 +353,7 @@ export function useComposerRuntime(
   const [attachmentDraft, setAttachmentDraft] = useState<ComposerAttachment[]>([]);
   const attachmentFilesRef = useRef(new Map<string, ComposerRetrySource>());
   const attachmentSyncedFor = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ctx.uiState 到位/切换即回填（draftSyncedFor 同款守卫；setState/ref 稳定无需入表）
+  // ctx.uiState 到位/切换即回填（draftSyncedFor 同款守卫；setState/ref 稳定无需入表）
   useEffect(() => {
     if (ctx.uiState === undefined) return; // 未加载 / 宿主未实装——保持现状（同草稿 D-063）
     if (ctx.sessionId === attachmentSyncedFor.current) return;

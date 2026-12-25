@@ -6,7 +6,7 @@
 import type { ToolRow, WorkspaceFileContent } from "@henira/protocol";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { PreviewTabPayload, PreviewTarget, PreviewView, WebPartContext } from "../types.js";
-import { attachmentIdOf } from "./conversation/images-gallery.js";
+import { attachmentIdOf, isImagePath, isTextLikePath, looksBinary } from "./attachment-kind.js";
 import { XGlyph } from "./icons.js";
 import { PREVIEW_SLOT_PREFIX, pickPreviewSlot, previewExt } from "./preview-slot.js";
 import { SlotBoundary } from "./slot-boundary.js";
@@ -14,9 +14,6 @@ import { EditPreviewBody } from "./tool-cards/diff.js";
 import { parseInput, str } from "./tool-cards/shell.js";
 
 export type { PreviewTabPayload } from "../types.js";
-
-/** 附件图片扩展名（服务端 GET content mime 表同族；其它扩展名按文本回落） */
-const ATTACHMENT_IMAGE_PATH_RE = /\.(png|jpe?g|webp|gif)$/i;
 
 /** 附件内容直链（D-108 预览桥）：`attachments/<id>/…` 前缀 + 宿主有直链能力才可得 */
 function attachmentContentUrlOf(ctx: WebPartContext, path: string | undefined): string | undefined {
@@ -130,11 +127,7 @@ function BuiltinPreviewBody(props: {
   // 附件图片（D-108 预览桥）：会话 attachments/ 区不走 workspace 读（cwd 围栏会拒）——
   // 内容端点直链渲染；第三方按后缀注册的缝件照常可经 pickPreviewSlot 顶替。
   // folder 标志优先（审查批补：文件夹名带图片扩展名时不得走直链 <img>——内容端点 400 破图）
-  if (
-    tab.kind === "preview-file" &&
-    tab.folder !== true &&
-    ATTACHMENT_IMAGE_PATH_RE.test(tab.path ?? "")
-  ) {
+  if (tab.kind === "preview-file" && tab.folder !== true && isImagePath(tab.path ?? "")) {
     const url = attachmentContentUrlOf(ctx, tab.path);
     if (url !== undefined) {
       return (
@@ -191,14 +184,19 @@ export function PreviewBody(props: { tab: PreviewTabPayload; ctx: WebPartContext
       }
       const res = await fetch(contentUrl(ctx.sessionId, attId));
       if (!res.ok) throw new Error(`attachment content ${res.status}`);
-      // 二进制闸（2026-12-25 用户「不能预览的文件就提示」）：xls/pdf 等被当文本硬塞 =
-      // 满屏乱码——非 text/* 与 application/json 一律按 base64（二进制）回落，
-      // DiskPreviewBody 显「暂不支持预览」（图片扩展名在上方已走直链 <img>，不经此处）
-      const contentType = res.headers.get("content-type") ?? "";
-      if (!/^(text\/|application\/json\b)/i.test(contentType)) {
+      // 「能不能按文本显示」由扩展名白名单判定（attachment-kind.ts 单源；2026-12-25 收口），
+      // 不看 content-type——端点 mime 表是安全口径（非白名单扩展名一律 octet-stream），
+      // 曾把 py/html/js 等真文本误杀成「暂不支持预览」（[zcode] 判定与传输解耦同构）。
+      // 白名单外（xls/pdf/zip 等）按 base64 回落 = DiskPreviewBody 显「暂不支持预览」；
+      // 白名单内但内容首 8KB 含 NUL = 二进制伪装，同样回落（[zcode] 试读兜底同语义）。
+      // 图片扩展名在上方已走直链 <img>，不经此处。
+      if (!isTextLikePath(tab.path)) {
         return { path: tab.path, encoding: "base64", content: "", size: 0 };
       }
       const text = await res.text();
+      if (looksBinary(text)) {
+        return { path: tab.path, encoding: "base64", content: "", size: 0 };
+      }
       const size = Number.parseInt(res.headers.get("content-length") ?? "", 10);
       return {
         path: tab.path,

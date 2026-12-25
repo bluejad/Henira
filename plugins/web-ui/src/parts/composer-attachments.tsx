@@ -9,14 +9,15 @@ import type React from "react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import type { ComposerApi, ComposerAttachment, WebPartContext } from "../types.js";
+import { isImagePath } from "./attachment-kind.js";
 import { useDismiss } from "./dropdown.js";
 import { FileGlyph, FolderGlyph, PlusGlyph } from "./icons.js";
 import { ImageViewer, type ViewerImage } from "./image-viewer.js";
 
-/** 图片 mime 判定（媒体缩略块在前 / 文件胶囊在后 + 缩略图走内容端点） */
+/** 图片 mime 判定（媒体缩略块在前 / 文件胶囊在后 + 缩略图走内容端点；扩展名族 = attachment-kind 单源） */
 export function isImageMime(mime: string | undefined, name: string): boolean {
   if (mime?.startsWith("image/") === true) return true;
-  return /\.(png|jpe?g|webp|gif)$/i.test(name);
+  return isImagePath(name);
 }
 
 /** 附件文件类型标签（[zcode] getComposerAttachmentTypeLabel 同语义）：有扩展名 = 扩展名
@@ -33,7 +34,6 @@ function UploadRing({ progress, label }: { progress: number; label: string }): R
   const pct = Math.min(99, Math.max(0, Math.round(progress * 100)));
   return (
     <span className="henira-attach-progress" role="status" aria-label={label}>
-      {/* biome-ignore lint/a11y/noSvgWithoutTitle: 装饰环——语义在父级 role=status 的 aria-label 上 */}
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle
           className="henira-attach-progress-track"
@@ -175,8 +175,7 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
               const openable =
                 a.state === "ready" && a.path !== undefined && ctx.preview !== undefined;
               return (
-                // biome-ignore lint/a11y/useSemanticElements: 胶囊内嵌 ✕/重试真按钮——宿主卡用 role=button（ZCode Attachment 同形）
-                // biome-ignore lint/a11y/noStaticElementInteractions: 同上——role=button 条件在位（openable），键盘路径有 onKeyDown
+                // biome-ignore lint/a11y/noStaticElementInteractions: role 是动态条件（openable ? "button" : undefined），静态分析不可见——键盘路径有 onKeyDown
                 <span
                   key={a.id}
                   role={openable ? "button" : undefined}

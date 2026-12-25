@@ -30,6 +30,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineChainEntry } from "./chain.js";
 import { zh } from "./locales/zh.js";
 import { defaultPreviewViews, defaultToolViews, webUiModule } from "./module.js";
+import { attachmentIdOf, looksBinary } from "./parts/attachment-kind.js";
 import { ApprovalCard, ApprovalQueueCard, ApprovalSettledRow } from "./parts/approval-card.js";
 import { parseCompactCommand, useCommandFace } from "./parts/command-face.js";
 import { Composer } from "./parts/composer.js";
@@ -4829,6 +4830,72 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     expect(document.querySelector(".henira-img-viewer-count")?.textContent).toBe("2/2");
   });
 
+  it("查看器：切换/关闭钮上的 pointerdown 不启动拖拽捕获（真实浏览器指针捕获会把 click 重定向到根 = 点箭头整个关闭，2026-12-25 用户报）", () => {
+    const capture = vi.fn();
+    // setPointerCapture 是 Element API（不在 HTMLElement 原型上——挂错层 spy 恒空、测试恒绿）
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    const original = proto.setPointerCapture;
+    proto.setPointerCapture = capture;
+    const api = {
+      attachments: [
+        {
+          id: "att-30",
+          name: "one.png",
+          mime: "image/png",
+          bytes: 10,
+          path: "attachments/att-30/one.png",
+          state: "ready",
+        },
+        {
+          id: "att-31",
+          name: "two.png",
+          mime: "image/png",
+          bytes: 10,
+          path: "attachments/att-31/two.png",
+          state: "ready",
+        },
+      ],
+      removeAttachment: vi.fn(),
+      retryAttachment: vi.fn(),
+    };
+    const { container } = render(
+      <AttachmentRail
+        ctx={attachCtxWithRows([])}
+        api={api as unknown as Parameters<typeof AttachmentRail>[0]["api"]}
+      />,
+    );
+    const thumbs = container.querySelectorAll(".henira-attach-thumb");
+    expect(thumbs.length).toBe(2);
+    try {
+      fireEvent.click(thumbs[0] as HTMLElement);
+      // jsdom 不加载图片（naturalWidth 恒 0 → 手势早退）：注入自然尺寸并派发 load，
+      // 让拖拽手势可达——否则本测试恒绿、测不到捕获行为
+      const viewerImg = document.querySelector(".henira-img-viewer img") as HTMLImageElement;
+      Object.defineProperty(viewerImg, "naturalWidth", { value: 800, configurable: true });
+      Object.defineProperty(viewerImg, "naturalHeight", { value: 600, configurable: true });
+      fireEvent.load(viewerImg);
+      const prev = document.querySelector(".henira-img-viewer-nav-prev") as HTMLElement;
+      // pointerdown 序列（真实浏览器路径：pointerdown 冒泡到根）——目标在钮上 = 不捕获。
+      // jsdom 无 PointerEvent 构造器，fireEvent.pointerDown 回落普通 Event（button=undefined
+      // 会在处理器首行早退）——必须派发带 button/bubbles 的 MouseEvent("pointerdown")
+      fireEvent(
+        prev,
+        new MouseEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }),
+      );
+      expect(capture).not.toHaveBeenCalled();
+      // click 正常到达钮 = 换图且查看器不关
+      fireEvent.click(prev);
+      expect(document.querySelector(".henira-img-viewer")).not.toBeNull();
+      expect(document.querySelector(".henira-img-viewer img")?.getAttribute("src")).toContain(
+        "/attachments/att-31/content",
+      );
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(document.querySelector(".henira-img-viewer")).toBeNull();
+    } finally {
+      proto.setPointerCapture = original;
+    }
+  });
+
   it("预览桥：文件夹单元（folder 标志）显「暂不支持预览」、不发起内容请求", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -4859,6 +4926,24 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     expect(img?.getAttribute("src")).toContain("/attachments/att-1/content");
   });
 
+  it("预览桥：工具行读图的绝对路径也能抽附件 id 显图（Windows 反斜杠兼容；此前显 output 文本，2026-12-25 用户报）", () => {
+    expect(attachmentIdOf("D:\\henira-live\\attachments\\att-9\\shot.png")).toBe("att-9");
+    expect(attachmentIdOf("attachments/att-1/pic.png")).toBe("att-1");
+    expect(looksBinary("ok-text")).toBe(false);
+    const { container } = render(
+      <PreviewBody
+        tab={{
+          kind: "preview-file",
+          path: "D:\\henira-live\\attachments\\att-9\\shot.png",
+          rowId: "r:1",
+        }}
+        ctx={attachCtxWithRows([])}
+      />,
+    );
+    const img = container.querySelector(".henira-preview-image");
+    expect(img?.getAttribute("src")).toContain("/attachments/att-9/content");
+  });
+
   it("预览桥：附件文本 read() 路由内容端点（不撞 cwd 围栏）", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
@@ -4883,7 +4968,58 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     }
   });
 
-  it("预览桥：二进制附件（octet-stream）显「暂不支持预览」不出乱码（2026-12-25 用户拍板）", async () => {
+  it("预览桥：py/html 等文本族真文本可预览——端点 mime=octet-stream 也不误杀（判定=扩展名白名单，不看 content-type；2026-12-25 用户报「暂不支持预览」误杀）", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => "print('hello')\n",
+      headers: {
+        get: (name: string) => (name === "content-type" ? "application/octet-stream" : "15"),
+      },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { container } = render(
+        <PreviewBody
+          tab={{ kind: "preview-file", path: "attachments/att-5/app.py" }}
+          ctx={attachCtxWithRows([])}
+        />,
+      );
+      await waitFor(() => {
+        expect(container.querySelector(".henira-preview-text")?.textContent).toBe(
+          "print('hello')\n",
+        );
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("预览桥：文本族白名单内但内容首段含 NUL = 二进制伪装，回落「暂不支持预览」（[zcode] 试读兜底同语义）", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => "PK\u0000\u0003fake-zip-bytes",
+      headers: { get: (name: string) => (name === "content-type" ? "text/plain" : "19") },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { container } = render(
+        <PreviewBody
+          tab={{ kind: "preview-file", path: "attachments/att-6/disguised.txt" }}
+          ctx={attachCtxWithRows([])}
+        />,
+      );
+      await waitFor(() => {
+        expect(container.textContent).toBe(t("preview.unsupported"));
+      });
+      expect(container.querySelector(".henira-preview-text")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("预览桥：白名单外附件（xls/pdf/zip 等）显「暂不支持预览」不出乱码（判定=扩展名白名单；端点 mime 表只是安全口径）", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 200,

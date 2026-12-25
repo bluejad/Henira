@@ -11,21 +11,17 @@ import type { SessionAttachment } from "@henira/protocol";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { ConversationImagesView } from "../../types.js";
+import { attachmentIdOf, isImagePath } from "../attachment-kind.js";
 import { ImageViewer, type ViewerImage } from "../image-viewer.js";
 
-/** 图片附件判定（mime 优先、扩展名兜底；文件夹永不入媒体列） */
+/** 图片附件判定（mime 优先、扩展名兜底——attachment-kind 单源；文件夹永不入媒体列） */
 export function isImageRef(ref: SessionAttachment): boolean {
   return (
-    ref.files === undefined &&
-    (ref.mime?.startsWith("image/") === true || /\.(png|jpe?g|webp|gif)$/i.test(ref.path))
+    ref.files === undefined && (ref.mime?.startsWith("image/") === true || isImagePath(ref.path))
   );
 }
 
-/** 附件 id 抽取（`attachments/<id>/…` 前缀；不匹配 = undefined）——预览桥同用一处口径 */
-export function attachmentIdOf(path: string): string | undefined {
-  const m = /^attachments\/([^/]+)\//.exec(path);
-  return m === null ? undefined : (m[1] ?? undefined);
-}
+// 附件 id 抽取已收口到 attachment-kind.ts（绝对路径兼容版）——此处不再重复定义
 
 /** 单图显示盒（[dsh] MessageImage.tsx singleFit 同规则）：长边 240、比例钳 [0.25,4]、
  *  尺寸不超原图（小图原样显示）；超比例的极高/极宽图裁剪锚顶/左（信息通常在开头） */

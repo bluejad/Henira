@@ -95,7 +95,8 @@ export function ImageViewer({
     size.height * transform.scale > viewport.height + 1;
 
   const applyTransform = useCallback((value: Transform): void => {
-    setTransform((current) => {
+    // updater 只借「拿到最新 state」的原子性；钳制基准全来自 value（scale 钳完再钳 offset）
+    setTransform((_current) => {
       const scale = Math.max(SCALE_MIN, Math.min(SCALE_MAX, value.scale));
       return {
         scale,
@@ -194,6 +195,13 @@ export function ImageViewer({
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0 || natural.width === 0) return;
+    // 拖拽手势只属于舞台：来自切换/关闭钮的 pointerdown 不捕获指针——否则后续 click
+    // 被重定向到根、钮的 onClick 不触发、根 onBackdropClick 判为点空白 = 关闭查看器
+    // （2026-12-25 用户「点翻页箭头整个关闭」根因；键盘 ←→ 不走 pointer 序列所以单测
+    // 没拦住）
+    if ((event.target as Element).closest?.(".henira-img-viewer-nav, .henira-img-viewer-close")) {
+      return;
+    }
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
@@ -239,13 +247,16 @@ export function ImageViewer({
       return;
     }
     const target = event.target as Element;
-    if (target.closest(".henira-img-viewer-surface, .henira-img-viewer-close")) return;
+    if (
+      target.closest(".henira-img-viewer-surface, .henira-img-viewer-nav, .henira-img-viewer-close")
+    ) {
+      return;
+    }
     onClose();
   };
 
   return createPortal(
-    // biome-ignore lint/a11y/noStaticElementInteractions: 全屏遮罩即舞台——键盘路径有 Esc 捕获监听与关闭钮
-    // biome-ignore lint/a11y/useKeyWithClickEvents: 点空白关闭是鼠标辅助行为，键盘走 Esc 监听
+    // biome-ignore lint/a11y/useKeyWithClickEvents: 点空白关闭是鼠标辅助行为，键盘走 Esc 捕获监听（role=dialog 已带交互语义）
     <div
       className="henira-img-viewer"
       role="dialog"
