@@ -10,6 +10,8 @@
 //         D-048 的「kernel / protocol 不进依赖表」管的是用户侧 AI 创建插件包（engine/，
 //         装载层拦截，M4 实装），不约束仓库内官方插件——官方插件是产品本体，
 //         契约依赖走 protocol（packages.md 规则 2 为准，docs > 脚本注释）。
+//         UI 域包子规则（拆包批 1）：@henira/ui-* 只许 ui-* 家族 / plugin-web-ui 消费，
+//         ui-foundation 基座不向上依赖（UI_PACKAGE_PREFIX 处）。
 // 规则 3：宿主（config-loader / server / sdk / cli / web…）与 examples 聚合一切
 //         （kernel / protocol / plugins / 第三方），只查成环与工作区成员资格。
 // 规则 4：@henira/* 内部依赖不得成环。
@@ -26,6 +28,10 @@ const DEP_SECTIONS = ["dependencies", "devDependencies", "peerDependencies"];
 const CONTRACT_PACKAGES = ["@henira/protocol"];
 const TEST_SUPPORT_PACKAGES = ["@henira/llm-mock"];
 const PLUGIN_PREFIX = "@henira/plugin-";
+// UI 域包（拆包批 1 起新类目，dsh 域包同构）：界面按域拆 npm 包，静态依赖表达装配——
+// 消费面限 UI 栈内（ui-* 家族内部 + plugin-web-ui 装配壳）；服务侧 plugin-* 不 import
+// UI 实现（D-049 精神：插件互消费只经槽位）；ui-foundation 是基座，不依赖任何 ui-*。
+const UI_PACKAGE_PREFIX = "@henira/ui-";
 
 function listWorkspacePackages() {
   const found = [];
@@ -84,6 +90,17 @@ for (const { manifest: pkg, location } of packages) {
         failures.push(
           `${pkg.name}: ${dep} 是测试支撑包，只许 devDependencies（50-open 归档 2026-11-16）`,
         );
+        continue;
+      }
+      if (dep.startsWith(UI_PACKAGE_PREFIX)) {
+        const isUiPackage = pkg.name.startsWith(UI_PACKAGE_PREFIX);
+        if (pkg.name === "@henira/ui-foundation") {
+          failures.push(`${pkg.name}: ${dep} 出现在 ${section}（基座包不依赖任何 ui-*）`);
+        } else if (!isUiPackage && pkg.name !== "@henira/plugin-web-ui") {
+          failures.push(
+            `${pkg.name}: ${dep} 出现在 ${section}（UI 域包只许 ui-* 家族 / plugin-web-ui 装配壳消费；服务侧插件互消费只经槽位）`,
+          );
+        }
         continue;
       }
       const known = [...CONTRACT_PACKAGES, "@henira/kernel", ...TEST_SUPPORT_PACKAGES];
