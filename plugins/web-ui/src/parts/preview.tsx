@@ -128,8 +128,13 @@ function BuiltinPreviewBody(props: {
     );
   }
   // 附件图片（D-108 预览桥）：会话 attachments/ 区不走 workspace 读（cwd 围栏会拒）——
-  // 内容端点直链渲染；第三方按后缀注册的缝件照常可经 pickPreviewSlot 顶替
-  if (tab.kind === "preview-file" && ATTACHMENT_IMAGE_PATH_RE.test(tab.path ?? "")) {
+  // 内容端点直链渲染；第三方按后缀注册的缝件照常可经 pickPreviewSlot 顶替。
+  // folder 标志优先（审查批补：文件夹名带图片扩展名时不得走直链 <img>——内容端点 400 破图）
+  if (
+    tab.kind === "preview-file" &&
+    tab.folder !== true &&
+    ATTACHMENT_IMAGE_PATH_RE.test(tab.path ?? "")
+  ) {
     const url = attachmentContentUrlOf(ctx, tab.path);
     if (url !== undefined) {
       return (
@@ -170,9 +175,14 @@ export function PreviewBody(props: { tab: PreviewTabPayload; ctx: WebPartContext
     if (tab.kind !== "preview-file" || tab.path === undefined || tab.path === "") {
       throw new Error("preview target has no file path");
     }
+    // 文件夹单元（2026-12-25 用户「点了要反馈」）：无单一内容可显——按二进制同路回落，
+    // DiskPreviewBody 显「暂不支持预览」（目录列出需服务端新端点，留附件管理批）
+    if (tab.folder === true) {
+      return { path: tab.path, encoding: "base64", content: "", size: 0 };
+    }
     // 附件桥（D-108）：attachments/<id>/ 前缀住会话目录、不在 cwd 围栏内——workspace 读会
     // 403。路由到附件内容端点取文本（图片内置体走直链不经此处；无截断——正文端点原样，
-    // 超大文本 v1 接受；文件夹端点 400 → 报「无法读取」，消息行文件夹胶囊 v1 已不可点）
+    // 超大文本 v1 接受）
     const attId = attachmentIdOf(tab.path);
     if (attId !== undefined) {
       const contentUrl = ctx.client.attachmentContentUrl;
@@ -200,7 +210,7 @@ export function PreviewBody(props: { tab: PreviewTabPayload; ctx: WebPartContext
     const reader = ctx.host.readWorkspaceFile;
     if (reader === undefined) throw new Error("host cannot read workspace files");
     return reader(tab.path);
-  }, [ctx.client, ctx.sessionId, ctx.host, tab.kind, tab.path]);
+  }, [ctx.client, ctx.sessionId, ctx.host, tab.kind, tab.path, tab.folder]);
   const ext = tab.kind === "preview-file" ? previewExt(tab.path) : "";
   const seam = pickPreviewSlot(
     ctx.slots.keys(),
@@ -234,7 +244,12 @@ export const PREVIEW_WILDCARD_SLOT = `${PREVIEW_SLOT_PREFIX}*`;
 
 function tabOf(target: PreviewTarget): PreviewTabPayload {
   return target.kind === "file"
-    ? { kind: "preview-file", path: target.path, rowId: target.rowId }
+    ? {
+        kind: "preview-file",
+        path: target.path,
+        rowId: target.rowId,
+        ...(target.folder === true ? { folder: true } : {}),
+      }
     : {
         kind: "preview-image",
         src: target.src,

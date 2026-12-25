@@ -3,12 +3,14 @@
    基线纪律：.henira-app 全局按钮基线（特异性 0-1-1）压过裸单类——所有按钮规则必须
    .henira-app 前缀起头（henira-button-baseline-specificity）。 */
 
-/* 附件行 = 输入卡内顶部第一段（dsh InputBar / ZCode topContent 同位；队列卡在卡外 dock） */
+/* 附件行 = 输入卡内顶部第一段（dsh InputBar / ZCode topContent 同位；队列卡在卡外 dock）。
+   零内衬（2026-12-25 对齐批：卡 gap 12px 已给段距，左缩进与输入文字同 12px——
+   ZCode 附件行在卡内零额外 padding，此前多垫 10/12px 致附件与文字不对齐） */
 .henira-attach-rail {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 12px 0;
+  padding: 0;
 }
 .henira-attach-rail:empty {
   display: none;
@@ -45,6 +47,34 @@
   cursor: pointer;
 }
 
+/* 媒体上传进度环（[zcode] 圆环 + 百分比覆盖同语义；环心百分比，底 = 半透明遮罩） */
+.henira-attach-progress {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--henira-bg) 85%, transparent);
+}
+.henira-attach-progress svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg); /* 进度从 12 点方向起 */
+}
+.henira-attach-progress-track {
+  stroke: var(--henira-border);
+}
+.henira-attach-progress-bar {
+  stroke: var(--henira-accent, currentColor);
+}
+.henira-attach-progress-text {
+  position: relative;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--henira-text);
+}
+
 /* 媒体草稿 hover ✕（判据 3 删除对称——ZCode 缩略块同款：hover 才显现） */
 .henira-app .henira-attach-thumb-x {
   position: absolute;
@@ -74,28 +104,63 @@
   background: var(--henira-bg-elevated, var(--henira-bg));
 }
 
-/* 文件 / 文件夹胶囊（h-12 w-fit border+bg；名称+元信息+移除 ✕，内衬右侧留给 ✕） */
+/* 文件 / 文件夹胶囊（[zcode] inline 附件卡 2026-12-25 对齐批：h-12=48px、36px 文件类型
+   图标块 + 名字/类型两行、✕ 移除右侧；可点 = 手型 + hover 底色） */
 .henira-attach-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
+  gap: 8px;
+  height: 48px;
   max-width: 260px;
-  padding: 0 6px 0 10px;
+  padding: 0 6px 0 6px;
   border: 1px solid var(--henira-border);
   border-radius: 8px;
   background: var(--henira-bg-subtle, var(--henira-bg));
   font-size: 12px;
+  user-select: none;
+}
+.henira-attach-pill.is-open {
+  cursor: pointer;
+}
+.henira-attach-pill.is-open:hover {
+  background: var(--henira-bg-elevated, var(--henira-bg));
+}
+.henira-attach-pill-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--henira-bg-elevated, var(--henira-bg));
+  color: var(--henira-text-dim);
+}
+.henira-attach-pill-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  line-height: 16px;
 }
 .henira-attach-pill-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--henira-text);
+  font-weight: 500;
 }
-.henira-attach-pill-meta {
-  color: var(--henira-text-dim);
+.henira-attach-pill-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--henira-text-dim);
+  font-size: 11px;
+}
+.henira-attach-pill-type-error {
+  color: var(--henira-danger-text, #b42318);
 }
 .henira-app .henira-attach-remove {
   border: none;
@@ -209,16 +274,21 @@
 .henira-app .henira-msg-attach-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
+  gap: 8px;
+  height: 48px;
   max-width: 260px;
-  padding: 0 10px;
+  padding: 0 10px 0 6px;
   border: 1px solid var(--henira-border);
   border-radius: 8px;
   background: var(--henira-bg-subtle, var(--henira-bg));
   font-size: 12px;
   cursor: pointer;
   color: var(--henira-text);
+  text-align: left;
+  user-select: none;
+}
+.henira-app .henira-msg-attach-pill:hover {
+  background: var(--henira-bg-elevated, var(--henira-bg));
 }
 
 /* 全屏图片查看器（ZCode ImagePreviewSurface 交互形状：整屏舞台 + 光标锚缩放 + 边界钳
@@ -270,4 +340,43 @@
 }
 .henira-img-viewer-close:hover {
   background: rgb(0 0 0 / 65%);
+}
+
+/* 多图切换（‹ › 循环 + 计数；portal 树内——同关闭钮不加 .henira-app 前缀） */
+.henira-img-viewer-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 45%);
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.henira-img-viewer-nav:hover {
+  background: rgb(0 0 0 / 65%);
+}
+.henira-img-viewer-nav-prev {
+  left: 16px;
+}
+.henira-img-viewer-nav-next {
+  right: 16px;
+}
+.henira-img-viewer-count {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  color: rgb(255 255 255 / 85%);
+  font-size: 12px;
+  background: rgb(0 0 0 / 45%);
+  border-radius: 999px;
+  padding: 3px 10px;
 }

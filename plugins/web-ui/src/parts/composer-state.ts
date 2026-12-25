@@ -345,14 +345,60 @@ export function useComposerRuntime(
   // ── 附件草稿（D-108 批 3）：上传生命周期 uploading→ready/error 住本座（座位共享态，
   //   bar 附件行与发送键同源）；File 留 ref 供重试；发送只带 ready 引用并清场，有上传
   //   未完拦截提交（先传后发）。宿主缺 uploadAttachment = 全入口禁用（结构化可选降级）──
+  //   持久化（2026-12-25 补齐批，用户「文字记住了附件也要记住」）：ready 引用随
+  //   uiState.draftAttachments 落盘（与文字草稿同一条会话绑定态），切会话 / 刷新按目标
+  //   会话整份回填。瞬态（uploading/error）不进表——File 本体不落盘（[zcode]
+  //   composerAttachmentUploadStore 同语义「renderer 内存态：File/object URL 不落盘」），
+  //   切走即弃：XHR 完成更新不中已换列表 = 无害空转，盘上已落副本成孤儿归附件 GC。
   const [attachmentDraft, setAttachmentDraft] = useState<ComposerAttachment[]>([]);
   const attachmentFilesRef = useRef(new Map<string, ComposerRetrySource>());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: ctx.sessionId 刻意触发信号——切会话清场（setState/ref 均稳定，无需入表）
+  const attachmentSyncedFor = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ctx.uiState 到位/切换即回填（draftSyncedFor 同款守卫；setState/ref 稳定无需入表）
   useEffect(() => {
-    // 会话切换：草稿引用属于该会话目录——清本地态（盘上草稿留给该会话，不跨会话顶替）
-    setAttachmentDraft([]);
-    attachmentFilesRef.current.clear();
-  }, [ctx.sessionId]);
+    if (ctx.uiState === undefined) return; // 未加载 / 宿主未实装——保持现状（同草稿 D-063）
+    if (ctx.sessionId === attachmentSyncedFor.current) return;
+    const first = attachmentSyncedFor.current === null;
+    attachmentSyncedFor.current = ctx.sessionId;
+    attachmentFilesRef.current.clear(); // 换会话 = File 素材全部失效（重试只属本会话）
+    const persisted = ctx.uiState.draftAttachments ?? [];
+    if (first && persisted.length === 0) return; // boot 首会话无持久附件——本地态（boot 窗口上传项）保持
+    setAttachmentDraft((current) => {
+      if (!first) {
+        // 会话切换：整份按目标会话回填（本地残留属上一会话——宿主切会话已把 uiState 置
+        // undefined，本分支只在目标文档到位后到达）
+        return persisted.map((ref) => ({ ...ref, state: "ready" as const, progress: 1 }));
+      }
+      // boot 窗口本地已有项（uiState 未到时已在传）：保留瞬态，持久表补差（同 id 不重）
+      const ids = new Set(current.map((a) => a.id));
+      return [
+        ...current,
+        ...persisted
+          .filter((ref) => !ids.has(ref.id))
+          .map((ref) => ({ ...ref, state: "ready" as const, progress: 1 })),
+      ];
+    });
+  }, [ctx.sessionId, ctx.uiState]);
+
+  // ready 集变化即双写 uiState（宿主顶层合并 + 500ms 防抖落盘）：上传 ready / 删除 /
+  // 发送清场 / 恢复回填全走这一处。宿主 updateUiState 每次都 render()——序列化比对没变
+  // 就不写，防「每渲染一写」死循环；恢复回填写回同集 = 幂等无害
+  const persistedKeyRef = useRef("");
+  useEffect(() => {
+    if (ctx.uiState === undefined) return;
+    const ready = attachmentDraft.filter((a) => a.state === "ready" && a.path !== undefined);
+    const entries = ready.map((a) => ({
+      id: a.id,
+      name: a.name,
+      ...(a.mime !== undefined ? { mime: a.mime } : {}),
+      bytes: a.bytes,
+      path: a.path as string,
+      ...(a.files !== undefined ? { files: a.files } : {}),
+    }));
+    const key = JSON.stringify(entries);
+    if (key === persistedKeyRef.current) return;
+    persistedKeyRef.current = key;
+    ctx.updateUiState?.({ draftAttachments: entries });
+  }, [attachmentDraft, ctx.uiState, ctx.updateUiState]);
 
   const uploadUnit = useCallback(
     (localId: string, input: ComposerUploadInput) => {

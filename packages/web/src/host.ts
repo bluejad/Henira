@@ -131,7 +131,13 @@ export function createWebApp(opts: WebAppOptions): WebApp {
     const tabs = uiState?.rightPanel?.tabs ?? [];
     const tab =
       target.kind === "file"
-        ? { id, kind: "preview-file", path: target.path, rowId: target.rowId }
+        ? {
+            id,
+            kind: "preview-file",
+            path: target.path,
+            rowId: target.rowId,
+            ...(target.folder === true ? { folder: true } : {}),
+          }
         : {
             id,
             kind: "preview-image",
@@ -142,9 +148,14 @@ export function createWebApp(opts: WebAppOptions): WebApp {
     updateUiState({ rightPanel: { open: true, active: id, tabs: nextTabs } });
   }
 
-  /** 预览 tab id：文件按行（同一行复用 tab）；图片按 src 指纹（同图复用） */
+  /** 预览 tab id：有行按行复用（同一行复用 tab）；附件草稿无行按路径（同文件复用）；
+   *  图片按 src 指纹（同图复用） */
   function previewTabId(target: PreviewTarget): string {
-    if (target.kind === "file") return `preview:file:${target.rowId}`;
+    if (target.kind === "file") {
+      return target.rowId !== undefined
+        ? `preview:file:${target.rowId}`
+        : `preview:file:${target.path}`;
+    }
     let hash = 2166136261;
     for (let i = 0; i < target.src.length; i += 1) {
       hash ^= target.src.charCodeAt(i);

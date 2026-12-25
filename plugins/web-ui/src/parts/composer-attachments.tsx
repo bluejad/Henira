@@ -8,10 +8,10 @@
 import type React from "react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { ComposerApi, WebPartContext } from "../types.js";
+import type { ComposerApi, ComposerAttachment, WebPartContext } from "../types.js";
 import { useDismiss } from "./dropdown.js";
-import { PlusGlyph } from "./icons.js";
-import { ImageViewer } from "./image-viewer.js";
+import { FileGlyph, FolderGlyph, PlusGlyph } from "./icons.js";
+import { ImageViewer, type ViewerImage } from "./image-viewer.js";
 
 /** 图片 mime 判定（媒体缩略块在前 / 文件胶囊在后 + 缩略图走内容端点） */
 export function isImageMime(mime: string | undefined, name: string): boolean {
@@ -19,16 +19,85 @@ export function isImageMime(mime: string | undefined, name: string): boolean {
   return /\.(png|jpe?g|webp|gif)$/i.test(name);
 }
 
-/** 附件行（卡内第一段；ZCode 形状：媒体 48px 圆角缩略块带边框、文件 h-12 胶囊 + ✕ 移除）。
- *  ready 媒体缩略块点击开全屏图片查看器（[dsh] AttachmentRail 点图开 ImageLightbox 同款
- *  行为；2026-12-25 用户拍板看图统一走带缩放的全屏查看器） */
+/** 附件文件类型标签（[zcode] getComposerAttachmentTypeLabel 同语义）：有扩展名 = 扩展名
+ *  大写（TXT / PDF / XLS），无 = mime 尾段大写；文件夹不用本函数（第二行 = 文件数） */
+export function attachmentTypeLabel(name: string, mime: string | undefined): string {
+  const leaf = name.split(/[\\/]/u).at(-1) ?? name;
+  const dot = leaf.lastIndexOf(".");
+  if (dot > 0 && dot < leaf.length - 1) return leaf.slice(dot + 1).toUpperCase();
+  return ((mime ?? "file").split("/").at(-1) ?? "file").toUpperCase();
+}
+
+/** 媒体上传进度环（[zcode] 圆环+百分比同语义；commit 前帽 99） */
+function UploadRing({ progress, label }: { progress: number; label: string }): ReactNode {
+  const pct = Math.min(99, Math.max(0, Math.round(progress * 100)));
+  return (
+    <span className="henira-attach-progress" role="status" aria-label={label}>
+      {/* biome-ignore lint/a11y/noSvgWithoutTitle: 装饰环——语义在父级 role=status 的 aria-label 上 */}
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle
+          className="henira-attach-progress-track"
+          cx="12"
+          cy="12"
+          r="9"
+          fill="none"
+          pathLength={100}
+          strokeWidth="2.5"
+        />
+        <circle
+          className="henira-attach-progress-bar"
+          cx="12"
+          cy="12"
+          r="9"
+          fill="none"
+          pathLength={100}
+          strokeDasharray={`${pct} 100`}
+          strokeLinecap="round"
+          strokeWidth="2.5"
+        />
+      </svg>
+      <span className="henira-attach-progress-text">{pct}%</span>
+    </span>
+  );
+}
+
+/** 附件行（卡内第一段；ZCode 形状：媒体 48px 圆角缩略块带边框、文件 48px 胶囊 = 图标块
+ *  + 名字/类型两行 + ✕ 移除）。ready 媒体缩略块点击开全屏图片查看器（同一行多图循环
+ *  左右切换——[zcode] ImagePreviewDialog 同语义）；ready 文件/文件夹胶囊点击开右栏预览
+ * （2026-12-25 用户「能显示的显示、不能显示的提示」——预览桥统一落点，文件夹显「暂不
+ *  支持预览」） */
 export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): ReactNode {
-  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
+  const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number } | null>(null);
   const items = api.attachments;
   if (items.length === 0) return null;
   const media = items.filter((a) => isImageMime(a.mime, a.name) && a.files === undefined);
   const rest = items.filter((a) => !media.includes(a));
   const ordered = [...media, ...rest];
+  // 查看器图集 = ready 媒体按行序（点击第 n 张开第 n 张，‹›循环）
+  const sessionId = ctx.sessionId;
+  const mediaImages: (ViewerImage & { id: string })[] =
+    sessionId === null
+      ? []
+      : media
+          .filter((a) => a.state === "ready" && a.path !== undefined)
+          .map((a) => ({
+            id: a.id,
+            src: ctx.client.attachmentContentUrl?.(sessionId, a.id) ?? "",
+            alt: a.name,
+          }))
+          .filter((img) => img.src !== "");
+  const openViewer = (a: ComposerAttachment): void => {
+    const index = mediaImages.findIndex((img) => img.id === a.id);
+    if (index >= 0) setViewer({ images: mediaImages, index });
+  };
+  const openPreview = (a: ComposerAttachment): void => {
+    if (a.state !== "ready" || a.path === undefined) return;
+    ctx.preview?.open({
+      kind: "file",
+      path: a.path,
+      ...(a.files !== undefined ? { folder: true } : {}),
+    });
+  };
   return (
     <>
       <div className="henira-attach-rail" data-testid="attach-rail">
@@ -42,8 +111,7 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
               disabled={a.state === "uploading"}
               onClick={() => {
                 if (a.state !== "ready" || a.path === undefined || ctx.sessionId === null) return;
-                const url = ctx.client.attachmentContentUrl?.(ctx.sessionId, a.id);
-                if (url !== undefined) setViewer({ src: url, alt: a.name });
+                openViewer(a);
               }}
               style={
                 a.state === "ready" && a.path !== undefined && ctx.sessionId !== null
@@ -54,7 +122,7 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
               }
             >
               {a.state === "uploading" ? (
-                <span className="henira-attach-state">{ctx.t("composer.attach.uploading")}</span>
+                <UploadRing progress={a.progress ?? 0} label={ctx.t("composer.attach.uploading")} />
               ) : a.state === "error" ? (
                 // biome-ignore lint/a11y/useSemanticElements: 缩略块是禁用态 <button>——重试不能嵌按钮，span 承接点击
                 <span
@@ -100,46 +168,107 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
               ) : null}
             </button>
           ) : (
-            <span key={a.id} className="henira-attach-pill" title={a.name}>
-              <span className="henira-attach-pill-name">{a.name}</span>
-              <span className="henira-attach-pill-meta">
-                {a.files !== undefined
-                  ? ctx.t("composer.attach.folderFiles").replace("{count}", String(a.files))
-                  : `${Math.max(1, Math.round(a.bytes / 1024))} KB`}
-              </span>
-              {a.state === "uploading" ? (
-                <span className="henira-attach-state">{ctx.t("composer.attach.uploading")}</span>
-              ) : a.state === "error" ? (
-                <button
-                  type="button"
-                  className="henira-attach-retry"
-                  onClick={() => {
-                    api.retryAttachment(a.id);
-                  }}
+            (() => {
+              const folder = a.files !== undefined;
+              // 点击落点（2026-12-25 用户「能显示的显示、不能显示的提示」）：ready 且宿主有
+              // 预览才可点——文件开预览体、文件夹开「暂不支持预览」（预览桥 folder 分支）
+              const openable =
+                a.state === "ready" && a.path !== undefined && ctx.preview !== undefined;
+              return (
+                // biome-ignore lint/a11y/useSemanticElements: 胶囊内嵌 ✕/重试真按钮——宿主卡用 role=button（ZCode Attachment 同形）
+                // biome-ignore lint/a11y/noStaticElementInteractions: 同上——role=button 条件在位（openable），键盘路径有 onKeyDown
+                <span
+                  key={a.id}
+                  role={openable ? "button" : undefined}
+                  tabIndex={openable ? 0 : undefined}
+                  className={`henira-attach-pill${openable ? " is-open" : ""}`}
+                  title={a.name}
+                  onClick={
+                    openable
+                      ? (e) => {
+                          if (
+                            (e.target as Element).closest(
+                              ".henira-attach-retry, .henira-attach-remove",
+                            )
+                          )
+                            return;
+                          openPreview(a);
+                        }
+                      : undefined
+                  }
+                  onKeyDown={
+                    openable
+                      ? (e) => {
+                          if (e.key !== "Enter" && e.key !== " ") return;
+                          e.preventDefault();
+                          openPreview(a);
+                        }
+                      : undefined
+                  }
                 >
-                  {ctx.t("composer.attach.retry")}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="henira-attach-remove"
-                aria-label={ctx.t("composer.attach.remove")}
-                disabled={a.state === "uploading"}
-                onClick={() => {
-                  api.removeAttachment(a.id);
-                }}
-              >
-                ✕
-              </button>
-            </span>
+                  <span className="henira-attach-pill-icon" aria-hidden="true">
+                    {folder ? <FolderGlyph size={16} /> : <FileGlyph size={16} />}
+                  </span>
+                  <span className="henira-attach-pill-info">
+                    <span className="henira-attach-pill-name">{a.name}</span>
+                    {a.state === "uploading" ? (
+                      <span className="henira-attach-pill-type">
+                        {ctx.t("composer.attach.uploading")}
+                      </span>
+                    ) : a.state === "error" ? (
+                      // 失败第二行 = 本地化状态词（服务端 message 恒英文，D-050 不上屏）；
+                      // 重试动作在右侧钮
+                      <span className="henira-attach-pill-type henira-attach-pill-type-error">
+                        {ctx.t("composer.attach.failed")}
+                      </span>
+                    ) : (
+                      <span className="henira-attach-pill-type">
+                        {folder
+                          ? ctx.t("composer.attach.folderFiles").replace("{count}", String(a.files))
+                          : attachmentTypeLabel(a.name, a.mime)}
+                      </span>
+                    )}
+                  </span>
+                  {a.state === "error" ? (
+                    <button
+                      type="button"
+                      className="henira-attach-retry"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        api.retryAttachment(a.id);
+                      }}
+                    >
+                      {ctx.t("composer.attach.retry")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="henira-attach-remove"
+                    aria-label={ctx.t("composer.attach.remove")}
+                    disabled={a.state === "uploading"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      api.removeAttachment(a.id);
+                    }}
+                  >
+                    ✕
+                  </button>
+                </span>
+              );
+            })()
           ),
         )}
       </div>
       {viewer !== null ? (
         <ImageViewer
-          src={viewer.src}
-          alt={viewer.alt}
+          images={viewer.images}
+          index={viewer.index}
+          onIndexChange={(next) => {
+            setViewer((v) => (v === null ? v : { ...v, index: next }));
+          }}
           closeLabel={ctx.t("preview.close")}
+          prevLabel={ctx.t("preview.imagePrev")}
+          nextLabel={ctx.t("preview.imageNext")}
           onClose={() => {
             setViewer(null);
           }}

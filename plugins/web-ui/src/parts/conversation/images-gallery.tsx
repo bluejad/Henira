@@ -11,7 +11,7 @@ import type { SessionAttachment } from "@henira/protocol";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { ConversationImagesView } from "../../types.js";
-import { ImageViewer } from "../image-viewer.js";
+import { ImageViewer, type ViewerImage } from "../image-viewer.js";
 
 /** 图片附件判定（mime 优先、扩展名兜底；文件夹永不入媒体列） */
 export function isImageRef(ref: SessionAttachment): boolean {
@@ -89,38 +89,45 @@ function ImageThumb({
 /** hooks 先于早退（条件 return 永不在 hooks 之后——React 规则）；宿主缺内容直链/无会话 = null。
  *  Esc 关闭由 ImageViewer 自身的捕获级监听负责（单一职责，这里不再重复挂） */
 export const MessageImagesGallery: ConversationImagesView = ({ ctx, attachments }) => {
-  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
+  const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number } | null>(null);
   const contentUrl = ctx.client.attachmentContentUrl;
   const sessionId = ctx.sessionId;
   if (contentUrl === undefined || sessionId === null) return null;
-  const urlOf = (ref: SessionAttachment): string | undefined => {
-    const id = attachmentIdOf(ref.path);
-    return id === undefined ? undefined : contentUrl(sessionId, id);
-  };
+  // 图集 = 全部可直链图片按行序（点第 n 张开第 n 张，‹›/←→ 循环——[zcode] 可左右切换）
+  const items = attachments
+    .map((ref) => {
+      const id = attachmentIdOf(ref.path);
+      return { ref, url: id === undefined ? undefined : contentUrl(sessionId, id) };
+    })
+    .filter((it) => it.url !== undefined);
+  const images: ViewerImage[] = items.map((it) => ({
+    src: it.url ?? "",
+    alt: it.ref.name ?? it.ref.path,
+  }));
   return (
     <>
       <div className="henira-msg-attach">
-        {attachments.map((ref) => {
-          const url = urlOf(ref);
-          if (url === undefined) return null;
-          const name = ref.name ?? ref.path;
-          return (
-            <ImageThumb
-              key={ref.path}
-              url={url}
-              name={name}
-              onOpen={() => {
-                setViewer({ src: url, alt: name });
-              }}
-            />
-          );
-        })}
+        {items.map((it, index) => (
+          <ImageThumb
+            key={it.ref.path}
+            url={it.url ?? ""}
+            name={it.ref.name ?? it.ref.path}
+            onOpen={() => {
+              setViewer({ images, index });
+            }}
+          />
+        ))}
       </div>
       {viewer !== null ? (
         <ImageViewer
-          src={viewer.src}
-          alt={viewer.alt}
+          images={viewer.images}
+          index={viewer.index}
+          onIndexChange={(next) => {
+            setViewer((v) => (v === null ? v : { ...v, index: next }));
+          }}
           closeLabel={ctx.t("preview.close")}
+          prevLabel={ctx.t("preview.imagePrev")}
+          nextLabel={ctx.t("preview.imageNext")}
           onClose={() => {
             setViewer(null);
           }}

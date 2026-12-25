@@ -581,8 +581,12 @@ export interface PreviewFileTarget {
   kind: "file";
   /** 绝对路径（弹窗标题/右栏 tab 标签） */
   path: string;
-  /** 来源工具行（内容按行 input/output 现场解析，不把文件正文塞进 ui-state） */
-  rowId: string;
+  /** 来源工具行（内容按行 input/output 现场解析，不把文件正文塞进 ui-state）。
+   *  附件草稿点击没有行——缺席 = read() 走磁盘/附件桥（D-108 持久化批放开为可选） */
+  rowId?: string;
+  /** 文件夹附件单元（无单一内容可显——预览体显「暂不支持预览」，2026-12-25 用户
+   *  「点了要反馈」；目录列出需服务端新端点，留附件管理批） */
+  folder?: boolean;
 }
 export interface PreviewImageTarget {
   kind: "image";
@@ -592,11 +596,13 @@ export interface PreviewImageTarget {
 export type PreviewTarget = PreviewFileTarget | PreviewImageTarget;
 
 /** 右栏预览 tab / 弹窗目标的载荷形状（R188；R190 起同时是预览缝件的 target）。
- *  kind 前缀固定；文件只存引用（path+rowId），图片存 src+alt。 */
+ *  kind 前缀固定；文件只存引用（path+rowId+folder 标志），图片存 src+alt。 */
 export interface PreviewTabPayload {
   kind: "preview-file" | "preview-image";
   path?: string;
   rowId?: string;
+  /** 文件夹附件单元（见 PreviewFileTarget.folder） */
+  folder?: boolean;
   src?: string;
   alt?: string;
 }

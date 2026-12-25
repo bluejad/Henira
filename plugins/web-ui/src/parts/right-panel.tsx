@@ -28,6 +28,8 @@ type PanelTab = {
   title?: string;
   path?: string;
   rowId?: string;
+  /** 文件夹附件单元（预览桥显「暂不支持预览」；host openPreview 存入） */
+  folder?: boolean;
   src?: string;
   alt?: string;
   /** kind:"subagent"（M5 批 1）：子会话 runId（UUID）——SubagentSessionView 装载键 */

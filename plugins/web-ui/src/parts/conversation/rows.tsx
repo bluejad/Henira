@@ -14,9 +14,10 @@ import {
 } from "@henira/protocol";
 import { memo, useState } from "react";
 import type { ConversationImagesView, WebPartContext } from "../../types.js";
+import { attachmentTypeLabel } from "../composer-attachments.js";
 import { formatTokens } from "../context-usage.js";
 import { CopyButton } from "../copy-button.js";
-import { CaretDownGlyph, TargetGlyph } from "../icons.js";
+import { CaretDownGlyph, FileGlyph, FolderGlyph, TargetGlyph } from "../icons.js";
 import { Pill } from "../row-chrome.js";
 import { tokenSpans } from "../slash-tokens.js";
 import { formatTurnClock } from "./format.js";
@@ -128,32 +129,37 @@ function MessageAttachments({ row, ctx }: { row: UserRow; ctx: WebPartContext })
         <div className="henira-msg-attach">
           {rest.map((ref) => {
             const label = ref.name ?? ref.path;
-            const meta =
-              ref.files !== undefined
-                ? ctx.t("composer.attach.folderFiles").replace("{count}", String(ref.files))
-                : ref.bytes !== undefined
-                  ? `${Math.max(1, Math.round(ref.bytes / 1024))} KB`
-                  : "";
-            return ref.files === undefined ? (
+            const folder = ref.files !== undefined;
+            const type = folder
+              ? ctx.t("composer.attach.folderFiles").replace("{count}", String(ref.files))
+              : attachmentTypeLabel(label, ref.mime);
+            // 点击落点与草稿同一条桥（2026-12-25 用户「点了要反馈」）：文件开预览体，
+            // 文件夹开「暂不支持预览」（folder 标志走预览桥分支；目录列出留附件管理批）
+            return (
               <button
                 key={ref.path}
                 type="button"
                 className="henira-msg-attach-pill"
                 title={label}
                 onClick={() => {
-                  ctx.preview?.open({ kind: "file", path: ref.path, rowId: row.rowId });
+                  ctx.preview?.open({
+                    kind: "file",
+                    path: ref.path,
+                    rowId: row.rowId,
+                    ...(folder ? { folder: true } : {}),
+                  });
                 }}
               >
-                {/* 名字复用 composer 胶囊的省略号类——无 nowrap 时长名换行撑破 32px 胶囊
-                    （2026-12-25 活体实锚：xls 名两行溢出） */}
-                <span className="henira-attach-pill-name">{label}</span>
-                <span className="henira-attach-pill-meta">{meta}</span>
+                <span className="henira-attach-pill-icon" aria-hidden="true">
+                  {folder ? <FolderGlyph size={16} /> : <FileGlyph size={16} />}
+                </span>
+                <span className="henira-attach-pill-info">
+                  {/* 名字复用 composer 胶囊的省略号类——无 nowrap 时长名换行撑破胶囊
+                      （2026-12-25 活体实锚：xls 名两行溢出） */}
+                  <span className="henira-attach-pill-name">{label}</span>
+                  <span className="henira-attach-pill-type">{type}</span>
+                </span>
               </button>
-            ) : (
-              <span key={ref.path} className="henira-msg-attach-pill" title={label}>
-                <span className="henira-attach-pill-name">{label}</span>
-                <span className="henira-attach-pill-meta">{meta}</span>
-              </span>
             );
           })}
         </div>

@@ -2,6 +2,8 @@
 // 黑遮罩盖满整个视口、图片居中适配（fit=contain 不放大）、滚轮以光标为锚缩放
 // （scale 钳 [0.5,3]、ZCode ImagePreviewSurface 同系数 exp(-Δ×0.002)）、放大超屏后
 // 拖拽平移（边界钳——图不能被拖出视口）、双击回适配；Esc / 点空白 / 关闭钮退出。
+// 多图（2026-12-25 补齐批，[zcode] ImagePreviewDialog「只含图片，可左右切换」同语义）：
+// ← → 键 / 两侧箭头钮循环切换，换图回适配态；计数 n/N。
 // 经 body portal 渲染：挂在会话树里时带 transform 的祖先会把 fixed 全屏困在自己盒内
 // ——「混在对话中」事故根因，[dsh] ImageLightbox docstring 同款防（createPortal 先例
 // confirm-dialog.tsx）。交互参照 [zcode] image-preview-editor/ImagePreviewSurface.tsx，
@@ -26,6 +28,11 @@ const ZERO: Point = { x: 0, y: 0 };
 const SCALE_MIN = 0.5;
 const SCALE_MAX = 3;
 
+export interface ViewerImage {
+  src: string;
+  alt: string;
+}
+
 /** 平移边界钳：缩放后图片超出视口才能拖，且拖不出视口（ZCode clampOffset 同语义） */
 function clampOffset(
   offset: Point,
@@ -42,17 +49,27 @@ function clampOffset(
 }
 
 export function ImageViewer({
-  src,
-  alt,
+  images,
+  index,
+  onIndexChange,
   closeLabel,
+  prevLabel,
+  nextLabel,
   onClose,
 }: {
-  src: string;
-  alt: string;
+  /** 图集（单图 = 单元素数组——切换面按长度启用） */
+  images: readonly ViewerImage[];
+  index: number;
+  /** 循环切换由本件算好下标回调（宿主持有 viewer 状态） */
+  onIndexChange(next: number): void;
   closeLabel: string;
+  /** 多图切换钮的取字（多图才渲染） */
+  prevLabel: string;
+  nextLabel: string;
   onClose: () => void;
 }): ReactNode {
   const stageRef = useRef<HTMLDivElement>(null);
+  const current = images[index] ?? images[0];
   const [natural, setNatural] = useState({ width: 0, height: 0 });
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [transform, setTransform] = useState<Transform>({ scale: 1, offset: ZERO });
@@ -86,6 +103,17 @@ export function ImageViewer({
       };
     });
   }, []);
+
+  /** 换图（循环）：下标回调 + 本地态复位（尺寸未知回占位、变换回适配） */
+  const goto = useCallback(
+    (delta: number): void => {
+      if (images.length < 2) return;
+      onIndexChange((index + delta + images.length) % images.length);
+      setNatural({ width: 0, height: 0 });
+      setTransform({ scale: 1, offset: ZERO });
+    },
+    [images.length, index, onIndexChange],
+  );
 
   // 视口尺寸（ResizeObserver——窗口缩放后重算 fit 与钳制；无该 API 的环境一次性量取）
   useEffect(() => {
@@ -149,16 +177,20 @@ export function ImageViewer({
     return () => stage.removeEventListener("wheel", onWheel);
   }, [applyTransform, natural.width]);
 
-  // Esc 关闭（捕获级——抢在页面其它 Esc 语义前；dsh ImageLightbox 同款）
+  // Esc 关闭 + ← → 切图（捕获级——抢在页面其它按键语义前；dsh ImageLightbox 同款防）
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      onClose();
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+        return;
+      }
+      if (images.length > 1 && event.key === "ArrowLeft") goto(-1);
+      if (images.length > 1 && event.key === "ArrowRight") goto(1);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, [onClose, goto, images.length]);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0 || natural.width === 0) return;
@@ -218,7 +250,7 @@ export function ImageViewer({
       className="henira-img-viewer"
       role="dialog"
       aria-modal="true"
-      aria-label={alt}
+      aria-label={current.alt}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
@@ -239,8 +271,9 @@ export function ImageViewer({
           }}
         >
           <img
-            src={src}
-            alt={alt}
+            key={current.src}
+            src={current.src}
+            alt={current.alt}
             draggable={false}
             onLoad={(event) => {
               setNatural({
@@ -251,6 +284,37 @@ export function ImageViewer({
           />
         </div>
       </div>
+      {images.length > 1 ? (
+        <>
+          <button
+            type="button"
+            className="henira-img-viewer-nav henira-img-viewer-nav-prev"
+            aria-label={prevLabel}
+            title={prevLabel}
+            onClick={(event) => {
+              event.stopPropagation();
+              goto(-1);
+            }}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className="henira-img-viewer-nav henira-img-viewer-nav-next"
+            aria-label={nextLabel}
+            title={nextLabel}
+            onClick={(event) => {
+              event.stopPropagation();
+              goto(1);
+            }}
+          >
+            ›
+          </button>
+          <span className="henira-img-viewer-count">
+            {index + 1}/{images.length}
+          </span>
+        </>
+      ) : null}
       <button
         type="button"
         className="henira-img-viewer-close"

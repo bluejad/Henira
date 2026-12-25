@@ -2,6 +2,7 @@
 // 输入卡附件行卡片（uploading→ready）→ 发送（句柄文本进账本）→ 消息附件行（缩略块直链 +
 // 文件胶囊）→ 点文件胶囊右栏预览（attachments/ 前缀走内容端点桥，不撞 cwd 围栏）→
 // reload 回放（缩略图从 attachments/ 重新水合）→ 草稿 ✕ 删除对称（盘上副本同步消失）。
+// 持久化段（2026-12-25 补齐批）：草稿附件随 uiState 落盘，刷新后回显。
 // 服务端 = 进程内真 server + mock LLM（单轮文本收尾）；粘贴 / 拖拽留人工活体（attachment.md §4 判据 1）。
 // 选择器取 zh 字典。
 
@@ -20,6 +21,27 @@ const ARTIFACTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", 
 async function shot(page: Page, name: string): Promise<void> {
   await fs.mkdir(ARTIFACTS, { recursive: true });
   await page.screenshot({ path: path.join(ARTIFACTS, name) });
+}
+
+/** 任一 ui-state.json 已带上 draftAttachments（持久化段前置等待——防抖 500ms 未落盘就
+ *  reload 会假红；落盘判据读盘不走 UI） */
+async function uiStateHasDraftAttachments(dataDir: string): Promise<boolean> {
+  const root = path.join(dataDir, "projects");
+  let hit = false;
+  async function walk(dir: string): Promise<void> {
+    if (hit) return;
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isFile() && entry.name === "ui-state.json") {
+        const raw = await fs.readFile(full, "utf8");
+        if (raw.includes("draftAttachments")) hit = true;
+        return;
+      }
+      if (entry.isDirectory()) await walk(full);
+    }
+  }
+  await walk(root);
+  return hit;
 }
 
 /** 会话目录的 attachments/ 全量 id 集（删除对称断言用：✕ 后少一个） */
@@ -126,6 +148,17 @@ test("attachments flow: upload via + menu → composer rail → send → message
     await page.keyboard.press("Escape");
     await expect(page.locator(".henira-img-viewer")).toHaveCount(0);
 
+    // 持久化（2026-12-25 补齐批「文字记住了附件也要记住」）：刷新后草稿附件按
+    // uiState.draftAttachments 回显（盘上副本本来就在——恢复的是显示条目）
+    await expect
+      .poll(async () => uiStateHasDraftAttachments(dataDir), { timeout: 10_000 })
+      .toBe(true);
+    await page.reload();
+    await expect(page.getByTestId("composer-input")).toBeVisible({ timeout: 30_000 });
+    await expect(rail.locator(".henira-attach-thumb")).toHaveCount(1);
+    await expect(rail.locator(".henira-attach-pill")).toHaveCount(1);
+    await expect(rail.locator(".henira-attach-pill")).toContainText("notes.txt");
+
     // 草稿删除对称（判据 3 前半）：先备一个第三文件，✕ 后盘上少一个 id
     await page.getByRole("button", { name: zh["composer.attach.add"] }).click();
     await page.getByRole("menuitem", { name: zh["composer.attach.menuFile"], exact: true }).click();
@@ -206,6 +239,41 @@ test("attachments flow: upload via + menu → composer rail → send → message
 
     // 发送后无删除入口（判据 3 后半）：消息行胶囊上没有 ✕
     await expect(page.locator(".henira-msg-attach-pill .henira-attach-remove")).toHaveCount(0);
+
+    // 文件夹胶囊点击（2026-12-25 补齐批「点了要反应」）：UI 无文件夹草稿注入路（IAB/Playwright
+    // 都造不出 webkitRelativePath），走真 REST 全链——admit 文件夹 → prompt 带 ref（confirm
+    // 进账本）→ 消息行文件夹胶囊 → 点击右栏「暂不支持预览」（预览桥 folder 分支）。
+    // mock 只编排了一轮——第二轮 prompt 的模型回复不参与断言（失败也不影响用户行落账）。
+    const sessionId = await page.evaluate(async () => {
+      const list = (await (await fetch("/api/sessions")).json()) as Array<{ id: string }>;
+      return list[0].id;
+    });
+    const folder = (await page.evaluate(async (sid) => {
+      const fd = new FormData();
+      fd.append("folder", "live-pkg");
+      fd.append("a.txt", new File(["pkg-a"], "a.txt", { type: "text/plain" }));
+      fd.append("sub/b.txt", new File(["pkg-b"], "b.txt", { type: "text/plain" }));
+      const res = await fetch(`/api/sessions/${sid}/attachments`, { method: "POST", body: fd });
+      return res.json() as Promise<{ path: string; name: string; files: number }>;
+    }, sessionId)) as { path: string; name: string; files: number };
+    expect(folder.files).toBe(2);
+    await page.evaluate(
+      async ({ sid, ref }) => {
+        await fetch(`/api/sessions/${sid}/prompt`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "文件夹胶囊点击", attachments: [ref] }),
+        });
+      },
+      { sid: sessionId, ref: { path: folder.path, name: folder.name } },
+    );
+    const folderPill = page.locator(".henira-msg-attach-pill", { hasText: "live-pkg" });
+    await expect(folderPill).toHaveCount(1, { timeout: 20_000 });
+    await expect(folderPill).toContainText("2 个文件");
+    await folderPill.click();
+    await expect(page.locator(".henira-right-preview")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(".henira-right-preview")).toContainText(zh["preview.unsupported"]);
+    await shot(page, "03-attachments-folder-unsupported.png");
   } finally {
     await stop();
   }

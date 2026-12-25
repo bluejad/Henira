@@ -388,6 +388,19 @@ export interface GlobalUiState {
 export interface SessionUiState {
   /** 输入框草稿文本 */
   draft?: string;
+  /** 输入框附件草稿的 ready 引用（D-108 持久化批，2026-12-25 用户「文字记住了附件也要
+   *  记住」）：与 draft 同一条随会话落盘——刷新 / 切会话按此回显草稿附件行（盘上副本本就在
+   *  attachments/，这里只存引用）。瞬态不进表：uploading/error 态与 File 本体不持久化
+   * （ZCode 同语义——renderer 内存态），切走即弃，盘上副本成孤儿归附件 GC */
+  draftAttachments?: Array<{
+    id: string;
+    name: string;
+    mime?: string;
+    bytes: number;
+    path: string;
+    /** 文件夹单元的展开文件数 */
+    files?: number;
+  }>;
   layout?: {
     /** 左侧栏拖动宽度 px（钳位由宿主管） */
     leftWidth?: number;

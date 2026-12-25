@@ -4624,7 +4624,7 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     expect(document.querySelector(".henira-img-viewer")).toBeNull();
   });
 
-  it("文件胶囊点开预览（preview.open 带行引用）；文件夹胶囊不可点", () => {
+  it("文件胶囊点开预览（带行引用）；文件夹胶囊点击 = folder 标志走「暂不支持预览」桥", () => {
     const open = vi.fn();
     const preview: PreviewApi = {
       open,
@@ -4648,7 +4648,7 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     render(<Conversation {...attachCtxWithRows([row], preview)} />);
     const filePill = screen.getByTitle("a.txt");
     expect(filePill.tagName).toBe("BUTTON");
-    // 名字 span 带省略号类（无 nowrap 时长名换行撑破 32px 胶囊——2026-12-25 活体实锚）
+    // 名字 span 带省略号类（无 nowrap 时长名换行撑破胶囊——2026-12-25 活体实锚）
     expect(filePill.querySelector(".henira-attach-pill-name")).not.toBeNull();
     fireEvent.click(filePill);
     expect(open).toHaveBeenCalledWith({
@@ -4656,7 +4656,14 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
       path: "attachments/att-3/a.txt",
       rowId: "u:2",
     });
-    expect(screen.getByTitle("src").tagName).toBe("SPAN"); // 文件夹 v1 不可点
+    // 文件夹同一点击反馈（2026-12-25 用户「点了要反应」）：folder 标志 → 预览桥「暂不支持」
+    fireEvent.click(screen.getByTitle("src"));
+    expect(open).toHaveBeenCalledWith({
+      kind: "file",
+      path: "attachments/att-2/src",
+      rowId: "u:2",
+      folder: true,
+    });
     expect(
       screen.getByText(t("composer.attach.folderFiles").replace("{count}", "12")),
     ).toBeDefined();
@@ -4702,6 +4709,138 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     fireEvent.click(container.querySelector(".henira-attach-thumb-x") as HTMLElement);
     expect(api.removeAttachment).toHaveBeenCalledWith("att-9");
     expect(document.querySelector(".henira-img-viewer")).toBeNull();
+  });
+
+  it("草稿文件胶囊点击开预览（无行引用）；文件夹草稿带 folder 标志；上传中不可点", () => {
+    const open = vi.fn();
+    const preview: PreviewApi = {
+      open,
+      setMode: () => {},
+      close: () => {},
+      modal: null,
+      settings: { file: "panel", image: "modal" },
+    };
+    const api = {
+      attachments: [
+        {
+          id: "att-20",
+          name: "book.xls",
+          bytes: 10,
+          path: "attachments/att-20/book.xls",
+          state: "ready",
+        },
+        {
+          id: "att-21",
+          name: "pkg",
+          bytes: 30,
+          path: "attachments/att-21/pkg",
+          files: 3,
+          state: "ready",
+        },
+        {
+          id: "att-22",
+          name: "slow.txt",
+          bytes: 10,
+          state: "uploading",
+          progress: 0.4,
+        },
+      ],
+      removeAttachment: vi.fn(),
+      retryAttachment: vi.fn(),
+    };
+    const { container } = render(
+      <AttachmentRail
+        ctx={attachCtxWithRows([], preview)}
+        api={api as unknown as Parameters<typeof AttachmentRail>[0]["api"]}
+      />,
+    );
+    fireEvent.click(screen.getByTitle("book.xls"));
+    expect(open).toHaveBeenCalledWith({ kind: "file", path: "attachments/att-20/book.xls" });
+    fireEvent.click(screen.getByTitle("pkg"));
+    expect(open).toHaveBeenCalledWith({
+      kind: "file",
+      path: "attachments/att-21/pkg",
+      folder: true,
+    });
+    // 上传中无 path——点了不开预览（也不炸）
+    fireEvent.click(screen.getByTitle("slow.txt"));
+    expect(open).toHaveBeenCalledTimes(2);
+    // 胶囊两行形（名字 + 类型标签）与图标块（对齐批 2026-12-25）
+    expect(screen.getByText("XLS")).toBeDefined();
+    expect(
+      screen.getByText(t("composer.attach.folderFiles").replace("{count}", "3")),
+    ).toBeDefined();
+    expect(container.querySelector(".henira-attach-pill-icon")).not.toBeNull();
+    // 进度环覆盖在上传中媒体缩略块上？——slow.txt 是文件胶囊：状态行显「上传中」
+    expect(screen.getByText(t("composer.attach.uploading"))).toBeDefined();
+  });
+
+  it("草稿多图查看器：点第 2 张开第 2 张、‹›/←→ 循环切换、计数与换图复位", () => {
+    const api = {
+      attachments: [
+        {
+          id: "att-30",
+          name: "one.png",
+          mime: "image/png",
+          bytes: 10,
+          path: "attachments/att-30/one.png",
+          state: "ready",
+        },
+        {
+          id: "att-31",
+          name: "two.png",
+          mime: "image/png",
+          bytes: 10,
+          path: "attachments/att-31/two.png",
+          state: "ready",
+        },
+      ],
+      removeAttachment: vi.fn(),
+      retryAttachment: vi.fn(),
+    };
+    const { container } = render(
+      <AttachmentRail
+        ctx={attachCtxWithRows([])}
+        api={api as unknown as Parameters<typeof AttachmentRail>[0]["api"]}
+      />,
+    );
+    const thumbs = container.querySelectorAll(".henira-attach-thumb");
+    expect(thumbs.length).toBe(2);
+    fireEvent.click(thumbs[1] as HTMLElement);
+    expect(document.querySelector(".henira-img-viewer img")?.getAttribute("src")).toContain(
+      "/attachments/att-31/content",
+    );
+    expect(document.querySelector(".henira-img-viewer-count")?.textContent).toBe("2/2");
+    // → 循环回第 1 张（index 1 → 0）
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(document.querySelector(".henira-img-viewer img")?.getAttribute("src")).toContain(
+      "/attachments/att-30/content",
+    );
+    // ‹ 钮从第 1 张循环回第 2 张
+    fireEvent.click(document.querySelector(".henira-img-viewer-nav-prev") as HTMLElement);
+    expect(document.querySelector(".henira-img-viewer img")?.getAttribute("src")).toContain(
+      "/attachments/att-31/content",
+    );
+    expect(document.querySelector(".henira-img-viewer-count")?.textContent).toBe("2/2");
+  });
+
+  it("预览桥：文件夹单元（folder 标志）显「暂不支持预览」、不发起内容请求", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { container } = render(
+        <PreviewBody
+          tab={{ kind: "preview-file", path: "attachments/att-2/src", folder: true }}
+          ctx={attachCtxWithRows([])}
+        />,
+      );
+      await waitFor(() => {
+        expect(container.textContent).toBe(t("preview.unsupported"));
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("预览桥：附件图片 = 内容端点直链 <img>（不走 workspace 读）", () => {
@@ -4763,6 +4902,55 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("附件草稿持久化（D-108 补齐批：文字记住了附件也要记住）", () => {
+  it("uiState.draftAttachments 到位即回显 ready 胶囊；回写同集幂等（不进每渲染写环）", () => {
+    const updateUiState = vi.fn();
+    const persisted = [
+      { id: "att-77", name: "kept.txt", bytes: 5, path: "attachments/att-77/kept.txt" },
+    ];
+    const ctx = dockCtx({
+      uiState: { draftAttachments: persisted },
+      updateUiState,
+    });
+    const { container } = renderComposer(ctx);
+    const pill = container.querySelector(".henira-attach-pill");
+    expect(pill?.textContent).toContain("kept.txt");
+    const writes = updateUiState.mock.calls.filter((c) => "draftAttachments" in c[0]);
+    // 挂载首帧恢复未落时可能先有一笔空集写（同 tick 内被恢复集覆盖——防抖只发最后一笔）；
+    // 稳态 = 恢复集在写序列里
+    expect(
+      writes.some((c) => JSON.stringify(c[0].draftAttachments) === JSON.stringify(persisted)),
+    ).toBe(true);
+  });
+
+  it("切会话：按目标会话整份回填，不残留上一会话的附件（宿主先置 undefined 再到文档）", () => {
+    const ctxA = dockCtx({
+      sessionId: "s-1",
+      uiState: {
+        draftAttachments: [
+          { id: "att-1", name: "a.txt", bytes: 1, path: "attachments/att-1/a.txt" },
+        ],
+      },
+    });
+    const ctxB = dockCtx({
+      sessionId: "s-2",
+      uiState: {
+        draftAttachments: [
+          { id: "att-2", name: "b.txt", bytes: 2, path: "attachments/att-2/b.txt" },
+        ],
+      },
+    });
+    const { container, rerender } = render(composerTree(ctxA));
+    expect(container.querySelector(".henira-attach-pill")?.textContent).toContain("a.txt");
+    rerender(composerTree(dockCtx({ sessionId: "s-2" }))); // 文档未到：保持现状
+    rerender(composerTree(ctxB)); // 文档到位：整份回填
+    const names = [...container.querySelectorAll(".henira-attach-pill-name")].map(
+      (el) => el.textContent,
+    );
+    expect(names).toEqual(["b.txt"]);
   });
 });
 
