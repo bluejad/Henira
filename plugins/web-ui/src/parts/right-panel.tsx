@@ -9,6 +9,7 @@ import type { WebPart, WebPartContext } from "@henira/ui-foundation";
 import {
   ArrowsInGlyph,
   ArrowsOutGlyph,
+  baseName,
   CaretDownGlyph,
   FileGlyph,
   ImageGlyph,
@@ -20,7 +21,6 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { SubagentSessionView, SubagentsPanelView } from "./conversation/subagent.js";
 import { PreviewBody, type PreviewTabPayload } from "./preview.js";
-import { baseName } from "@henira/ui-foundation";
 
 type PanelTab = {
   id: string;

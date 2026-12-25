@@ -16,10 +16,15 @@
 // → SubagentInfo）不带派发 prompt，「任务内容」节自动缺席，其余全同。
 import type { SubagentInfo, SubagentRow, SubagentStatus, ToolRow } from "@henira/protocol";
 import type { WebPartContext } from "@henira/ui-foundation";
-import { EyeGlyph, StopGlyph, ToolRow as ToolRowChrome } from "@henira/ui-foundation";
+import {
+  EyeGlyph,
+  parseInput,
+  StopGlyph,
+  str,
+  ToolRow as ToolRowChrome,
+} from "@henira/ui-foundation";
 import { useState } from "react";
 import { formatTokens } from "../context-usage.js";
-import { parseInput, str } from "@henira/ui-foundation";
 import { formatWorkDuration } from "./format.js";
 import { openSubagentTab, StatusGlyph, type SubagentCardData } from "./subagent-shared.js";
 

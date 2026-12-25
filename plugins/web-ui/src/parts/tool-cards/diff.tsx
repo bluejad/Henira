@@ -14,11 +14,11 @@ import {
   failureTitle,
   parseInput,
   str,
+  ToolRow,
   toolFailure,
   useAwaitingApproval,
   useDiffTokens,
 } from "@henira/ui-foundation";
-import { ToolRow } from "@henira/ui-foundation";
 import { useState } from "react";
 import { toolGlyph } from "../tool-icons.js";
 import { ToolView } from "./fallback.js";
@@ -159,4 +159,3 @@ export function EditCard({ row, ctx }: CardProps): React.ReactNode {
     </>
   );
 }
-

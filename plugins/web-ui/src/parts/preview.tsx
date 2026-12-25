@@ -11,11 +11,10 @@ import type {
   PreviewView,
   WebPartContext,
 } from "@henira/ui-foundation";
-import { SlotBoundary, XGlyph } from "@henira/ui-foundation";
+import { parseInput, SlotBoundary, str, XGlyph } from "@henira/ui-foundation";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { PREVIEW_SLOT_PREFIX, pickPreviewSlot, previewExt } from "./preview-slot.js";
 import { EditPreviewBody } from "./tool-cards/diff.js";
-import { parseInput, str } from "@henira/ui-foundation";
 
 export type { PreviewTabPayload } from "@henira/ui-foundation";
 

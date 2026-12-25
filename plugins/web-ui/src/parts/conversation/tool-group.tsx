@@ -2,9 +2,14 @@
 // 摘要行（不挂详情/交互）或统计「已查阅 N 项，已执行 N 命令，已修改 N 文件」；展开 = 原序子行 + 左导线。
 import type { AssistantRow, Row, ToolRow } from "@henira/protocol";
 import type { WebPartContext } from "@henira/ui-foundation";
-import { BrainGlyph, CaretGlyph, TargetGlyph, ToolPreviewContext } from "@henira/ui-foundation";
+import {
+  BrainGlyph,
+  baseName,
+  CaretGlyph,
+  TargetGlyph,
+  ToolPreviewContext,
+} from "@henira/ui-foundation";
 import { useState } from "react";
-import { baseName } from "@henira/ui-foundation";
 import { categoryGlyph } from "../tool-icons.js";
 import { reasoningPreview } from "./format.js";
 import { RowView } from "./rows.js";
