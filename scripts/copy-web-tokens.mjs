@@ -3,7 +3,7 @@
 // R179：先清 dist/styles 再拷（源文件删除/改名后 dist 不残留旧 CSS）。
 // 拆包批 1：基座七件迁 plugins/ui-foundation——同形状拷其 styles/（tokens.css 头部逐位
 // 引 foundation 对应件，级联顺序零变化）。
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const PACKAGES = [
@@ -42,5 +42,8 @@ for (const { src, dist } of PACKAGES) {
   if (statSync(join(src, "tokens.css"), { throwIfNoEntry: false }) !== undefined) {
     copyFileSync(`${src}/tokens.css`, `${dist}/tokens.css`);
   }
-  copyStyles(`${src}/styles`, `${dist}/styles`);
+  // 拆包批 5 后 web-ui 是纯装配壳——src/styles 可整目录不存在（git 不跟踪空目录），守卫跳过
+  if (existsSync(join(src, "styles"))) {
+    copyStyles(`${src}/styles`, `${dist}/styles`);
+  }
 }
