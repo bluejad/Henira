@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ComposerApi, WebPartContext } from "../types.js";
 import { useDismiss } from "./dropdown.js";
 import { PlusGlyph } from "./icons.js";
+import { ImageViewer } from "./image-viewer.js";
 
 /** 图片 mime 判定（媒体缩略块在前 / 文件胶囊在后 + 缩略图走内容端点） */
 export function isImageMime(mime: string | undefined, name: string): boolean {
@@ -19,20 +20,10 @@ export function isImageMime(mime: string | undefined, name: string): boolean {
 }
 
 /** 附件行（卡内第一段；ZCode 形状：媒体 48px 圆角缩略块带边框、文件 h-12 胶囊 + ✕ 移除）。
- *  ready 媒体缩略块点击开灯箱（[dsh] AttachmentRail 点图开 ImageLightbox 同款——
- *  2026-12-25 活体补：此前无 onClick，草稿态点击无任何反应） */
+ *  ready 媒体缩略块点击开全屏图片查看器（[dsh] AttachmentRail 点图开 ImageLightbox 同款
+ *  行为；2026-12-25 用户拍板看图统一走带缩放的全屏查看器） */
 export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: ComposerApi }): ReactNode {
-  const [lightbox, setLightbox] = useState<string | null>(null);
-  useEffect(() => {
-    if (lightbox === null) return undefined;
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") setLightbox(null);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [lightbox]);
+  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
   const items = api.attachments;
   if (items.length === 0) return null;
   const media = items.filter((a) => isImageMime(a.mime, a.name) && a.files === undefined);
@@ -52,7 +43,7 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
               onClick={() => {
                 if (a.state !== "ready" || a.path === undefined || ctx.sessionId === null) return;
                 const url = ctx.client.attachmentContentUrl?.(ctx.sessionId, a.id);
-                if (url !== undefined) setLightbox(url);
+                if (url !== undefined) setViewer({ src: url, alt: a.name });
               }}
               style={
                 a.state === "ready" && a.path !== undefined && ctx.sessionId !== null
@@ -144,18 +135,15 @@ export function AttachmentRail({ ctx, api }: { ctx: WebPartContext; api: Compose
           ),
         )}
       </div>
-      {lightbox !== null ? (
-        // biome-ignore lint/a11y/useKeyWithClickEvents: 键盘 Esc 另有全局监听（上方 useEffect）；点遮罩关闭是鼠标辅助行为
-        <div
-          className="henira-lightbox"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => {
-            setLightbox(null);
+      {viewer !== null ? (
+        <ImageViewer
+          src={viewer.src}
+          alt={viewer.alt}
+          closeLabel={ctx.t("preview.close")}
+          onClose={() => {
+            setViewer(null);
           }}
-        >
-          <img src={lightbox} alt="" />
-        </div>
+        />
       ) : null}
     </>
   );

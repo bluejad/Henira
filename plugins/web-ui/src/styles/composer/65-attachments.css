@@ -190,15 +190,21 @@
   justify-content: flex-end;
 }
 .henira-app .henira-msg-attach-thumb {
-  width: 48px;
-  height: 48px;
   border-radius: 8px;
   border: 1px solid var(--henira-border);
   background-color: var(--henira-bg-subtle, var(--henira-bg));
-  background-size: cover;
-  background-position: center;
   padding: 0;
+  overflow: hidden;
   cursor: zoom-in;
+}
+/* singleFit 的 48px 旧帽已废（2026-12-25 用户「小图看不出是啥」）——尺寸由 singleFit
+   内联给出（长边 240px / 不超原图）；多图同样 singleFit（偏差记账见 images-gallery.tsx） */
+.henira-msg-attach-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
 }
 .henira-app .henira-msg-attach-pill {
   display: inline-flex;
@@ -215,19 +221,53 @@
   color: var(--henira-text);
 }
 
-/* 灯箱（点图全屏，Esc / 点击关闭） */
-.henira-lightbox {
+/* 全屏图片查看器（ZCode ImagePreviewSurface 交互形状：整屏舞台 + 光标锚缩放 + 边界钳
+   平移；body portal 挂载——transform 祖先会困住 fixed，「混在对话中」事故根因） */
+.henira-img-viewer {
   position: fixed;
   inset: 0;
   z-index: 200;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: rgb(0 0 0 / 72%);
-  cursor: zoom-out;
 }
-.henira-lightbox img {
+.henira-img-viewer-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.henira-img-viewer-surface {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  touch-action: none;
+  user-select: none;
+}
+.henira-img-viewer-surface img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  /* 尺寸量出前的兜底（natural onLoad 前的一瞬） */
   max-width: 92vw;
   max-height: 92vh;
-  border-radius: 6px;
+}
+/* 关闭钮不加 .henira-app 前缀——viewer 经 body portal 挂载、不在 .henira-app 子树内
+   （前缀规则永不命中；按钮基线同样够不着 portal 树，无需对抗）——2026-12-25 活体实锚 */
+.henira-img-viewer-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 45%);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.henira-img-viewer-close:hover {
+  background: rgb(0 0 0 / 65%);
 }

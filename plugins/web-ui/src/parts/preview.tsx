@@ -52,6 +52,7 @@ function FilePreviewBody(props: { row: ToolRow; ctx: WebPartContext }): ReactNod
 type DiskState =
   | { status: "loading" }
   | { status: "ready"; text: string; truncated: boolean }
+  | { status: "unsupported" }
   | { status: "failed" };
 
 /** 行出窗回落：按工作区路径读当前磁盘文本（二进制/超限/失败 = missing） */
@@ -68,7 +69,9 @@ function DiskPreviewBody(props: {
       (file) => {
         if (!active) return;
         if (file.encoding !== "utf8") {
-          setState({ status: "failed" });
+          // base64 = 二进制（附件桥按 content-type 闸：xls/pdf 等「暂不支持预览」，
+          // 2026-12-25 用户拍板「不能预览就提示、不出乱码」）
+          setState({ status: "unsupported" });
           return;
         }
         setState({ status: "ready", text: file.content, truncated: file.truncated === true });
@@ -84,8 +87,11 @@ function DiskPreviewBody(props: {
   if (state.status === "loading") {
     return <div className="henira-preview-empty">{ctx.t("preview.loading")}</div>;
   }
+  if (state.status === "unsupported") {
+    return <div className="henira-preview-empty">{ctx.t("preview.unsupported")}</div>;
+  }
   if (state.status === "failed") {
-    // 读盘失败（已删/无权限/二进制/旧宿主无读能力）与「行已出窗」不是一回事——
+    // 读盘失败（已删/无权限/旧宿主无读能力）与「行已出窗」不是一回事——
     // 「请重新打开文件」会误导（R191 自审）
     return <div className="henira-preview-empty">{ctx.t("preview.unreadable")}</div>;
   }
@@ -175,6 +181,13 @@ export function PreviewBody(props: { tab: PreviewTabPayload; ctx: WebPartContext
       }
       const res = await fetch(contentUrl(ctx.sessionId, attId));
       if (!res.ok) throw new Error(`attachment content ${res.status}`);
+      // 二进制闸（2026-12-25 用户「不能预览的文件就提示」）：xls/pdf 等被当文本硬塞 =
+      // 满屏乱码——非 text/* 与 application/json 一律按 base64（二进制）回落，
+      // DiskPreviewBody 显「暂不支持预览」（图片扩展名在上方已走直链 <img>，不经此处）
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!/^(text\/|application\/json\b)/i.test(contentType)) {
+        return { path: tab.path, encoding: "base64", content: "", size: 0 };
+      }
       const text = await res.text();
       const size = Number.parseInt(res.headers.get("content-length") ?? "", 10);
       return {

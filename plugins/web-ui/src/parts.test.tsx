@@ -4610,15 +4610,18 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     attachments: [{ path: "attachments/att-1/pic.png", name: "pic.png", mime: "image/png" }],
   };
 
-  it("槽缺席 = 内置画廊兜底：缩略块走内容直链，点图开灯箱、Esc 关", () => {
+  it("槽缺席 = 内置画廊兜底：单图 singleFit 直链 <img>，点图开全屏查看器、Esc 关", () => {
     const { container } = render(<Conversation {...attachCtxWithRows([imageRow])} />);
     const thumb = container.querySelector<HTMLElement>(".henira-msg-attach-thumb");
     expect(thumb).not.toBeNull();
-    expect(thumb?.style.backgroundImage).toContain("/attachments/att-1/content");
+    const img = thumb?.querySelector("img");
+    expect(img?.getAttribute("src")).toContain("/attachments/att-1/content");
+    // 未量出原尺寸 = 240×240 占位（[dsh] 同口径）；multi 场景走 64px tile
+    expect(thumb?.style.width).toBe("240px");
     fireEvent.click(thumb as HTMLElement);
-    expect(document.querySelector(".henira-lightbox img")).not.toBeNull();
+    expect(document.querySelector(".henira-img-viewer img")).not.toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(document.querySelector(".henira-lightbox")).toBeNull();
+    expect(document.querySelector(".henira-img-viewer")).toBeNull();
   });
 
   it("文件胶囊点开预览（preview.open 带行引用）；文件夹胶囊不可点", () => {
@@ -4659,7 +4662,7 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     ).toBeDefined();
   });
 
-  it("草稿附件行：ready 媒体缩略块点击开灯箱（dsh ImageLightbox 同款）；✕ 不触发灯箱", () => {
+  it("草稿附件行：ready 媒体缩略块点击开全屏查看器；✕ 不触发查看器", () => {
     const api = {
       attachments: [
         {
@@ -4690,15 +4693,15 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
     const thumb = container.querySelector<HTMLElement>(".henira-attach-thumb");
     expect(thumb).not.toBeNull();
     fireEvent.click(thumb as HTMLElement);
-    const img = document.querySelector(".henira-lightbox img");
+    const img = document.querySelector(".henira-img-viewer img");
     expect(img).not.toBeNull();
     expect(img?.getAttribute("src")).toContain("/attachments/att-9/content");
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(document.querySelector(".henira-lightbox")).toBeNull();
-    // ✕ 是缩略块内 span（stopPropagation）——删除归删除，不开灯箱
+    expect(document.querySelector(".henira-img-viewer")).toBeNull();
+    // ✕ 是缩略块内 span（stopPropagation）——删除归删除，不开查看器
     fireEvent.click(container.querySelector(".henira-attach-thumb-x") as HTMLElement);
     expect(api.removeAttachment).toHaveBeenCalledWith("att-9");
-    expect(document.querySelector(".henira-lightbox")).toBeNull();
+    expect(document.querySelector(".henira-img-viewer")).toBeNull();
   });
 
   it("预览桥：附件图片 = 内容端点直链 <img>（不走 workspace 读）", () => {
@@ -4717,7 +4720,7 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
       ok: true,
       status: 200,
       text: async () => "附件正文",
-      headers: { get: () => "12" },
+      headers: { get: (name: string) => (name === "content-type" ? "text/plain" : "12") },
     }));
     vi.stubGlobal("fetch", fetchMock);
     try {
@@ -4731,6 +4734,32 @@ describe("附件面（D-108）：消息图片画廊 + 预览桥", () => {
         expect(container.querySelector(".henira-preview-text")?.textContent).toBe("附件正文");
       });
       expect(fetchMock).toHaveBeenCalledWith("/api/sessions/s-1/attachments/att-3/content?token=t");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("预览桥：二进制附件（octet-stream）显「暂不支持预览」不出乱码（2026-12-25 用户拍板）", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => "\u0000\u0001garbage-bytes",
+      headers: {
+        get: (name: string) => (name === "content-type" ? "application/octet-stream" : "8"),
+      },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { container } = render(
+        <PreviewBody
+          tab={{ kind: "preview-file", path: "attachments/att-4/book.xls" }}
+          ctx={attachCtxWithRows([])}
+        />,
+      );
+      await waitFor(() => {
+        expect(container.textContent).toBe(t("preview.unsupported"));
+      });
+      expect(container.querySelector(".henira-preview-text")).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

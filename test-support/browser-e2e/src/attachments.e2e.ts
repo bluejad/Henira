@@ -110,11 +110,21 @@ test("attachments flow: upload via + menu → composer rail → send → message
     await expect(rail.locator(".henira-attach-pill")).toHaveCount(1);
     await expect(rail.locator(".henira-attach-state")).toHaveCount(0); // uploading 条已退场
 
-    // 草稿媒体缩略块点击开灯箱（dsh AttachmentRail 点图开 ImageLightbox 同款）
+    // 草稿媒体缩略块点击开全屏查看器（滚轮缩放——scale 变化断言；Esc 关）
     await rail.locator(".henira-attach-thumb").click();
-    await expect(page.locator(".henira-lightbox img")).toBeVisible();
+    const viewerImg = page.locator(".henira-img-viewer img");
+    await expect(viewerImg).toBeVisible();
+    await page.mouse.move(640, 400);
+    // computed transform 序列化成 matrix(...)抓不到 scale——读内联 style（React 写入的原样）
+    const scaleOf = (): Promise<string> =>
+      page
+        .locator(".henira-img-viewer-surface")
+        .evaluate((el) => /scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? "?");
+    const scaleBefore = await scaleOf();
+    await page.mouse.wheel(0, -240);
+    await expect.poll(scaleOf, { timeout: 5_000 }).not.toBe(scaleBefore); // 滚轮缩放生效（向上=放大）
     await page.keyboard.press("Escape");
-    await expect(page.locator(".henira-lightbox")).toHaveCount(0);
+    await expect(page.locator(".henira-img-viewer")).toHaveCount(0);
 
     // 草稿删除对称（判据 3 前半）：先备一个第三文件，✕ 后盘上少一个 id
     await page.getByRole("button", { name: zh["composer.attach.add"] }).click();
@@ -136,30 +146,44 @@ test("attachments flow: upload via + menu → composer rail → send → message
     await sendPrompt(page, "check my attachments");
     await expect(page.getByText("attachments flow complete")).toBeVisible({ timeout: 20_000 });
 
-    // 消息附件行（dsh 拓扑：气泡外上方）：缩略块走内容直链、文件胶囊带 KB 元信息
+    // 消息附件行（dsh 拓扑：气泡外上方）：单图 singleFit 大图（长边 ≤240）、文件胶囊带 KB 元信息
     const row = page.locator(".henira-msg-attach");
     await expect(row.first()).toBeVisible();
     const thumb = page.locator(".henira-msg-attach-thumb");
     await expect(thumb).toHaveCount(1);
-    await expect(thumb).toHaveAttribute("style", /attachments\/[^/]+\/content/);
-    // 基线干扰回归锁：thumb 是 <button>——裸单类会被 .henira-app button 基线的
-    // background 简写重置成 auto/0% 0%（图按原尺寸画进 48px 盒只露左上角=白块事故
-    // 2026-12-25）；前缀生效 = cover + 零内衬
+    // 单图 = <img> 直链（singleFit 尺寸内联在按钮 style 上）
+    const thumbImg = thumb.locator("img");
+    await expect(thumbImg).toHaveCount(1);
+    await expect(thumbImg).toHaveAttribute("src", /attachments\/[^/]+\/content/);
+    // singleFit 回归锁：不超原尺寸放大（夹具真 1×1 PNG → singleFit 内联 1px；
+    // getBoundingClientRect 会把 1px 边框算成 2-3px，断言内联 style 才是精确值）
+    await expect
+      .poll(
+        async () => {
+          return thumb.evaluate((el) => {
+            const img = el.querySelector("img");
+            return img !== null && img.naturalWidth > 0 ? el.style.width : "pending";
+          });
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("1px");
+    // 基线干扰回归锁（白块事故 2026-12-25）：thumb 是 <button>——前缀必须压过基线
     expect(
       await thumb.evaluate((el) => {
         const cs = getComputedStyle(el);
-        return `${cs.backgroundSize}/${cs.backgroundPosition}/${cs.paddingTop}`;
+        return `${cs.paddingTop}/${cs.backgroundColor !== "rgba(0, 0, 0, 0)" ? "bg" : "transparent"}`;
       }),
-    ).toBe("cover/50% 50%/0px"); // center 的 computed 序列化是 50% 50%
+    ).toBe("0px/bg");
     const pill = page.locator(".henira-msg-attach-pill");
     await expect(pill).toHaveCount(1);
     await expect(pill).toContainText("notes.txt");
     await shot(page, "01-attachments-message-row.png");
-    // 消息缩略块点击灯箱（发送后归消息——无删除钮，点图全屏）
+    // 消息缩略块点击全屏查看器（发送后归消息——无删除钮，点图全屏可缩放）
     await thumb.click();
-    await expect(page.locator(".henira-lightbox img")).toBeVisible();
+    await expect(page.locator(".henira-img-viewer img")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator(".henira-lightbox")).toHaveCount(0);
+    await expect(page.locator(".henira-img-viewer")).toHaveCount(0);
 
     // 点文件胶囊 → 右栏预览 tab：附件桥（内容端点文本，不撞 cwd 围栏）
     await pill.click();
@@ -174,8 +198,8 @@ test("attachments flow: upload via + menu → composer rail → send → message
     await page.reload();
     await expect(page.getByText("attachments flow complete")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator(".henira-msg-attach-thumb")).toHaveCount(1);
-    await expect(page.locator(".henira-msg-attach-thumb")).toHaveAttribute(
-      "style",
+    await expect(page.locator(".henira-msg-attach-thumb img")).toHaveAttribute(
+      "src",
       /attachments\/[^/]+\/content/,
     );
     await expect(page.locator(".henira-msg-attach-pill")).toHaveCount(1);
