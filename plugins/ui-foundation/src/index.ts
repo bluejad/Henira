@@ -37,6 +37,12 @@ export {
   type ToolRowProps,
 } from "./row-chrome.js";
 export { SlotBoundary } from "./slot-boundary.js";
+export {
+  openSubagentTab,
+  STATUS_TONE,
+  StatusGlyph,
+  type SubagentCardData,
+} from "./subagent-shared.js";
 export { toolGlyph } from "./tool-glyph.js";
 export {
   argsSummaryText,

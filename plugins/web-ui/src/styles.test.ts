@@ -23,6 +23,11 @@ const attachmentStylesDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../ui-attachment/src/styles",
 );
+// 拆包批 3：输入域样式迁 ui-composer——引用面随迁，定义集仍含 foundation
+const composerStylesDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../ui-composer/src/styles",
+);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -38,6 +43,7 @@ describe("styles token", () => {
       ...walk(foundationStylesDir),
       ...walk(approvalStylesDir),
       ...walk(attachmentStylesDir),
+      ...walk(composerStylesDir),
     ];
     const defined = new Set<string>();
     for (const f of files) {

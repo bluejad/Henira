@@ -1,0 +1,51 @@
+{
+  "name": "@henira/ui-composer",
+  "version": "0.3.0",
+  "description": "输入域界面包：输入座位（composer.bar/model/left/right/dock/takeover）、输入面与草稿状态、模型席、权限 chip、命令面/菜单、slash token、余量圆环、提问卡、排队/任务/目标/子代理 dock（官方 UI 域包，对齐 dsh ui-chat 包粒度）",
+  "license": "MIT",
+  "author": "bluejade",
+  "homepage": "https://github.com/bluejad/Henira#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bluejad/Henira.git",
+    "directory": "plugins/ui-composer"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles/*": "./dist/styles/*"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@henira/protocol": "workspace:*",
+    "@henira/ui-approval": "workspace:*",
+    "@henira/ui-attachment": "workspace:*",
+    "@henira/ui-foundation": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@henira/kernel": "workspace:*",
+    "@testing-library/react": "^16.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^25.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

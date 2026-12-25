@@ -18,6 +18,7 @@
     { "path": "../../packages/protocol" },
     { "path": "../ui-approval" },
     { "path": "../ui-attachment" },
+    { "path": "../ui-composer" },
     { "path": "../ui-foundation" }
   ],
   "include": ["src"]

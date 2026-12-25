@@ -11,6 +11,7 @@ const ui = fileURLToPath(new URL("../../plugins/web-ui/src", import.meta.url));
 const foundation = fileURLToPath(new URL("../../plugins/ui-foundation/src", import.meta.url));
 const approval = fileURLToPath(new URL("../../plugins/ui-approval/src", import.meta.url));
 const attachment = fileURLToPath(new URL("../../plugins/ui-attachment/src", import.meta.url));
+const composer = fileURLToPath(new URL("../../plugins/ui-composer/src", import.meta.url));
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
@@ -37,6 +38,12 @@ export default defineConfig(({ command }) => ({
               replacement: `${attachment}/styles/$1`,
             },
             { find: "@henira/ui-attachment", replacement: `${attachment}/index.ts` },
+            // 输入域包（拆包批 3）：同形双条（css 子路径正则在包名 alias 之前）
+            {
+              find: /^@henira\/ui-composer\/styles\/(.*)$/,
+              replacement: `${composer}/styles/$1`,
+            },
+            { find: "@henira/ui-composer", replacement: `${composer}/index.ts` },
           ],
         },
         server: {

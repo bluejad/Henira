@@ -110,6 +110,9 @@
       "path": "plugins/ui-attachment"
     },
     {
+      "path": "plugins/ui-composer"
+    },
+    {
       "path": "plugins/web-ui"
     }
   ]

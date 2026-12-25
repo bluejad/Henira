@@ -12,6 +12,8 @@ const PACKAGES = [
   // 拆包批 2：审批/附件域包同形（无 tokens.css——web-ui tokens.css 逐位引其 styles/*）
   { src: "plugins/ui-approval/src", dist: "plugins/ui-approval/dist" },
   { src: "plugins/ui-attachment/src", dist: "plugins/ui-attachment/dist" },
+  // 拆包批 3：输入域包同形
+  { src: "plugins/ui-composer/src", dist: "plugins/ui-composer/dist" },
 ];
 
 function copyStyles(from, to) {

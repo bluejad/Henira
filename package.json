@@ -7,21 +7,22 @@
     "node": ">=20.3"
   },
   "scripts": {
-    "typecheck": "tsc -b",
     "build": "tsc -b tsconfig.build.json && node scripts/copy-models-snapshot.mjs && node scripts/copy-web-tokens.mjs",
     "build:release": "pnpm build && pnpm --filter @henira/web bundle && node scripts/copy-web-dist.mjs",
-    "test": "vitest run --passWithNoTests",
-    "test:e2e": "pnpm --filter @henira/e2e-browser test",
-    "lint": "biome check .",
-    "fmt": "biome format --write .",
+    "changeset": "changeset",
     "check:deps": "node scripts/check-deps.mjs",
     "check:docs": "node scripts/check-docs.mjs",
-    "changeset": "changeset",
-    "version": "changeset version",
-    "release": "node scripts/release.mjs",
+    "check:ui-locale": "node scripts/check-ui-locale.mjs",
+    "fmt": "biome format --write .",
+    "gate": "node scripts/gate.mjs",
+    "lint": "biome check .",
     "pack:all": "node scripts/pack-all.mjs",
+    "release": "node scripts/release.mjs",
     "sync:metadata": "node scripts/sync-publish-metadata.mjs",
-    "check:ui-locale": "node scripts/check-ui-locale.mjs"
+    "test": "vitest run --passWithNoTests",
+    "test:e2e": "pnpm --filter @henira/e2e-browser test",
+    "typecheck": "tsc -b",
+    "version": "changeset version"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.0.0",

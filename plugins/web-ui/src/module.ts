@@ -10,6 +10,17 @@
 import type { Disposable } from "@henira/kernel";
 import { ApprovalCard } from "@henira/ui-approval";
 import { MessageImagesGallery } from "@henira/ui-attachment";
+import {
+  approvalTakeover,
+  Composer,
+  ComposerDock,
+  GoalDock,
+  ModelSeat,
+  QueueDock,
+  questionTakeover,
+  SubagentDock,
+  TodoDock,
+} from "@henira/ui-composer";
 import type {
   ApprovalCardView,
   ChainEntry,
@@ -21,18 +32,11 @@ import type {
   WebPart,
   WebSlotName,
 } from "@henira/ui-foundation";
-import { Composer } from "./parts/composer.js";
-import { approvalTakeover, ComposerDock, questionTakeover } from "./parts/composer-dock.js";
 import { Conversation } from "./parts/conversation.js";
-import { GoalDock } from "./parts/goal-dock.js";
 import { LayoutFrame } from "./parts/layout-frame.js";
-import { ModelSeat } from "./parts/model-seat.js";
 import { OfficialPreviewView, PREVIEW_WILDCARD_SLOT } from "./parts/preview.js";
-import { QueueDock } from "./parts/queue-dock.js";
 import { RightPanel } from "./parts/right-panel.js";
 import { SessionList } from "./parts/session-list.js";
-import { SubagentDock } from "./parts/subagent-dock.js";
-import { TodoDock } from "./parts/todo-dock.js";
 import {
   AskUserCard,
   EditCard,

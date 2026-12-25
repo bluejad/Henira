@@ -17,23 +17,31 @@ import type {
   TokenUsage,
 } from "@henira/protocol";
 import { COMPACTION_INSTRUCTIONS_MAX } from "@henira/protocol";
-import type { ComposerInputFace, ModelCatalog, WebPartContext } from "@henira/ui-foundation";
-import { CaretDownGlyph, EyeGlyph, SendGlyph, StopGlyph, useDismiss } from "@henira/ui-foundation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { actionCommandFace, useCommandFace } from "../command-face.js";
-import { CommandMenu } from "../command-menu.js";
-import { ComposerInput } from "../composer-input.js";
-import { ContextUsageButton, formatTokens } from "../context-usage.js";
-import { ModelSeatView } from "../model-seat.js";
-import { PermissionChipView } from "../permission-menu.js";
-import { formatWorkDuration } from "./format.js";
-import { SubagentPanelCard } from "./subagent-dispatch.js";
 import {
+  actionCommandFace,
+  CommandMenu,
+  ComposerInput,
+  ContextUsageButton,
+  formatTokens,
+  ModelSeatView,
+  PermissionChipView,
+  useCommandFace,
+} from "@henira/ui-composer";
+import type { ComposerInputFace, ModelCatalog, WebPartContext } from "@henira/ui-foundation";
+import {
+  CaretDownGlyph,
+  EyeGlyph,
   openSubagentTab,
+  SendGlyph,
   STATUS_TONE,
   StatusGlyph,
+  StopGlyph,
   type SubagentCardData,
-} from "./subagent-shared.js";
+  useDismiss,
+} from "@henira/ui-foundation";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { formatWorkDuration } from "./format.js";
+import { SubagentPanelCard } from "./subagent-dispatch.js";
 import { TurnBlock } from "./turn.js";
 import { buildTurnUnits } from "./turn-units.js";
 

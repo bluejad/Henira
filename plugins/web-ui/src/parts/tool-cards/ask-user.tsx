@@ -5,9 +5,9 @@
 // （宁缺毋滥：不猜形状，不硬解析模型文本）。
 
 import type { QuestionAnswer, QuestionSpec } from "@henira/protocol";
+import { QuestionAnswers } from "@henira/ui-composer";
 import type { CardProps } from "@henira/ui-foundation";
 import { DisclosureRow } from "@henira/ui-foundation";
-import { QuestionAnswers } from "../question-card.js";
 import { toolGlyph } from "../tool-icons.js";
 import { ToolView } from "./fallback.js";
 

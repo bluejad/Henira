@@ -1,14 +1,9 @@
-// 子代理共享件（2026-12-05 十四修拆出）：状态盘 + 打开子会话 + 行数据形状——
-// 时间线卡/面板行（subagent.tsx）与派发卡（subagent-dispatch.tsx）两处共用。
-// 独立成模块只为断 import 环（面板 → 派发卡 → 共享件，单向）。
+// 子代理共享件（2026-12-05 十四修拆出；拆包批 3 从 web-ui conversation/ 下沉 foundation
+// ——时间线卡/面板行/派发卡（conversation 域）与入口胶囊（ui-composer）共用，住底座
+// 否则 composer→conversation 成环）：状态盘 + 打开子会话 + 行数据形状。
 import type { SubagentStatus, TokenUsage } from "@henira/protocol";
-import type { WebPartContext } from "@henira/ui-foundation";
-import {
-  CheckDiscGlyph,
-  ProhibitGlyph,
-  SpinnerDiscGlyph,
-  XCircleGlyph,
-} from "@henira/ui-foundation";
+import { CheckDiscGlyph, ProhibitGlyph, SpinnerDiscGlyph, XCircleGlyph } from "./icons.js";
+import type { WebPartContext } from "./types.js";
 
 export const STATUS_TONE: Record<SubagentStatus, "ok" | "run" | "err" | "off"> = {
   queued: "run",

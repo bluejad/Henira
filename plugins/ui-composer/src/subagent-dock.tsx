@@ -13,9 +13,14 @@
 
 import type { Row } from "@henira/protocol";
 import type { WebPart, WebPartContext } from "@henira/ui-foundation";
-import { CaretDownGlyph, RobotGlyph, useDismiss } from "@henira/ui-foundation";
+import {
+  CaretDownGlyph,
+  openSubagentTab,
+  RobotGlyph,
+  StatusGlyph,
+  useDismiss,
+} from "@henira/ui-foundation";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { openSubagentTab, StatusGlyph } from "./conversation/subagent-shared.js";
 
 const EMPTY_ROWS: readonly Row[] = [];
 

@@ -13,6 +13,7 @@ import {
   type UserRow,
 } from "@henira/protocol";
 import { attachmentTypeLabel, isImageRef, MessageImagesGallery } from "@henira/ui-attachment";
+import { formatTokens, tokenSpans } from "@henira/ui-composer";
 import type { ConversationImagesView, WebPartContext } from "@henira/ui-foundation";
 import {
   CaretDownGlyph,
@@ -23,8 +24,6 @@ import {
   TargetGlyph,
 } from "@henira/ui-foundation";
 import { memo, useState } from "react";
-import { formatTokens } from "../context-usage.js";
-import { tokenSpans } from "../slash-tokens.js";
 import { formatTurnClock } from "./format.js";
 import { ReasoningView } from "./reasoning.js";
 import { NoticeView, SubagentCardView } from "./subagent.js";

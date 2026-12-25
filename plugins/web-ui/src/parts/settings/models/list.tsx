@@ -1,9 +1,9 @@
 // 模型管理·分组列表视图（R187 拆分；R188 视觉收口：厂商标记/去点串/加载态/断开 hover）。
 
+import { fmtWindow } from "@henira/ui-composer";
 import type { WebPartContext } from "@henira/ui-foundation";
 import { BrainGlyph } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
-import { fmtWindow } from "../../model-select.js";
 import { type ProviderGroup, providerMark } from "./shared.js";
 
 export function ModelsList(props: {

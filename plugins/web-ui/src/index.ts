@@ -9,6 +9,24 @@ export {
   ApprovalQueueCard,
   ApprovalSettledRow,
 } from "@henira/ui-approval";
+export {
+  approvalTakeover,
+  Composer,
+  ComposerDock,
+  type ComposerRuntime,
+  type ComposerTakeoverMatched,
+  type ComposerTakeoverOwner,
+  GoalDock,
+  ModelSeat,
+  ModelSelect,
+  parseCompactCommand,
+  QuestionAnswers,
+  QuestionCard,
+  QueueDock,
+  questionTakeover,
+  TodoDock,
+  useComposerRuntime,
+} from "@henira/ui-composer";
 export type {
   ApprovalCardView,
   ChainEntry,
@@ -72,35 +90,16 @@ export {
   defaultToolViews,
   webUiModule,
 } from "./module.js";
-export { Composer } from "./parts/composer.js";
-export {
-  approvalTakeover,
-  ComposerDock,
-  type ComposerTakeoverMatched,
-  type ComposerTakeoverOwner,
-  questionTakeover,
-} from "./parts/composer-dock.js";
-export {
-  type ComposerRuntime,
-  parseCompactCommand,
-  useComposerRuntime,
-} from "./parts/composer-state.js";
 export { Conversation, CopyButton } from "./parts/conversation.js";
-export { GoalDock } from "./parts/goal-dock.js";
 export { LayoutFrame } from "./parts/layout-frame.js";
-export { ModelSeat } from "./parts/model-seat.js";
-export { ModelSelect } from "./parts/model-select.js";
 export {
   canonicalPreviewSlotName,
   normalizePreviewSuffix,
   PREVIEW_SLOT_PREFIX,
 } from "./parts/preview-slot.js";
-export { QuestionAnswers, QuestionCard } from "./parts/question-card.js";
-export { QueueDock } from "./parts/queue-dock.js";
 export { RightPanel } from "./parts/right-panel.js";
 export { SessionList } from "./parts/session-list.js";
 export { SettingsModal } from "./parts/settings-modal.js";
-export { TodoDock } from "./parts/todo-dock.js";
 export {
   AskUserCard,
   EditCard,
