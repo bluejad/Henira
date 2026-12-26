@@ -1,0 +1,20 @@
+{
+  "name": "my-ui-swap-pack",
+  "version": "1.0.0",
+  "description": "one line, shown in Settings > Plugins",
+  "engines": {
+    "henira": "^0.2"
+  },
+  "henira": {
+    "ui": {
+      "entry": "ui/main.js",
+      "title": "My UI swap pack",
+      "slots": [
+        {
+          "name": "ui.select",
+          "description": "replaces every dropdown in the app with a marked native select (⟂ prefix)"
+        }
+      ]
+    }
+  }
+}

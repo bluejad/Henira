@@ -43,6 +43,71 @@ directories exist — there is no slot registry in the manifest. **Official ids 
 reserved**: a pack whose `name` matches an official plugin id is rejected at install
 (`[official-collision]`) and at load.
 
+## Replacement declarations: `"henira".patches` and `"henira".replaces`
+
+Beyond adding capabilities, a pack may **replace** existing implementations. The
+engine face has two declaration channels; both live under the `"henira"` key and both
+take effect only after the engine confirmation card (see `references/checklist.md`).
+
+### `"henira".patches` — claim one named thing
+
+An array; each item declares **exactly one** target kind, using one of three shorthand
+keys (bad items are dropped with a warning — they never block the rest of the pack):
+
+```json
+"henira": {
+  "engine": { "entry": "engine/main.js" },
+  "patches": [
+    { "tool": "web_search" },
+    { "service": "llm" },
+    { "event": "loop/user-prompt-gate", "name": "user-prompt-submit" }
+  ]
+}
+```
+
+- `{ "tool": "<工具名>" }` — replace a named tool's implementation.
+- `{ "service": "<槽名>" }` — replace a named service slot (e.g. `llm`). Your engine
+  must export a definition whose `name` **equals the target slot name** — that
+  same-named definition is what takes over.
+- `{ "event": "<缝类型名>", "name": "<监听名>" }` — replace a named event listener on a
+  seam (e.g. `loop/user-prompt-gate`, `tools/pre-execute`). The `name` is the
+  listener's registration name — official listeners are named, and yours must register
+  with the same name via the third argument (`ctx.events.onWaterfall(type, fn,
+  { name })`). **Anonymous listeners cannot be claimed** — the host cannot tell them
+  apart and will treat yours as a third-party collision.
+
+**A declaration must be honored.** The host verifies each claim at assembly: a
+`service` claim needs the same-named definition, an `event` claim needs the
+same-named listener, a `tool` claim needs the same-named registration. An unfulfilled
+declaration marks the pack `failed` and the official implementation keeps serving.
+
+**Contested claims**: first installed wins; the second pack for the same target is
+marked `failed` wholesale and does not load. **Core slots** (session / tools / llm /
+approval / loop / interaction / config / mcp) are replaceable but pass through a
+hardened confirmation card that names the core component you are about to replace —
+the user sees the warning before confirming, and if the replacement fails to start the
+official implementation falls back automatically.
+
+### `"henira".replaces` — replace a whole official pack
+
+```json
+"henira": { "engine": { "entry": "engine/main.js" }, "replaces": ["plugin-goal"] }
+```
+
+The official pack named in the list **stands down entirely** and yours takes over its
+contribution points; uninstalling yours restores the official pack. Constraints: a
+pack that collides with an official id **without** declaring `replaces` is rejected;
+two packs claiming the same official pack = first installed wins; the plugin-manager
+(pack management) component can never be replaced.
+
+### UI replacement does not use these channels
+
+`patches` / `replaces` are **engine-face** declarations — a `ui.*` name (or any UI
+slot key) written into them is rejected. Replacing a shared UI part goes through the
+UI face instead: declare the slot under `henira.ui.slots` and call `ctx.replaceSlot`
+in `ui/main.js` (see `references/ui-slots.md`, "Replacing" — and
+`templates/ui-swap-pack/` for a runnable copy).
+
 ## Slot directories (any combination, none required)
 
 | Directory                | Content                | Validation that matters                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

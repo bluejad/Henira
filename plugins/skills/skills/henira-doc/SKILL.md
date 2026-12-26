@@ -34,15 +34,17 @@ The files below live in this skill's base directory (the `skill` tool reports it
 the table is the complete list: do not enumerate the directory. Read single files on
 demand.
 
-| Task                                                              | File                        |
-| ----------------------------------------------------------------- | --------------------------- |
-| Which UI mount points exist, where each mounts, how to choose one | `references/ui-slots.md`    |
-| Build, install, enable, or debug a plugin pack, step by step      | `references/workflow.md`    |
-| Manifest and the seven slot directories, with validation rules    | `references/pack-format.md` |
-| Pre-delivery checklist, failure triage, engine confirmation card  | `references/checklist.md`   |
-| Minimal runnable UI pack (mounts a right-sidebar tab)             | `templates/ui-pack/`        |
-| Minimal runnable content pack (skills + commands)                 | `templates/content-pack/`   |
-| Minimal engine pack skeleton                                      | `templates/engine-pack/`    |
+| Task                                                              | File                          |
+| ----------------------------------------------------------------- | ----------------------------- |
+| Which UI mount points exist, where each mounts, how to choose one | `references/ui-slots.md`      |
+| Build, install, enable, or debug a plugin pack, step by step      | `references/workflow.md`      |
+| Manifest and the seven slot directories, with validation rules    | `references/pack-format.md`   |
+| Pre-delivery checklist, failure triage, engine confirmation card  | `references/checklist.md`     |
+| Minimal runnable UI pack (mounts a right-sidebar tab)             | `templates/ui-pack/`          |
+| Minimal runnable UI **replacement** pack (claims `ui.select`)     | `templates/ui-swap-pack/`     |
+| Minimal runnable content pack (skills + commands)                 | `templates/content-pack/`     |
+| Minimal engine pack skeleton                                      | `templates/engine-pack/`      |
+| Minimal engine **replacement** pack (claims an event listener)    | `templates/engine-swap-pack/` |
 
 Copy template files into one workspace directory and adapt them there; never install a
 template in place. After installing, `plugin_manager` `action: "list"` shows the pack's

@@ -125,3 +125,61 @@ export function apply(ctx) {
 Style with `var(--henira-*)` theme tokens, never literal colors. The manifest must
 declare every key you register (`"henira".ui.slots` with a human `description` each —
 the settings page shows the description, never the key).
+
+## Replacing (replaceSlot)
+
+Where `registerSlot` adds, `ctx.replaceSlot(name, component)` **claims the seat held
+by the official default part** — for `single` and `part` slots (and keyed seats) this
+is how a replacement goes live. Semantics:
+
+- **Uninstall / disable = automatic fallback.** The official part returns without a
+  page reload. You do not need to restore anything yourself, but still return your
+  cleanup from `apply`.
+- **One seat, one implementation.** If another third-party pack already holds the
+  seat, your claim **throws and the whole pack fails to load** (first installed wins,
+  D-022). Only one pack may hold `ui.select` at a time.
+- **`part` slots swap everywhere at once.** Claiming `ui.select` changes every
+  dropdown in the product — that is the point of the shared name; a select rendered
+  privately inside your own pack is not affected.
+- **`region` slots swap the whole area.** `replaceSlot("sidebar.right", …)` replaces
+  the entire tab framework; `layout` replaces the whole page. This is the strongest
+  mechanism (see "How to choose" step 5) — state the replacement plainly in the
+  delivery report.
+- **Declare the key in the manifest** exactly as with `registerSlot`. Declared-but-
+  not-claimed and claimed-but-not-declared both surface as warnings in Settings >
+  Plugins.
+
+The 60-second swap shape (runnable copy in `templates/ui-swap-pack/`):
+
+```js
+import { createElement } from "react";
+
+// contract = SelectPart props (see the table above); keep the component purely
+// presentational — it receives whatever the official consumer passes.
+function 换装下拉(props) {
+  return createElement(
+    "select",
+    {
+      "aria-label": props.ariaLabel,
+      disabled: props.disabled === true,
+      value: props.value,
+      onChange: (e) => props.onChange(e.target.value),
+      style: { border: "2px solid orange", borderRadius: 6 },
+    },
+    ...(props.options ?? []).map((o) =>
+      createElement(
+        "option",
+        { key: o.value, value: o.value, disabled: o.disabled === true },
+        o.label,
+      ),
+    ),
+  );
+}
+
+export function apply(ctx) {
+  const dispose = ctx.replaceSlot("ui.select", 换装下拉);
+  return () => {
+    if (typeof dispose === "function") dispose();
+  };
+}
+```

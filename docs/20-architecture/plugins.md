@@ -415,7 +415,7 @@
 
 ### 7.4 全量可替换（D-109，顶替语义 v2）
 
-**落码状态（2026-12-25）**：本节为设计骨架；批 1（后端语义）落码后补事件盖/跨包盖/replaces/心脏门状态行，批 2（前端零件）落码后补 `ui.*` 名册状态行——体例照 §7.3。
+**落码状态**：批 1（后端语义，2026-12-26）见下方「落码状态（2026-12-26，批 1）」行；批 2（前端零件，2026-12-27）见本节末「落码状态（2026-12-27，批 2）」行——体例照 §7.3。
 
 **裁判规则五条**（前后端一字不差，全文见 D-109 决定 1）：
 
@@ -434,6 +434,8 @@
 **replaces 整包替换**：清单 `"henira".replaces: ["<官方id>"]` → 官方 preset 对应条目整件退位、声明件顶上；未声明件撞官方 id 照旧拒装；两家争替同一官方 = 先到赢。次序 = **先验新后卸旧**（确认卡门 + 装载失败 failed 官方照供；dsh hmr 同款次序的同构实现）。
 
 **心脏过闸**：CORE_SLOTS 八槽可盖，但**强制强化确认卡**（点名警示系统核心件）；启动失败自动回落官方 + 坏包 failed 带原因。plugin-manager 管理件工具仍绝对拒盖（管理面自保护，唯一保留）。**同一把尺两种写法**（2026-12-26 审查 P1）：service 盖（`patches:[{service}]`）与整包替换（`replaces`）瞄同一颗心脏时走同一道强化闸——replaces 目标槽 ∈ CORE_SLOTS 时声明行带 `replacesCore` 点名（确认卡/详情页同一徽章）；mount 层内圈槽预检对服务盖换位表与 replaces 在案双双豁免（预检照拒 = 官方退位+替换方缺席两头落空），替换方槽名张冠李戴由宿主装配点校验兜底（fail-closed：官方照供 + 本包 failed）。
+
+**落码状态（2026-12-26，批 1）**：事件盖（kernel 四注册器加 `opts.name`、同 `(type, name)` 后来者压制先到者并登记 previous 回落、claims 四格核验 applied / inert / failed）、跨包盖（`officialSlots` 门槛退役——官方或他件供货即可盖、自供排除）、`replaces` 整包替换（声明装载记账 / 无声明撞官方 id 拒装保形 / 管理件不可被替 / 宿主槽名兑现校验 fail-closed）、心脏过闸（CORE_SLOTS 强化确认卡点名 `core:true`、启动失败自动回落官方＋坏包 failed 带原因、plugin-manager 管理件仍绝对拒盖）、八官方包缝监听器起名、宿主投影/回执/设置页 event/package/core 三类行——kernel 45 + loader 131 锁测全绿；活体三幕真包（事件盖行为级标记经模型复述、心脏过闸 applied＋停用回位、replaces 停用官方回位）＋定向审查修复批（replaces 瞄核心槽三层断裂全修：mount 预检豁免扩 `replacesTargets` / discovery `state.replacesCore` 心脏标记 / 宿主校验错报分型）。批 1 提交链 07552c2 → 1f10341 → 039be38 全 CI 绿。
 
 **前端 `ui.*` 零件槽（批 2 落名册）**：跨包共用零件逐一起名入词表（`ui.select` / `ui.confirm-dialog` / `ui.diff-rows` / `ui.row-chrome.*` 等，四处同改）；foundation 官方默认件 module 注册、全部 single 语义（claimSlot：官方在位可顶替、卸载回落）；消费 = 槽上一次解析 + 静态默认件兜底，组件纯呈现吃 props（dsh ui-slots inject 面 + Labels 同形状）。**一名字一通道**：换 `ui.select` = 全产品共用下拉齐变；私有实现不随换。ui 整包替换 = replaceSlot 组合，不加新宿主语义。
 **落码状态（2026-12-27，批 2）**：名册七名定案（`ui.select` / `ui.confirm-dialog` / `ui.diff-rows` / `ui.row-chrome.tool-row` / `ui.row-chrome.disclosure` / `ui.copy-button` / `ui.status-glyph`；单消费域件 DetailPane / Pill 与纯函数 glue 不入册）——字面量真源 = `@henira/ui-foundation` `UI_PART_SLOTS`（宿主词表导入认领，四处同改：本名册 / plugins.md §7.2 / interfaces.md / henira-doc 镜像，slot-doc-sync + 词表测试双闸锁漂移）；`foundationModule` 官方默认件注册（插件通道 + 安全模式双通道同灌，全部 single）；`slotPart` 消费助手（槽上一次解析 + 静态默认件兜底）落地全部官方消费点——下拉五处 / 确认弹窗两件 / 思考档 / 工具行 chrome 十一处 / 折叠行两件 / copy-button 四处 / diff-rows 四处 / 状态盘三处 / 宿主 markdown 代码块复制钮（mdOpts.parts 注入槽表）；锁测四组：名册↔槽名↔默认件三方对账、真词表 single 顶替/回落/第二家冲突/未入册不泛化、slotPart 契约、doc 镜像 24 键零差。

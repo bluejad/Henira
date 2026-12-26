@@ -7,6 +7,13 @@ exists on disk is not a delivery.
    question, and only for real preference ambiguity (naming, scope, shape) or private
    parameters (URLs, tokens — never invent placeholder values). Strong signals
    ("a commit helper" → skill; "run this on save" → hook) need no questions.
+   Replacement signals ("swap the official dropdown / right column / a tool / the LLM
+   adapter") pick the replacement path: shared UI parts and region slots = ui-pack +
+   `ctx.replaceSlot` (`references/ui-slots.md`); engine-face targets (named tools /
+   services / event listeners / whole official packs) = engine pack + `henira.patches`
+   / `henira.replaces` (`references/pack-format.md`). State plainly what is being
+   replaced — a UI swap goes live the moment it installs, and an engine swap passes a
+   confirmation card (a core-slot target gets a hardened warning).
 2. **Plan the slots.** Pick the smallest set of slot directories that delivers the result
    (`references/pack-format.md` is the catalog). For anything that shows up in the UI,
    pick the mount point from `references/ui-slots.md` and copy `templates/ui-pack/`.
@@ -28,6 +35,9 @@ exists on disk is not a delivery.
 5. **Exercise the capability.** Use it as the installed pack: load the shipped skill via
    the `skill` tool, run the slash command, call the registered tool. The installed pack
    is the first preview — no mock shells, no preview pages, no screenshot tooling.
+   For a replacement, "works" means three things: the behavior change is visible where
+   the target lives, the pack's row in Settings > Plugins shows the override, and
+   disabling the pack restores the official behavior.
 6. **Finish on working.** Fix observed defects in the same pack (bump the version, install again).
    When it works, stop — no speculative variants, no unrelated extras. End with the
    delivery report: pack id and version, what you verified and how, and a plain reason
