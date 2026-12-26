@@ -1137,14 +1137,22 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     // 装配三步（§5：①基础清单 ②目录件 ③enabled 由 prepare 过滤）+ 宿主两件
     // + 引擎回落 memo 落账（P1-B：start 失败过的件 upfront 剔除，版本变化重试）
     const preparedNow = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
-    // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）
+    // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）。
+    // 心脏过闸豁免（D-109 决定 5；server 同构）：换位表在案的补丁包 = 确认卡放行的
+    // 合法接管——预检不再拒（官方件由换位表退位；预检照拒会两头落空砖化注入方）
     const engines = preparedNow.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
         console.warn(`[sdk] 插件：${item.id} 的 definition 形状非法——跳过`);
         return false;
       }
-      if (definition.name !== undefined && CORE_SLOT_NAMES.has(definition.name)) {
+      if (
+        definition.name !== undefined &&
+        CORE_SLOT_NAMES.has(definition.name) &&
+        preparedNow.patches?.serviceSubstitutions.some(
+          (s) => s.patcherId === item.id && s.slot === definition.name,
+        ) !== true
+      ) {
         console.warn(
           `[sdk] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞内圈不装载）`,
         );

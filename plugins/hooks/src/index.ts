@@ -51,6 +51,9 @@ function summarizeStderr(stderr: string): string | undefined {
 /** 官方 plugin-hooks 工厂（挂缝读者件：无名件，D-018 形状） */
 export function hooksPlugin(options: HooksPluginOptions): ServiceDefinition {
   return {
+    // 具名（D-109）：本件监听器入可盖清单（user-prompt-submit / stop）——kernel 运行时
+    // owner = 定义 name，匿名件的名字无法被 claims/officialIds 认领（会被误判第三方冲突）
+    name: "hooks",
     inject: ["session", "shell", "config"],
     async start(ctx) {
       const cx = asHeniraContext(ctx);

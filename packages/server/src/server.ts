@@ -91,9 +91,10 @@ export async function createServer(opts: ServerOptions = {}): Promise<HeniraServ
   });
   // 地址稳定读（2026-12-15 修复批顺带）：全仓并行负载下观察到一次 listening 后 address()
   // 仍读出前导态（port 0）——url 带 :0 时客户端首个 fetch 直接 undici「bad port」。重读至
-  // 真实端口 > 0（正常路径首次即中，零额外等待）
+  // 真实端口 > 0（正常路径首次即中，零额外等待）；窗口 1s→5s（2026-12-26 活体日 gate
+  // 并行负载下一次连栽 5 例——重负载下前导态能拖过 1s）
   let actualPort = 0;
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 250; attempt++) {
     const address = server.address();
     actualPort = typeof address === "object" && address !== null ? address.port : 0;
     if (actualPort > 0) break;

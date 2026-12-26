@@ -245,7 +245,12 @@ export function loopPlugin(options: LoopPluginOptions = {}): ServiceDefinition<L
         );
         const settled = core.then(
           () => channel.close(),
-          () => channel.close(), // 错误已落盘为事件（纪律 5）；通道照常收尾
+          (err) => {
+            // 引擎级异常已由 runTurnCore 自身落盘为事件（纪律 5）——到达这里只能是落盘
+            // 兜底自身也失败的极端情形，绝不静默（D-109 活体：回合零行蒸发事故的反面教材）
+            console.error("[plugin-loop] turn rejected:", err);
+            channel.close();
+          }, // 通道照常收尾
         );
         yield* channel.stream();
         await settled;

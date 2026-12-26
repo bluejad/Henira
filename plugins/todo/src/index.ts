@@ -116,6 +116,8 @@ export interface TodoPluginOptions {
  *  config（催更间隔）——无 loop 服务依赖（pre-step 缝经总线，不需要 loop 服务对象） */
 export function todoPlugin(options: TodoPluginOptions = {}): ServiceDefinition {
   return {
+    // 具名（D-109）：pre-step 监听器入可盖清单——owner 必须可认领（匿名件会被误判第三方）
+    name: "todo",
     inject: ["session", "tools", "config"],
     async start(ctx) {
       const cx = asHeniraContext(ctx);

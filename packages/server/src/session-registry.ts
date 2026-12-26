@@ -1684,14 +1684,22 @@ export class SessionRegistry {
     const interaction = child === undefined ? entry.interaction : undefined;
     const prepared = await this.#prepare();
     const settings = await readSettings(this.#opts.globalDir);
-    // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）
+    // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）。
+    // 心脏过闸豁免（D-109 决定 5）：服务盖换位表在案的补丁包 = 确认卡放行的合法接管——
+    // 预检不再拒（官方件由换位表退位；预检照拒会造成官方退位+补丁缺席两头落空砖化注入方）
     const engines = prepared.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
         console.warn(`[server] 插件：${item.id} 的 definition 形状非法——跳过`);
         return false;
       }
-      if (definition.name !== undefined && CORE_SLOT_NAMES.has(definition.name)) {
+      if (
+        definition.name !== undefined &&
+        CORE_SLOT_NAMES.has(definition.name) &&
+        prepared.patches?.serviceSubstitutions.some(
+          (s) => s.patcherId === item.id && s.slot === definition.name,
+        ) !== true
+      ) {
         console.warn(
           `[server] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞官方不装载）`,
         );
