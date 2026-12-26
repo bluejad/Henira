@@ -8,13 +8,14 @@ import {
   asMeta,
   type CardProps,
   CaretGlyph,
-  CopyButton,
+  CopyButton as CopyButtonDefault,
   failureTitle,
   num,
   parseInput,
+  slotPart,
   str,
   strArray,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   useAwaitingApproval,
 } from "@henira/ui-foundation";
@@ -240,6 +241,8 @@ function SearchResultCard({
 }): React.ReactNode {
   const [expanded, setExpanded] = useState(false);
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set());
+  // D-109 零件槽：复制钮走槽上解析（第三方 replaceSlot("ui.copy-button") 顶替、卸载回落）
+  const CopyButton = slotPart(ctx, "ui.copy-button", CopyButtonDefault);
   const toggleFile = (index: number): void => {
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -305,6 +308,7 @@ function searchPhrase(row: CardProps["row"], ctx: CardProps["ctx"]): string {
 }
 
 function SearchCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const awaiting = useAwaitingApproval(row.callId);
   const running = row.status === "running";
   const data = row.output === undefined ? null : (grepData(row) ?? globData(row));

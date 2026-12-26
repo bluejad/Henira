@@ -6,8 +6,9 @@ import {
   type CardProps,
   failureTitle,
   parseInput,
+  slotPart,
   TargetGlyph,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   tryFormatJson,
 } from "@henira/ui-foundation";
@@ -35,6 +36,7 @@ function updateActionWord(input: Record<string, unknown> | null, ctx: CardProps[
 }
 
 function GoalToolCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const running = row.status === "running";
   const input = parseInput(row);
   const failed = row.status === "error" || row.output?.isError === true;

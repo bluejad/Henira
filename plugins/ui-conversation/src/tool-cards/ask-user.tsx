@@ -6,8 +6,11 @@
 
 import type { QuestionAnswer, QuestionSpec } from "@henira/protocol";
 import { QuestionAnswers } from "@henira/ui-composer";
-import type { CardProps } from "@henira/ui-foundation";
-import { DisclosureRow } from "@henira/ui-foundation";
+import {
+  type CardProps,
+  DisclosureRow as DisclosureRowDefault,
+  slotPart,
+} from "@henira/ui-foundation";
 import { toolGlyph } from "../tool-icons.js";
 import { ToolView } from "./fallback.js";
 
@@ -60,6 +63,8 @@ function readInputQuestions(input: string): QuestionSpec[] | null {
 }
 
 export function AskUserCard({ row, ctx }: CardProps): React.ReactNode {
+  // D-109 零件槽：折叠行走槽上解析（第三方 replaceSlot("ui.row-chrome.disclosure") 顶替、卸载回落）
+  const DisclosureRow = slotPart(ctx, "ui.row-chrome.disclosure", DisclosureRowDefault);
   const meta = readMeta(row.output?.meta);
   const questions = meta?.questions ?? readInputQuestions(row.input);
   const running = row.status === "running";

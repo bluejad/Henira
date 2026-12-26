@@ -191,14 +191,17 @@ export function buildDiffRows(
   };
 }
 
-/** diff 行序列渲染（行号双 gutter + 增删着色；240px 上限；tokens 在场时逐行语法高亮）。 */
-export function DiffRowsView({
-  rows,
-  tokens,
-}: {
+/** 替换契约（D-109 `ui.diff-rows` 零件槽）：替换件纯呈现吃同一组 props（dsh Labels 同形状） */
+export interface DiffRowsViewProps {
   rows: DiffRow[];
   tokens?: DiffTokens;
-}): React.ReactNode {
+}
+
+/** `ui.diff-rows` 槽件形状（D-109 名册）：官方默认件 = DiffRowsView */
+export type DiffRowsViewPart = (props: DiffRowsViewProps) => React.ReactNode;
+
+/** diff 行序列渲染（行号双 gutter + 增删着色；240px 上限；tokens 在场时逐行语法高亮）。 */
+export function DiffRowsView({ rows, tokens }: DiffRowsViewProps): React.ReactNode {
   return (
     <div className="henira-diff-view">
       {rows.map((r, i) => {

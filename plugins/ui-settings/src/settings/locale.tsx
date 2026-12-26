@@ -1,13 +1,14 @@
 // 语言页（R177 拆分）：官方 zh + 已装语言包。
 
 import type { UiAssetLocale, WebPartContext } from "@henira/ui-foundation";
-import { HeniraSelect } from "@henira/ui-foundation";
+import { HeniraSelect, slotPart } from "@henira/ui-foundation";
 import { type ReactNode, useState } from "react";
 
 // ── 语言页：官方 zh + 已装语言包（fetch 字典交宿主覆盖，D-059 缺 key 回落官方）──
 
 function LocalePage(props: { ctx: WebPartContext; locales: UiAssetLocale[] }): ReactNode {
   const { ctx } = props;
+  const Select = slotPart(ctx, "ui.select", HeniraSelect);
   // 显示实际生效语言（宿主 ctx.locale——boot 已按磁盘还原过）：包卸载/字典损坏 boot 回落
   // 官方后这里跟手，不再读磁盘旧值漂移显示（改前读 getSettings 与生效脱节，审查 P3-b）；
   // 缺席（旧宿主）= 官方 zh
@@ -47,7 +48,7 @@ function LocalePage(props: { ctx: WebPartContext; locales: UiAssetLocale[] }): R
           <div className="henira-settings-row-text">
             <div className="henira-settings-row-label">{ctx.t("settings.locale")}</div>
           </div>
-          <HeniraSelect
+          <Select
             variant="input"
             ariaLabel={ctx.t("settings.locale")}
             value={localeId}

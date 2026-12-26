@@ -72,6 +72,10 @@ export type DisclosureRowProps = {
   children?: React.ReactNode;
 };
 
+/** `ui.row-chrome.disclosure` 槽件形状（D-109 名册）：官方默认件 = DisclosureRow。
+ *  替换件纯呈现吃同一组 props（dsh Labels 同形状）。 */
+export type DisclosureRowPart = (props: DisclosureRowProps) => React.ReactNode;
+
 /** 扁平折叠行（旧出口，保持插件兼容）：图标+标题+摘要单行，展开体挂 children。
  * 箭头 hover 才显形（静态安静、悬停发声）；展开态箭头转 90°。 */
 export function DisclosureRow(props: DisclosureRowProps): React.ReactNode {
@@ -159,6 +163,10 @@ export interface ToolRowProps {
   actions?: React.ReactNode;
   children?: React.ReactNode;
 }
+
+/** `ui.row-chrome.tool-row` 槽件形状（D-109 名册）：官方默认件 = ToolRow。
+ *  替换件纯呈现吃同一组 props（dsh Labels 同形状）。 */
+export type ToolRowPart = (props: ToolRowProps) => React.ReactNode;
 
 export function ToolRow(props: ToolRowProps): React.ReactNode {
   const preview = useToolPreview();

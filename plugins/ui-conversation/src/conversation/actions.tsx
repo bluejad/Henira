@@ -1,7 +1,7 @@
 // 轮尾操作行（R177 拆分）：时间戳 · 复制 · fork。
 import type { AssistantRow, SessionState } from "@henira/protocol";
 import type { WebPartContext } from "@henira/ui-foundation";
-import { CopyButton } from "@henira/ui-foundation";
+import { CopyButton as CopyButtonDefault, slotPart } from "@henira/ui-foundation";
 import { useMemo, useState } from "react";
 import { formatTurnClock, turnEndsWithText } from "./format.js";
 import type { TurnUnit } from "./turn-units.js";
@@ -37,6 +37,8 @@ function TurnTailActions({
   );
   const forkClient = ctx.client.fork;
   const forkable = forkClient !== undefined && turnEndsWithText(unit.rows);
+  // D-109 零件槽：复制钮走槽上解析（第三方 replaceSlot("ui.copy-button") 顶替、卸载回落）
+  const CopyButton = slotPart(ctx, "ui.copy-button", CopyButtonDefault);
   const onFork = (): void => {
     if (forkClient === undefined || ctx.sessionId === null || forking) return;
     setForking(true);

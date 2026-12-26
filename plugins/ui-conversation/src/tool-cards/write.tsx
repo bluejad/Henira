@@ -5,20 +5,25 @@ import {
   asMeta,
   bool,
   type CardProps,
+  DiffRowsView as DiffRowsViewDefault,
   failureTitle,
   parseInput,
+  slotPart,
   str,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   useAwaitingApproval,
 } from "@henira/ui-foundation";
 import { useState } from "react";
 import { toolGlyph } from "../tool-icons.js";
-import { DIFF_FALLBACK_MAX_LINES, DiffRowsView, DiffTotals } from "./diff.js";
+import { DIFF_FALLBACK_MAX_LINES, DiffTotals } from "./diff.js";
 import { ToolView } from "./fallback.js";
 import { FileChip, FilePreviewDialog } from "./file-preview.js";
 
 export function WriteCard({ row, ctx }: CardProps): React.ReactNode {
+  // D-109 零件槽：行 chrome 与 diff 行渲染走槽上解析（第三方 replaceSlot 顶替、卸载回落）
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
+  const DiffRowsView = slotPart(ctx, "ui.diff-rows", DiffRowsViewDefault);
   const awaiting = useAwaitingApproval(row.callId);
   const [localPreview, setLocalPreview] = useState(false);
   const input = parseInput(row);

@@ -21,9 +21,10 @@ import {
   EyeGlyph,
   openSubagentTab,
   parseInput,
-  StatusGlyph,
+  StatusGlyph as StatusGlyphDefault,
   StopGlyph,
   type SubagentCardData,
+  slotPart,
   str,
   ToolRow as ToolRowChrome,
 } from "@henira/ui-foundation";
@@ -117,6 +118,9 @@ function SubagentDispatchCardBody({
   rowTitle: string;
 }): React.ReactNode {
   const [stopError, setStopError] = useState<string | null>(null);
+  // D-109 零件槽：行 chrome 与状态盘走槽上解析（第三方 replaceSlot 顶替、卸载回落官方件）
+  const ToolRowChromePart = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
+  const StatusGlyph = slotPart(ctx, "ui.status-glyph", StatusGlyphDefault);
   const active = status === "running" || status === "queued";
   const usage = partner?.usage;
   const openable =
@@ -164,7 +168,7 @@ function SubagentDispatchCardBody({
   }
   return (
     <div className="henira-subagent-dispatch">
-      <ToolRowChrome
+      <ToolRowChromePart
         icon={<StatusGlyph status={status} ctx={ctx} />}
         kindLabel={description}
         primary={kind !== "" ? kind : undefined}
@@ -226,7 +230,7 @@ function SubagentDispatchCardBody({
             </section>
           ) : null}
         </div>
-      </ToolRowChrome>
+      </ToolRowChromePart>
     </div>
   );
 }

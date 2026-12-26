@@ -3,12 +3,13 @@
 import {
   asMeta,
   type CardProps,
-  CopyButton,
+  CopyButton as CopyButtonDefault,
   failureTitle,
   formatToolName,
   parseInput,
+  slotPart,
   str,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   tryFormatJson,
 } from "@henira/ui-foundation";
@@ -59,6 +60,9 @@ export function McpCard({ row, ctx }: CardProps): React.ReactNode {
   const running = row.status === "running";
   const resultText = output?.content ?? "";
   const failed = output?.isError === true || row.status === "error";
+  // D-109 零件槽：行 chrome 与复制钮走槽上解析（第三方 replaceSlot 顶替、卸载回落官方件）
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
+  const CopyButton = slotPart(ctx, "ui.copy-button", CopyButtonDefault);
   return (
     <ToolRow
       icon={toolGlyph("mcp")}

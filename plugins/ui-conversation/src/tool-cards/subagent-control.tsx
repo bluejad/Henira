@@ -9,6 +9,7 @@ import {
   failureTitle,
   num,
   parseInput,
+  slotPart,
   str,
   ToolRow as ToolRowChrome,
   toolFailure,
@@ -32,6 +33,7 @@ function outputJson(row: ToolRow): Record<string, unknown> | null {
 }
 
 function SubagentControlCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRowChromePart = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const running = row.status === "running";
   const input = parseInput(row);
   const out = outputJson(row);
@@ -82,7 +84,7 @@ function SubagentControlCard({ row, ctx }: CardProps): React.ReactNode {
     }
   }
   return (
-    <ToolRowChrome
+    <ToolRowChromePart
       icon={toolGlyph(row.name)}
       kindLabel={ctx.t(kindKey)}
       primary={primary}

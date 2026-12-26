@@ -11,6 +11,7 @@
 // 流式中不高亮（delta 高频重渲下高亮是纯开销，回合完成后一次成型——ZCode 同行为）。
 
 import { CodeGlyph, CopyButton } from "@henira/plugin-web-ui";
+import type { CopyButtonPart, SlotPart } from "@henira/ui-foundation";
 import { createElement, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -30,6 +31,9 @@ export type MarkdownOptions = {
   t?: (key: string) => string;
   /** 图片点击（R188）：宿主注入预览路由；缺席 = 普通 img（嵌入方/测试不发生预览） */
   onImageClick?: (image: { src: string; alt?: string }) => void;
+  /** `ui.*` 零件槽只读视图（D-109：宿主注入登记簿——markdown 管线无 ctx，代码块复制钮
+   *  经此走 `ui.copy-button` 槽上解析；缺席 = 静态默认件，嵌入方/测试零行为变化） */
+  parts?: ReadonlyMap<string, readonly SlotPart[]>;
   /** 逐词淡入渲染上下文（E3——仅流式尾臂传入；冻结臂/settled 臂不传 = 整段 settled）。
    * state = 排期真源（advance 每帧重建 plans）；seam = 尾段在全文中的绝对偏移（块 key 基准） */
   reveal?: { state: import("./streaming-reveal.js").RevealState; seam: number };
@@ -290,6 +294,8 @@ function CodeBlock({ children, opts }: { children: React.ReactNode; opts: Markdo
     };
   }, [canHighlight, lang, raw]);
   const highlighted = cached ?? loadedHtml;
+  // D-109 零件槽：代码块复制钮走 ui.copy-button 槽上解析（host 注入槽表；缺席 = 静态默认件）
+  const Copy = (opts.parts?.get("ui.copy-button")?.[0] as CopyButtonPart | undefined) ?? CopyButton;
   return createElement(
     "div",
     { className: "henira-code", "data-code-wrap": wrapped ? "true" : "false" },
@@ -312,7 +318,7 @@ function CodeBlock({ children, opts }: { children: React.ReactNode; opts: Markdo
         },
         wrapped ? (opts.t?.("code.nowrap") ?? "No wrap") : (opts.t?.("code.wrap") ?? "Wrap"),
       ),
-      createElement(CopyButton, { text: raw, t: opts.t }),
+      createElement(Copy, { text: raw, t: opts.t }),
     ),
     createElement(
       "pre",

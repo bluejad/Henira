@@ -17,10 +17,11 @@ import { formatTokens, tokenSpans } from "@henira/ui-composer";
 import type { ConversationImagesView, WebPartContext } from "@henira/ui-foundation";
 import {
   CaretDownGlyph,
-  CopyButton,
+  CopyButton as CopyButtonDefault,
   FileGlyph,
   FolderGlyph,
   Pill,
+  slotPart,
   TargetGlyph,
 } from "@henira/ui-foundation";
 import { memo, useState } from "react";
@@ -172,6 +173,8 @@ function MessageAttachments({ row, ctx }: { row: UserRow; ctx: WebPartContext })
 }
 
 function UserView({ row, ctx }: { row: UserRow; ctx: WebPartContext }) {
+  // D-109 零件槽：复制钮走槽上解析（第三方 replaceSlot("ui.copy-button") 顶替、卸载回落）
+  const CopyButton = slotPart(ctx, "ui.copy-button", CopyButtonDefault);
   return (
     <div className="henira-user-group">
       {row.source === "steer" || row.source === "veto" || row.source === "breaker" ? (

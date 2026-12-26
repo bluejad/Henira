@@ -30,7 +30,8 @@ const t = (key: string): string => {
   return v;
 };
 
-const ctx = { t } as unknown as WebPartContext;
+// ctx.slots = 契约必填（D-109：零件槽消费机器 slotPart 从这里解析；测试无替换件 = 空表）
+const ctx = { t, slots: new Map() } as unknown as WebPartContext;
 
 let seq = 0;
 function toolRow(over: Partial<ToolRow>): ToolRow {
@@ -300,7 +301,7 @@ describe("EditCard（diff 卡）", () => {
         ],
       ];
     };
-    const hlCtx = { t, host: { tokenizeCode } } as unknown as WebPartContext;
+    const hlCtx = { t, host: { tokenizeCode }, slots: new Map() } as unknown as WebPartContext;
     const view = render(
       createElement(EditCard, {
         row: editRow({
@@ -329,7 +330,7 @@ describe("EditCard（diff 卡）", () => {
       calls += 1;
       return [[{ content: "x" }]];
     };
-    const lazyCtx = { t, host: { tokenizeCode } } as unknown as WebPartContext;
+    const lazyCtx = { t, host: { tokenizeCode }, slots: new Map() } as unknown as WebPartContext;
     render(
       createElement(EditCard, {
         row: editRow({

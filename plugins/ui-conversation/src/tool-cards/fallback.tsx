@@ -6,7 +6,8 @@ import {
   failureTitle,
   formatToolName,
   parseInput,
-  ToolRow,
+  slotPart,
+  ToolRow as ToolRowChrome,
   tryFormatJson,
   useAwaitingApproval,
 } from "@henira/ui-foundation";
@@ -72,6 +73,9 @@ function rowPrimary(name: string, input: Record<string, unknown> | null): string
 }
 
 export function ToolView({ row, ctx }: CardProps): React.ReactNode {
+  // D-109 零件槽：行 chrome 走槽上解析（第三方 replaceSlot("ui.row-chrome.tool-row")
+  // 顶替、卸载回落官方件；展开体仍是本卡的）
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const awaiting = useAwaitingApproval(row.callId);
   const input = parseInput(row);
   const running = row.status === "running";

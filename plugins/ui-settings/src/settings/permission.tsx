@@ -12,7 +12,7 @@ import {
 } from "@henira/protocol";
 import { PermissionRuleLine } from "@henira/ui-composer";
 import type { WebPartContext } from "@henira/ui-foundation";
-import { CopyButton, HeniraSelect } from "@henira/ui-foundation";
+import { CopyButton, HeniraSelect, slotPart } from "@henira/ui-foundation";
 import { type ReactNode, useEffect, useState } from "react";
 
 const MODES: PermissionMode[] = ["ask", "full"];
@@ -340,6 +340,10 @@ function PermissionPage(props: { ctx: WebPartContext }): ReactNode {
       label: `${project.name} — ${project.cwd}`,
     })) ?? [];
   const selectedProject = projects?.projects.find((project) => project.id === selectedId);
+  // D-109 零件槽：下拉与复制钮走槽上解析（第三方 replaceSlot("ui.select"/"ui.copy-button")
+  // 顶替、卸载回落官方默认件）
+  const Select = slotPart(ctx, "ui.select", HeniraSelect);
+  const Copy = slotPart(ctx, "ui.copy-button", CopyButton);
 
   return (
     <div className="henira-settings-page">
@@ -355,7 +359,7 @@ function PermissionPage(props: { ctx: WebPartContext }): ReactNode {
               {ctx.t("settings.permission.defaultHint")}
             </div>
           </div>
-          <HeniraSelect
+          <Select
             variant="input"
             ariaLabel={ctx.t("settings.permission.default")}
             value={value ?? "ask"}
@@ -400,7 +404,7 @@ function PermissionPage(props: { ctx: WebPartContext }): ReactNode {
                 ) : null}
               </div>
               {selectOptions.length > 0 ? (
-                <HeniraSelect
+                <Select
                   variant="input"
                   ariaLabel={ctx.t("settings.permission.selectProject")}
                   value={selectedId ?? ""}
@@ -445,7 +449,7 @@ function PermissionPage(props: { ctx: WebPartContext }): ReactNode {
                 <code className="henira-permission-path" title={project.path}>
                   {project.path}
                 </code>
-                <CopyButton text={project.path} t={ctx.t} />
+                <Copy text={project.path} t={ctx.t} />
               </div>
             ) : null}
           </div>
@@ -481,7 +485,7 @@ function PermissionPage(props: { ctx: WebPartContext }): ReactNode {
                 <code className="henira-permission-path" title={global.path}>
                   {global.path}
                 </code>
-                <CopyButton text={global.path} t={ctx.t} />
+                <Copy text={global.path} t={ctx.t} />
               </div>
             ) : null}
           </div>

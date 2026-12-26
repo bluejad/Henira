@@ -39,16 +39,17 @@ import {
   WebSearchCard,
   WriteCard,
 } from "@henira/ui-conversation";
-import type {
-  ApprovalCardView,
-  ChainEntry,
-  ConversationImagesView,
-  PreviewView,
-  SlotPart,
-  ToolCallView,
-  UiModuleContext,
-  WebPart,
-  WebSlotName,
+import {
+  type ApprovalCardView,
+  type ChainEntry,
+  type ConversationImagesView,
+  foundationModule,
+  type PreviewView,
+  type SlotPart,
+  type ToolCallView,
+  type UiModuleContext,
+  type WebPart,
+  type WebSlotName,
 } from "@henira/ui-foundation";
 import { LayoutFrame, RightPanel } from "@henira/ui-shell";
 import { SessionList } from "@henira/ui-sidebar";
@@ -170,6 +171,9 @@ export function webUiModule(ctx: UiModuleContext): Disposable {
       disposables.push(ctx.registerChainSlot(name, entry));
     }
   }
+  // D-109 批 2：`ui.*` 零件槽官方默认件（foundation 名册 module——安全模式 host.ts 同表
+  // 同灌；全部 single，第三方 replaceSlot 顶替、卸载回落）
+  disposables.push(foundationModule(ctx));
   return () => {
     for (const dispose of disposables) dispose();
   };

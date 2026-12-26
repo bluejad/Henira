@@ -1,7 +1,9 @@
 // 子代理共享件（2026-12-05 十四修拆出；拆包批 3 从 web-ui conversation/ 下沉 foundation
 // ——时间线卡/面板行/派发卡（conversation 域）与入口胶囊（ui-composer）共用，住底座
 // 否则 composer→conversation 成环）：状态盘 + 打开子会话 + 行数据形状。
+
 import type { SubagentStatus, TokenUsage } from "@henira/protocol";
+import type { ReactNode } from "react";
 import { CheckDiscGlyph, ProhibitGlyph, SpinnerDiscGlyph, XCircleGlyph } from "./icons.js";
 import type { WebPartContext } from "./types.js";
 
@@ -33,7 +35,16 @@ export type SubagentCardData = {
  *  完成=实心盘+勾、失败=叉盘、停止=斜杠盘、运行=实心盘缺角（fill）转圈。
  *  形状/字重同族，粗细一致，15px 下看得清（不再细描边糊成小点；运行态此前漏在
  *  族外用细圈 CircleNotch，用户一眼认出「还是原来的图标」）。 */
-export function StatusGlyph({ status, ctx }: { status: SubagentStatus; ctx: WebPartContext }) {
+/** 替换契约（D-109 `ui.status-glyph` 零件槽）：替换件纯呈现吃同一组 props（dsh Labels 同形状） */
+export interface StatusGlyphProps {
+  status: SubagentStatus;
+  ctx: WebPartContext;
+}
+
+/** `ui.status-glyph` 槽件形状（D-109 名册）：官方默认件 = StatusGlyph */
+export type StatusGlyphPart = (props: StatusGlyphProps) => ReactNode;
+
+export function StatusGlyph({ status, ctx }: StatusGlyphProps) {
   const tone = STATUS_TONE[status];
   const Glyph =
     status === "completed"

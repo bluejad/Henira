@@ -18,6 +18,7 @@ import {
   openSubagentTab,
   RobotGlyph,
   StatusGlyph,
+  slotPart,
   useDismiss,
 } from "@henira/ui-foundation";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -37,6 +38,8 @@ export function subagentCounts(rows: readonly Row[]): { total: number; active: n
 }
 
 export const SubagentDock: WebPart = (ctx: WebPartContext) => {
+  // D-109 零件槽：状态盘走槽上解析（第三方 replaceSlot("ui.status-glyph") 顶替、卸载回落官方件）
+  const StatusGlyphPart = slotPart(ctx, "ui.status-glyph", StatusGlyph);
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -96,7 +99,7 @@ export const SubagentDock: WebPart = (ctx: WebPartContext) => {
               const text = row.description || row.name;
               const body = (
                 <>
-                  <StatusGlyph status={row.status} ctx={ctx} />
+                  <StatusGlyphPart status={row.status} ctx={ctx} />
                   <span className="henira-subagent-popup-item-text">{text}</span>
                   <span className="henira-subagent-popup-item-state">
                     {ctx.t(`subagent.status.${row.status}`)}

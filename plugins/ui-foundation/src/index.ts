@@ -9,13 +9,19 @@ export {
   useAwaitingApproval,
 } from "./approval-pending.js";
 export { defineChainEntry, electChain } from "./chain.js";
-export { ConfirmDialog } from "./confirm-dialog.js";
-export { CopyButton } from "./copy-button.js";
+export {
+  ConfirmDialog,
+  type ConfirmDialogPart,
+  type ConfirmDialogProps,
+} from "./confirm-dialog.js";
+export { CopyButton, type CopyButtonPart, type CopyButtonProps } from "./copy-button.js";
 export type { DiffRow, DiffTokens } from "./diff.js";
 export {
   buildDiffRows,
   DIFF_FALLBACK_MAX_LINES,
   DiffRowsView,
+  type DiffRowsViewPart,
+  type DiffRowsViewProps,
   DiffTotals,
   languageForPath,
   useDiffTokens,
@@ -23,24 +29,37 @@ export {
 export {
   HeniraSelect,
   type HeniraSelectOption,
+  type HeniraSelectProps,
+  type SelectPart,
   useDismiss,
 } from "./dropdown.js";
 export * from "./icons.js";
 export { makeT } from "./locales/make-t.js";
 export { type Dict, zh } from "./locales/zh.js";
 export {
+  foundationModule,
+  foundationParts,
+  UI_PART_SLOTS,
+  type UiPartSlotName,
+} from "./module.js";
+export {
   DetailPane,
   DisclosureRow,
+  type DisclosureRowPart,
   type DisclosureRowProps,
   Pill,
   ToolRow,
+  type ToolRowPart,
   type ToolRowProps,
 } from "./row-chrome.js";
 export { SlotBoundary } from "./slot-boundary.js";
+export { slotPart } from "./slot-part.js";
 export {
   openSubagentTab,
   STATUS_TONE,
   StatusGlyph,
+  type StatusGlyphPart,
+  type StatusGlyphProps,
   type SubagentCardData,
 } from "./subagent-shared.js";
 export { toolGlyph } from "./tool-glyph.js";

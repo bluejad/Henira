@@ -1,8 +1,10 @@
 // 槽位登记簿单测（审查 F3）：官方默认件可顶替/卸载回落官方/第三方第二家报错 D-022/
-// 同插件重入（免刷新重装）/空槽认领清理/词表外告警/reset 清场。
+// 同插件重入（免刷新重装）/空槽认领清理/词表外告警/reset 清场；D-109 批 2 增 ui.*
+// 零件槽段（真词表接线：single 语义 + 一位一实现 + 未入册名不泛化）。
 
 import { describe, expect, it } from "vitest";
 import { createSlotRegistry } from "./slot-registry.js";
+import { isSingleSlot, slotAccepted } from "./slot-vocabulary.js";
 
 /** 测试用空 chain 组件（模块级：避免 lint noComponentHookFactories 把内联箭头当组件工厂） */
 function NullComponent() {
@@ -336,5 +338,49 @@ describe("ownedSlotNames（R202 / D-085：ui.slots 漏声明比对）", () => {
     expect(registry.ownedSlotNames("ui-a")).toEqual(["sidebar.right.preview.md"]);
     dispose();
     expect(registry.ownedSlotNames("ui-a")).toEqual([]);
+  });
+});
+
+describe("ui.* 零件槽（D-109 批 2：真词表接线，single 语义）", () => {
+  function makeReal() {
+    const unknown: string[] = [];
+    const registry = createSlotRegistry({
+      slotAccepted,
+      onUnknownSlot: (name) => unknown.push(name),
+      officialId: "plugin-web-ui",
+      isSingleSlot,
+    });
+    return { registry, unknown };
+  }
+
+  it("官方注册 ui.select = 单件在位（不追加）；第三方 replaceSlot 顶替、卸载回落官方", () => {
+    const { registry } = makeReal();
+    const official = registry.apiFor("plugin-web-ui");
+    const plugin = registry.apiFor("part-pack");
+    const officialPart = () => "official-select";
+    const pluginPart = () => "plugin-select";
+    official.registerSlot("ui.select", officialPart);
+    expect(registry.slots.get("ui.select")).toEqual([officialPart]);
+
+    const dispose = plugin.replaceSlot("ui.select", pluginPart);
+    expect(registry.slots.get("ui.select")?.[0]).toBe(pluginPart);
+    dispose();
+    expect(registry.slots.get("ui.select")?.[0]).toBe(officialPart); // 回落
+  });
+
+  it("第二家第三方争同一零件槽报冲突（D-109 规则 2：一位一实现）", () => {
+    const { registry } = makeReal();
+    const a = registry.apiFor("pack-a");
+    const b = registry.apiFor("pack-b");
+    a.replaceSlot("ui.copy-button", () => "a");
+    expect(() => b.replaceSlot("ui.copy-button", () => "b")).toThrow(/slot conflict/);
+  });
+
+  it("词表外 ui. 名（未入册）告警忽略——零件槽逐名认领、不按 ui. 前缀泛化", () => {
+    const { registry, unknown } = makeReal();
+    const a = registry.apiFor("pack-a");
+    a.registerSlot("ui.tooltip", () => "x");
+    expect(registry.slots.has("ui.tooltip")).toBe(false);
+    expect(unknown).toContain("ui.tooltip");
   });
 });

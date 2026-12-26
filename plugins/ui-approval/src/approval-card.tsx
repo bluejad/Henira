@@ -21,9 +21,10 @@ import type { ApprovalCardView, WebPartContext } from "@henira/ui-foundation";
 import {
   argsSummaryText,
   CheckGlyph,
-  DisclosureRow,
+  DisclosureRow as DisclosureRowDefault,
   MonoBlock,
   SlotBoundary,
+  slotPart,
   XGlyph,
 } from "@henira/ui-foundation";
 import { useEffect, useRef, useState } from "react";
@@ -636,6 +637,8 @@ export function ApprovalSettledRow({
   row: ApprovalRow;
   ctx: WebPartContext;
 }): React.ReactNode {
+  // D-109 零件槽：折叠行走槽上解析（第三方 replaceSlot("ui.row-chrome.disclosure") 顶替、卸载回落）
+  const DisclosureRow = slotPart(ctx, "ui.row-chrome.disclosure", DisclosureRowDefault);
   const allowed = row.decision === "allowed-once";
   const decisionLabel =
     row.decision === undefined

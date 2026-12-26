@@ -3,7 +3,7 @@
 // 预览行不渲染（主题行照旧）。
 import type { PreviewKind, PreviewOpenMode } from "@henira/protocol";
 import type { UiAssetTheme, WebPartContext } from "@henira/ui-foundation";
-import { HeniraSelect } from "@henira/ui-foundation";
+import { HeniraSelect, slotPart } from "@henira/ui-foundation";
 import type { ReactNode } from "react";
 
 function ModeSegment(props: {
@@ -70,6 +70,7 @@ function PreviewRow(props: {
 
 function AppearancePage(props: { ctx: WebPartContext; themes: UiAssetTheme[] }): ReactNode {
   const { ctx } = props;
+  const Select = slotPart(ctx, "ui.select", HeniraSelect);
   return (
     <div className="henira-settings-page">
       <header className="henira-settings-page-head">
@@ -82,7 +83,7 @@ function AppearancePage(props: { ctx: WebPartContext; themes: UiAssetTheme[] }):
             <div className="henira-settings-row-label">{ctx.t("settings.theme")}</div>
             <div className="henira-settings-row-hint">{ctx.t("settings.theme.hint")}</div>
           </div>
-          <HeniraSelect
+          <Select
             variant="input"
             ariaLabel={ctx.t("settings.theme")}
             value={ctx.theme}

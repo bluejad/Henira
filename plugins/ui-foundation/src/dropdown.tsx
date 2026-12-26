@@ -59,7 +59,8 @@ export function useDismiss(
   }, [open, ref]);
 }
 
-export function HeniraSelect(props: {
+/** 替换契约（D-109 `ui.select` 零件槽）：替换件纯呈现吃同一组 props（dsh Labels 同形状） */
+export interface HeniraSelectProps {
   value: string;
   options: readonly HeniraSelectOption[];
   onChange(value: string): void;
@@ -72,7 +73,12 @@ export function HeniraSelect(props: {
   /** 触发钮显示文本覆盖（value 不在 options 时——占位值「未选择 / 缺 key·先配置」）：
    *  缺省回落 options 里 value 同名项的 label */
   valueLabel?: string;
-}): ReactNode {
+}
+
+/** `ui.select` 槽件形状（D-109 名册）：官方默认件 = HeniraSelect */
+export type SelectPart = (props: HeniraSelectProps) => ReactNode;
+
+export function HeniraSelect(props: HeniraSelectProps): ReactNode {
   const { value, options, onChange, ariaLabel, disabled = false } = props;
   const variant = props.variant ?? "ghost";
   const [open, setOpen] = useState(false);

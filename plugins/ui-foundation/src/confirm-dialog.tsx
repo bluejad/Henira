@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 import { XGlyph } from "./icons.js";
 import type { WebPartContext } from "./types.js";
 
-export function ConfirmDialog(props: {
+/** 替换契约（D-109 `ui.confirm-dialog` 零件槽）：替换件纯呈现吃同一组 props（dsh Labels 同形状） */
+export interface ConfirmDialogProps {
   ctx: WebPartContext;
   title: string;
   message: ReactNode;
@@ -16,7 +17,12 @@ export function ConfirmDialog(props: {
   error?: string | null;
   onCancel(): void;
   onConfirm(): void;
-}): ReactNode {
+}
+
+/** `ui.confirm-dialog` 槽件形状（D-109 名册）：官方默认件 = ConfirmDialog */
+export type ConfirmDialogPart = (props: ConfirmDialogProps) => ReactNode;
+
+export function ConfirmDialog(props: ConfirmDialogProps): ReactNode {
   const { ctx } = props;
   const busy = props.busy === true;
   useEffect(() => {

@@ -5,10 +5,18 @@
 // todo-status.tsx 共享映射）；清单用 <ul>——任务清单不是序列，序号是假信息。
 
 import { parseTodoMeta, TodoStatusGlyph, todoStatusLabel } from "@henira/ui-composer";
-import { asMeta, type CardProps, failureTitle, ToolRow, toolFailure } from "@henira/ui-foundation";
+import {
+  asMeta,
+  type CardProps,
+  failureTitle,
+  slotPart,
+  ToolRow as ToolRowChrome,
+  toolFailure,
+} from "@henira/ui-foundation";
 import { toolGlyph } from "../tool-icons.js";
 
 function TodoCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const running = row.status === "running";
   const meta = row.output === undefined ? null : asMeta(row, "todo");
   const list = parseTodoMeta(meta);

@@ -2,17 +2,19 @@
 // 纯渲染层不持有字典，缺省英文兜底）；无 ctx 依赖，包根出口供插件/宿主共用。
 // 原 conversation.tsx 内私有件——per-tool 卡（E5）也要复制动作，独立成文件断开循环引用。
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
-export function CopyButton({
-  text,
-  t,
-  className,
-}: {
+/** 替换契约（D-109 `ui.copy-button` 零件槽）：替换件纯呈现吃同一组 props（dsh Labels 同形状） */
+export interface CopyButtonProps {
   text: string;
   t?: (key: string) => string;
   className?: string;
-}) {
+}
+
+/** `ui.copy-button` 槽件形状（D-109 名册）：官方默认件 = CopyButton */
+export type CopyButtonPart = (props: CopyButtonProps) => ReactNode;
+
+export function CopyButton({ text, t, className }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   return (
     <button

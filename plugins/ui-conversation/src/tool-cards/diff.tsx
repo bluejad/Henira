@@ -9,12 +9,13 @@ import {
   buildDiffRows,
   type CardProps,
   DIFF_FALLBACK_MAX_LINES,
-  DiffRowsView,
+  DiffRowsView as DiffRowsViewDefault,
   DiffTotals,
   failureTitle,
   parseInput,
+  slotPart,
   str,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   useAwaitingApproval,
   useDiffTokens,
@@ -42,6 +43,8 @@ function EditDiffBody(props: {
   path: string;
 }): React.ReactNode {
   const tokens = useDiffTokens(props.ctx, props.oldText, props.newText, props.path);
+  // D-109 零件槽：diff 行渲染走槽上解析（第三方 replaceSlot("ui.diff-rows") 顶替、卸载回落）
+  const DiffRowsView = slotPart(props.ctx, "ui.diff-rows", DiffRowsViewDefault);
   return (
     <div className="henira-tool-card">
       <DiffRowsView rows={props.rows} tokens={tokens} />
@@ -58,6 +61,7 @@ export function EditPreviewBody(props: {
   ctx: WebPartContext;
 }): React.ReactNode {
   const tokens = useDiffTokens(props.ctx, props.oldText, props.newText, props.path);
+  const DiffRowsView = slotPart(props.ctx, "ui.diff-rows", DiffRowsViewDefault);
   const diff = buildDiffRows(props.oldText, props.newText);
   if (diff === null) {
     return <div className="henira-preview-empty">{props.ctx.t("tool.noChanges")}</div>;
@@ -71,6 +75,7 @@ export function EditPreviewBody(props: {
 
 /** edit 卡：old/new 从行 input JSON 解析；行本身可展开看 diff。 */
 export function EditCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const awaiting = useAwaitingApproval(row.callId);
   const [localPreview, setLocalPreview] = useState(false);
   const input = parseInput(row);

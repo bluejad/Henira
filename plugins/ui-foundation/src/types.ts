@@ -42,6 +42,12 @@ import type {
   WorkspaceFileContent,
 } from "@henira/protocol";
 import type { ReactNode } from "react";
+import type { ConfirmDialogPart } from "./confirm-dialog.js";
+import type { CopyButtonPart } from "./copy-button.js";
+import type { DiffRowsViewPart } from "./diff.js";
+import type { SelectPart } from "./dropdown.js";
+import type { DisclosureRowPart, ToolRowPart } from "./row-chrome.js";
+import type { StatusGlyphPart } from "./subagent-shared.js";
 
 /** 插件数据区占用（管理面；GET /api/plugins/:id/data）——旧宿主无此能力 */
 export interface PluginDataUsage {
@@ -732,13 +738,21 @@ export type ApprovalCardView = (args: {
 
 /** 槽位件联合：区域槽/追加位 = WebPart；keyed 工具卡 = ToolCallView；keyed 审批卡 =
  * ApprovalCardView；keyed 预览体 = PreviewView；消息图片画廊 = ConversationImagesView
- *（D-108——消费侧按槽种收窄） */
+ *（D-108——消费侧按槽种收窄）；`ui.*` 零件槽 = 各 Part 别名（D-109 名册，声明在
+ * 各零件文件旁——消费侧按槽种收窄） */
 export type SlotPart =
   | WebPart
   | ToolCallView
   | ApprovalCardView
   | PreviewView
-  | ConversationImagesView;
+  | ConversationImagesView
+  | SelectPart
+  | ConfirmDialogPart
+  | DiffRowsViewPart
+  | ToolRowPart
+  | DisclosureRowPart
+  | CopyButtonPart
+  | StatusGlyphPart;
 
 /** chain 槽条目（R182，dsh SlotKind 行为层）：select 纯函数按 owner 判定是否当选
  *（null = 让给下一条）；priority 升序、同值按注册顺序；Component 以组件方式渲染（hooks 合法）。

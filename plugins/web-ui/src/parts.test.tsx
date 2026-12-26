@@ -876,6 +876,7 @@ describe("行级挂载点（D-057）", () => {
     // todo 批 2026-12-13：composer.dock 第二官方件 TodoDock（order −10 排排队面板上方）
     // goal 批 2026-12-14：composer.dock 第三官方件 GoalDock（order 5 最贴输入卡）
     // D-108：conversation.images 官方画廊件入列（消息图片显示正主，第三方可顶替）
+    // D-109 批 2：ui.* 零件槽七名（foundation 名册 foundationModule 经 webUiModule 入列）
     expect([...registered].sort()).toEqual([
       "approval.view.bash",
       "approval.view.edit",
@@ -917,6 +918,13 @@ describe("行级挂载点（D-057）", () => {
       "tool.call.view.web_fetch",
       "tool.call.view.web_search",
       "tool.call.view.write",
+      "ui.confirm-dialog",
+      "ui.copy-button",
+      "ui.diff-rows",
+      "ui.row-chrome.disclosure",
+      "ui.row-chrome.tool-row",
+      "ui.select",
+      "ui.status-glyph",
     ]);
     expect(chainRegistered).toEqual(["composer.takeover#question", "composer.takeover#approval"]);
     expect(
@@ -931,7 +939,8 @@ describe("行级挂载点（D-057）", () => {
           n === "conversation.images" || // D-108 官方画廊件（词表区域内追加位）
           n.startsWith("tool.call.view.") ||
           n.startsWith("approval.view.") ||
-          n.startsWith("sidebar.right.preview."),
+          n.startsWith("sidebar.right.preview.") ||
+          n.startsWith("ui."), // D-109 零件槽七名（foundation 名册）
       ),
     ).toBe(true);
   });

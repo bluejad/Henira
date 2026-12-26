@@ -15,7 +15,7 @@ import {
   reasoningLevels,
 } from "@henira/protocol";
 import type { ModelCatalog, WebPart, WebPartContext } from "@henira/ui-foundation";
-import { BrainGlyph, HeniraSelect } from "@henira/ui-foundation";
+import { BrainGlyph, HeniraSelect, slotPart } from "@henira/ui-foundation";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { ModelSelect } from "./model-select.js";
 
@@ -49,6 +49,9 @@ export function ModelSeatView(props: {
   const toggleOnly =
     (capability === "thinking" || capability === "enable" || capability === "template-enable") &&
     modelOptions?.some((o) => o.type === "effort") !== true;
+
+  // D-109 零件槽：思考档下拉走槽上解析（第三方 replaceSlot("ui.select") 顶替、卸载回落官方件）
+  const ThinkingSelect = slotPart(ctx, "ui.select", HeniraSelect);
 
   // 切模型后档位校验：当前值不在新可选集合 → clamp 到首个非 off（toggle 模型优先「开」=medium）
   useEffect(() => {
@@ -84,7 +87,7 @@ export function ModelSeatView(props: {
       ) : (
         <span className="henira-thinking-select">
           <BrainGlyph size={14} />
-          <HeniraSelect
+          <ThinkingSelect
             ariaLabel={ctx.t("composer.thinking")}
             value={effort ?? "off"}
             direction="up"

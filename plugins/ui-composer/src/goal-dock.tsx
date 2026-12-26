@@ -18,6 +18,7 @@ import {
   PauseGlyph,
   PencilGlyph,
   PlayGlyph,
+  slotPart,
   TargetGlyph,
   TrashGlyph,
   useDismiss,
@@ -36,6 +37,9 @@ function phaseLabel(goal: GoalBannerState, t: WebPartContext["t"]): string {
 }
 
 export const GoalDock: WebPart = (ctx: WebPartContext) => {
+  // D-109 零件槽：重建/清目标确认弹窗走槽上解析（第三方 replaceSlot("ui.confirm-dialog")
+  // 顶替、卸载回落官方默认件）
+  const Confirm = slotPart(ctx, "ui.confirm-dialog", ConfirmDialog);
   const goal = useSyncExternalStore(
     ctx.store.subscribe,
     (): GoalState | undefined => ctx.store.getSession(ctx.sessionId).state.goal,
@@ -176,7 +180,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
           </div>
         ) : null}
         {confirming === "rebuild" ? (
-          <ConfirmDialog
+          <Confirm
             ctx={ctx}
             title={ctx.t("goal.action.rebuild")}
             message={ctx.t("goal.rebuild.confirm")}
@@ -391,7 +395,7 @@ export const GoalDock: WebPart = (ctx: WebPartContext) => {
         </div>
       ) : null}
       {confirming === "clear" ? (
-        <ConfirmDialog
+        <Confirm
           ctx={ctx}
           title={ctx.t("goal.action.clear")}
           message={ctx.t("goal.clear.confirm")}

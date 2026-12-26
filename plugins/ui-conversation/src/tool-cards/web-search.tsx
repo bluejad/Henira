@@ -13,8 +13,9 @@ import {
   linkLabelOf,
   parseInput,
   safeHttpUrl,
+  slotPart,
   str,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   useAwaitingApproval,
 } from "@henira/ui-foundation";
@@ -48,6 +49,7 @@ function WebSourceItem(props: { item: Record<string, unknown> }): React.ReactNod
 }
 
 function WebSearchCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const awaiting = useAwaitingApproval(row.callId);
   const running = row.status === "running";
   const meta = row.output === undefined ? null : asMeta(row, "web_search");

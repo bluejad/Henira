@@ -11,14 +11,16 @@ import {
   num,
   parseInput,
   safeHttpUrl,
+  slotPart,
   str,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   useAwaitingApproval,
 } from "@henira/ui-foundation";
 import { toolGlyph } from "../tool-icons.js";
 
 function WebFetchCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const awaiting = useAwaitingApproval(row.callId);
   const running = row.status === "running";
   const meta = row.output === undefined ? null : asMeta(row, "web_fetch");

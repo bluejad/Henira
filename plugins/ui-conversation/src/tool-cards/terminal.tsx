@@ -7,8 +7,9 @@ import {
   type CardProps,
   num,
   parseInput,
+  slotPart,
   str,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   useAwaitingApproval,
 } from "@henira/ui-foundation";
@@ -81,6 +82,7 @@ function CommandBlock({ command, t }: { command: string; t: CardProps["ctx"]["t"
 }
 
 export function TerminalCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const awaiting = useAwaitingApproval(row.callId);
   const input = parseInput(row);
   const command = input === null ? null : str(input.command);

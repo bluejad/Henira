@@ -10,9 +10,10 @@ import {
   bool,
   buildDiffRows,
   DIFF_FALLBACK_MAX_LINES,
-  DiffRowsView,
+  DiffRowsView as DiffRowsViewDefault,
   DiffTotals,
   formatToolName,
+  slotPart,
   str,
   toolGlyph,
   tryFormatJson,
@@ -88,6 +89,8 @@ function EditPreview({
   const notes: string[] = [];
   if (diff.truncated === true) notes.push(ctx.t("tool.diffTruncated"));
   if (bool(args.replace_all) === true) notes.push(ctx.t("approval.replaceAllNote"));
+  // D-109 零件槽：diff 行渲染走槽上解析（第三方 replaceSlot("ui.diff-rows") 顶替、卸载回落）
+  const DiffRowsView = slotPart(ctx, "ui.diff-rows", DiffRowsViewDefault);
   return (
     <>
       <div className="henira-approval-file-row">
@@ -114,6 +117,7 @@ function WritePreview({
   const filePath = str(args.file_path);
   const content = str(args.content);
   if (filePath === null || content === null) return null;
+  const DiffRowsView = slotPart(ctx, "ui.diff-rows", DiffRowsViewDefault);
   const lines = content.split("\n");
   return (
     <>

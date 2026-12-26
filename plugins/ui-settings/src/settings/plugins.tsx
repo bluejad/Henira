@@ -4,7 +4,7 @@
 // 显示值走 resolved 解析面；缺 key 项灰样式可点，点击展开行内填 key 表单（putCredential）。
 
 import type { PluginDataUsage, WebPartContext } from "@henira/ui-foundation";
-import { ConfirmDialog, HeniraSelect } from "@henira/ui-foundation";
+import { ConfirmDialog, HeniraSelect, slotPart } from "@henira/ui-foundation";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 
 // ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 版本切换 / 卸载 / 数据区 +
@@ -104,6 +104,7 @@ function WebSourceSelect(props: {
   onFillKey(sourceId: string): void;
 }): ReactNode {
   const { kind, sources, ctx } = props;
+  const Select = slotPart(ctx, "ui.select", HeniraSelect);
   const key = kind === "search" ? "searchProvider" : "fetchProvider";
   const configured = sources.configured[key];
   const availableCount = sources[kind].filter((p) => p.available).length;
@@ -147,7 +148,7 @@ function WebSourceSelect(props: {
             : "settings.plugins.webFetchSource",
         )}
       </span>
-      <HeniraSelect
+      <Select
         variant="input"
         ariaLabel={ctx.t(
           kind === "search"
@@ -237,6 +238,10 @@ function WebKeyForm(props: {
 
 function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const { ctx } = props;
+  // D-109 零件槽：版本切换下拉与卸载/删数据确认弹窗走槽上解析（第三方 replaceSlot
+  // 顶替、卸载回落官方默认件）
+  const Select = slotPart(ctx, "ui.select", HeniraSelect);
+  const Confirm = slotPart(ctx, "ui.confirm-dialog", ConfirmDialog);
   const [rows, setRows] = useState<PluginRow[] | null>(null);
   // 装配告警（2026-12-21）：坏包跳过/撞官方/装载失败——此前只进 serve 日志，管理面看不见
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -539,7 +544,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             (row.versions?.length ?? 0) > 1 &&
             ctx.client.setPluginVersion !== undefined ? (
               <span className="henira-plugin-version">
-                <HeniraSelect
+                <Select
                   variant="ghost"
                   ariaLabel={ctx.t("settings.plugins.version")}
                   value={row.version}
@@ -1373,7 +1378,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
         {selected !== undefined ? renderDetail(selected) : null}
       </div>
       {confirmTarget !== null ? (
-        <ConfirmDialog
+        <Confirm
           ctx={ctx}
           title={ctx.t(
             confirmTarget.kind === "remove"

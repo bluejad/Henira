@@ -5,8 +5,9 @@ import {
   type CardProps,
   failureTitle,
   parseInput,
+  slotPart,
   str,
-  ToolRow,
+  ToolRow as ToolRowChrome,
   toolFailure,
   useAwaitingApproval,
 } from "@henira/ui-foundation";
@@ -15,6 +16,7 @@ import { toolGlyph } from "../tool-icons.js";
 import { FileChip, FilePreviewDialog } from "./file-preview.js";
 
 export function ReadCard({ row, ctx }: CardProps): React.ReactNode {
+  const ToolRow = slotPart(ctx, "ui.row-chrome.tool-row", ToolRowChrome);
   const awaiting = useAwaitingApproval(row.callId);
   const [preview, setPreview] = useState(false);
   const input = parseInput(row);

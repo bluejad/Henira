@@ -34,9 +34,10 @@ import {
   openSubagentTab,
   SendGlyph,
   STATUS_TONE,
-  StatusGlyph,
+  StatusGlyph as StatusGlyphDefault,
   StopGlyph,
   type SubagentCardData,
+  slotPart,
   useDismiss,
 } from "@henira/ui-foundation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -71,6 +72,8 @@ function SubagentRowView({
   data: SubagentCardData;
 }): React.ReactNode {
   const active = data.status === "running" || data.status === "queued";
+  // D-109 零件槽：状态盘走槽上解析（第三方 replaceSlot("ui.status-glyph") 顶替、卸载回落）
+  const StatusGlyph = slotPart(ctx, "ui.status-glyph", StatusGlyphDefault);
   const [stopError, setStopError] = useState<string | null>(null);
   const stoppable = active && ctx.client.interruptSubagent !== undefined && ctx.sessionId !== null;
   const openable =

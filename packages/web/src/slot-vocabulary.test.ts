@@ -1,7 +1,9 @@
 // 槽位词表接线（R186 收尾，审查 P3⑦）：host.ts 用的真实词表从本文件来——此前只有
 // slot-registry 测试自注入谓词，真实词表（尤其 SINGLE_SLOTS）零覆盖。词表内容 = D-062
-// 定稿：14 区域槽 + 三类 keyed 前缀；single 只 composer.bar / composer.model。
+// 定稿 14 区域槽 + 三类 keyed 前缀；D-109 批 2 增 `ui.*` 零件槽七名（字面量真源 =
+// ui-foundation 名册 UI_PART_SLOTS，宿主导入认领，全部 single）。
 
+import { UI_PART_SLOTS } from "@henira/ui-foundation";
 import { describe, expect, it } from "vitest";
 import {
   isSingleSlot,
@@ -12,7 +14,7 @@ import {
 } from "./slot-vocabulary.js";
 
 describe("UI 槽位词表（host 接线）", () => {
-  it("区域槽全量对表（D-062：结构性 layout + 三栏 + 输入七席 + 右栏/行级）", () => {
+  it("区域槽全量对表（D-062：结构性 layout + 三栏 + 输入七席 + 右栏/行级；D-109：ui.* 零件七名）", () => {
     expect([...REGION_SLOTS].sort()).toEqual(
       [
         "layout",
@@ -29,15 +31,27 @@ describe("UI 槽位词表（host 接线）", () => {
         "sidebar.right.tab",
         "turn.tail",
         "conversation.images",
+        ...UI_PART_SLOTS,
       ].sort(),
     );
-    expect(REGION_SLOTS.size).toBe(14);
+    expect(REGION_SLOTS.size).toBe(14 + UI_PART_SLOTS.length);
+    expect(UI_PART_SLOTS).toEqual([
+      "ui.select",
+      "ui.confirm-dialog",
+      "ui.diff-rows",
+      "ui.row-chrome.tool-row",
+      "ui.row-chrome.disclosure",
+      "ui.copy-button",
+      "ui.status-glyph",
+    ]);
   });
 
-  it("single 槽 = composer.bar / composer.model + 预览键全族；其余区域槽都不单占", () => {
-    expect([...SINGLE_SLOTS].sort()).toEqual(["composer.bar", "composer.model"]);
+  it("single 槽 = composer.bar / composer.model + ui.* 零件全族 + 预览键全族；其余区域槽都不单占", () => {
+    expect([...SINGLE_SLOTS].sort()).toEqual(
+      ["composer.bar", "composer.model", ...UI_PART_SLOTS].sort(),
+    );
     for (const name of REGION_SLOTS) {
-      if (name === "composer.bar" || name === "composer.model") continue;
+      if (name === "composer.bar" || name === "composer.model" || name.startsWith("ui.")) continue;
       expect(isSingleSlot(name)).toBe(false);
     }
     // R190：预览键按后缀单占（通配 * 与空后缀同族）
@@ -58,6 +72,11 @@ describe("UI 槽位词表（host 接线）", () => {
     expect(slotAccepted("tool.call.view.")).toBe(true); // 前缀本身合法（后缀自由，空后缀由消费侧兜）
     expect(slotAccepted("composer.bogus")).toBe(false);
     expect(slotAccepted("Tool.call.view.bash")).toBe(false);
+    // D-109：ui.* 逐名认领（零件槽不泛化——ui.tooltip 之类新名须先入册）
+    expect(slotAccepted("ui.select")).toBe(true);
+    expect(slotAccepted("ui.row-chrome.tool-row")).toBe(true);
+    expect(slotAccepted("ui.bogus")).toBe(false);
+    expect(slotAccepted("ui.row-chrome.bogus")).toBe(false);
     expect(slotAccepted("")).toBe(false);
   });
 });

@@ -52,6 +52,7 @@ import {
   previewMode,
 } from "@henira/protocol";
 import type { HeniraFacade } from "@henira/sdk";
+import { foundationModule } from "@henira/ui-foundation";
 import { markdownNode, tokenizeCode as tokenizeMarkdownCode } from "./markdown.js";
 import { createResourcePump } from "./resource-pump.js";
 import { createSlotRegistry } from "./slot-registry.js";
@@ -329,6 +330,9 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       for (const [name, entries] of Object.entries(defaultChainEntries)) {
         for (const entry of entries) official.registerChainSlot(name, entry);
       }
+      // D-109 批 2：`ui.*` 零件槽官方默认件（foundation 名册 module 同表同灌——全部
+      // single：第三方 replaceSlot 顶替、卸载回落）
+      foundationModule(official);
     } else {
       moduleCtx = makeModuleContext("plugin-web-ui");
       moduleDispose = webUiModule(moduleCtx);
@@ -618,6 +622,8 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       // t 由宿主注入（代码块复制钮文案跟随语言包）；图片点击路由到预览（R188）。
       const mdOpts = {
         t,
+        // D-109：`ui.*` 零件槽只读视图（代码块复制钮等宿主管线消费——槽上解析 + 静态兜底）
+        parts: slots,
         onImageClick: (image: { src: string; alt?: string }) => {
           openPreview({
             kind: "image",
