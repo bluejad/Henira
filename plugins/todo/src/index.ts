@@ -217,64 +217,69 @@ export function todoPlugin(options: TodoPluginOptions = {}): ServiceDefinition {
       });
 
       // ── pre-step 缝：重注入权威态 + 催更（都不落账本——"现在的样子"，queue.json 同例）──
-      cx.events.onWaterfall("loop/pre-step", async (raw, next) => {
-        // 用协议载荷类型（不手写形状）：注入以尾部 user 消息附加，不得用 system 角色
-        // （system 块被 llm 适配器并进 instructions 第 0 位，一变就废掉整段前缀缓存）
-        // （signal 之外的字段可能演进，照 loop.ts PreStepValue 走）
-        const value = raw as PreStepValue;
-        // 载荷防御：自定义 loop 传异形即原样放行——注入是软机制，不能打断整个回合
-        if (!Array.isArray(value.messages)) return next(value);
-        const injections: string[] = [];
-        const reasons: TodoInjectReason[] = [];
-        if (reinjectPending && currentTodos.length > 0) {
-          injections.push(renderAuthoritative(currentTodos));
-          reasons.push("turn-reinject");
-        }
-        reinjectPending = false;
-        const hasOpen = currentTodos.some(
-          (item) => item.status === "pending" || item.status === "in_progress",
-        );
-        if (hasOpen) {
-          stepsSinceWrite += 1;
-          if (stepsSinceWrite >= interval) {
-            injections.push(
-              `Todo reminder: the list has not been updated for ${stepsSinceWrite} ` +
-                "steps. Keep it accurate — mark items completed as you finish them and " +
-                "keep exactly one in_progress; rewrite via todo_write.",
-            );
-            reasons.push("reminder");
-            stepsSinceWrite = 0;
+      cx.events.onWaterfall(
+        "loop/pre-step",
+        async (raw, next) => {
+          // 用协议载荷类型（不手写形状）：注入以尾部 user 消息附加，不得用 system 角色
+          // （system 块被 llm 适配器并进 instructions 第 0 位，一变就废掉整段前缀缓存）
+          // （signal 之外的字段可能演进，照 loop.ts PreStepValue 走）
+          const value = raw as PreStepValue;
+          // 载荷防御：自定义 loop 传异形即原样放行——注入是软机制，不能打断整个回合
+          if (!Array.isArray(value.messages)) return next(value);
+          const injections: string[] = [];
+          const reasons: TodoInjectReason[] = [];
+          if (reinjectPending && currentTodos.length > 0) {
+            injections.push(renderAuthoritative(currentTodos));
+            reasons.push("turn-reinject");
           }
-        }
-        if (injections.length > 0) {
-          const text = wrapReminder(injections.join("\n\n"));
-          const reason: TodoInjectReason = reasons.length > 1 ? "both" : (reasons[0] ?? "reminder");
-          value.messages = [...value.messages, { role: "user", content: text }];
-          // P1（模型可见 ⟺ 已落日志）：注入原文落账，ignorable → 不进派生表面、不产生行。
-          // 记账失败只告警不阻断（注入已生效，缺口由警告暴露；账实缺口不可静默）
-          try {
-            await session.append({
-              type: "todo/inject",
-              data: {
-                // 自定义 loop 可能不带 turn/step：回落本件跟踪的游标（恒有值，见上）
-                turn:
-                  typeof value.turn === "string" && value.turn !== "" ? value.turn : currentTurn,
-                step: typeof value.step === "number" ? value.step : 0,
-                reason,
-                text,
-              } satisfies TodoInjectEventData,
-              ignorable: true,
-            });
-          } catch (err) {
-            warn(
-              `failed to record todo injection: ${
-                err instanceof Error ? err.message : String(err)
-              }`,
-            );
+          reinjectPending = false;
+          const hasOpen = currentTodos.some(
+            (item) => item.status === "pending" || item.status === "in_progress",
+          );
+          if (hasOpen) {
+            stepsSinceWrite += 1;
+            if (stepsSinceWrite >= interval) {
+              injections.push(
+                `Todo reminder: the list has not been updated for ${stepsSinceWrite} ` +
+                  "steps. Keep it accurate — mark items completed as you finish them and " +
+                  "keep exactly one in_progress; rewrite via todo_write.",
+              );
+              reasons.push("reminder");
+              stepsSinceWrite = 0;
+            }
           }
-        }
-        return next(value);
-      });
+          if (injections.length > 0) {
+            const text = wrapReminder(injections.join("\n\n"));
+            const reason: TodoInjectReason =
+              reasons.length > 1 ? "both" : (reasons[0] ?? "reminder");
+            value.messages = [...value.messages, { role: "user", content: text }];
+            // P1（模型可见 ⟺ 已落日志）：注入原文落账，ignorable → 不进派生表面、不产生行。
+            // 记账失败只告警不阻断（注入已生效，缺口由警告暴露；账实缺口不可静默）
+            try {
+              await session.append({
+                type: "todo/inject",
+                data: {
+                  // 自定义 loop 可能不带 turn/step：回落本件跟踪的游标（恒有值，见上）
+                  turn:
+                    typeof value.turn === "string" && value.turn !== "" ? value.turn : currentTurn,
+                  step: typeof value.step === "number" ? value.step : 0,
+                  reason,
+                  text,
+                } satisfies TodoInjectEventData,
+                ignorable: true,
+              });
+            } catch (err) {
+              warn(
+                `failed to record todo injection: ${
+                  err instanceof Error ? err.message : String(err)
+                }`,
+              );
+            }
+          }
+          return next(value);
+        },
+        { name: "todo" },
+      );
 
       // ── todo_write：校验 → 落账（ignorable）→ 更新派生缓存 ──
       const executeWrite = async (todos: TodoItem[]): Promise<ToolResult> => {

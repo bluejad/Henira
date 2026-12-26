@@ -226,24 +226,28 @@ export function hooksPlugin(options: HooksPluginOptions): ServiceDefinition {
       // （dsh agent-loop 先闸后落账同构）——拒绝时账本零 user/message，通知由 loop 落
       // error 行（PROMPT_BLOCKED）；放行时携 additionalContext 由 loop 注入请求尾
       // （user 角色 + systemReminder 包裹——不再走 role:"system"，前缀缓存纪律 D-100）
-      cx.events.onWaterfall<UserPromptGateValue>("loop/user-prompt-gate", async (value, next) => {
-        const merged = await runFor(
-          "UserPromptSubmit",
-          "",
-          { prompt: value.prompt },
-          { turn: value.turn, signal: value.signal },
-        );
-        if (merged.decision === "deny") {
-          // 短路下游 + blocked 置位：零模型请求、零 user/message 收口（loop 落 error 行）
-          return {
-            ...value,
-            blocked: { ...(merged.reason !== undefined ? { reason: merged.reason } : {}) },
-          };
-        }
-        const downstream = await next(value);
-        if (merged.additionalContext.length === 0) return downstream;
-        return { ...downstream, additionalContext: merged.additionalContext };
-      });
+      cx.events.onWaterfall<UserPromptGateValue>(
+        "loop/user-prompt-gate",
+        async (value, next) => {
+          const merged = await runFor(
+            "UserPromptSubmit",
+            "",
+            { prompt: value.prompt },
+            { turn: value.turn, signal: value.signal },
+          );
+          if (merged.decision === "deny") {
+            // 短路下游 + blocked 置位：零模型请求、零 user/message 收口（loop 落 error 行）
+            return {
+              ...value,
+              blocked: { ...(merged.reason !== undefined ? { reason: merged.reason } : {}) },
+            };
+          }
+          const downstream = await next(value);
+          if (merged.additionalContext.length === 0) return downstream;
+          return { ...downstream, additionalContext: merged.additionalContext };
+        },
+        { name: "user-prompt-submit" },
+      );
 
       // ── Stop → loop/turn-stopping（bail；breaker 同机内联续跑）──────────
       // P3 复审 2026-12-18 两道护栏（dsh 此处是 TODO、CC query.ts:1294-1303 有烧钱教训注释）：
@@ -255,35 +259,39 @@ export function hooksPlugin(options: HooksPluginOptions): ServiceDefinition {
       cx.events.on("turn/start", () => {
         stopContinuations = 0; // 新回合 = 重新计帽（veto 续跑不开新回合，同回合累计）
       });
-      cx.events.onBail("loop/turn-stopping", async (value) => {
-        const v = value as TurnStoppingValue;
-        const merged = await runFor(
-          "Stop",
-          "",
-          { stop_hook_active: stopContinuations > 0 },
-          { turn: v.turn, signal: v.signal },
-        );
-        if (merged.decision !== "deny") return undefined;
-        if (stopContinuations >= STOP_CONTINUATION_CAP) {
-          const reason = merged.reason ?? "continue: blocked by Stop hook";
-          warn(
-            `Stop 钩子连续续跑已达 ${STOP_CONTINUATION_CAP} 次上限，强制收口（最后一拦：${reason}）`,
+      cx.events.onBail(
+        "loop/turn-stopping",
+        async (value) => {
+          const v = value as TurnStoppingValue;
+          const merged = await runFor(
+            "Stop",
+            "",
+            { stop_hook_active: stopContinuations > 0 },
+            { turn: v.turn, signal: v.signal },
           );
-          await session.append({
-            type: "error",
-            data: {
-              turn: v.turn,
-              code: "HOOK_STOP_CAP",
-              message: `Stop hook blocked completion ${STOP_CONTINUATION_CAP} times in one turn; force-stopped. Last block reason: ${reason}`,
-            },
-          });
-          return undefined;
-        }
-        stopContinuations += 1;
-        const reason = merged.reason ?? "continue: blocked by Stop hook";
-        const veto: Veto = { by: "plugin-hooks", reason, resume: { prompt: reason } };
-        return veto;
-      });
+          if (merged.decision !== "deny") return undefined;
+          if (stopContinuations >= STOP_CONTINUATION_CAP) {
+            const reason = merged.reason ?? "continue: blocked by Stop hook";
+            warn(
+              `Stop 钩子连续续跑已达 ${STOP_CONTINUATION_CAP} 次上限，强制收口（最后一拦：${reason}）`,
+            );
+            await session.append({
+              type: "error",
+              data: {
+                turn: v.turn,
+                code: "HOOK_STOP_CAP",
+                message: `Stop hook blocked completion ${STOP_CONTINUATION_CAP} times in one turn; force-stopped. Last block reason: ${reason}`,
+              },
+            });
+            return undefined;
+          }
+          stopContinuations += 1;
+          const reason = merged.reason ?? "continue: blocked by Stop hook";
+          const veto: Veto = { by: "plugin-hooks", reason, resume: { prompt: reason } };
+          return veto;
+        },
+        { name: "stop" },
+      );
 
       // ── SessionStart → session/created（emit，detached；回合外不落账）────
       cx.events.on("session/created", (payload) => {

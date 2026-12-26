@@ -92,3 +92,19 @@ export class DoubleNextError extends Error {
     this.name = "DoubleNextError";
   }
 }
+
+/** 两个插件抢同一具名监听（同 (type, name)）且无计划指定后继：后注册者立刻抛
+ *  （D-109：具名 = 一位一实现，与槽位 SlotConflictError 同判；匿名监听不受限） */
+export class EventNameConflictError extends Error {
+  constructor(
+    public readonly type: string,
+    public readonly listenerName: string,
+    incoming: string,
+    existing: string,
+  ) {
+    super(
+      `named listener "${listenerName}" on "${type}" is already registered by "${existing}" (incoming: "${incoming}")`,
+    );
+    this.name = "EventNameConflictError";
+  }
+}

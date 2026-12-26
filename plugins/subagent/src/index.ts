@@ -467,19 +467,23 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
         return toolCallInFlight() ? Promise.resolve() : flushModelNotes().then(() => undefined);
       };
       // 步边界兜底：工具有在飞调用时排下的注记在这里落账，并随本步请求一并可见
-      cx.events.onWaterfall("loop/pre-step", async (raw, next) => {
-        const value = raw as { messages?: unknown };
-        // 无排队 = 零成本放行；仍有在飞调用（被打断的孤儿）→ 留到回合切换后再落
-        if (pendingNotes.size === 0 || toolCallInFlight()) return next(value);
-        const landed = await flushModelNotes();
-        if (landed.length > 0 && Array.isArray(value.messages)) {
-          value.messages = [
-            ...value.messages,
-            ...landed.map((note) => ({ role: "user", content: note.content })),
-          ];
-        }
-        return next(value);
-      });
+      cx.events.onWaterfall(
+        "loop/pre-step",
+        async (raw, next) => {
+          const value = raw as { messages?: unknown };
+          // 无排队 = 零成本放行；仍有在飞调用（被打断的孤儿）→ 留到回合切换后再落
+          if (pendingNotes.size === 0 || toolCallInFlight()) return next(value);
+          const landed = await flushModelNotes();
+          if (landed.length > 0 && Array.isArray(value.messages)) {
+            value.messages = [
+              ...value.messages,
+              ...landed.map((note) => ({ role: "user", content: note.content })),
+            ];
+          }
+          return next(value);
+        },
+        { name: "subagent" },
+      );
 
       /** 父压缩子代理快照（批 2，subagent.md §7.5）：运行中优先 + 最近已结算，≤20 条；
        *  追加 `user/message source=subagent-state`（append-only；投影不产行、只进模型历史）。

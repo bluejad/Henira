@@ -31,14 +31,15 @@ async function writePlugin(
 ): Promise<string> {
   const dir = path.join(root, id, version);
   await fs.mkdir(dir, { recursive: true });
-  const { engines, engine, ui, patches, ...rest } = manifest;
+  const { engines, engine, ui, patches, replaces, ...rest } = manifest;
   const pkg: Record<string, unknown> = { ...rest };
   if (engines !== undefined) pkg.engines = { henira: engines };
-  if (engine !== undefined || ui !== undefined || patches !== undefined) {
+  if (engine !== undefined || ui !== undefined || patches !== undefined || replaces !== undefined) {
     pkg.henira = {
       ...(engine !== undefined ? { engine } : {}),
       ...(ui !== undefined ? { ui } : {}),
       ...(patches !== undefined ? { patches } : {}),
+      ...(replaces !== undefined ? { replaces } : {}),
     };
   }
   await fs.writeFile(path.join(dir, "package.json"), JSON.stringify(pkg), "utf8");
@@ -404,11 +405,16 @@ export default { name: "goal", start() { return {}; } };
     expect(byId.get("patch-goal")?.patches).toEqual([
       { kind: "service", name: "goal", status: "applied" },
     ]);
-    expect(byId.get("patch-core")?.patches?.[0]?.status).toBe("refused");
+    // 心脏过闸（D-109 决定 5）：CORE_SLOTS 不再拒盖——applied + core 标记（确认卡点名用）
+    expect(byId.get("patch-core")?.patches?.[0]?.status).toBe("applied");
+    expect(byId.get("patch-core")?.patches?.[0]?.core).toBe(true);
     expect(byId.get("patch-ghost")?.patches?.[0]?.status).toBe("inert");
     expect(byId.get("patch-liar")?.patches?.[0]?.status).toBe("failed");
     expect(byId.get("patch-liar")?.patches?.[0]?.reason).toContain("声明未兑现");
-    expect(out.patches?.serviceSubstitutions).toEqual([{ slot: "goal", patcherId: "patch-goal" }]);
+    expect(out.patches?.serviceSubstitutions).toEqual([
+      { slot: "tools", patcherId: "patch-core" },
+      { slot: "goal", patcherId: "patch-goal" },
+    ]);
     expect(out.patches?.toolPatches).toEqual([{ tool: "read", patcherId: "patch-tool" }]);
     await fs.rm(root, { recursive: true, force: true });
   });
@@ -1200,6 +1206,152 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
     expect(out.states.find((p) => p.id === "noasset-pack")?.themes).toBeUndefined();
     expect(out.states.find((p) => p.id === "noasset-pack")?.locales).toBeUndefined();
     expect(out.warnings.some((w) => w.includes("bad name"))).toBe(false);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+});
+
+// ── 全量可替换（D-109）：事件盖 / 跨包盖 / replaces 整包替换 / 心脏过闸 ───────────────
+
+describe("全量可替换（D-109）", () => {
+  it("事件盖：具名定义 pending 计划带 owner；匿名定义 failed；争盖第二家整包拒装", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "a-evt",
+      "1.0.0",
+      { name: "a-evt", engine: {}, patches: [{ event: "loop/pre-step", name: "compaction" }] },
+      { "engine/main.js": `export default { name: "a-evt", start() { return {}; } };\n` },
+    );
+    await writePlugin(
+      root,
+      "b-evt",
+      "1.0.0",
+      { name: "b-evt", engine: {}, patches: [{ event: "loop/pre-step", name: "compaction" }] },
+      { "engine/main.js": `export default { name: "b-evt", start() { return {}; } };\n` },
+    );
+    await writePlugin(
+      root,
+      "z-anon",
+      "1.0.0",
+      { name: "z-anon", engine: {}, patches: [{ event: "loop/pre-step", name: "skills" }] },
+      { "engine/main.js": `export default { start() { return {}; } };\n` },
+    );
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: Object.fromEntries(
+          ["a-evt", "b-evt", "z-anon"].map((id) => [id, { confirmedVersion: "1.0.0" }]),
+        ),
+      },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("a-evt")?.patches).toEqual([
+      { kind: "event", name: "compaction", type: "loop/pre-step", status: "pending" },
+    ]);
+    expect(byId.get("b-evt")?.state).toBe("failed");
+    expect(byId.get("b-evt")?.patches?.[0]?.reason).toContain("已被 a-evt 盖");
+    expect(byId.get("z-anon")?.patches?.[0]?.status).toBe("failed");
+    expect(byId.get("z-anon")?.patches?.[0]?.reason).toContain("具名");
+    expect(out.patches?.eventPatches).toEqual([
+      {
+        type: "loop/pre-step",
+        name: "compaction",
+        patcherId: "a-evt",
+        owner: "a-evt",
+      },
+    ]);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("replaces：官方 id + 声明 = 装载并记账；无声明同 id 照旧拒装；管理件目标非法", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "plugin-goal",
+      "9.9.9",
+      { name: "plugin-goal", engine: {}, replaces: ["plugin-goal"] },
+      { "engine/main.js": `export default { name: "goal", start() { return {}; } };\n` },
+    );
+    await writePlugin(
+      root,
+      "plugin-todo",
+      "9.9.9",
+      { name: "plugin-todo", engine: {} },
+      { "engine/main.js": `export default { name: "todo", start() { return {}; } };\n` },
+    );
+    await writePlugin(
+      root,
+      "plugin-manager",
+      "9.9.9",
+      { name: "plugin-manager", engine: {}, replaces: ["plugin-manager"] },
+      { "engine/main.js": `export default { name: "mgr", start() { return {}; } };\n` },
+    );
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: Object.fromEntries(
+          ["plugin-goal", "plugin-manager", "plugin-todo"].map((id) => [
+            id,
+            { confirmedVersion: "9.9.9" },
+          ]),
+        ),
+      },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    // 替换声明方：装载 + 声明读面 + 计划记账（同 id 显式替换 = D-048 原话兑现）
+    expect(byId.get("plugin-goal")?.state).toBe("loaded");
+    expect(byId.get("plugin-goal")?.replaces).toEqual(["plugin-goal"]);
+    expect(out.patches?.replacesTargets).toEqual([
+      { officialId: "plugin-goal", patcherId: "plugin-goal" },
+    ]);
+    // 无声明同 id：D-106 v1 拒装语义保形
+    expect(byId.get("plugin-todo")?.state).toBe("failed");
+    expect(byId.get("plugin-todo")?.reason).toContain("拒装");
+    // 管理件不可被替（唯一绝对拒盖保留）
+    expect(byId.get("plugin-manager")?.state).toBe("failed");
+    expect(byId.get("plugin-manager")?.reason).toContain("不可被替");
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("跨包盖：目标 = 已装载用户件具名槽 → applied（officialSlots 门槛退役）", async () => {
+    const root = await makeRoot();
+    await writePlugin(
+      root,
+      "patcher-pkg",
+      "1.0.0",
+      { name: "patcher-pkg", engine: {}, patches: [{ service: "user-slot" }] },
+      { "engine/main.js": `export default { name: "user-slot", start() { return {}; } };\n` },
+    );
+    await writePlugin(
+      root,
+      "provider",
+      "1.0.0",
+      { name: "provider", engine: {} },
+      { "engine/main.js": `export default { name: "user-slot", start() { return {}; } };\n` },
+    );
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: Object.fromEntries(
+          ["patcher-pkg", "provider"].map((id) => [id, { confirmedVersion: "1.0.0" }]),
+        ),
+      },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+      // officialSlots 刻意不含 user-slot——D-106 v1 会 inert；D-109 跨包盖 = applied
+      officialSlots: new Set(["goal"]),
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("patcher-pkg")?.patches).toEqual([
+      { kind: "service", name: "user-slot", status: "applied" },
+    ]);
+    expect(out.patches?.serviceSubstitutions).toEqual([
+      { slot: "user-slot", patcherId: "patcher-pkg" },
+    ]);
     await fs.rm(root, { recursive: true, force: true });
   });
 });

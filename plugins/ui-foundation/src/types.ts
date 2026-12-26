@@ -305,15 +305,25 @@ export interface HeniraClientLike {
         statusMessage?: string;
         confirmed: boolean;
       }>;
-      /** 行级覆盖声明与状态（M8 / D-106；旧服务器缺省 = 无补丁区） */
+      /** 行级覆盖声明与状态（M8 / D-106 + D-109 扩 event/core；旧服务器缺省 = 无补丁区） */
       patches?: Array<{
-        kind: "tool" | "service";
+        kind: "tool" | "service" | "event";
         name: string;
+        /** event 種类专用：缝类型名（如 "loop/pre-step"） */
+        type?: string;
+        /** 心脏标记（D-109 决定 5）：目标 ∈ CORE_SLOTS */
+        core?: boolean;
         status: "pending" | "applied" | "inert" | "refused" | "failed";
         reason?: string;
       }>;
-      /** 本件被覆盖的贡献点（M8 / D-106 官方件侧；旧服务器缺省 = 未被覆盖） */
-      overridden?: Array<{ byId: string; kind: "tool" | "service"; name: string }>;
+      /** 整包替换声明（D-109 决定 4；旧服务器缺省 = 无） */
+      replaces?: string[];
+      /** 本件被覆盖的贡献点（M8 / D-106 官方件侧 + D-109 event/package；旧服务器缺省 = 未被覆盖） */
+      overridden?: Array<{
+        byId: string;
+        kind: "tool" | "service" | "event" | "package";
+        name: string;
+      }>;
       /** 内容槽清单（2026-12-22 详情页；旧服务器缺省 = 无技能 / 命令段） */
       skills?: Array<{ name: string; description: string }>;
       commands?: Array<{ name: string; description: string }>;

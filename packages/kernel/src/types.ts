@@ -27,12 +27,19 @@ export interface Veto {
   resume?: { prompt: string };
 }
 
-/** 事件总线四种模式（D-012①）；监听器经 ctx 注册、随插件生命周期自动撤销 */
+/** 事件总线四种模式（D-012①）；监听器经 ctx 注册、随插件生命周期自动撤销。
+ *  D-109：注册可携带 `opts.name` 具名——同 (type, name) 一位一实现（后来者压制先到者、
+ *  压制者卸载回落），claims 计划 + verifyEventClaims 核验 = 事件盖机器。kernel 只认
+ *  「指定后继」，不识补丁语义；裁决四值由宿主映射进补丁读面。 */
 export interface EventBus {
   /** 发完不管（同步；监听器异常被隔离上报，不外抛给触发方） */
-  on(type: string, fn: (payload: unknown) => void): Disposable;
+  on(type: string, fn: (payload: unknown) => void, opts?: EventListenerName): Disposable;
   /** 顺序 await 每个监听器，异常向上抛 */
-  onSerial(type: string, fn: (payload: unknown) => void | Promise<void>): Disposable;
+  onSerial(
+    type: string,
+    fn: (payload: unknown) => void | Promise<void>,
+    opts?: EventListenerName,
+  ): Disposable;
   /**
    * 链式改写。监听器收到 (value, next)：调用 next(v) 继续下游（通常 return next(v)）；
    * 不调 next() 直接返回 = 否决下游，返回值成为最终结果（cordis waterfall 语义，
@@ -41,17 +48,45 @@ export interface EventBus {
   onWaterfall<T>(
     type: string,
     fn: (value: T, next: (v: T) => Promise<T>) => T | Promise<T>,
+    opts?: EventListenerName,
   ): Disposable;
   /** 顺序执行，第一个返回 Veto 的即停；无反对返回 undefined */
   onBail(
     type: string,
     fn: (value: unknown) => Veto | undefined | Promise<Veto | undefined>,
+    opts?: EventListenerName,
   ): Disposable;
 
   emit(type: string, payload: unknown): void;
   serial(type: string, payload: unknown): Promise<void>;
   waterfall<T>(type: string, value: T): Promise<T>;
   bail<T>(type: string, value: T): Promise<Veto | undefined>;
+}
+
+/** 具名注册选项（D-109）：name 缺省 = 匿名（不可指认、不参与一位一实现——宿主投影链
+ *  的监听器保持匿名即天然不可盖） */
+export interface EventListenerName {
+  name?: string;
+}
+
+/** 事件盖计划（D-109）：宿主从装载层裁决结果喂入 createHarness；claims.owner =
+ *  「指定后继」（设计上 = 补丁包 id，kernel 不识补丁语义）；officialIds = 官方侧归属——
+ *  官方同名注册被静默压制（注册序无关），非官方非后继的第三方同名 = 冲突硬抛 */
+export interface EventListenerPlan {
+  claims: ReadonlyArray<{ type: string; name: string; owner: string }>;
+  officialIds?: ReadonlySet<string>;
+}
+
+/** 单条 claim 的核验裁决（宿主 harness.start() 后调一次；四值缺 refused——refused 在装载层） */
+export interface EventClaimOutcome {
+  type: string;
+  name: string;
+  /** 指定后继（补丁包 id） */
+  owner: string;
+  status: "applied" | "inert" | "failed";
+  reason?: string;
+  /** 被盖官方件的 owner（applied 时携带，投影用） */
+  officialOwner?: string;
 }
 
 /** 插件拿到的上下文：绑定自己名字，报错能说清是谁在要（interfaces.md 两条约定） */
@@ -73,4 +108,6 @@ export interface Harness {
   readonly context: HarnessContext;
   /** 逆序 unwind 全部 effect 与 stop()；重入 dispose 合入同一次卸载（钉子①） */
   dispose(): Promise<void>;
+  /** 事件盖核验（D-109）：start() 后宿主调用一次；无计划时返回空数组 */
+  verifyEventClaims?(): EventClaimOutcome[];
 }

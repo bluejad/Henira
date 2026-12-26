@@ -14,6 +14,7 @@ export {
   SNAPSHOT,
 } from "./dictionary.js";
 export {
+  CORE_SLOTS,
   compareVersions,
   type EngineModuleLoad,
   loadEngineModule,

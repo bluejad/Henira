@@ -116,12 +116,16 @@ export function skillsPlugin(options: SkillsPluginOptions = {}): ServiceDefiniti
         // 注入挡在首个请求构建之前：pre-step waterfall 里 await（活体实锚：turn/start
         // fire-and-forget + 磁盘扫描慢，目录块曾落在 request/header 之后——首回合看不到
         // 目录；await 后 append 先于请求组装，todo P1 记账同构）
-        cx.events.onWaterfall("loop/pre-step", async (raw, next) => {
-          const value = raw as { turn?: unknown };
-          if (typeof value?.turn === "string" && value.turn !== "") currentTurn = value.turn;
-          if (!stopped) await ensureCatalog();
-          return next(value);
-        });
+        cx.events.onWaterfall(
+          "loop/pre-step",
+          async (raw, next) => {
+            const value = raw as { turn?: unknown };
+            if (typeof value?.turn === "string" && value.turn !== "") currentTurn = value.turn;
+            if (!stopped) await ensureCatalog();
+            return next(value);
+          },
+          { name: "skills" },
+        );
         // 压缩后目录块在场性重扫 + 缺席补写（D-100 例外允许位；serial await 保证在下一
         // 请求前落位）。因果真话（盲审整体审查 P2-2）：I-3 系统消息永不进压缩区间，现行
         // 压缩**不会**吞 keyed 块——此补写为防御性保险；真实可达场景是旧会话 resume 缺席

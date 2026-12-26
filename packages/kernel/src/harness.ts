@@ -16,7 +16,14 @@ import {
 } from "./errors.js";
 import { createEvents, EventBusImpl, type FaultReporter, reportToConsole } from "./events.js";
 import { analyze, type DefEntry, ownerNameOf, topoOrder } from "./topology.js";
-import type { Disposable, Harness, HarnessContext, ServiceDefinition } from "./types.js";
+import type {
+  Disposable,
+  EventClaimOutcome,
+  EventListenerPlan,
+  Harness,
+  HarnessContext,
+  ServiceDefinition,
+} from "./types.js";
 
 const noop: Disposable = () => {};
 
@@ -28,8 +35,13 @@ interface StartedEntry {
   unwound: boolean;
 }
 
-export function createHarness(opts?: { report?: FaultReporter }): Harness {
-  return new HarnessCore(opts?.report ?? reportToConsole);
+export function createHarness(opts?: {
+  report?: FaultReporter;
+  /** 事件盖计划（D-109）：宿主从装载层裁决结果喂入；缺省 = 无计划（具名监听照常可用，
+   *  verifyEventClaims 返回空数组） */
+  listeners?: EventListenerPlan;
+}): Harness {
+  return new HarnessCore(opts?.report ?? reportToConsole, opts?.listeners);
 }
 
 class HarnessCore implements Harness {
@@ -47,9 +59,9 @@ class HarnessCore implements Harness {
   private disposeRequested = false;
   private readonly report: FaultReporter;
 
-  constructor(report: FaultReporter) {
+  constructor(report: FaultReporter, listeners?: EventListenerPlan) {
     this.report = report;
-    this.bus = new EventBusImpl(report);
+    this.bus = new EventBusImpl(report, listeners);
     this.harnessContext = this.makeContext("harness", this.harnessDisposables);
   }
 
@@ -77,6 +89,12 @@ class HarnessCore implements Harness {
 
   get context(): HarnessContext {
     return this.harnessContext;
+  }
+
+  /** 事件盖核验（D-109）：start() 后宿主调用一次；无计划 = 空数组。自身不抛
+   *  （bus.verifyClaims 逐条兜错），宿主把裁决映射进补丁读面与告警 */
+  verifyEventClaims(): EventClaimOutcome[] {
+    return this.bus.verifyClaims();
   }
 
   dispose(): Promise<void> {

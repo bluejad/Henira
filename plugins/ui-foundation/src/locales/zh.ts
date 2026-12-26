@@ -619,13 +619,16 @@ export const zh = {
   "settings.plugins.hooksNotice": "钩子在事件发生时自动执行命令；确认后才运行，改了要重新确认。",
   "settings.plugins.patchTool": "工具",
   "settings.plugins.patchService": "服务",
+  "settings.plugins.patchEvent": "事件监听",
+  "settings.plugins.patchPackage": "整包替换",
+  "settings.plugins.patchCore": "系统核心件",
   "settings.plugins.patch_pending": "待生效",
   "settings.plugins.patch_applied": "已生效",
   "settings.plugins.patch_inert": "未盖到",
   "settings.plugins.patch_refused": "拒盖",
   "settings.plugins.patch_failed": "未兑现",
   "settings.plugins.patchesHint":
-    "行级覆盖：本包按名字盖官方贡献点，官方实现退位；卸载本包自动回落官方。服务盖随确认卡回合边界生效，工具盖随下次装配核验生效。",
+    "行级覆盖：本包按名字盖贡献点——工具、服务、事件监听都行，也能整包替换官方件；官方实现退位，卸载本包自动回落官方。盖系统核心件会先弹强化确认卡，启动失败也会自动回落。服务盖随确认卡回合边界生效，工具盖与事件盖随下次装配核验生效。",
   "settings.plugins.overriddenBadge": "被覆盖",
   "settings.plugins.overriddenItem": "被覆盖：",
   // 插件详情页（2026-12-22 两级下转：列表一行一包，点行进详情，← 返回）

@@ -402,22 +402,26 @@ export function compactionPlugin(): ServiceDefinition<CompactionService> {
         return false;
       };
 
-      cx.events.onWaterfall("loop/pre-step", async (raw, next) => {
-        const value = raw as PreStepValue;
-        stepsSinceSuccess += 1; // F-8 的距离按步算（不按尝试次数）：每步都走这里
-        if (value.signal.aborted) return next(value); // 已停止：不压缩、不改表面
-        if (active !== undefined) {
-          // D-092：手动压缩作为队列意图在冲刷链上执行，正常不会与回合交错；防御性保留
-          // （自定义 loop / 未来的并发路径）——回合在步边界等它结束，再按新表面派生
-          await active.catch(() => {});
-          return next({ ...value, messages: session.deriveMessages() });
-        }
-        if (value.context.used < value.context.pressure) {
-          return next(value);
-        }
-        const ok = await autoOnce(value);
-        return next({ ...value, messages: ok ? session.deriveMessages() : value.messages });
-      });
+      cx.events.onWaterfall(
+        "loop/pre-step",
+        async (raw, next) => {
+          const value = raw as PreStepValue;
+          stepsSinceSuccess += 1; // F-8 的距离按步算（不按尝试次数）：每步都走这里
+          if (value.signal.aborted) return next(value); // 已停止：不压缩、不改表面
+          if (active !== undefined) {
+            // D-092：手动压缩作为队列意图在冲刷链上执行，正常不会与回合交错；防御性保留
+            // （自定义 loop / 未来的并发路径）——回合在步边界等它结束，再按新表面派生
+            await active.catch(() => {});
+            return next({ ...value, messages: session.deriveMessages() });
+          }
+          if (value.context.used < value.context.pressure) {
+            return next(value);
+          }
+          const ok = await autoOnce(value);
+          return next({ ...value, messages: ok ? session.deriveMessages() : value.messages });
+        },
+        { name: "compaction" },
+      );
 
       cx.events.onWaterfall("loop/request-failed", async (raw, next) => {
         const value = raw as RequestFailedValue;

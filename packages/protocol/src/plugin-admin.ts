@@ -22,16 +22,22 @@ export interface PluginChangeReceipt {
   reason?: string;
   /** 静态映射下一步（缺省 applied 内容包 = 「当前会话已可用」一句） */
   nextStep?: string;
-  /** 盖谁清单（M8 / D-106 决定 5）：形如 "tool:web_fetch" / "service:goal"，安装口从
-   *  patches 声明现读——模型与确认卡同源，码表不添新键 */
+  /** 盖谁清单（M8 / D-106 决定 5）：形如 "tool:web_fetch" / "service:goal" /
+   *  "event:loop/pre-step#gate" / "package:plugin-goal"（D-109），安装口从 patches/replaces
+   *  声明现读——模型与确认卡同源，码表不添新键 */
   overrides?: string[];
 }
 
-/** 行级覆盖读面行（M8 / D-106）：补丁声明与状态（补丁包侧）+ 被覆盖投影（官方件侧，
- *  管理面「被覆盖（来源+版本）」判据②）。协议是底层不 import config-loader，形状镜像。 */
+/** 行级覆盖读面行（M8 / D-106 + D-109 扩 event/replaces）：补丁声明与状态（补丁包侧）+
+ *  被覆盖投影（官方件侧，管理面「被覆盖（来源+版本）」判据②）。协议是底层不 import
+ *  config-loader，形状镜像。 */
 export interface PluginPatchRow {
-  kind: "tool" | "service";
+  kind: "tool" | "service" | "event";
   name: string;
+  /** event 種类专用：缝类型名（如 "loop/pre-step"） */
+  type?: string;
+  /** 心脏标记（D-109 决定 5）：目标 ∈ CORE_SLOTS——确认卡强化点名警示用 */
+  core?: boolean;
   status: "pending" | "applied" | "inert" | "refused" | "failed";
   reason?: string;
 }
@@ -39,7 +45,7 @@ export interface PluginPatchRow {
 export interface PluginOverrideRow {
   /** 盖的来源（补丁包 id） */
   byId: string;
-  kind: "tool" | "service";
+  kind: "tool" | "service" | "event" | "package";
   name: string;
 }
 

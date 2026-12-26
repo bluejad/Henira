@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FaultReporter, HarnessContext } from "./index.js";
-import { createHarness, DoubleNextError } from "./index.js";
+import { createHarness, DoubleNextError, EventNameConflictError } from "./index.js";
 
 // 事件总线四模式 + 派发纪律（快照派发、异常隔离、double-next 守卫）。
 // 语义对齐 cordis（[dsh] vendor/cordis/src/events.ts:165-243）；
@@ -201,5 +201,186 @@ describe("派发纪律（cordis 快照语义，vendor/cordis/src/events.ts:165-1
     expect(seen).toEqual(["A", "B"]);
     h.context.events.emit("x", null);
     expect(seen).toEqual(["A", "B", "A"]);
+  });
+});
+
+describe("具名监听与事件盖（D-109）", () => {
+  it("无计划同名具名：异 owner 冲突硬抛（一位一实现），同 owner 重注册=替换", async () => {
+    const h = createHarness({ report });
+    let thrown: unknown;
+    h.use({
+      name: "first",
+      start: (ctx) => {
+        ctx.events.on("gate", () => {}, { name: "entry" });
+      },
+    });
+    h.use({
+      name: "second",
+      start: (ctx) => {
+        try {
+          ctx.events.on("gate", () => {}, { name: "entry" });
+        } catch (err) {
+          thrown = err;
+        }
+      },
+    });
+    await h.start();
+    expect(thrown).toBeInstanceOf(EventNameConflictError);
+  });
+
+  it("claims：后继压制官方同名监听，卸载回落官方；核验 applied 带官方归属", async () => {
+    const seen: string[] = [];
+    const h = createHarness({
+      report,
+      listeners: {
+        claims: [{ type: "gate", name: "entry", owner: "patcher" }],
+        officialIds: new Set(["official"]),
+      },
+    });
+    let offPatcher: (() => void) | undefined;
+    h.use({
+      name: "official",
+      start: (ctx) => {
+        ctx.events.on("gate", () => seen.push("official"), { name: "entry" });
+      },
+    });
+    h.use({
+      name: "patcher",
+      start: (ctx) => {
+        offPatcher = ctx.events.on("gate", () => seen.push("patcher"), { name: "entry" });
+      },
+    });
+    await h.start();
+    h.context.events.emit("gate", null);
+    expect(seen).toEqual(["patcher"]); // 官方被压制，只有后继派发
+    offPatcher?.();
+    h.context.events.emit("gate", null);
+    expect(seen).toEqual(["patcher", "official"]); // 后继卸载 → 官方回落
+    expect(h.verifyEventClaims?.()).toHaveLength(1);
+    expect(h.verifyEventClaims?.()[0]).toMatchObject({
+      type: "gate",
+      name: "entry",
+      owner: "patcher",
+      status: "applied",
+      officialOwner: "official",
+    });
+  });
+
+  it("注册序倒置：后继先到、官方后到——官方静默压制，核验仍 applied", async () => {
+    const seen: string[] = [];
+    const h = createHarness({
+      report,
+      listeners: {
+        claims: [{ type: "gate", name: "entry", owner: "patcher" }],
+        officialIds: new Set(["official"]),
+      },
+    });
+    h.use({
+      name: "patcher",
+      start: (ctx) => {
+        ctx.events.on("gate", () => seen.push("patcher"), { name: "entry" });
+      },
+    });
+    h.use({
+      name: "official",
+      start: (ctx) => {
+        ctx.events.on("gate", () => seen.push("official"), { name: "entry" });
+      },
+    });
+    await h.start();
+    h.context.events.emit("gate", null);
+    expect(seen).toEqual(["patcher"]); // 官方后注册被静默压制（非冲突）
+    expect(h.verifyEventClaims?.()[0]).toMatchObject({ status: "applied" });
+  });
+
+  it("核验 inert（patch ≠ add）：官方从未注册同名——后继剔除且不再派发", async () => {
+    const seen: string[] = [];
+    const h = createHarness({
+      report,
+      listeners: {
+        claims: [{ type: "gate", name: "entry", owner: "patcher" }],
+        officialIds: new Set(["official"]),
+      },
+    });
+    h.use({
+      name: "patcher",
+      start: (ctx) => {
+        ctx.events.on("gate", () => seen.push("patcher"), { name: "entry" });
+      },
+    });
+    await h.start();
+    h.context.events.emit("gate", null);
+    expect(seen).toEqual(["patcher"]); // 核验前照常派发
+    const outcomes = h.verifyEventClaims?.() ?? [];
+    expect(outcomes[0]).toMatchObject({
+      status: "inert",
+      owner: "patcher",
+    });
+    expect(outcomes[0]?.reason).toContain("patch does not add");
+    h.context.events.emit("gate", null);
+    expect(seen).toEqual(["patcher"]); // 核验后剔除——与装补丁前世界一致
+  });
+
+  it("核验 failed：后继缺席（声明未兑现）——官方照常派发", async () => {
+    const seen: string[] = [];
+    const h = createHarness({
+      report,
+      listeners: {
+        claims: [{ type: "gate", name: "entry", owner: "patcher" }],
+        officialIds: new Set(["official"]),
+      },
+    });
+    h.use({
+      name: "official",
+      start: (ctx) => {
+        ctx.events.on("gate", () => seen.push("official"), { name: "entry" });
+      },
+    });
+    await h.start();
+    h.context.events.emit("gate", null);
+    expect(seen).toEqual(["official"]); // 官方从未被压制
+    const outcomes = h.verifyEventClaims?.() ?? [];
+    expect(outcomes[0]).toMatchObject({ status: "failed", owner: "patcher" });
+    expect(outcomes[0]?.reason).toContain("declaration not honored");
+  });
+
+  it("claims 下第三方抢同名具名 = 冲突硬抛（先到赢，与槽位/工具盖同判）", async () => {
+    const h = createHarness({
+      report,
+      listeners: {
+        claims: [{ type: "gate", name: "entry", owner: "patcher" }],
+        officialIds: new Set(["official"]),
+      },
+    });
+    let thrown: unknown;
+    h.use({
+      name: "official",
+      start: (ctx) => {
+        ctx.events.on("gate", () => {}, { name: "entry" });
+      },
+    });
+    h.use({
+      name: "bystander",
+      start: (ctx) => {
+        try {
+          ctx.events.on("gate", () => {}, { name: "entry" });
+        } catch (err) {
+          thrown = err;
+        }
+      },
+    });
+    await h.start();
+    expect(thrown).toBeInstanceOf(EventNameConflictError);
+  });
+
+  it("匿名监听不参与一位一实现：同名效果互不干扰（宿主投影链不可盖的根据）", async () => {
+    const seen: string[] = [];
+    const h = await startHarness((ctx) => {
+      ctx.events.on("x", () => seen.push("a"));
+      ctx.events.on("x", () => seen.push("b"));
+    });
+    h.context.events.emit("x", null);
+    expect(seen).toEqual(["a", "b"]);
+    expect(h.verifyEventClaims?.()).toEqual([]); // 无计划 = 空核验
   });
 });

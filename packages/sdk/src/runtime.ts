@@ -635,6 +635,12 @@ function applyEngineFallback(prepared: PrepareResult, pluginId: string, reason: 
     prepared.patches.toolPatches = prepared.patches.toolPatches.filter(
       (p) => p.patcherId !== pluginId,
     );
+    prepared.patches.eventPatches = prepared.patches.eventPatches.filter(
+      (p) => p.patcherId !== pluginId,
+    );
+    prepared.patches.replacesTargets = prepared.patches.replacesTargets.filter(
+      (r) => r.patcherId !== pluginId,
+    );
     for (const info of state?.patches ?? []) {
       info.status = "inert";
       info.reason = "引擎启动失败回落——补丁不生效（官方照供）";
@@ -776,6 +782,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     /** 行级覆盖计划（M8 / D-106）：服务盖 = 被盖官方件整件退位（跳过装载）；工具盖 =
      *  双挂起计划喂 toolsPlugin */
     patches?: PreparePatches;
+    /** 整包替换已兑现的官方件 id 集（D-109 决定 4；startRuntimeHarness 槽名校验通过后传入）
+     *  ——命中条目整件退位，其槽名计入提供者（补丁包供货） */
+    replacedOfficialIds?: ReadonlySet<string>;
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
     /** 子 harness 形态（M5 批 1，subagent.md §7.1）：永不问 + 注册白名单 + 无 interaction；
@@ -828,6 +837,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       if (ctx.patches?.serviceSubstitutions.some((s) => s.slot === built.name) === true) {
         continue;
       }
+      // 整包替换退位（D-109 决定 4）：replaces 槽名兑现通过的官方条目整件退场
+      if (ctx.replacedOfficialIds?.has(entry.id) === true) {
+        continue;
+      }
       // 工具注册归属（M8 / D-106 决定 2）：经 ctx 取 tools 槽的 register 自带 owner=件 id
       out.push({
         id: entry.id,
@@ -841,6 +854,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     ); // createSession 随后挂载的宿主槽
     // 服务盖换位槽计入提供者（官方退位后由补丁包供货，注入方不得被误杀）
     for (const sub of ctx.patches?.serviceSubstitutions ?? []) provided.add(sub.slot);
+    // 整包替换退位槽同理（D-109：补丁包定义 name = 官方件槽名，宿主已校验兑现）
+    for (const officialId of ctx.replacedOfficialIds ?? []) {
+      const slot = officialSlotByEntry.get(officialId);
+      if (slot !== undefined) provided.add(slot);
+    }
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
     }
@@ -911,7 +929,41 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const { id, cwd, directory, onAppend, child, prepared, excluded } = args;
     const mcpServers = await prepareMcpSpecs(prepared, cwd, globalDir);
     const settingsNow = await readSettings(globalDir);
-    const harness = createHarness();
+    // 整包替换槽名兑现校验（D-109 决定 4，fail-closed；与 server #startHarness 同构）：
+    // 补丁包定义 name 必须 = 被替官方件槽名；失配 = 官方照供、补丁包剔出本轮装配
+    const replacedOfficialIds = new Set<string>();
+    const invalidReplacers = new Set<string>();
+    for (const target of prepared.patches?.replacesTargets ?? []) {
+      const officialSlot = officialSlotByEntry.get(target.officialId);
+      const patcher = args.engines.find((e) => e.id === target.patcherId);
+      const patcherName = (patcher?.definition as { name?: string } | undefined)?.name;
+      if (officialSlot === undefined || patcher === undefined || patcherName !== officialSlot) {
+        invalidReplacers.add(target.patcherId);
+        const reason = `replaces 声明未兑现：本包定义 name（${patcherName ?? "(匿名)"}）≠ 官方件 "${target.officialId}" 的槽名（${officialSlot ?? "(无)"}）——官方照供`;
+        const state = prepared.states.find((s) => s.id === target.patcherId);
+        if (state !== undefined) {
+          state.state = "failed";
+          state.reason = reason;
+        }
+        console.warn(`[sdk] 插件：${reason}`);
+        continue;
+      }
+      replacedOfficialIds.add(target.officialId);
+    }
+    const engines = args.engines.filter((e) => !invalidReplacers.has(e.id));
+    // 事件盖计划喂 kernel（D-109 决定 2；与 server 同构）：claims owner = 运行时槽名
+    const eventPlan =
+      prepared.patches !== undefined && prepared.patches.eventPatches.length > 0
+        ? {
+            claims: prepared.patches.eventPatches.map((p) => ({
+              type: p.type,
+              name: p.name,
+              owner: p.owner,
+            })),
+            officialIds: officialSlotNames(),
+          }
+        : undefined;
+    const harness = createHarness(eventPlan !== undefined ? { listeners: eventPlan } : undefined);
     // 子代理工种目录来源（已装载目录件的 agents/；与 server 同推导）
     const agentPluginDirs = (prepared.states ?? [])
       .filter(
@@ -930,6 +982,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       mcpServers,
       hookFeeds: prepared.hooks,
       ...(prepared.patches !== undefined ? { patches: prepared.patches } : {}),
+      ...(replacedOfficialIds.size > 0 ? { replacedOfficialIds } : {}),
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
       ...(child !== undefined
         ? {
@@ -988,13 +1041,32 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           ...(opts.defaultModel !== undefined ? { defaultModel: opts.defaultModel } : {}),
         }),
     });
-    for (const item of args.engines) {
+    for (const item of engines) {
       if (excluded.has(item.id)) continue;
       harness.use(tagEngineStart(item));
     }
     await harness.start();
     verifyToolPatches(harness, prepared);
+    verifyEventClaims(harness, prepared);
     return harness;
+  };
+
+  /** 事件盖核验（D-109 决定 2；与 server #verifyEventClaims 同构——SDK 无管理面，
+   *  非 applied 裁决进控制台告警） */
+  const verifyEventClaims = (
+    harness: ReturnType<typeof createHarness>,
+    prepared: PrepareResult,
+  ): void => {
+    if (prepared.patches === undefined || prepared.patches.eventPatches.length === 0) return;
+    for (const outcome of harness.verifyEventClaims?.() ?? []) {
+      if (outcome.status !== "applied") {
+        console.warn(
+          `[sdk] 补丁：${outcome.owner} 盖事件 "${outcome.type}/${outcome.name}" → ${outcome.status}${
+            outcome.reason !== undefined ? `（${outcome.reason}）` : ""
+          }`,
+        );
+      }
+    }
   };
 
   /** 工具盖双挂起核验（M8 / D-106 决定 4；与 server #verifyToolPatches 同构——SDK 无管理面，

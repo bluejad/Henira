@@ -1037,15 +1037,22 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                       : patch.status === "pending"
                         ? "confirm"
                         : "failed";
+                  const kindLabel =
+                    patch.kind === "tool"
+                      ? ctx.t("settings.plugins.patchTool")
+                      : patch.kind === "event"
+                        ? ctx.t("settings.plugins.patchEvent")
+                        : ctx.t("settings.plugins.patchService");
                   return (
                     <div key={rowKey} className="henira-plugin-item" data-patch={patch.name}>
                       <div className="henira-plugin-item-head">
-                        <code>
-                          {patch.kind === "tool"
-                            ? ctx.t("settings.plugins.patchTool")
-                            : ctx.t("settings.plugins.patchService")}
-                        </code>
+                        <code>{kindLabel}</code>
                         <span>{patch.name}</span>
+                        {patch.core === true ? (
+                          <span className="henira-plugin-badge" data-state="failed">
+                            {ctx.t("settings.plugins.patchCore")}
+                          </span>
+                        ) : null}
                         <span className="henira-plugin-item-fill" />
                         <span className="henira-plugin-badge" data-state={badge}>
                           {ctx.t(`settings.plugins.patch_${patch.status}`)}
@@ -1070,7 +1077,15 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                       <span className="henira-plugin-item-desc">
                         {`${ctx.t("settings.plugins.overriddenItem")} ${item.byId}${
                           version !== undefined ? `@v${version}` : ""
-                        } · ${item.kind === "tool" ? ctx.t("settings.plugins.patchTool") : ctx.t("settings.plugins.patchService")}`}
+                        } · ${
+                          item.kind === "tool"
+                            ? ctx.t("settings.plugins.patchTool")
+                            : item.kind === "event"
+                              ? ctx.t("settings.plugins.patchEvent")
+                              : item.kind === "package"
+                                ? ctx.t("settings.plugins.patchPackage")
+                                : ctx.t("settings.plugins.patchService")
+                        }`}
                       </span>
                     </div>
                   );

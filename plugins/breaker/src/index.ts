@@ -130,70 +130,78 @@ export function breakerPlugin(options?: BreakerOptions): ServiceDefinition {
         s.reminders = 0;
       });
 
-      cx.events.onWaterfall("tools/pre-execute", (value, next) => {
-        const v = value as { tool: string; args: unknown; verdict?: string };
-        if (activeTurn !== null) {
-          const s = turns.get(activeTurn);
-          if (s !== undefined) {
-            const sig = `${v.tool}::${stableKey(v.args)}`;
-            if (sig === s.lastSig) {
-              s.streak += 1;
-            } else {
-              s.lastSig = sig;
-              s.streak = 1;
-            }
-            if (s.streak > s.maxStreak) s.maxStreak = s.streak;
-            const fireAt =
-              s.streak === limits.maxRepeatsPerCall || s.streak === limits.maxRepeatsPerCall * 2;
-            if (fireAt && s.reminders < limits.maxRemindersPerTurn) {
-              s.reminders += 1;
-              const content =
-                `Circuit breaker: the same tool call (${v.tool}) has now been made ${s.streak} times in a row. ` +
-                "Break the loop — change the approach, fix the underlying error, or summarize what you have and finish.";
-              void session
-                .append({
-                  type: "user/message",
-                  data: { turn: activeTurn, step: s.currentStep, content, source: "breaker" },
-                })
-                .catch(() => {});
+      cx.events.onWaterfall(
+        "tools/pre-execute",
+        (value, next) => {
+          const v = value as { tool: string; args: unknown; verdict?: string };
+          if (activeTurn !== null) {
+            const s = turns.get(activeTurn);
+            if (s !== undefined) {
+              const sig = `${v.tool}::${stableKey(v.args)}`;
+              if (sig === s.lastSig) {
+                s.streak += 1;
+              } else {
+                s.lastSig = sig;
+                s.streak = 1;
+              }
+              if (s.streak > s.maxStreak) s.maxStreak = s.streak;
+              const fireAt =
+                s.streak === limits.maxRepeatsPerCall || s.streak === limits.maxRepeatsPerCall * 2;
+              if (fireAt && s.reminders < limits.maxRemindersPerTurn) {
+                s.reminders += 1;
+                const content =
+                  `Circuit breaker: the same tool call (${v.tool}) has now been made ${s.streak} times in a row. ` +
+                  "Break the loop — change the approach, fix the underlying error, or summarize what you have and finish.";
+                void session
+                  .append({
+                    type: "user/message",
+                    data: { turn: activeTurn, step: s.currentStep, content, source: "breaker" },
+                  })
+                  .catch(() => {});
+              }
             }
           }
-        }
-        return next(value); // 透传：观测者不否决不截流（waterfall 不调 next = 短路下游）
-      });
+          return next(value); // 透传：观测者不否决不截流（waterfall 不调 next = 短路下游）
+        },
+        { name: "breaker" },
+      );
 
-      cx.events.onBail("loop/turn-stopping", (payload) => {
-        const { turn } = payload as { turn: string };
-        const s = turns.get(turn);
-        if (s === undefined || s.vetoed) return undefined;
-        if (s.steps >= limits.maxStepsPerTurn) {
-          s.vetoed = true;
-          const veto: Veto = {
-            by: "plugin-breaker",
-            reason: `step limit: ${s.steps} steps in this turn (limit ${limits.maxStepsPerTurn})`,
-            resume: {
-              prompt:
-                `Circuit breaker: this turn has run ${s.steps} steps (limit ${limits.maxStepsPerTurn}). ` +
-                "Wrap up now — summarize the current state and give your final answer instead of continuing.",
-            },
-          };
-          return veto;
-        }
-        if (s.maxStreak >= limits.maxRepeatsPerCall) {
-          s.vetoed = true;
-          const veto: Veto = {
-            by: "plugin-breaker",
-            reason: `the same tool call was repeated ${s.maxStreak} times in this turn (limit ${limits.maxRepeatsPerCall})`,
-            resume: {
-              prompt:
-                `Circuit breaker: the same tool call was repeated ${s.maxStreak} times in this turn. ` +
-                "Do not repeat the identical call again — change the approach, fix the underlying error, or summarize and finish.",
-            },
-          };
-          return veto;
-        }
-        return undefined;
-      });
+      cx.events.onBail(
+        "loop/turn-stopping",
+        (payload) => {
+          const { turn } = payload as { turn: string };
+          const s = turns.get(turn);
+          if (s === undefined || s.vetoed) return undefined;
+          if (s.steps >= limits.maxStepsPerTurn) {
+            s.vetoed = true;
+            const veto: Veto = {
+              by: "plugin-breaker",
+              reason: `step limit: ${s.steps} steps in this turn (limit ${limits.maxStepsPerTurn})`,
+              resume: {
+                prompt:
+                  `Circuit breaker: this turn has run ${s.steps} steps (limit ${limits.maxStepsPerTurn}). ` +
+                  "Wrap up now — summarize the current state and give your final answer instead of continuing.",
+              },
+            };
+            return veto;
+          }
+          if (s.maxStreak >= limits.maxRepeatsPerCall) {
+            s.vetoed = true;
+            const veto: Veto = {
+              by: "plugin-breaker",
+              reason: `the same tool call was repeated ${s.maxStreak} times in this turn (limit ${limits.maxRepeatsPerCall})`,
+              resume: {
+                prompt:
+                  `Circuit breaker: the same tool call was repeated ${s.maxStreak} times in this turn. ` +
+                  "Do not repeat the identical call again — change the approach, fix the underlying error, or summarize and finish.",
+              },
+            };
+            return veto;
+          }
+          return undefined;
+        },
+        { name: "breaker" },
+      );
     },
   };
 }
