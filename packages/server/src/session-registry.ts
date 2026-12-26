@@ -327,6 +327,8 @@ export class SessionRegistry {
       engineAlias: engineAlias(),
       hostVersion: serverVersion(),
       officialSlots: this.#officialSlots(),
+      // 官方 id→槽名映射（D-109 决定 5）：replaces 目标心脏槽判定（state.replacesCore）
+      officialSlotsByEntry: this.#officialSlotByEntry,
     });
     for (const state of result.states) {
       const memo = this.#engineFallbacks.get(state.id);
@@ -913,7 +915,12 @@ export class SessionRegistry {
       const patcherName = (patcher?.definition as { name?: string } | undefined)?.name;
       if (officialSlot === undefined || patcher === undefined || patcherName !== officialSlot) {
         invalidReplacers.add(target.patcherId);
-        const reason = `replaces 声明未兑现：本包定义 name（${patcherName ?? "(匿名)"}）≠ 官方件 "${target.officialId}" 的槽名（${officialSlot ?? "(无)"}）——官方照供`;
+        // 话术分型（2026-12-26 审查 P1③）：patcher 缺席（预检剔除/引擎回落）≠ 槽名张冠
+        // 李戴——前者包明明具名，报「(匿名)」会把排障带进沟里
+        const reason =
+          patcher === undefined
+            ? `replaces 声明未兑现：本包未进入本轮装配（预检剔除或引擎回落）——官方照供`
+            : `replaces 声明未兑现：本包定义 name（${patcherName ?? "(匿名)"}）≠ 官方件 "${target.officialId}" 的槽名（${officialSlot ?? "(无)"}）——官方照供`;
         const state = prepared.states.find((s) => s.id === target.patcherId);
         if (state !== undefined) {
           state.state = "failed";
@@ -1685,8 +1692,10 @@ export class SessionRegistry {
     const prepared = await this.#prepare();
     const settings = await readSettings(this.#opts.globalDir);
     // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）。
-    // 心脏过闸豁免（D-109 决定 5）：服务盖换位表在案的补丁包 = 确认卡放行的合法接管——
-    // 预检不再拒（官方件由换位表退位；预检照拒会造成官方退位+补丁缺席两头落空砖化注入方）
+    // 心脏过闸豁免（D-109 决定 5）：服务盖换位表 / 整包替换在案 = 确认卡放行的合法接管——
+    // 预检不再拒（官方件由换位表/整包退位；预检照拒会造成官方退位+补丁缺席两头落空砖化
+    // 注入方；2026-12-26 审查 P1：replaces 原先不豁免——瞄准核心槽官方件的整包替换必死）。
+    // 替换方槽名张冠李戴由宿主装配点校验兜底（fail-closed：官方照供 + 本包 failed）
     const engines = prepared.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
@@ -1698,7 +1707,8 @@ export class SessionRegistry {
         CORE_SLOT_NAMES.has(definition.name) &&
         prepared.patches?.serviceSubstitutions.some(
           (s) => s.patcherId === item.id && s.slot === definition.name,
-        ) !== true
+        ) !== true &&
+        prepared.patches?.replacesTargets.some((r) => r.patcherId === item.id) !== true
       ) {
         console.warn(
           `[server] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞官方不装载）`,

@@ -1317,6 +1317,63 @@ describe("全量可替换（D-109）", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
+  it("replaces 心脏标记 + 官方槽并入 inject 提供者（2026-12-26 审查 P1/P2.3）", async () => {
+    const root = await makeRoot();
+    // 替换 plugin-llm（槽名 llm ∈ CORE_SLOTS）→ replacesCore 强化点名
+    await writePlugin(
+      root,
+      "plugin-llm",
+      "9.9.9",
+      { name: "plugin-llm", engine: {}, replaces: ["plugin-llm"] },
+      { "engine/main.js": `export default { name: "llm", start() { return {}; } };\n` },
+    );
+    // 替换 plugin-goal（槽名 goal ∉ CORE_SLOTS）→ 不标 core（同一把尺：CORE_SLOTS）
+    await writePlugin(
+      root,
+      "plugin-goal",
+      "9.9.9",
+      { name: "plugin-goal", engine: {}, replaces: ["plugin-goal"] },
+      { "engine/main.js": `export default { name: "goal", start() { return {}; } };\n` },
+    );
+    // 注入官方槽 skills（非核心、仅 officialSlots 供货）→ 预检放行（原先「无提供者」fail）
+    await writePlugin(
+      root,
+      "injector",
+      "1.0.0",
+      { name: "injector", engine: {} },
+      {
+        "engine/main.js": `export const inject = ["skills"];\nexport default { name: "injector", start() { return {}; } };\n`,
+      },
+    );
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: Object.fromEntries([
+          ["plugin-llm", { confirmedVersion: "9.9.9" }],
+          ["plugin-goal", { confirmedVersion: "9.9.9" }],
+          ["injector", { confirmedVersion: "1.0.0" }],
+        ]),
+      },
+      engineAlias: {},
+      hostVersion: "0.0.0",
+      officialSlots: new Set(["llm", "goal", "skills"]),
+      officialSlotsByEntry: new Map([
+        ["plugin-llm", "llm"],
+        ["plugin-goal", "goal"],
+        ["plugin-skills", "skills"],
+      ]),
+    });
+    const byId = new Map(out.states.map((s) => [s.id, s]));
+    expect(byId.get("plugin-llm")?.state).toBe("loaded");
+    expect(byId.get("plugin-llm")?.replacesCore).toBe(true);
+    expect(byId.get("plugin-goal")?.state).toBe("loaded");
+    expect(byId.get("plugin-goal")?.replacesCore).toBeUndefined();
+    // providers 并入官方槽全集：注入官方供货槽不再误杀（mount 层仍 fail-closed 兜底）
+    expect(byId.get("injector")?.state).toBe("loaded");
+    expect(byId.get("injector")?.reason).toBeUndefined();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
   it("跨包盖：目标 = 已装载用户件具名槽 → applied（officialSlots 门槛退役）", async () => {
     const root = await makeRoot();
     await writePlugin(

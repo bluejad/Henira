@@ -719,6 +719,9 @@ export interface PluginState {
   patches?: PluginPatchInfo[];
   /** 整包替换声明（D-109 决定 4；声明方读面——确认卡点名 + 管理面「我替换了谁」） */
   replaces?: string[];
+  /** 替换目标含心脏槽官方件（D-109 决定 5；2026-12-26 审查 P1）——确认卡强化点名
+   *  「系统核心件」判据，与 patches 的 core 标记同一把尺（CORE_SLOTS） */
+  replacesCore?: boolean;
   /** 本件被覆盖的贡献点（官方件侧读面，判据②「被覆盖（来源+版本）」；服务盖 = 换位表
    *  现算、工具盖 = 宿主核验台账合并——prepare 只填服务盖，工具盖由宿主补） */
   overridden?: PluginOverrideInfo[];
@@ -1366,6 +1369,9 @@ export async function preparePlugins(opts: {
    *  仍是目标判据的官方侧一半（官方供货 ∪ 心脏 ∪ 另一装载件供货 = 可盖）；缺省 = 只看
    *  心脏与他件 */
   officialSlots?: ReadonlySet<string>;
+  /** 官方件 id → 槽名映射（D-109 决定 5；2026-12-26 审查 P1）——replaces 目标是否心脏
+   *  槽官方件（state.replacesCore 强化点名）判据；缺省 = 不标 core */
+  officialSlotsByEntry?: ReadonlyMap<string, string | undefined>;
 }): Promise<PrepareResult> {
   const pinned: Record<string, string> = {};
   for (const [id, entry] of Object.entries(opts.settings?.plugins ?? {})) {
@@ -1485,11 +1491,21 @@ export async function preparePlugins(opts: {
         states.push(state);
         continue;
       }
-      // 裁决通过：记账 + 记声明（确认卡与管理面读面），本包照常走引擎门装载
+      // 裁决通过：记账 + 记声明（确认卡与管理面读面），本包照常走引擎门装载。
+      // 心脏过闸（D-109 决定 5；2026-12-26 审查 P1）：目标官方件的槽名 ∈ CORE_SLOTS =
+      // 强化确认点名（state.replacesCore）——与 service 盖路径（patches core 标记）同一把尺，
+      // 同一意图两种声明写法必须同一闸
       state.replaces = manifest.replaces;
       for (const target of manifest.replaces) {
         replacesClaims.set(target, manifest.id);
         replacesTargets.push({ officialId: target, patcherId: manifest.id });
+        const officialSlot = opts.officialSlotsByEntry?.get(target);
+        if (
+          officialSlot !== undefined &&
+          CORE_SLOTS.includes(officialSlot as (typeof CORE_SLOTS)[number])
+        ) {
+          state.replacesCore = true;
+        }
       }
     }
     if (manifest.engine !== undefined) {
@@ -1745,9 +1761,13 @@ export async function preparePlugins(opts: {
       warnings.push(`${manifest.id}: ${failReason}`);
     }
   }
-  // inject 预检（§4 :96）：提供者 = 内圈槽 + 本批装载件的槽名；缺提供者 = 不装载 + 告警。
-  // 服务盖换位槽计入提供者（官方件被整件退位后由补丁包供货，注入方不得被误杀）
+  // inject 预检（§4 :96）：提供者 = 内圈槽 + 官方槽全集 + 本批装载件的槽名；缺提供者 =
+  // 不装载 + 告警。服务盖换位槽计入提供者（官方件被整件退位后由补丁包供货，注入方不得
+  // 被误杀）。官方槽全集并入（2026-12-26 审查 P2.3）：与跨包盖 targetProvided 判据同一把
+  // 尺（D-109 决定 3）——官方供货的槽「能盖也能注入」，双层兜底在 mount（槽真缺席 =
+  // kernel 注入失败引擎回落，fail-closed 不变）
   const providers = new Set<string>(CORE_SLOTS);
+  for (const slot of opts.officialSlots ?? []) providers.add(slot);
   for (const item of loaded) if (item.name !== undefined) providers.add(item.name);
   for (const sub of serviceSubstitutions) providers.add(sub.slot);
   const definitions: PrepareResult["definitions"] = [];

@@ -553,6 +553,8 @@ async function prepareRuntimePlugins(dataDir: string, globalDir: string): Promis
     engineAlias: engineAlias(),
     hostVersion: sdkVersion(),
     officialSlots: officialSlotNames(),
+    // 官方 id→槽名映射（D-109 决定 5；server 同构）：replaces 目标心脏槽判定
+    officialSlotsByEntry: officialSlotByEntry,
   });
 }
 
@@ -939,7 +941,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       const patcherName = (patcher?.definition as { name?: string } | undefined)?.name;
       if (officialSlot === undefined || patcher === undefined || patcherName !== officialSlot) {
         invalidReplacers.add(target.patcherId);
-        const reason = `replaces 声明未兑现：本包定义 name（${patcherName ?? "(匿名)"}）≠ 官方件 "${target.officialId}" 的槽名（${officialSlot ?? "(无)"}）——官方照供`;
+        // 话术分型（2026-12-26 审查 P1③；server 同构）：patcher 缺席（预检剔除/引擎回落）
+        // ≠ 槽名张冠李戴——前者包明明具名，报「(匿名)」会把排障带进沟里
+        const reason =
+          patcher === undefined
+            ? `replaces 声明未兑现：本包未进入本轮装配（预检剔除或引擎回落）——官方照供`
+            : `replaces 声明未兑现：本包定义 name（${patcherName ?? "(匿名)"}）≠ 官方件 "${target.officialId}" 的槽名（${officialSlot ?? "(无)"}）——官方照供`;
         const state = prepared.states.find((s) => s.id === target.patcherId);
         if (state !== undefined) {
           state.state = "failed";
@@ -1138,8 +1145,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     // + 引擎回落 memo 落账（P1-B：start 失败过的件 upfront 剔除，版本变化重试）
     const preparedNow = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
     // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）。
-    // 心脏过闸豁免（D-109 决定 5；server 同构）：换位表在案的补丁包 = 确认卡放行的
-    // 合法接管——预检不再拒（官方件由换位表退位；预检照拒会两头落空砖化注入方）
+    // 心脏过闸豁免（D-109 决定 5；server 同构）：服务盖换位表 / 整包替换在案 = 确认卡
+    // 放行的合法接管——预检不再拒（官方件由换位表/整包退位；预检照拒会两头落空砖化
+    // 注入方；2026-12-26 审查 P1：replaces 原先不豁免——瞄准核心槽官方件的整包替换必死）。
+    // 替换方槽名张冠李戴由宿主装配点校验兜底（fail-closed：官方照供 + 本包 failed）
     const engines = preparedNow.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
@@ -1151,7 +1160,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         CORE_SLOT_NAMES.has(definition.name) &&
         preparedNow.patches?.serviceSubstitutions.some(
           (s) => s.patcherId === item.id && s.slot === definition.name,
-        ) !== true
+        ) !== true &&
+        preparedNow.patches?.replacesTargets.some((r) => r.patcherId === item.id) !== true
       ) {
         console.warn(
           `[sdk] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞内圈不装载）`,

@@ -1148,3 +1148,46 @@ describe("空完成重试（D-095：loop.md §1）", () => {
     await harness.dispose();
   });
 });
+
+// 纪律 5 落盘兜底自身失败不拦收口（2026-12-26 审查 P2.2）：store 之死时 error 行写失败
+// 被兜住，turn/end 收口照落、终局照报——下游守卫（goal 解除武装/重放闭合）不失联
+describe("纪律 5 收网（D-109 活体实锚）", () => {
+  it("catch 内落盘失败 → error 行缺席但 turn/end 照落、终局 error", async () => {
+    const { runTurnCore } = await import("./turn.js");
+    const harness = createHarness();
+    await harness.start();
+    const ctx = asHeniraContext(harness.context);
+    const appended: Array<{ type: string; data: Record<string, unknown> }> = [];
+    const brokenSession = {
+      append: async (row: { type: string; data: Record<string, unknown> }) => {
+        if (row.type === "error") throw new Error("store is dead"); // 只有 error 行写失败
+        appended.push(row);
+      },
+      events: () => [],
+    };
+    // 闸瀑布监听器抛错 = 进站段引擎级异常（活体蒸发形状的触发器）
+    ctx.events.onWaterfall("loop/user-prompt-gate", async () => {
+      throw new Error("gate boom");
+    });
+    const reason = await runTurnCore(
+      "hi",
+      {
+        ctx,
+        session: brokenSession as never,
+        llm: {} as never,
+        tools: {} as never,
+        approval: {} as never,
+        config: {} as never,
+        queue: { claimSteers: async () => [], pending: [] } as never,
+        meter: {} as never,
+      },
+      { onEvent: () => {} },
+      new AbortController().signal,
+    );
+    expect(reason).toBe("error");
+    expect(appended.some((r) => r.type === "error")).toBe(false);
+    const closed = appended.find((r) => r.type === "turn/end");
+    expect(closed !== undefined && (closed.data as { reason?: string }).reason).toBe("error");
+    await harness.dispose();
+  });
+});

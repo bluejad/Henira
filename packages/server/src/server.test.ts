@@ -2745,6 +2745,68 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("replaces 心脏过闸（D-109 审查 P1）：整包替换核心槽官方件走得通——预检豁免 + 官方退位 + 补丁供货 + replacesCore 强化点名", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([]);
+    try {
+      // 与活体 llm-patch（patches:[{service:"llm"}]）同一意图的 replaces 写法：
+      // 包 id 同官方、定义名 = 官方槽名（宿主装配点兑现校验的兑现形状）
+      const v = path.join(dataDir, "plugins", "plugin-llm", "1.0.0");
+      await fs.mkdir(path.join(v, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(v, "package.json"),
+        JSON.stringify({
+          name: "plugin-llm",
+          version: "1.0.0",
+          henira: { engine: {}, replaces: ["plugin-llm"] },
+        }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(v, "engine", "main.js"),
+        'export default { name: "llm", start() { return { heartPatch: true }; } };\n',
+        "utf8",
+      );
+      await fetch(`${base}/api/plugins/plugin-llm/confirm`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: "1.0.0" }),
+      });
+
+      // 修复前：mount 预检按「占用内圈槽位 llm」拒收替换方 → 官方退位 + 补丁缺席两头落空
+      // 修复后：replaces 在案豁免预检，官方件整件退位、补丁包接管心脏槽
+      const res = await fetch(`${base}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd: dataDir }),
+      });
+      expect(res.status).toBe(200);
+      const created = (await res.json()) as { id: string };
+      const mounted = server.registry.get(created.id);
+      expect(mounted).toBeDefined();
+      const llm = (mounted?.ctx as unknown as { get(name: string): unknown } | undefined)?.get(
+        "llm",
+      );
+      expect(llm).toEqual({ heartPatch: true });
+
+      // 读面：声明方行 loaded + replaces 声明可见 + 心脏强化点名（确认卡/详情页判据）
+      const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{
+          id: string;
+          state: string;
+          source?: string;
+          replaces?: string[];
+          replacesCore?: boolean;
+        }>;
+      };
+      const pack = snap.plugins.find((p) => p.id === "plugin-llm" && p.source === "managed");
+      expect(pack?.state).toBe("loaded");
+      expect(pack?.replaces).toEqual(["plugin-llm"]);
+      expect(pack?.replacesCore).toBe(true);
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("P1-B 建会话失败兜底：非引擎归因的装配失败 → 500 带形状 + 刚建的目录回滚（无孤儿桩）", async () => {
     // 官方侧 llm 槽替换（测试注入口）start 即抛——不带 EngineStartError 包装，直通兜底
     const { mockLlm } = await import("@henira/llm-mock");

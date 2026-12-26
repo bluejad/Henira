@@ -242,8 +242,13 @@ export async function runTurnCore(
   } catch (err) {
     // 纪律 5（回合级兜底）：setup / 结算的引擎级异常同样落盘为事件 + 有收尾。
     // 注意 abort 不走这里：runStep 先查 signal.aborted 以 aborted 返回（纪律 1）
+    // 落盘尽力而为（2026-12-26 审查 P2.2）：若异常本身就是 store 之死，这里再抛会把
+    // veto/settlement/turn-end 收口整段跳过——下游守卫（goal 解除武装/重放闭合）失去
+    // turn/end 事件。账本写失败不拦收口，收口事件恒发。
     const message = err instanceof Error ? err.message : String(err);
-    await session.append({ type: "error", data: { turn, step, code: "ENGINE", message } });
+    await session
+      .append({ type: "error", data: { turn, step, code: "ENGINE", message } })
+      .catch(() => {});
     batcher.pushStructural({ type: "error", message });
     endReason = "error";
   } finally {

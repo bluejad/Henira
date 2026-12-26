@@ -432,7 +432,7 @@
 
 **replaces 整包替换**：清单 `"henira".replaces: ["<官方id>"]` → 官方 preset 对应条目整件退位、声明件顶上；未声明件撞官方 id 照旧拒装；两家争替同一官方 = 先到赢。次序 = **先验新后卸旧**（确认卡门 + 装载失败 failed 官方照供；dsh hmr 同款次序的同构实现）。
 
-**心脏过闸**：CORE_SLOTS 八槽可盖，但**强制强化确认卡**（点名警示系统核心件）；启动失败自动回落官方 + 坏包 failed 带原因。plugin-manager 管理件工具仍绝对拒盖（管理面自保护，唯一保留）。
+**心脏过闸**：CORE_SLOTS 八槽可盖，但**强制强化确认卡**（点名警示系统核心件）；启动失败自动回落官方 + 坏包 failed 带原因。plugin-manager 管理件工具仍绝对拒盖（管理面自保护，唯一保留）。**同一把尺两种写法**（2026-12-26 审查 P1）：service 盖（`patches:[{service}]`）与整包替换（`replaces`）瞄同一颗心脏时走同一道强化闸——replaces 目标槽 ∈ CORE_SLOTS 时声明行带 `replacesCore` 点名（确认卡/详情页同一徽章）；mount 层内圈槽预检对服务盖换位表与 replaces 在案双双豁免（预检照拒 = 官方退位+替换方缺席两头落空），替换方槽名张冠李戴由宿主装配点校验兜底（fail-closed：官方照供 + 本包 failed）。
 
 **前端 `ui.*` 零件槽（批 2 落名册）**：跨包共用零件逐一起名入词表（`ui.select` / `ui.confirm-dialog` / `ui.diff-rows` / `ui.row-chrome.*` 等，四处同改）；foundation 官方默认件 module 注册、全部 single 语义（claimSlot：官方在位可顶替、卸载回落）；消费 = 槽上一次解析 + 静态默认件兜底，组件纯呈现吃 props（dsh ui-slots inject 面 + Labels 同形状）。**一名字一通道**：换 `ui.select` = 全产品共用下拉齐变；私有实现不随换。ui 整包替换 = replaceSlot 组合，不加新宿主语义。
 

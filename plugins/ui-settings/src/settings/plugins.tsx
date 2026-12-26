@@ -457,7 +457,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     );
     push(row.tools?.length ?? 0, "settings.plugins.countTools");
     push(row.services?.length ?? 0, "settings.plugins.countServices");
-    push(row.patches?.length ?? 0, "settings.plugins.countPatches");
+    push((row.patches?.length ?? 0) + (row.replaces?.length ?? 0), "settings.plugins.countPatches");
     return parts.join(" · ");
   };
 
@@ -1022,11 +1022,35 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
               </>,
             )
           : null}
-        {patches.length > 0 || overridden.length > 0
+        {patches.length > 0 || overridden.length > 0 || (row.replaces?.length ?? 0) > 0
           ? detailSection(
               ctx.t("settings.plugins.sectionPatches"),
-              patches.length + overridden.length,
+              patches.length + overridden.length + (row.replaces?.length ?? 0),
               <>
+                {/* 整包替换声明方行（D-109 决定 4 + 审查 P1 读面）：确认卡盖谁清单即本区
+                    原文——心脏槽目标带「系统核心件」强化点名（replacesCore）；行态 = 包级
+                    装载态（声明无独立核验行，兑现与否看官方件侧「被覆盖」行） */}
+                {(row.replaces?.length ?? 0) > 0 ? (
+                  <div
+                    key={`replaces:${row.replaces?.join(",") ?? ""}`}
+                    className="henira-plugin-item"
+                    data-replaces={row.replaces?.join(",")}
+                  >
+                    <div className="henira-plugin-item-head">
+                      <code>{ctx.t("settings.plugins.patchPackage")}</code>
+                      <span>{row.replaces?.join(", ")}</span>
+                      {row.replacesCore === true ? (
+                        <span className="henira-plugin-badge" data-state="failed">
+                          {ctx.t("settings.plugins.patchCore")}
+                        </span>
+                      ) : null}
+                      <span className="henira-plugin-item-fill" />
+                      <span className="henira-plugin-badge" data-state={stateKey}>
+                        {ctx.t(`settings.plugins.state.${stateKey}`)}
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
                 {/* 补丁包侧声明与状态（键预计算——kind+name 唯一且稳定）；确认卡盖谁清单
                     即本区原文，无独立放行钮（引擎确认卡门已罩） */}
                 {patches.map((patch) => {
