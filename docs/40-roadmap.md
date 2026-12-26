@@ -135,6 +135,20 @@
 - [x] 行级覆盖活体：用户包声明盖官方某工具/服务 → 确认卡放行 → 官方行被盖、管理面显示「被覆盖（来源+版本）」→ 卸载用户包官方原样回来（无痕）（✅ 2026-12-22 真 key 真浏览器 GLM-5.3-Flash 全链：设置页「添加插件」装 read-patch（盖官方 read）→ awaiting-confirm 卡 + 回执 overrides 带 `tool:read` → 「确认并启用」→ 回合边界重建 → **模型实调 read 走补丁实现**（工具卡现 `patched-read: this response comes from the read-patch pack`，模型自述「read 被插件补丁接管」）→ 管理面双向可见（补丁包行「工具 read 已生效」徽章 + plugin-fs-tools 行「被覆盖」徽章 + 明细「被覆盖：read-patch@v1.0.0 · 工具 read」逐字对齐判据原文）→ 卸载 → 重建 → 再实调 read 返回 `hello from m8 live` 真实文件内容 + proof 文件锁定不增（无痕铁证）+ 被覆盖投影清零。产物 `D:\henira-m8-1222\`（5 截图 + 验收会话已删 + settings 残留清零））
 - [x] 回归锁：同 id 整包仍拒装（官方 id 保留字，d72ddb5 语义延续）；被盖服务槽的包卸载/崩溃回落官方实现有测试；真 key 真浏览器验收（✅ 2026-12-22 cfb2f68 CI 51053785790 绿：双挂起矩阵 8 例（applied 两向序/failed 回放官方/inert patch≠add/refused 内圈保护/第三方撞名拒/裁决后常驻策略/无计划直通）+ discovery 声明解析 5 例（归一/坏项丢弃/服务盖四路 applied·refused·inert·failed/两家争盖第二家 failed 剔装载/停用件 inert）+ server 全链两笔（工具盖：装→确认→重挂→模型实调走补丁→双向可见→卸载无痕回落；服务盖：整件退位→换位表撤销→D-048 崩溃回落循环官方复位）；**落码顺带修 M7 重挂机既有缺陷**：#remountEntry 早退（回合在跑/队列非空）误清挂起旗——排队场景旗子丢失回合边界永不重挂（D-105「冲完再挂」反例），改兑现成功才清旗；真 key 浏览器验收见上条）
 
+## D-109 全量可替换机器（顶替语义 v2，2026-12-26 立项）
+
+**前置**：M8 落地（D-106 行级覆盖 v1）；dsh @22f5e5ba5f 补读清账（cordis 同名硬拒/替换编排/inject 面——裁判规则五条零修改）
+
+**内容**：事件盖（kernel 四注册器监听器具名 + 同 `(type, name)` 压制回落 + patches event 种类 + 运行期并入双挂起核验管线）· 跨包盖（`officialSlots` 门槛退役——官方/他件供货即可盖）· `replaces` 整包替换（官方件整件退位/无声明撞 id 拒装/管理件不可替）· 心脏过闸（CORE_SLOTS 拒盖撤销→强化确认卡 + 坏包 failed 官方照供）· 前端 `ui.*` 零件槽名册七名（字面量真源 `UI_PART_SLOTS` + 宿主词表导入认领 + 全 single + `slotPart` 消费机器 + 契约面七 props 具名）· henira-doc 替换教学全套 + 模板两套（规则全文 = [plugins.md](./20-architecture/plugins.md) §7.4 / [10-decisions.md](./10-decisions.md) D-109）
+
+**完成判据**（2026-12-27 全销——批 1 四提交 5072db5/07552c2/1f10341/039be38 + 批 2 3d7b1e7 + 批 3 知识侧 94d224a 全 CI 绿；六幕真插件真浏览器 serve 18923 真 key，截图 `D:\henira-live-1227\`）：
+
+- [x] 批 1 后端语义：事件盖/跨包盖/replaces/心脏过闸 + kernel 45/loader 131 锁测 + 活体三幕（事件盖行为级标记经模型复述/心脏桩真回合死 `llm.stream is not a function`/停用官方回位）+ 定向审查修复批（replaces 瞄核心槽三层断裂全修：mount 预检豁免扩 `replacesTargets` / discovery `state.replacesCore` / 错报分型）
+- [x] 批 2 前端零件：名册七名 + foundationModule 双通道同灌（插件通道 + 安全模式）+ `slotPart`（槽上一次解析 + 静态默认件兜底）落地全部官方消费点 36 处（settings 下拉 5/版本切换/确认弹窗、composer 思考档/goal 确认/状态盘、conversation 工具行 chrome 11 件/copy-button 4 处/折叠行/审批 diff、宿主 markdown 代码块复制钮经 `mdOpts.parts` 注入）+ 契约面七 `…Part` 别名入 `SlotPart` 联合 + 锁测四组（名册三方对账/真词表 single 顶替回落冲突/slotPart 契约/doc 镜像 24 键零差）+ 三幕活体真包 ui-part-swap（select 全产品齐变/工具行换装/停用免刷新回落）；批后定向审查零代码问题（P3×2 文档侧折进批 3）
+- [x] 批 3 知识侧：plugins.md §7.4 落码状态行补齐（批 1 段 + 头注指针）+ henira-doc 五文件替换教学（patches 三种简写键正字法/声明必须兑现/争盖第二家 failed/CORE_SLOTS 强化卡 + `replaces` 整包形状 + ui.* 唯一正路句——patches/replaces 不收 UI 名）+ 模板两套从活体真包沉淀（ui-swap-pack 照 ui-part-swap / engine-swap-pack 照 evt-patch）+ triage 补争盖/未兑现/心脏三行
+- [x] 六幕总验收（2026-12-27 真插件真浏览器）：①盖官方服务复验（llm-patch 启用→真回合死在桩 `code:LLM_STREAM` → 停用新会话答「2」）②事件盖（evt-patch 补丁行 `applied` → 模型逐字复述 `EVENT_PATCH_PROOF_1226`（问句无此串=唯一来源监听器注入）→ 停用新会话「无」）③争盖（llm-patch2 同瞄 llm 槽 → `failed`「补丁目标 "llm" 已被 llm-patch 盖——整包拒装」回执 + 先家 `applied` + `core:true` 徽章）④replaces（plugin-goal 9.9.9 在案读面 `replaces` + 官方行 `overridden[{kind:package}]` 投影 → 停用投影清 → 重挂新会话装配重现——投影装配锚定语义确认）⑤ui.select（ui-part-swap 设置主题+composer 思考档同屏双换装 → 停用免刷新原生回位）⑥整域顶替（右栏整列换时钟面板 → 停用官方 tab 框架整体回归）
+- [x] 终极判据（AI 照文档建出能真替换的包）：真会话 s-my51kz1x-81ad37（GLM-5.3-Flash 真 key）单轮自主完成——读 henira-doc 参考文件 → 选 `sidebar.right` 整域顶替路 → 照模板建 `ui-clock-panel@1.0.0`（人话描述 / `engines.henira ^0.3` 版本门照方法论读运行版本 / token 配色 / replaceSlot 语义注释全兑现）→ `plugin_manager` 安装 `loaded` 零警告 → **自行完成三件验收**（行为可见 + 覆盖行 + 停用回落，亲查官方右栏 DOM 类名证实 tab 框架回归）→ 交付报告带包 id/位置/卸载说明；独立复核三证全过（像素级：右栏整列时钟走字截图；REST：loaded+声明读面零警告；包形状质检）
+
 ---
 
 _发布后的演进（ backlog，不排期）：黑窗口聊天（cli 包：单发 prompt / Repl）、桌面 Electron 宿主（A1 薄壳，D-035）、`examples/cloud` 云端部署样例（D-036）、TUI 与移动端（形态待定，[hosts.md](./20-architecture/hosts.md) §6）、评测闭环（回放即评测输入）、沙箱插件、ACP 等协议接入、进程边界 SDK（JSON-RPC 子进程形态）。_
