@@ -286,6 +286,9 @@ export function createWebApp(opts: WebAppOptions): WebApp {
   });
   const slots = registry.slots;
   let moduleCtx: UiModuleContext | undefined;
+  // D-110：render() 里构建的零件 ctx 引用（围栏认领件的 props.ctx 来源；首帧前 = undefined
+  // → CodeBlock 回落官方块，claims 不可能先于首帧存在——官方零内置件、第三方件经 renderSlots 装载）
+  let partCtx: WebPartContext | undefined;
 
   function makeModuleContext(callerPluginId: string): UiModuleContext {
     return { ...registry.apiFor(callerPluginId), host: hostFor(callerPluginId) };
@@ -624,6 +627,8 @@ export function createWebApp(opts: WebAppOptions): WebApp {
         t,
         // D-109：`ui.*` 零件槽只读视图（代码块复制钮等宿主管线消费——槽上解析 + 静态兜底）
         parts: slots,
+        // D-110：零件 ctx（围栏认领件 props.ctx——client/sessionId 动作回传通道；首帧前 undefined）
+        ctx: partCtx,
         onImageClick: (image: { src: string; alt?: string }) => {
           openPreview({
             kind: "image",
@@ -1004,6 +1009,9 @@ export function createWebApp(opts: WebAppOptions): WebApp {
     // 占槽即整页重排——官方区域件声明随框架件消失，安全模式回落官方框架）
     const [framePart] = (slots.get("layout") ?? []) as WebPart[];
     root.render(framePart === undefined ? null : createElement(framePart, ctx));
+    // D-110：当前零件 ctx 快照（renderMarkdown 构 mdOpts 用——围栏认领件经 props.ctx 拿
+    // client/sessionId，动作回传走 ctx.client.prompt）。render() 每次重建即刷新引用。
+    partCtx = ctx;
   }
 
   return {

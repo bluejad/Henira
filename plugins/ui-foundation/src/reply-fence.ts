@@ -5,8 +5,11 @@
 // 停用 / 卸载 / 崩溃 = 官方代码块照画（children 结构性兜底——本缝无静态默认件，与七零件
 // 「静态默认件兜底」的差别见 D-110 裁判规则 3）。声明 = 清单 henira.ui.slots 同名 +
 // registerSlot 同名（audit 双向比对照旧；同语言第二家冲突 = claimSlot 抛 D-022）。
+// 动作回传（点界面发消息给 AI，genui [genui-action] 同职能）= ctx.client.prompt(ctx.sessionId,
+// 文本)——ctx 为宿主零件上下文（client/sessionId/locale 字典/槽只读视图等，WebPartContext）。
 
 import type { ReactNode } from "react";
+import type { WebPartContext } from "./types.js";
 
 /** 替换契约（D-110 `ui.reply-fence.<语言>` 缝）：认领件纯呈现吃同一组 props */
 export interface ReplyFenceProps {
@@ -18,8 +21,9 @@ export interface ReplyFenceProps {
   streaming?: boolean;
   /** 信息串语言词后的尾巴（` ```mermaid title=x ` 的 `title=x`；缺席 = 空串） */
   meta: string;
-  /** locale 座位（照 ui.copy-button 先例，缺省英文兜底） */
-  t?: (key: string) => string;
+  /** 宿主零件上下文：动作回传走 ctx.client.prompt(ctx.sessionId, 文本)（四态回执）；
+   *  locale 座位 = ctx.t；会话语义 = 当前选中会话（子面板正文里的围栏动作也落当前会话） */
+  ctx: WebPartContext;
   /** 官方默认块——渲染它 = 包层；不渲染它 = 整块顶替 */
   children?: ReactNode;
 }

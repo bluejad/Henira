@@ -4,6 +4,7 @@
 // 未闭合围栏留尾渲为代码块（settled grammar is the streaming one）、setext 标题重塑落尾、
 // 非前缀重置、流式全程不高亮、流式臂与 settled 臂对完整文本同构。
 
+import type { ReplyFenceProps, SlotPart, WebPartContext } from "@henira/ui-foundation";
 import { cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -171,5 +172,32 @@ describe("IncrementalMarkdown（流式臂组件）", () => {
     expect(view.container.textContent).toContain("复制B");
     expect(view.container.textContent).not.toContain("复制A");
     expect(view.container.textContent).toContain("const a = 1;");
+  });
+
+  it("reply-fence 透传（D-110）：流式臂认领件生效（未闭合围栏也接管，streaming=true 到件）", () => {
+    const claim = (props: ReplyFenceProps) =>
+      createElement("div", {
+        "data-fence-claimed": props.lang,
+        "data-fence-streaming": String(props.streaming === true),
+        "data-fence-code": props.code,
+      });
+    const parts = new Map<string, readonly SlotPart[]>([["ui.reply-fence.mermaid", [claim]]]);
+    const ctx = {
+      client: {} as never,
+      sessionId: "s-stream-test",
+      t: (key: string) => key,
+    } as unknown as WebPartContext;
+    // 未闭合围栏 = 流式中的真形态（settled grammar is the streaming one）——认领件接管
+    const view = render(
+      createElement(IncrementalMarkdown, {
+        text: "```mermaid\ngraph TD; A-->",
+        parts,
+        ctx,
+      }),
+    );
+    const claimed = view.container.querySelector("[data-fence-claimed]");
+    expect(claimed?.getAttribute("data-fence-claimed")).toBe("mermaid");
+    expect(claimed?.getAttribute("data-fence-streaming")).toBe("true");
+    expect(claimed?.getAttribute("data-fence-code")).toBe("graph TD; A-->");
   });
 });

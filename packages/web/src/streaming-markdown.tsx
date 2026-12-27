@@ -12,6 +12,7 @@
 // 已知取舍：跨冻结边界的链接引用定义流式期渲染为字面文本、settled 自愈；settle
 // 时全文重渲一次（选区丢失一次）。正文渲染永远是官方实现（D-057：可插的是容器不是内容）。
 
+import type { SlotPart, WebPartContext } from "@henira/ui-foundation";
 import { createElement, Fragment, type ReactNode, useRef } from "react";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
@@ -163,16 +164,26 @@ function advance(prev: StreamState, text: string, opts: MarkdownOptions, now: nu
 /** 流式臂组件：实例随行组件驻留（RowView memo 层已保证同行同实例），ref 持缝与冻结元素。
  * 返回 Fragment 平铺块——.henira-md 容器由 streamingMarkdownNode 供，两臂 DOM 同形
  * （审查 P2-1：双层嵌套会让 .henira-md 直接子选择器语义漂移）；直用场景调用方自备容器。
- * 尾臂带逐词淡入上下文（E3）——冻结臂不带（整段 settled）。 */
+ * 尾臂带逐词淡入上下文（E3）——冻结臂不带（整段 settled）。
+ * parts/ctx 透传（D-110）：围栏认领件流式期生效（streaming=true 到件）；parts 顺带修
+ * D-109 复制钮零件表流式臂缺席的潜伏缺口。已知取舍：冻结元素只在 text/t 变化时重建
+ * （advance 前缀比对）——流式中途换装/停用要等下一个文本增量或 settle 生效。 */
 export function IncrementalMarkdown(props: {
   text: string;
   t?: (key: string) => string;
   onImageClick?: (image: { src: string; alt?: string }) => void;
+  parts?: ReadonlyMap<string, readonly SlotPart[]>;
+  ctx?: WebPartContext;
 }): ReactNode {
   const stateRef = useRef<StreamState>(EMPTY);
+  const slotFields = {
+    ...(props.parts !== undefined ? { parts: props.parts } : {}),
+    ...(props.ctx !== undefined ? { ctx: props.ctx } : {}),
+  };
   const opts: MarkdownOptions = {
     streaming: true,
     t: props.t,
+    ...slotFields,
     ...(props.onImageClick !== undefined ? { onImageClick: props.onImageClick } : {}),
   };
   const state = advance(stateRef.current, props.text, opts, performance.now());
@@ -180,6 +191,7 @@ export function IncrementalMarkdown(props: {
   const tailOpts: MarkdownOptions = {
     streaming: true,
     t: props.t,
+    ...slotFields,
     ...(props.onImageClick !== undefined ? { onImageClick: props.onImageClick } : {}),
     reveal: { state: state.reveal, seam: state.seam },
   };
@@ -199,6 +211,8 @@ export function streamingMarkdownNode(text: string, opts: MarkdownOptions): Reac
     createElement(IncrementalMarkdown, {
       text,
       t: opts.t,
+      ...(opts.parts !== undefined ? { parts: opts.parts } : {}),
+      ...(opts.ctx !== undefined ? { ctx: opts.ctx } : {}),
       ...(opts.onImageClick !== undefined ? { onImageClick: opts.onImageClick } : {}),
     }),
   );

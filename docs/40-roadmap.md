@@ -159,7 +159,7 @@
 
 **完成判据**：
 
-- [x] 批 1 宿主缝：词表前缀 + `isSingleSlot` 族 + CodeBlock 分发（顶替/包层/未命中/streaming 四态）+ meta 透传 + 契约类型入 `SlotPart` 联合 + 锁测（真词表认领/冲突/回落 + 渲染四态 + 别名不折叠 + 崩溃隔离 + 镜像 25 键零差）+ gate 九闸绿（2026-12-27，GATE_EXIT=0）
+- [x] 批 1 宿主缝：词表前缀 + `isSingleSlot` 族 + CodeBlock 分发（顶替/包层/未命中/streaming 四态）+ meta 透传 + 契约类型入 `SlotPart` 联合 + 锁测（真词表认领/冲突/回落 + 渲染四态 + 别名不折叠 + 崩溃隔离 + 镜像 25 键零差）+ gate 九闸绿（2026-12-27，3740388 推 main）；**批 1 补丁（审查自纠）：契约补 `ctx`（WebPartContext）——动作回传通道 `ctx.client.prompt(ctx.sessionId)`，宿主 partCtx 快照注入 mdOpts，缺 ctx 回落官方块**
 - [ ] 批 1 定向审查（代码亲读，修瑕重推）
 - [ ] 批 2 知识侧：henira-doc 教学段落 + `reply-fence-pack` 模板（照 ui-swap-pack 体例）+ slot-doc-sync 绿
 - [ ] 批 2 真包活体：AI 人话建回复渲染包（真 key）≥2 个 → 真浏览器：回复里真接管 / 停用回代码块 / 同语言第二家冲突拒装读面 / 确认卡覆盖段点名；批后定向审查修瑕；判据销账

@@ -16,6 +16,7 @@ import {
   type ReplyFencePart,
   SlotBoundary,
   type SlotPart,
+  type WebPartContext,
 } from "@henira/ui-foundation";
 import { createElement, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -39,6 +40,9 @@ export type MarkdownOptions = {
   /** `ui.*` 零件槽只读视图（D-109：宿主注入登记簿——markdown 管线无 ctx，代码块复制钮
    *  经此走 `ui.copy-button` 槽上解析；缺席 = 静态默认件，嵌入方/测试零行为变化） */
   parts?: ReadonlyMap<string, readonly SlotPart[]>;
+  /** 零件 ctx（D-110：围栏认领件 props.ctx——client/sessionId 动作回传通道；host 注入
+   *  render() 的零件 ctx 快照；缺席（嵌入方/测试/首帧前）= 围栏认领不生效回落官方块） */
+  ctx?: WebPartContext;
   /** 逐词淡入渲染上下文（E3——仅流式尾臂传入；冻结臂/settled 臂不传 = 整段 settled）。
    * state = 排期真源（advance 每帧重建 plans）；seam = 尾段在全文中的绝对偏移（块 key 基准） */
   reveal?: { state: import("./streaming-reveal.js").RevealState; seam: number };
@@ -343,7 +347,7 @@ function CodeBlock({ children, opts }: { children: React.ReactNode; opts: Markdo
   // （mdOpts.parts 直通槽登记簿，Map 动态键原生支持）。命中 → 认领件接管（SlotBoundary 隔离
   // 崩溃——认领件抛错回落官方块，不拖崩整条消息）；渲染 children = 包层不顶替，不渲染 =
   // 整块顶替；未命中 / 停用 / 卸载 = block 照画（结构性回落，本缝无静态默认件）。
-  if (infoKey !== undefined) {
+  if (infoKey !== undefined && opts.ctx !== undefined) {
     const fence = opts.parts?.get(`ui.reply-fence.${infoKey}`)?.[0] as ReplyFencePart | undefined;
     if (fence !== undefined) {
       const claimed = createElement(
@@ -354,7 +358,7 @@ function CodeBlock({ children, opts }: { children: React.ReactNode; opts: Markdo
           code: raw.replace(/\n$/, ""),
           streaming,
           meta,
-          t: opts.t,
+          ctx: opts.ctx,
         },
         block,
       );

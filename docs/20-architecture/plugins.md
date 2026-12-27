@@ -455,14 +455,14 @@
 
 **认领件契约**（props，照七零件「纯呈现吃 props」先例）：
 
-| 字段        | 含义                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------- |
-| `lang`      | 围栏语言词，小写原文（不做高亮侧 LANG_ALIASES 折叠）                                   |
-| `code`      | 围栏体（不含收尾换行，dsh MarkdownDelegateFenceInfo 同款）                             |
-| `streaming` | 文档级流式布尔（现 renderMarkdown 同粒度；dsh 同为文档级）                             |
-| `meta`      | 信息串语言词后的尾巴（现管线未透传，批 1 顺带补；缺席 = 空串）                         |
-| `t`         | locale 座位（照 ui.copy-button 先例）                                                  |
-| `children`  | 官方默认块——渲染与否 = 包层 / 顶替（dsh HocShare 语义以 props 契约承载，不新增槽种类） |
+| 字段        | 含义                                                                                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `lang`      | 围栏语言词，小写原文（不做高亮侧 LANG_ALIASES 折叠）                                                                                                                                                                                             |
+| `code`      | 围栏体（不含收尾换行，dsh MarkdownDelegateFenceInfo 同款）                                                                                                                                                                                       |
+| `streaming` | 文档级流式布尔（现 renderMarkdown 同粒度；dsh 同为文档级）                                                                                                                                                                                       |
+| `meta`      | 信息串语言词后的尾巴（现管线未透传，批 1 顺带补；缺席 = 空串）                                                                                                                                                                                   |
+| `ctx`       | 宿主零件上下文（WebPartContext）——**动作回传通道**：`ctx.client.prompt(ctx.sessionId, 文本)`（四态回执；genui `[genui-action]` 同职能）；locale 座位 = `ctx.t`；会话语义 = 当前选中会话（缺 ctx 场景——嵌入方/测试/首帧前——认领不生效回落官方块） |
+| `children`  | 官方默认块——渲染与否 = 包层 / 顶替（dsh HocShare 语义以 props 契约承载，不新增槽种类）                                                                                                                                                           |
 
 **裁判规则四条**（全部复用现成机器）：
 
@@ -473,9 +473,9 @@
 | 3   | 自动回落       | parts Map 缺名 = 默认块照画——卸载 / 停用 / 崩溃零成本回落；**本缝无静态默认件**（与七零件「静态默认件兜底」的差别记录在案）                                                                                                    |
 | 4   | 官方在位可顶替 | v1 官方零内置件（纯开放键；dsh 官方 math/diff 自用位我们暂无对应物）；官方将来占某键照走 single 顶替                                                                                                                           |
 
-**渲染点改造（批 1）**：`packages/web/src/markdown.ts` CodeBlock（:270-335）解析 lang 后查 `opts.parts?.get("ui.reply-fence." + lang)?.[0]`——mdOpts.parts 直通槽登记簿只读视图（host.ts:623-626 → :287 `registry.slots`，registerSlot 任意名直进同一 Map，slot-registry.ts:56/:152），Map 动态键原生支持，零新机器；**两臂共用一条道**——settled 臂 markdownNode（:544）与流式臂（streaming-markdown.tsx:131/153）同走 markdownChildren（:472）→ components.pre CodeBlock（:491），单分发点两臂都吃到，流式期认领件自然拿到 `streaming=true`；词表入 `KEYED_PREFIXES` + `isSingleSlot` 前缀族（slot-vocabulary.ts）；四处同改批 1 内做齐（slot-vocabulary.ts / plugins.md §7.2 词表 / interfaces.md slotKinds / henira-doc 镜像——slot-doc-sync 锁漂移，词表加键必须同批带镜像）。
+**渲染点改造（批 1）**：`packages/web/src/markdown.ts` CodeBlock（:270-335）解析 lang 后查 `opts.parts?.get("ui.reply-fence." + lang)?.[0]`——mdOpts.parts 直通槽登记簿只读视图（host.ts:623-626 → :287 `registry.slots`，registerSlot 任意名直进同一 Map，slot-registry.ts:56/:152），Map 动态键原生支持，零新机器；**两臂共用分发点**——settled 臂 markdownNode（:544）与流式臂（streaming-markdown.tsx）同走 markdownChildren（:472）→ components.pre CodeBlock（:491），单分发点两臂都吃到；**流式臂 opts 透传补丁（审查自纠）**：IncrementalMarkdown 此前重建 opts 只带 t/onImageClick/reveal、parts/ctx 半路丢失（流式期认领不生效 + D-109 复制钮零件表流式臂缺席的潜伏缺口）——批 1 补 parts/ctx 双向透传（streamingMarkdownNode → IncrementalMarkdown → 冻结 opts + 尾臂 tailOpts），流式期认领件拿到 `streaming=true`（已知取舍：冻结元素随 text/t 增量重建，中途换装等下一增量或 settle 生效）；词表入 `KEYED_PREFIXES` + `isSingleSlot` 前缀族（slot-vocabulary.ts）；四处同改批 1 内做齐（slot-vocabulary.ts / plugins.md §7.2 词表 / interfaces.md slotKinds / henira-doc 镜像——slot-doc-sync 锁漂移，词表加键必须同批带镜像）。
 
-**配套三件（宿主零新增）**：①**指导文档** = 插件 `skills/`（现有形态——教 AI 写哪个围栏标记 + 组件词汇白名单 + 使用分寸，dsh-genui SKILL.md 同职能）；②**动作回传** = 插件件经 client 门面 `prompt(sessionId, text)`（ui-foundation types.ts:68 现成，四态回执）——本地交互（排序 / 判卷 / 拖滑块）插件件自己完成零往返，须模型参与的动作才发消息，消息形状约定带 `[界面动作]` 前缀标记（教学侧成文，宿主不强制）；③**安全门** = 照现有 ui 声明链（audit 双向比对 + 确认卡覆盖段点名），无新增门类。
+**配套三件（宿主零新增）**：①**指导文档** = 插件 `skills/`（现有形态——教 AI 写哪个围栏标记 + 组件词汇白名单 + 使用分寸，dsh-genui SKILL.md 同职能）；②**动作回传** = 认领件经 `props.ctx.client.prompt(ctx.sessionId, 文本)`（门面现成，四态回执）——本地交互（排序 / 判卷 / 拖滑块）插件件自己完成零往返，须模型参与的动作才发消息，消息形状约定带 `[界面动作]` 前缀标记（教学侧成文，宿主不强制）；③**安全门** = 照现有 ui 声明链（audit 双向比对 + 确认卡覆盖段点名），无新增门类。
 
 **教学侧（批 2）**：henira-doc 挂载点知识 + plugin-creator 模板加 `reply-fence-pack`（照 ui-swap-pack 体例）——「AI 创建插件」第 17 种可建形态（认领声明 + 指导 skill + 渲染件三件套，人话命令即可建）。
 
@@ -486,7 +486,7 @@
 
 **取舍与非目标**：同语言多层嵌套不引（dsh `hoc` 槽种类零先例，keyed 一位语义够用；出现「两个包都要包同一语言」的真实需求再升）；通配 `*` 认领不做（dsh 亦无）；官方不做流式部分解析件（genui 的流式骨架是插件侧行为，宿主只透传 streaming 布尔）。
 
-**落码状态（2026-12-27，批 1）**：`ui.reply-fence.` 前缀入词表（KEYED_PREFIXES + isSingleSlot 族）；CodeBlock 按语言分发（`parts.get("ui.reply-fence."+lang)`，children 走 createElement 第三参）+ SlotBoundary 崩溃隔离回落官方块 + `remarkFenceMeta` 透传（mdast `code.meta` → hProperties `data-meta`，已有 data 合并不覆盖）+ 契约 `ReplyFencePart`/`ReplyFenceProps` 出 `@henira/ui-foundation` 入 `SlotPart` 联合 + 四处同改（本文件 §7.2 / interfaces.md 词表段「正文不可插」边界 D-110 修订 / henira-doc ui-slots 镜像 25 键 / slot-vocabulary.ts）+ markdown 测试七例（顶替/包层/未命中/别名不折叠/meta 透传/streaming/崩溃隔离）+ 登记簿真词表四例（认领/同语言冲突另语言并存/卸载回落/不泛化）——gate 九闸全绿。批 2（教学侧 + 真包活体）见 roadmap D-110。
+**落码状态（2026-12-27，批 1）**：`ui.reply-fence.` 前缀入词表（KEYED_PREFIXES + isSingleSlot 族）；CodeBlock 按语言分发（`parts.get("ui.reply-fence."+lang)`，children 走 createElement 第三参）+ SlotBoundary 崩溃隔离回落官方块 + `remarkFenceMeta` 透传（mdast `code.meta` → hProperties `data-meta`，已有 data 合并不覆盖）+ 契约 `ReplyFencePart`/`ReplyFenceProps` 出 `@henira/ui-foundation` 入 `SlotPart` 联合 + **契约补丁（审查自纠）：`ctx`（WebPartContext）入契约——动作回传通道 `ctx.client.prompt(ctx.sessionId, 文本)`；宿主 render() 的零件 ctx 提升为 `partCtx` 快照注入 mdOpts；缺 ctx = 认领不生效回落官方块（嵌入方/测试/首帧前）** + **流式臂透传补丁（审查自纠）：IncrementalMarkdown 补 parts/ctx 透传（原重建 opts 半路丢失——流式期认领不生效；顺带修 D-109 复制钮零件表流式臂缺席的潜伏缺口）** + 四处同改（本文件 §7.2 / interfaces.md 词表段「正文不可插」边界 D-110 修订 / henira-doc ui-slots 镜像 25 键 / slot-vocabulary.ts）+ markdown 测试八例（顶替含 ctx.sessionId/包层/未命中/ctx 缺席回落/别名不折叠/meta 透传/streaming/崩溃隔离）+ 流式臂测试一例（未闭合围栏接管 + streaming=true 到件）+ 登记簿真词表四例（认领/同语言冲突另语言并存/卸载回落/不泛化）——gate 九闸全绿。批 2（教学侧 + 真包活体）见 roadmap D-110。
 
 ## 8. 与官方插件的关系
 
