@@ -159,10 +159,10 @@
 
 **完成判据**：
 
-- [x] 批 1 宿主缝：词表前缀 + `isSingleSlot` 族 + CodeBlock 分发（顶替/包层/未命中/streaming 四态）+ meta 透传 + 契约类型入 `SlotPart` 联合 + 锁测（真词表认领/冲突/回落 + 渲染四态 + 别名不折叠 + 崩溃隔离 + 镜像 25 键零差）+ gate 九闸绿（2026-12-27，3740388 推 main）；**批 1 补丁（审查自纠）：契约补 `ctx`（WebPartContext）——动作回传通道 `ctx.client.prompt(ctx.sessionId)`，宿主 partCtx 快照注入 mdOpts，缺 ctx 回落官方块**
-- [ ] 批 1 定向审查（代码亲读，修瑕重推）
-- [ ] 批 2 知识侧：henira-doc 教学段落 + `reply-fence-pack` 模板（照 ui-swap-pack 体例）+ slot-doc-sync 绿
-- [ ] 批 2 真包活体：AI 人话建回复渲染包（真 key）≥2 个 → 真浏览器：回复里真接管 / 停用回代码块 / 同语言第二家冲突拒装读面 / 确认卡覆盖段点名；批后定向审查修瑕；判据销账
+- [x] 批 1 宿主缝：词表前缀 + `isSingleSlot` 族 + CodeBlock 分发（顶替/包层/未命中/streaming 四态）+ meta 透传 + 契约类型入 `SlotPart` 联合 + 锁测（真词表认领/冲突/回落 + 渲染四态 + 别名不折叠 + 崩溃隔离 + 镜像 25 键零差）+ gate 九闸绿（2026-12-27，3740388 推 main；首推 CI 栽在册 row-render flake 单跑绿定性）；**批 1 补丁（审查自纠）：契约补 `ctx`（WebPartContext）——动作回传通道 `ctx.client.prompt(ctx.sessionId)`，宿主 partCtx 快照注入 mdOpts，缺 ctx 回落官方块；流式臂 IncrementalMarkdown 补 parts/ctx 透传（照出 D-109 复制钮零件表流式臂缺席的潜伏缺口）**（609b5df 推 main，CI 52128704740 绿）
+- [x] 批 1 定向审查（代码亲读，修瑕重推）：发现并修 ctx 缺失 + 流式臂透传两层（见上），登记簿/分发/回落三层锁测全绿
+- [x] 批 2 知识侧：henira-doc 教学段落（ui-slots.md「Reply-fence slots」节 + How to choose 第 2/3 步补围栏路）+ `reply-fence-pack` 模板（package.json / ui/main.js / README 三件）+ SKILL.md 表行 + checklist.md 交付单行 + slot-doc-sync 绿（e6f07a4 推 main，CI 绿）
+- [x] 批 2 真包活体（2026-12-27 夜，GLM-5.3-Flash 真 key 四会话并行、真浏览器 Playwright 1920×1080）：**四包全 loaded 零警告**（json-download→`ui.reply-fence.json` 包层 / quiz-inline→`quiz` 交互 / reply-progress→`progress` 卡 / mermaid-flow→`mermaid` 图——四个标记各自独立选定）。实证六幕：①json 包层（官方代码块完好 + 「下载 JSON」按钮真触发下载 `json-20261227-233305.json`）②quiz 判卷（四选项真渲染 + 点 A 即判 + 「再来一组」→ `[界面动作]` 消息真进对话流 → 模型接续出新卷——动作回传闭环全通）③mermaid 接管（围栏变真图形：圆角节点 + 箭头 + 源码折叠条；同回复的 `text` 码块保持官方渲染——按语言隔离正确）④停用回落（disable reply-progress → 码块 1→4 原始 JSON 可见；re-enable → 卡片回归）⑤同语言冲突（clone 同 key → 浏览器侧 `slot conflict … (D-022)` → UI 面整批回滚、原主照常）⑥历史行自愈（认领件修复后 reload，旧账本围栏行全部重渲染成卡——账本真源语义）。截图 `D:\henira-plugin-survey-1227\fence-*.png` 七张；批后审查修两包瑕（mermaid-flow `process is not defined` 致 UI 面装载失败 / reply-progress 空解析 `return null` 隐形——改 JSON 行容忍 + children 兜底），修后四包零警告
 
 ---
 
