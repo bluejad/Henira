@@ -384,3 +384,52 @@ describe("ui.* 零件槽（D-109 批 2：真词表接线，single 语义）", ()
     expect(unknown).toContain("ui.tooltip");
   });
 });
+
+describe("ui.reply-fence.<语言>（D-110：真词表接线，keyed single）", () => {
+  function makeReal() {
+    const unknown: string[] = [];
+    const registry = createSlotRegistry({
+      slotAccepted,
+      onUnknownSlot: (name) => unknown.push(name),
+      officialId: "plugin-web-ui",
+      isSingleSlot,
+    });
+    return { registry, unknown };
+  }
+
+  it("认领生效：语言键动态入表（任意后缀零预枚举——Markdown 侧 parts.get 直查同名键）", () => {
+    const { registry } = makeReal();
+    const a = registry.apiFor("diagram-pack");
+    const part = () => "diagram";
+    a.registerSlot("ui.reply-fence.mermaid", part);
+    expect(registry.slots.get("ui.reply-fence.mermaid")?.[0]).toBe(part);
+  });
+
+  it("同语言第二家冲突（D-110 裁判 2）；不同语言互不干扰可并存", () => {
+    const { registry } = makeReal();
+    const a = registry.apiFor("pack-a");
+    const b = registry.apiFor("pack-b");
+    a.registerSlot("ui.reply-fence.mermaid", () => "a");
+    expect(() => b.registerSlot("ui.reply-fence.mermaid", () => "b")).toThrow(/slot conflict/);
+    b.registerSlot("ui.reply-fence.json", () => "b"); // 另一语言一位，并存合法
+    expect(registry.slots.get("ui.reply-fence.json")?.[0]).not.toBeUndefined();
+  });
+
+  it("卸载回落 = 槽名从 Map 消失（渲染侧 parts.get 缺名 → 官方代码块照画）", () => {
+    const { registry } = makeReal();
+    const a = registry.apiFor("pack-a");
+    const dispose = a.registerSlot("ui.reply-fence.mermaid", () => "a");
+    dispose();
+    expect(registry.slots.has("ui.reply-fence.mermaid")).toBe(false);
+  });
+
+  it("词表按前缀接纳、不向 ui. 泛化：reply-fence 键收，ui.bogus / ui.reply-fence 之外的 ui. 键仍拒", () => {
+    const { registry, unknown } = makeReal();
+    const a = registry.apiFor("pack-a");
+    a.registerSlot("ui.bogus", () => "x");
+    expect(registry.slots.has("ui.bogus")).toBe(false);
+    expect(unknown).toContain("ui.bogus");
+    a.registerSlot("ui.reply-fence.c++", () => "x"); // 语言词含 +/# 一样合法（后缀自由）
+    expect(registry.slots.has("ui.reply-fence.c++")).toBe(true);
+  });
+});

@@ -3,8 +3,10 @@
 // 链接/内联图渲染；raw HTML 不渲染（消毒默认）；未闭合围栏=代码块（settled grammar
 // is the streaming one）；根容器 .henira-md（样式挂点，嵌入方零依赖）。
 
+import type { ReplyFencePart, ReplyFenceProps, SlotPart } from "@henira/ui-foundation";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { createElement, type ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { markdownChildren, markdownNode, tokenizeCode } from "./markdown.js";
 
 afterEach(cleanup);
@@ -145,5 +147,106 @@ describe("markdownNode（host.renderMarkdown 实现体）", () => {
   it("删除线（GFM）", () => {
     const { container } = render(markdownNode("~~旧的~~"));
     expect(container.querySelector("del")?.textContent).toBe("旧的");
+  });
+});
+
+/** 测试用认领件（模块级：避免 lint noComponentHookFactories 把内联箭头当组件工厂） */
+function ReplaceClaim(props: ReplyFenceProps) {
+  return createElement("div", {
+    "data-fence-claimed": props.lang,
+    "data-fence-code": props.code,
+    "data-fence-meta": props.meta,
+    "data-fence-streaming": String(props.streaming === true),
+  });
+}
+
+function WrapClaim(props: ReplyFenceProps) {
+  return createElement("div", { "data-fence-claimed": "wrap" }, props.children);
+}
+
+function ThrowingClaim(_props: ReplyFenceProps): ReactNode {
+  throw new Error("claimant boom");
+}
+
+describe("ui.reply-fence 分发（D-110：CodeBlock 按语言词认领）", () => {
+  const partsWith = (lang: string, part: ReplyFencePart) =>
+    new Map<string, readonly SlotPart[]>([[`ui.reply-fence.${lang}`, [part]]]);
+
+  it("认领生效（整块顶替）：mermaid 块交认领件，默认代码块不渲染；props 四件全对", () => {
+    const { container } = render(
+      markdownNode("```mermaid\ngraph TD; A-->B\n```", {
+        parts: partsWith("mermaid", ReplaceClaim),
+      }),
+    );
+    const claimed = container.querySelector("[data-fence-claimed]");
+    expect(claimed?.getAttribute("data-fence-claimed")).toBe("mermaid");
+    expect(claimed?.getAttribute("data-fence-code")).toBe("graph TD; A-->B");
+    expect(claimed?.getAttribute("data-fence-meta")).toBe("");
+    expect(claimed?.getAttribute("data-fence-streaming")).toBe("false");
+    expect(container.querySelector(".henira-code")).toBeNull();
+  });
+
+  it("包层：认领件渲染 children = 官方代码块还在", () => {
+    const { container } = render(
+      markdownNode("```json\n{}\n```", { parts: partsWith("json", WrapClaim) }),
+    );
+    expect(container.querySelector("[data-fence-claimed]")).not.toBeNull();
+    expect(container.querySelector(".henira-code")).not.toBeNull();
+  });
+
+  it("未认领语言零影响：默认代码块照画", () => {
+    const { container } = render(
+      markdownNode("```python\nprint(1)\n```", {
+        parts: partsWith("mermaid", ReplaceClaim),
+      }),
+    );
+    expect(container.querySelector(".henira-code")).not.toBeNull();
+    expect(container.querySelector("[data-fence-claimed]")).toBeNull();
+  });
+
+  it("认领键 = 语言词小写原文，不做高亮别名折叠（js ≠ javascript 键）", () => {
+    const { container } = render(
+      markdownNode("```js\n1\n```", { parts: partsWith("js", ReplaceClaim) }),
+    );
+    expect(container.querySelector("[data-fence-claimed='js']")).not.toBeNull();
+    const alias = render(
+      markdownNode("```js\n1\n```", { parts: partsWith("javascript", ReplaceClaim) }),
+    );
+    expect(alias.container.querySelector("[data-fence-claimed]")).toBeNull();
+    expect(alias.container.querySelector(".henira-code")).not.toBeNull();
+    alias.unmount();
+  });
+
+  it("meta 透传：信息串尾巴（语言词后的部分）进认领件 props", () => {
+    const { container } = render(
+      markdownNode("```mermaid title=login flow\ngraph TD; A-->B\n```", {
+        parts: partsWith("mermaid", ReplaceClaim),
+      }),
+    );
+    expect(container.querySelector("[data-fence-meta]")?.getAttribute("data-fence-meta")).toBe(
+      "title=login flow",
+    );
+  });
+
+  it("streaming 传参：认领件拿到 streaming=true", () => {
+    const { container } = render(
+      markdownNode("```mermaid\ngraph TD\n```", {
+        streaming: true,
+        parts: partsWith("mermaid", ReplaceClaim),
+      }),
+    );
+    expect(container.querySelector("[data-fence-streaming='true']")).not.toBeNull();
+  });
+
+  it("认领件抛错 = SlotBoundary 隔离，回落官方代码块（不拖崩整条消息）", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { container } = render(
+      markdownNode("```mermaid\ngraph TD\n```", {
+        parts: partsWith("mermaid", ThrowingClaim),
+      }),
+    );
+    expect(container.querySelector(".henira-code")).not.toBeNull();
+    expect(container.querySelector("[data-fence-claimed]")).toBeNull();
+    warn.mockRestore();
   });
 });

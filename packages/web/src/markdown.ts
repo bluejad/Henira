@@ -11,7 +11,12 @@
 // 流式中不高亮（delta 高频重渲下高亮是纯开销，回合完成后一次成型——ZCode 同行为）。
 
 import { CodeGlyph, CopyButton } from "@henira/plugin-web-ui";
-import type { CopyButtonPart, SlotPart } from "@henira/ui-foundation";
+import {
+  type CopyButtonPart,
+  type ReplyFencePart,
+  SlotBoundary,
+  type SlotPart,
+} from "@henira/ui-foundation";
 import { createElement, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -271,13 +276,15 @@ function CodeBlock({ children, opts }: { children: React.ReactNode; opts: Markdo
   const el = Array.isArray(children) ? children[0] : children;
   const props =
     el !== null && typeof el === "object" && "props" in el
-      ? (el.props as { className?: string; children?: unknown })
+      ? (el.props as { className?: string; children?: unknown; "data-meta"?: unknown })
       : {};
   const info = /language-([\w+#-]+)/.exec(props.className ?? "")?.[1];
   const infoKey = info?.toLowerCase();
   const lang = infoKey !== undefined ? (LANG_ALIASES[infoKey] ?? infoKey) : undefined;
   const raw = typeof props.children === "string" ? props.children : String(props.children ?? "");
   const streaming = opts.streaming === true;
+  // D-110：信息串尾巴（` ```mermaid title=x ` 的 `title=x`）——remarkFenceMeta 透传，认领件消费
+  const meta = typeof props["data-meta"] === "string" ? (props["data-meta"] as string) : "";
   const canHighlight = !streaming && lang !== undefined;
   // 缓存命中同步着色（语言已热不闪纯文本）；未命中经 effect 异步加载后 swap
   const cached = canHighlight ? highlightCache.get(`${lang ?? ""}\u0000${raw}`) : undefined;
@@ -296,7 +303,7 @@ function CodeBlock({ children, opts }: { children: React.ReactNode; opts: Markdo
   const highlighted = cached ?? loadedHtml;
   // D-109 零件槽：代码块复制钮走 ui.copy-button 槽上解析（host 注入槽表；缺席 = 静态默认件）
   const Copy = (opts.parts?.get("ui.copy-button")?.[0] as CopyButtonPart | undefined) ?? CopyButton;
-  return createElement(
+  const block = createElement(
     "div",
     { className: "henira-code", "data-code-wrap": wrapped ? "true" : "false" },
     createElement(
@@ -332,6 +339,33 @@ function CodeBlock({ children, opts }: { children: React.ReactNode; opts: Markdo
         : createElement("code", null, raw),
     ),
   );
+  // D-110 分发：按语言词（小写原文，不做 LANG_ALIASES 折叠）查 `ui.reply-fence.<lang>` 槽
+  // （mdOpts.parts 直通槽登记簿，Map 动态键原生支持）。命中 → 认领件接管（SlotBoundary 隔离
+  // 崩溃——认领件抛错回落官方块，不拖崩整条消息）；渲染 children = 包层不顶替，不渲染 =
+  // 整块顶替；未命中 / 停用 / 卸载 = block 照画（结构性回落，本缝无静态默认件）。
+  if (infoKey !== undefined) {
+    const fence = opts.parts?.get(`ui.reply-fence.${infoKey}`)?.[0] as ReplyFencePart | undefined;
+    if (fence !== undefined) {
+      const claimed = createElement(
+        fence,
+        {
+          lang: infoKey,
+          // 收尾换行剥掉（dsh MarkdownDelegateFenceInfo 同款「不含收尾 newline」；复制钮/高亮走原 raw 不变）
+          code: raw.replace(/\n$/, ""),
+          streaming,
+          meta,
+          t: opts.t,
+        },
+        block,
+      );
+      return createElement(
+        SlotBoundary,
+        // biome-ignore lint/correctness/noChildrenProp: SlotBoundary 契约 children 必填（boundary 语义），隔离认领件崩溃回落官方块
+        { label: `ui.reply-fence.${infoKey}`, fallback: () => block, children: claimed },
+      );
+    }
+  }
+  return block;
 }
 
 /** 宽表判定列数（dsh md-table-wide 同款取数思路）：表头 th 数；无表头取首行单元格数 */
@@ -373,7 +407,32 @@ function WideTable({ node, children }: { node: unknown; children: React.ReactNod
 }
 
 // 模块常量（数组字面量每次内联会触发 react-markdown 无谓的管线重建）
-const REMARK_PLUGINS = [remarkGfm];
+/** mdast 节点结构面（remarkFenceMeta 消费——不引 mdast 类型包，结构化声明同仓惯例） */
+interface MdastNodeLike {
+  type?: string;
+  meta?: unknown;
+  data?: Record<string, unknown> | undefined;
+  children?: MdastNodeLike[] | undefined;
+}
+
+/** D-110：围栏信息串尾巴透传——mdast `code.meta`（语言词后的尾巴）经 node.data.hProperties
+ *  落到 hast `data-meta`（mdast-util-to-hast 合并 hProperties），CodeBlock 从 props 读出喂给
+ *  `ui.reply-fence.<lang>` 认领件。必须在 remark 段做（到 rehype 段 meta 已被丢弃）；
+ *  已有 data 时合并不覆盖（不搅别的插件的 hProperties）。 */
+function remarkFenceMeta(): (tree: unknown) => void {
+  return (tree) => {
+    const visit = (node: MdastNodeLike): void => {
+      if (node.type === "code" && typeof node.meta === "string" && node.meta !== "") {
+        const prior = (node.data?.hProperties ?? {}) as Record<string, unknown>;
+        node.data = { ...node.data, hProperties: { ...prior, "data-meta": node.meta } };
+      }
+      for (const child of node.children ?? []) visit(child);
+    };
+    visit(tree as MdastNodeLike);
+  };
+}
+
+const REMARK_PLUGINS = [remarkGfm, remarkFenceMeta];
 
 // ── 逐词淡入 rehype 插件（E3 生命感；机制照参照物——span 包装 + CSS 变量延迟，只动 opacity）──
 

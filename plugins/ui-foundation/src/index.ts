@@ -42,6 +42,7 @@ export {
   UI_PART_SLOTS,
   type UiPartSlotName,
 } from "./module.js";
+export type { ReplyFencePart, ReplyFenceProps } from "./reply-fence.js";
 export {
   DetailPane,
   DisclosureRow,

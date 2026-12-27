@@ -29,11 +29,11 @@ function slotKeysFromDoc(markdown: string): Set<string> {
 }
 
 describe("henira-doc 挂载点镜像（D-107 对账）", () => {
-  it("镜像表 = 词表全量（21 区域槽 ∪ 3 keyed 前缀；D-109 起 ui.* 零件槽入册），双向零差", () => {
+  it("镜像表 = 词表全量（21 区域槽 ∪ 4 keyed 前缀；D-109 起 ui.* 零件槽入册，D-110 增回复围栏前缀），双向零差", () => {
     const doc = readFileSync(DOC_PATH, "utf8");
     const mirrored = slotKeysFromDoc(doc);
     const source = new Set<string>([...REGION_SLOTS, ...KEYED_PREFIXES]);
-    expect(source.size).toBe(24);
+    expect(source.size).toBe(25);
     expect([...mirrored].sort()).toEqual([...source].sort());
   });
 });
