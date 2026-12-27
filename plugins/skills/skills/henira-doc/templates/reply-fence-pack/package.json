@@ -1,0 +1,20 @@
+{
+  "name": "my-reply-fence-pack",
+  "version": "1.0.0",
+  "description": "one line, shown in Settings > Plugins",
+  "engines": {
+    "henira": "^0.3"
+  },
+  "henira": {
+    "ui": {
+      "entry": "ui/main.js",
+      "title": "My reply fence pack",
+      "slots": [
+        {
+          "name": "ui.reply-fence.flow",
+          "description": "renders ```flow code blocks in assistant replies as a step list instead of plain code"
+        }
+      ]
+    }
+  }
+}

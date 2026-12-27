@@ -26,6 +26,12 @@ delivery report (skipping silently = not a delivery):
       A UI replacement (shared part / region slot) uses `henira.ui.slots` +
       `ctx.replaceSlot` instead — never `patches` / `replaces`
       (`references/pack-format.md`).
+- [ ] Reply-fence packs (`ui.reply-fence.<语言>`, D-110): the slot suffix is the fence
+      language word you teach the model to write; the pack ships a skill teaching that
+      tag (without it the model never emits the fence and the renderer stays idle).
+      State in the delivery report which language you claim — unclaimed languages are
+      untouched, and disable/uninstall returns the plain code block automatically.
+      Same language claimed by another pack = conflict (first installed wins).
 
 ## The engine confirmation card
 

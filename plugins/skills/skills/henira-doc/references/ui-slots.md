@@ -63,6 +63,21 @@ replaces the default everywhere and uninstall falls back. New part names must be
 to the roster first (`UI_PART_SLOTS` in `@henira/ui-foundation`) — a `ui.` prefix alone
 does not pass the vocabulary.
 
+**Reply-fence slots** (`ui.reply-fence.<语言>`, D-110): rendering for one fenced
+code-block language inside the assistant reply itself. The suffix is the fence language
+word (lowercased — `mermaid`, `json`, or an invented tag like `flow`); no official
+default part exists, so an unclaimed language renders the plain code block and
+disable/uninstall returns it automatically. The claimant receives `lang` / `code` /
+`streaming` / `meta` / `ctx` / `children` (contract `ReplyFenceProps` in
+`@henira/ui-foundation`): rendering `children` wraps the official code block (add a
+shell, keep the code); skipping it replaces the block entirely (draw the diagram, mount
+an interactive form). One language, one claimant (a second claim on the same language
+throws — first installed wins). Ship a skill with the pack that teaches the model when
+and how to emit the fence tag — that skill is what makes the model actually use your
+renderer. Actions that need the model go through
+`ctx.client.prompt(ctx.sessionId, "[界面动作] …")`; local interactions (sorting,
+grading, sliders) stay local with zero round trips. Template: `templates/reply-fence-pack/`.
+
 ## How to choose (in order)
 
 1. **First answer where the result appears.** "A pomodoro panel" → a right-column tab
@@ -71,11 +86,15 @@ does not pass the vocabulary.
 2. **Prefer append positions (list) with allocated space.** `composer.left` /
    `composer.right` / `composer.dock` / `sidebar.right.tab` / `turn.tail` exist precisely
    for plugins; the official default stays intact and the user keeps a familiar UI.
+   Content that should appear **inside the reply body itself** (a diagram, a quiz, a
+   form the model emits as part of its answer) → claim a reply-fence language
+   (`ui.reply-fence.<语言>`) and ship the skill that teaches the model the fence tag.
 3. **Claim an official seat (single/keyed/region) only when replacing it is the
    request.** Replacing `composer.bar` or `composer.model` changes a control the user
    relies on — and a UI pack goes live the moment it is installed (only `engine/` packs
    wait behind a confirmation card), so state the replacement plainly in the delivery
-   report.
+   report. A reply-fence claim replaces only the one language you name — every other
+   code block renders as before.
 4. **Keep the first version inside the slot's flow.** Deliver the smallest thing that
    renders in place; do not plan motion paths around host controls.
 5. **Use the weakest mechanism that suffices:** list append < single claim < chain

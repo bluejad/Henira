@@ -42,6 +42,7 @@ demand.
 | Pre-delivery checklist, failure triage, engine confirmation card  | `references/checklist.md`     |
 | Minimal runnable UI pack (mounts a right-sidebar tab)             | `templates/ui-pack/`          |
 | Minimal runnable UI **replacement** pack (claims `ui.select`)     | `templates/ui-swap-pack/`     |
+| Minimal runnable reply-fence pack (claims `ui.reply-fence.flow`)  | `templates/reply-fence-pack/` |
 | Minimal runnable content pack (skills + commands)                 | `templates/content-pack/`     |
 | Minimal engine pack skeleton                                      | `templates/engine-pack/`      |
 | Minimal engine **replacement** pack (claims an event listener)    | `templates/engine-swap-pack/` |
