@@ -806,12 +806,26 @@ describe("subagent server integration（M5 批 1）", () => {
       // 持久基线（2026-12-29 CI 竞窗修复）：上面等到的 completed 是内存登记簿态——settle()
       // 先翻登记簿后落账（subagent/settled 在写路径末尾），而 fork 复制的是磁盘账本前缀；
       // 复制若抢在落盘前，前缀缺 settled → 重放成 started-无-settled → 重启收口误判
-      // interrupted。等 settled 真落盘再 fork。
+      // interrupted。settled 之后还有结算通知的 ack 回合要开（并发写账本/队列——fork 撞上
+      // 就是 CI 52461747785 的 500），所以判据 = settled 在账 + 回合全闭 + 账本 800ms 零增长
+      // 的安静窗（ack 回合要开早就开了）。
+      let quietLen = 0;
+      let quietSince = 0;
       await waitFor(async () => {
         const events = await ledger(parentDir);
-        return events.some(
+        const settled = events.some(
           (event) => event.type === "subagent/settled" && event.data.childSessionId === runId,
         );
+        if (!settled) return false;
+        const starts = events.filter((event) => event.type === "turn/start").length;
+        const ends = events.filter((event) => event.type === "turn/end").length;
+        if (ends < starts) return false;
+        if (events.length !== quietLen) {
+          quietLen = events.length;
+          quietSince = Date.now();
+          return false;
+        }
+        return Date.now() - quietSince >= 800;
       });
 
       const forkRes = await fetch(`${base}/api/sessions/${id}/fork`, {

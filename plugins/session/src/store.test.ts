@@ -247,6 +247,36 @@ describe("审批写入规则（session.md §1.1：没有打开的回合不接受
     await expect(s.append(asked("t1"))).rejects.toBeInstanceOf(NoOpenTurnError);
   });
 
+  it("回合收尾后，答复账内挂起 asked 的 decided 放行（D-111 主动卡：非阻塞挂卡、回合可先收尾）", async () => {
+    const s = await openSession("appr-orphan-answer");
+    await s.append(turnStart("t1"));
+    await s.append({
+      type: "approval/asked",
+      data: { turn: "t1", step: 0, requestId: "r1", callId: "c1", tool: "bash", argsDigest: "{}" },
+    });
+    await s.append(turnEnd("t1"));
+    // asked 在案：回合已关，decided 照落（2026-12-29 活体——晚到答复此前被闸拒成孤儿卡）
+    const decided = await s.append({
+      type: "approval/decided",
+      data: { turn: "t1", step: 0, requestId: "r1", decision: "allowed-once" },
+    });
+    expect(decided.type).toBe("approval/decided");
+    // 答过即清位：同一 decided 再落（无挂起 asked）仍拒
+    await expect(
+      s.append({
+        type: "approval/decided",
+        data: { turn: "t1", step: 0, requestId: "r1", decision: "allowed-once" },
+      }),
+    ).rejects.toBeInstanceOf(NoOpenTurnError);
+    // 账内从无 asked 的 decided 照旧拒（闸的原义不变）
+    await expect(
+      s.append({
+        type: "approval/decided",
+        data: { turn: "t1", step: 0, requestId: "r2", decision: "allowed-once" },
+      }),
+    ).rejects.toBeInstanceOf(NoOpenTurnError);
+  });
+
   it("R198 撤销免回合闸：无打开回合也接受（设置动作不是审批记录）", async () => {
     const s = await openSession("appr-revoked");
     await s.append({ type: "approval/revoked", data: { scope: "session" } });

@@ -47,13 +47,11 @@ export function pluginManagerPlugin(): ServiceDefinition {
       // 弹一次（弹过不再骚扰——拒了就保持不可用，想用再跟 AI 说一声）。
       const popped = new Set<string>();
       const raisePendingReleases = async (turn: string): Promise<void> => {
-        try {
-          const snap = await admin.snapshot();
-          for (const p of snap.plugins) {
-            if (p.state !== "awaiting-confirm") continue;
-            const key = `${p.id}@${p.version}`;
-            if (popped.has(key)) continue;
-            popped.add(key);
+        for (const p of (await admin.snapshot()).plugins) {
+          if (p.state !== "awaiting-confirm") continue;
+          const key = `${p.id}@${p.version}`;
+          if (popped.has(key)) continue;
+          try {
             const preview = await admin.releasePreview(p.id);
             if (preview === undefined) continue;
             const requestId = randomUUID();
@@ -64,12 +62,18 @@ export function pluginManagerPlugin(): ServiceDefinition {
                 turn,
                 step: 0,
                 requestId,
+                // 账本校验要求 callId（R202/D-085，与工具路同规）；主动挂卡无真调用 id，
+                // requestId 充位（活体实锚 2026-12-29：缺它整条扫描静默死——append 抛
+                // EventDataInvalidError 被外层吞，且 popped 已记位连坐后续回合永不重试）
+                callId: requestId,
                 tool: "plugin_manager",
                 argsDigest: `release ${preview.id}@${preview.version}`,
                 args,
                 reason: RELEASE_REASON,
               },
             });
+            // 去重位在落账成功后记（append 抛错不污染——下一回合还能重试）
+            popped.add(key);
             void interaction
               .ask({
                 kind: "approval",
@@ -100,9 +104,12 @@ export function pluginManagerPlugin(): ServiceDefinition {
                 if (approved) await admin.release(p.id);
               })
               .catch(() => {});
+          } catch (err) {
+            // 单包失败不挡回合也不拦其余包——告警留痕（静默吞曾把账本校验错误藏了两周）
+            console.warn(
+              `[plugin-manager] 待放行挂卡失败 ${p.id}@${p.version}: ${err instanceof Error ? err.message : String(err)}`,
+            );
           }
-        } catch {
-          // 快照失败静默（不挡回合）
         }
       };
       ctx.events.on("turn/start", (payload: unknown) => {

@@ -774,7 +774,10 @@ export function createApp(deps: AppDeps): Hono {
       if (err instanceof Error && err.name === "ForkCutOutOfRangeError") {
         return c.json({ error: "fork cut out of range" }, 400);
       }
-      throw err;
+      // 裸 500 空体无从排查（createSession 同款先例）：形状化 + 服务端留痕
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[server] fork session ${entry.id} failed: ${message}`);
+      return c.json({ error: message }, 500);
     }
   });
 
