@@ -1,18 +1,102 @@
-// plugin_manager 工具面（M7 / D-105 决定 2+3）：插件管理动作的会话内入口。能力住宿主
-// （pluginAdmin 缝），本件只做形状与输出（D-049 工具件形状，fs-tools 同款纯适配器）。
-// 权限类：非只读——每个动作逐次审批（dsh 同形：无 Full access 时含 list 在内每动作弹卡，
-// 「只在结果决定下一步时才调用」）；输出有界；回执 = application + nextStep 静态码表
-// （protocol PLUGIN_NEXT_STEP，查表拼装不是生成句）。
+// plugin_manager 工具面（M7 / D-105 决定 2+3；D-111 放行卡）：插件管理动作的会话内入口。
+// 能力住宿主（pluginAdmin 缝），本件只做形状与输出（D-049 工具件形状，fs-tools 同款纯
+// 适配器）。权限类：非只读——enable/disable/remove/set_version 逐次审批；install/confirm
+// 经缝监听器免薄审批（拷贝无执行，真门 = 工具内放行卡，D-111 §5.1 决定 3/4）；输出有界；
+// 回执 = application + nextStep 静态码表（protocol PLUGIN_NEXT_STEP，查表拼装不是生成句）。
 // 铁律随工具走（dsh plugin-development 同精神）：模型只写自己 workspace，安装由本工具
 // 搬运——直接手写 Henira 家目录的每一次落盘都要单独审批，别那么干。
 
-import type {
-  PluginAdminService,
-  PluginChangeReceipt,
-  ToolContext,
-  ToolDefinition,
-  ToolResult,
+import { randomUUID } from "node:crypto";
+import {
+  PLUGIN_NEXT_STEP,
+  type PluginAdminService,
+  type PluginChangeReceipt,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolResult,
 } from "@henira/protocol";
+
+/** 放行卡挂起面（D-111 §5.1）：工具工厂只吃这三个能力（index.ts 从 cordis 服务装配，
+ *  测试用桩）——账本落账 / 交互挂起 / 当前回合跟踪。结构化最小类型，不拖全量服务面。 */
+export interface PluginManagerIo {
+  appendEvent(event: { type: string; data: Record<string, unknown> }): Promise<void>;
+  ask(
+    req: { kind: "approval"; requestId: string; toolName: string; args: unknown; reason?: string },
+    signal?: AbortSignal,
+  ): Promise<{ kind: string; decision?: string }>;
+  /** 当前回合跟踪（turn/start + step/start 事件跟踪；未在回合内 = undefined） */
+  position(): { turn?: string; step?: number } | undefined;
+}
+
+/** 放行门结果（D-111 §5.1）：no-gate = 无可放行面（纯内容包 / 已放行 / 未知 id）；
+ *  declined = 用户拒/取消（fail-closed，ask_user 同收口）；receipt = 批准后的放行回执 */
+type GateOutcome =
+  | { kind: "no-gate" }
+  | { kind: "declined" }
+  | { kind: "receipt"; receipt: PluginChangeReceipt };
+
+/** 放行门（D-111 §5.1 决定 2）：预览非空才弹卡——先落 approval/asked 行，interaction.ask
+ *  挂起等答案（复用审批交互全管线：徽标/键盘/断线恢复），答案落 approval/decided 行；
+ *  批准 → admin.release 写三份放行记录。无交互面（io 缺席）= 跳过弹卡保持现状语义。 */
+async function runReleaseGate(
+  admin: PluginAdminService,
+  io: PluginManagerIo | undefined,
+  toolCtx: ToolContext,
+  packId: string,
+): Promise<GateOutcome> {
+  if (io === undefined) return { kind: "no-gate" };
+  const preview = await admin.releasePreview(packId);
+  if (preview === undefined) return { kind: "no-gate" };
+  const requestId = randomUUID();
+  const args = { action: "release", pack: preview };
+  const reason = "插件代码放行确认：批准后该包的引擎/钩子/MCP 全部生效；拒绝则保持待确认（不可用）";
+  const pos = io.position();
+  const posData = (): Record<string, unknown> =>
+    pos === undefined
+      ? {}
+      : {
+          ...(pos.turn !== undefined ? { turn: pos.turn } : {}),
+          ...(pos.step !== undefined ? { step: pos.step } : {}),
+        };
+  await io.appendEvent({
+    type: "approval/asked",
+    data: {
+      ...posData(),
+      requestId,
+      tool: "plugin_manager",
+      argsDigest: `release ${preview.id}@${preview.version}`,
+      args,
+      reason,
+    },
+  });
+  // 裁决词表（protocol DECISIONS）：allowed-once = 批准；rejected/unavailable = 拒；
+  // cancelled / 缺席 / 抛错 → 取消（fail-closed：没人能答就当用户取消，ask_user 同收口）
+  let decision: "approved" | "rejected" | "cancelled" = "cancelled";
+  try {
+    const answer = await io.ask(
+      { kind: "approval", requestId, toolName: "plugin_manager", args, reason },
+      toolCtx.signal,
+    );
+    if (answer.kind === "approval") {
+      if (answer.decision === "allowed-once") decision = "approved";
+      else if (answer.decision === "rejected" || answer.decision === "unavailable") {
+        decision = "rejected";
+      }
+    }
+  } catch {
+    // 交互面缺席 / 抛错 → 与取消同收口
+  }
+  await io.appendEvent({
+    type: "approval/decided",
+    data: {
+      ...posData(),
+      requestId,
+      decision: decision === "approved" ? "allowed-once" : decision,
+    },
+  });
+  if (decision !== "approved") return { kind: "declined" };
+  return { kind: "receipt", receipt: await admin.release(packId) };
+}
 
 /** 行数 / 告警 / 描述截断上限（有界输出：摘要 + 截断注记，不倾全量） */
 const MAX_ROWS = 100;
@@ -112,24 +196,29 @@ type Args = Record<string, unknown>;
 const asId = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 
-/** plugin_manager 工具（动作面：list / install / enable / disable / remove / set_version）。
- *  内容槽刷新职责住宿主 pluginAdmin 缝（装成功宿主刷全部在订会话并等完才回执——
- *  2026-12-22 审查批双刷收口：工具面不再自刷，避免同一条目录扫两遍 + 两路漂移） */
-export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
+/** plugin_manager 工具（动作面：list / install / confirm / enable / disable / remove /
+ *  set_version）。内容槽刷新职责住宿主 pluginAdmin 缝（装成功宿主刷全部在订会话并等完
+ *  才回执——2026-12-22 审查批双刷收口：工具面不再自刷，避免同一条目录扫两遍 + 两路漂移）。
+ *  io 缺省 = 无放行卡面（旧调用方 / 嵌入形态）：install/confirm 语义退回「装完待确认」，
+ *  回执 awaitingConfirm 说真话。 */
+export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerIo): ToolDefinition {
   return {
     name: "plugin_manager",
     description:
       "Manage installed Henira plugins: list them (id, version, source, lifecycle state, " +
-      "assembly warnings), install a pack from a local directory, enable or disable one, " +
-      "remove one, or pin its version. Author packs only inside your workspace and install " +
-      "them with the install action — never write into the Henira home directory yourself. " +
-      "Every call needs user approval; call it only when the result decides your next step.",
+      "assembly warnings), install a pack from a local directory, confirm a pending pack's " +
+      "release, enable or disable one, remove one, or pin its version. Author packs only " +
+      "inside your workspace and install them with the install action — never write into " +
+      "the Henira home directory yourself. enable/disable/remove/set_version need user " +
+      "approval; install and confirm do not ask first — instead the user gets a release " +
+      "card inside the call and must approve it there. Call only when the result decides " +
+      "your next step.",
     inputSchema: {
       type: "object",
       properties: {
         action: {
           type: "string",
-          enum: ["list", "install", "enable", "disable", "remove", "set_version"],
+          enum: ["list", "install", "confirm", "enable", "disable", "remove", "set_version"],
           description: "Management action to perform.",
         },
         source: {
@@ -138,7 +227,12 @@ export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
             "Absolute path of the pack directory to install (install only). The pack root is " +
             "the directory holding package.json; the tool copies it into the Henira home.",
         },
-        id: { type: "string", description: "Plugin id (enable / disable / remove / set_version)." },
+        id: {
+          type: "string",
+          description:
+            "Plugin id (confirm / enable / disable / remove / set_version). confirm raises " +
+            "the release card for a pack whose code is pending approval.",
+        },
         version: {
           type: "string",
           description: "Version to pin (set_version only); it must already be installed on disk.",
@@ -146,7 +240,7 @@ export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
       },
       required: ["action"],
     },
-    execute: async (args: Args, _ctx: ToolContext): Promise<ToolResult> => {
+    execute: async (args: Args, ctx: ToolContext): Promise<ToolResult> => {
       const action = args.action;
       switch (action) {
         case "list": {
@@ -163,7 +257,68 @@ export function pluginManagerTool(admin: PluginAdminService): ToolDefinition {
           }
           const receipt = await admin.installFromDirectory(source);
           // 内容槽刷新在宿主缝内已完成并等完（协议缝契约）——工具面只透传回执
+          if (receipt.application === "failed" || receipt.application === "already-installed") {
+            return { content: renderReceipt("install", receipt) };
+          }
+          // 放行卡（D-111）：拷贝完成后当场弹；批准 → 三份放行记录写入、回执升级 applied
+          const gate = await runReleaseGate(admin, io, ctx, receipt.id ?? "");
+          if (gate.kind === "receipt") {
+            return {
+              content: renderReceipt("install", {
+                ...receipt,
+                application: "applied",
+                nextStep: PLUGIN_NEXT_STEP.appliedChange,
+              }),
+            };
+          }
+          if (gate.kind === "declined") {
+            return {
+              content: renderReceipt("install", {
+                ...receipt,
+                application: "awaiting-confirm",
+                nextStep: PLUGIN_NEXT_STEP.awaitingConfirm,
+              }),
+            };
+          }
           return { content: renderReceipt("install", receipt) };
+        }
+        case "confirm": {
+          const id = asId(args.id);
+          if (id === undefined) {
+            return { content: '[error] confirm requires "id"', isError: true };
+          }
+          const gate = await runReleaseGate(admin, io, ctx, id);
+          if (gate.kind === "receipt") {
+            return { content: renderReceipt("confirm", gate.receipt) };
+          }
+          if (gate.kind === "declined") {
+            return {
+              content: renderReceipt("confirm", {
+                id,
+                application: "awaiting-confirm",
+                nextStep: PLUGIN_NEXT_STEP.awaitingConfirm,
+              }),
+            };
+          }
+          // no-gate：区分未知 id 与「无可放行面（已放行/纯内容包）」——快照现查说真话
+          const snapshot = await admin.snapshot();
+          const known = snapshot.plugins.some((p) => p.id === id);
+          return known
+            ? {
+                content: renderReceipt("confirm", {
+                  id,
+                  application: "already-installed",
+                  nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
+                }),
+              }
+            : {
+                content: renderReceipt("confirm", {
+                  id,
+                  application: "failed",
+                  reason: "[not-found] No such plugin is installed on disk.",
+                }),
+                isError: true,
+              };
         }
         case "enable":
         case "disable": {

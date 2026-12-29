@@ -104,6 +104,7 @@ import {
   type PluginChangeReceipt,
   Projection,
   type QueuedPrompt,
+  type ReleasePreview,
   type ResourceReply,
   reasoningCapability,
   rebuildProjection,
@@ -1453,6 +1454,83 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     await setPluginSetting(globalDir, id, { version });
   };
 
+  /** 放行预览（D-111 §5.1；SDK 与 server releasePreview 同构，状态源=现场重扫）：
+   *  无可放行面（纯内容包 / 已全放行 / 未知 id / 官方件）= undefined */
+  const releasePreviewFor = async (id: string): Promise<ReleasePreview | undefined> => {
+    const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
+    const target = current.states.find((p) => p.id === id);
+    if (target === undefined || target.source !== "managed") return undefined;
+    const enginePending = target.forms.includes("engine") && target.state === "awaiting-confirm";
+    const hooksPending = (target.hooks ?? []).some((h) => !h.confirmed);
+    const mcpPending = (target.mcp ?? []).some((m) => !m.confirmed);
+    if (!enginePending && !hooksPending && !mcpPending) return undefined;
+    const preview: ReleasePreview = { id, version: target.version };
+    if (target.description !== undefined) preview.description = target.description;
+    if (enginePending) {
+      const versionDir = path.join(dataDir, "plugins", id, target.version);
+      let dependencies: string[] | undefined;
+      try {
+        const manifest = JSON.parse(
+          readFileSync(path.join(versionDir, "package.json"), "utf8"),
+        ) as { dependencies?: Record<string, string> };
+        const keys = Object.keys(manifest.dependencies ?? {});
+        if (keys.length > 0) dependencies = keys;
+      } catch {
+        // 清单读不到不挡预览（装载期自会校验）
+      }
+      preview.engine = {
+        path: versionDir,
+        ...(dependencies !== undefined ? { dependencies } : {}),
+        ...(target.replaces !== undefined && target.replaces.length > 0
+          ? { replaces: target.replaces }
+          : {}),
+        ...(target.replacesCore === true ? { replacesCore: true } : {}),
+      };
+    }
+    const pendingHooks = (target.hooks ?? []).filter((h) => !h.confirmed);
+    if (pendingHooks.length > 0) {
+      preview.hooks = pendingHooks.map((h) => ({ event: h.event, command: h.command }));
+    }
+    const pendingMcp = (target.mcp ?? []).filter((m) => !m.confirmed);
+    if (pendingMcp.length > 0) {
+      preview.mcp = pendingMcp.map((m) => ({ name: m.name, target: m.target }));
+    }
+    const pendingPatches = (target.patches ?? []).filter((p) => p.status === "pending");
+    if (pendingPatches.length > 0) {
+      preview.patches = pendingPatches.map((p) => ({
+        kind: p.kind,
+        name: p.name,
+        ...(p.core === true ? { core: true } : {}),
+      }));
+    }
+    return preview;
+  };
+
+  /** 放行（D-111 §5.1；SDK 与 server releasePlugin 同构）：一次确认写三份放行记录。
+   *  SDK 无回合边界重挂机——放行在**新开会话**生效（回执走 restart 真话变体） */
+  const releasePluginRecords = async (
+    id: string,
+  ): Promise<"released" | "nothing-pending" | "missing"> => {
+    const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
+    const target = current.states.find((p) => p.id === id);
+    if (target === undefined || target.source !== "managed") return "missing";
+    const enginePending = target.forms.includes("engine") && target.state === "awaiting-confirm";
+    const hooksPending = (target.hooks ?? []).some((h) => !h.confirmed);
+    const mcpPending = (target.mcp ?? []).some((m) => !m.confirmed);
+    if (!enginePending && !hooksPending && !mcpPending) return "nothing-pending";
+    const patch: { confirmedVersion?: string; mcpFingerprint?: string; hooksFingerprint?: string } =
+      {};
+    if (enginePending) patch.confirmedVersion = target.version;
+    if (mcpPending && target.mcpFingerprint !== undefined) {
+      patch.mcpFingerprint = target.mcpFingerprint;
+    }
+    if (hooksPending && target.hooksFingerprint !== undefined) {
+      patch.hooksFingerprint = target.hooksFingerprint;
+    }
+    await setPluginSetting(globalDir, id, patch);
+    return "released";
+  };
+
   /** 宿主管理缝 pluginAdmin（M7 / D-105，与 server #pluginAdminDefinition 同构）：插件
    *  管理件（plugin-manager）的唯一能力通道——操作逻辑一份住 runtime（pluginSnapshot /
    *  installFromDirectory + 既存启停/卸载/换版方法的回执化包装），facade.listPlugins 与
@@ -1532,6 +1610,27 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
               application: "applied",
               nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart,
             };
+          },
+          async releasePreview(id) {
+            return releasePreviewFor(id);
+          },
+          async release(id) {
+            const outcome = await releasePluginRecords(id);
+            if (outcome === "missing") {
+              return {
+                id,
+                application: "failed",
+                reason: "[not-found] No such plugin is installed on disk.",
+              };
+            }
+            if (outcome === "nothing-pending") {
+              return {
+                id,
+                application: "already-installed",
+                nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
+              };
+            }
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart };
           },
         };
         return service;

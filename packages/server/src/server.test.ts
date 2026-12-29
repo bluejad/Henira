@@ -5669,3 +5669,56 @@ describe("附件 REST 三端点（D-108 批 1：goal 端点桥同款）", () => 
     }
   });
 });
+
+describe("D-111 放行卡宿主面：releasePreview / releasePlugin", () => {
+  async function writeReleasePack(dataDir: string): Promise<void> {
+    const v = path.join(dataDir, "plugins", "release-pack", "1.0.0");
+    await fs.mkdir(path.join(v, "engine"), { recursive: true });
+    await fs.writeFile(
+      path.join(v, "package.json"),
+      JSON.stringify({ name: "release-pack", version: "1.0.0", henira: { engine: {} } }),
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(v, "engine", "main.js"),
+      'export default { name: "release-probe", start() { return { ok: true }; } };\n',
+      "utf8",
+    );
+  }
+
+  it("releasePreview：awaiting 引擎件给非空清单（版本+代码路径），放行后与未知 id = undefined", async () => {
+    const { server, dataDir, cleanup } = await makeServer([]);
+    try {
+      await writeReleasePack(dataDir);
+      const before = await server.registry.releasePreview("release-pack");
+      expect(before?.version).toBe("1.0.0");
+      expect(before?.engine?.path).toContain(path.join("release-pack", "1.0.0"));
+      expect(before?.engine?.path).toContain("plugins");
+      expect(await server.registry.releasePreview("nope")).toBeUndefined();
+      await server.registry.releasePlugin("release-pack");
+      expect(await server.registry.releasePreview("release-pack")).toBeUndefined();
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("releasePlugin：released 写 confirmedVersion（状态翻 loaded、新会话挂槽）；missing / nothing-pending 说真话", async () => {
+    const { server, dataDir, cleanup } = await makeServer([]);
+    try {
+      await writeReleasePack(dataDir);
+      expect(await server.registry.releasePlugin("nope")).toBe("missing");
+      expect(await server.registry.releasePlugin("release-pack")).toBe("released");
+      const snap = await server.registry.pluginSnapshot();
+      expect(snap.plugins.find((p) => p.id === "release-pack")?.state).toBe("loaded");
+      const mounted = await server.registry.create({ cwd: dataDir });
+      expect(
+        (mounted.ctx as unknown as { get(name: string): unknown }).get("release-probe"),
+      ).toEqual({
+        ok: true,
+      });
+      expect(await server.registry.releasePlugin("release-pack")).toBe("nothing-pending");
+    } finally {
+      await cleanup();
+    }
+  });
+});

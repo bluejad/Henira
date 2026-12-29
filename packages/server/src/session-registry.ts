@@ -93,6 +93,7 @@ import {
   PLUGIN_ACTION_FAILURE,
   PLUGIN_NEXT_STEP,
   Projection,
+  type ReleasePreview,
   type Row,
   rebuildProjection,
   type SessionEvent,
@@ -617,6 +618,83 @@ export class SessionRegistry {
     this.#prepared = undefined; // 确认后状态要重算（snapshot/下一会话读到已确认）
     this.#markRemountPending(); // ⑦ 装了就生效（D-105）：钩子馈送随重挂并入
     return true;
+  }
+
+  /** 放行预览（D-111 §5.1）：装配扫描可读字段的人话清单；无可放行面（纯内容包 /
+   *  已全放行 / 未知 id / 官方件）= undefined——工具面据非空与否决定弹不弹放行卡 */
+  async releasePreview(id: string): Promise<ReleasePreview | undefined> {
+    const prepared = this.#prepared ?? (await this.#prepare());
+    const target = prepared.states.find((p) => p.id === id);
+    if (target === undefined || target.source !== "managed") return undefined;
+    const enginePending = target.forms.includes("engine") && target.state === "awaiting-confirm";
+    const hooksPending = (target.hooks ?? []).some((h) => !h.confirmed);
+    const mcpPending = (target.mcp ?? []).some((m) => !m.confirmed);
+    if (!enginePending && !hooksPending && !mcpPending) return undefined;
+    const preview: ReleasePreview = { id, version: target.version };
+    if (target.description !== undefined) preview.description = target.description;
+    if (enginePending) {
+      const versionDir = path.join(this.#pluginRoot, id, target.version);
+      let dependencies: string[] | undefined;
+      try {
+        const manifest = JSON.parse(
+          readFileSync(path.join(versionDir, "package.json"), "utf8"),
+        ) as { dependencies?: Record<string, string> };
+        const keys = Object.keys(manifest.dependencies ?? {});
+        if (keys.length > 0) dependencies = keys;
+      } catch {
+        // 清单读不到不挡预览（装载期自会校验）
+      }
+      preview.engine = {
+        path: versionDir,
+        ...(dependencies !== undefined ? { dependencies } : {}),
+        ...(target.replaces !== undefined && target.replaces.length > 0
+          ? { replaces: target.replaces }
+          : {}),
+        ...(target.replacesCore === true ? { replacesCore: true } : {}),
+      };
+    }
+    const pendingHooks = (target.hooks ?? []).filter((h) => !h.confirmed);
+    if (pendingHooks.length > 0) {
+      preview.hooks = pendingHooks.map((h) => ({ event: h.event, command: h.command }));
+    }
+    const pendingMcp = (target.mcp ?? []).filter((m) => !m.confirmed);
+    if (pendingMcp.length > 0) {
+      preview.mcp = pendingMcp.map((m) => ({ name: m.name, target: m.target }));
+    }
+    const pendingPatches = (target.patches ?? []).filter((p) => p.status === "pending");
+    if (pendingPatches.length > 0) {
+      preview.patches = pendingPatches.map((p) => ({
+        kind: p.kind,
+        name: p.name,
+        ...(p.core === true ? { core: true } : {}),
+      }));
+    }
+    return preview;
+  }
+
+  /** 放行（D-111 §5.1）：一次确认写三份放行记录（引擎版本 / MCP 指纹 / hooks 指纹，
+   *  从装配扫描现读），由对话放行卡的批准答案触发。missing = 未知 id；noop = 无待放行面 */
+  async releasePlugin(id: string): Promise<"released" | "nothing-pending" | "missing"> {
+    const prepared = this.#prepared ?? (await this.#prepare());
+    const target = prepared.states.find((p) => p.id === id);
+    if (target === undefined || target.source !== "managed") return "missing";
+    const enginePending = target.forms.includes("engine") && target.state === "awaiting-confirm";
+    const hooksPending = (target.hooks ?? []).some((h) => !h.confirmed);
+    const mcpPending = (target.mcp ?? []).some((m) => !m.confirmed);
+    if (!enginePending && !hooksPending && !mcpPending) return "nothing-pending";
+    const patch: { confirmedVersion?: string; mcpFingerprint?: string; hooksFingerprint?: string } =
+      {};
+    if (enginePending) patch.confirmedVersion = target.version;
+    if (mcpPending && target.mcpFingerprint !== undefined) {
+      patch.mcpFingerprint = target.mcpFingerprint;
+    }
+    if (hooksPending && target.hooksFingerprint !== undefined) {
+      patch.hooksFingerprint = target.hooksFingerprint;
+    }
+    await setPluginSetting(this.#opts.globalDir, id, patch);
+    this.#prepared = undefined; // 放行后状态要重算（snapshot/下一会话读到 loaded）
+    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：回合边界重建装配
+    return "released";
   }
 
   /** 启停（§6.4：写 settings.plugins.<id>.enabled；缺 key = 启用）。官方件不给关（§5 :222）；
@@ -2311,6 +2389,27 @@ export class SessionRegistry {
               application: "applied",
               nextStep: PLUGIN_NEXT_STEP.appliedChange,
             };
+          },
+          async releasePreview(id) {
+            return registry.releasePreview(id);
+          },
+          async release(id) {
+            const outcome = await registry.releasePlugin(id);
+            if (outcome === "missing") {
+              return {
+                id,
+                application: "failed",
+                reason: "[not-found] No such plugin is installed on disk.",
+              };
+            }
+            if (outcome === "nothing-pending") {
+              return {
+                id,
+                application: "already-installed",
+                nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
+              };
+            }
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChange };
           },
         };
         return service;

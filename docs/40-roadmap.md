@@ -167,3 +167,10 @@
 ---
 
 _发布后的演进（ backlog，不排期）：黑窗口聊天（cli 包：单发 prompt / Repl）、桌面 Electron 宿主（A1 薄壳，D-035）、`examples/cloud` 云端部署样例（D-036）、TUI 与移动端（形态待定，[hosts.md](./20-architecture/hosts.md) §6）、评测闭环（回放即评测输入）、沙箱插件、ACP 等协议接入、进程边界 SDK（JSON-RPC 子进程形态）。_
+
+## D-111 插件放行卡（三闸合一，对话单点确认，2026-12-29 立项）
+
+设计定稿（plugins.md §5.1 / 10-decisions D-111），落码待批。
+
+- [ ] 批 1 宿主语义：release 预览 API（装配扫描出厚卡载荷）+ 放行卡交互 kind（复用审批卡管线）+ `plugin_manager` install 改免薄审批 / 新增 confirm 动作（必弹卡）+ REST 三端点合并 `POST /api/plugins/:id/release` + 回合开头待放行主动弹卡（awaiting 幕去重）+ 单测
+- [ ] 批 2 前端与收尾：放行卡 UI 渲染（Enter/Esc）+ 设置页砍三处确认按钮（留待确认徽标+状态行人话）+ locale 词条 + 文档回写（plugins.md §2.1/§5/状态模型行、interfaces 若涉）+ 活体六幕（新装一卡全开 / 拒绝躺平+AI confirm 复活 / 升级重弹列变化 / 漂移下回合主动弹 / 纯界面包零卡 / 已放行老包重启无卡）+ gate 九闸 + CI 双确认

@@ -13,7 +13,7 @@ import {
 } from "@henira/protocol";
 import { describe, expect, it } from "vitest";
 import { pluginManagerPlugin } from "./index.js";
-import { pluginManagerTool, renderSnapshot } from "./tool.js";
+import { type PluginManagerIo, pluginManagerTool, renderSnapshot } from "./tool.js";
 
 /** pluginAdmin 桩：宿主缝实现形状 = 快照投影 + 安装/启停/卸载/钉版转发（registry/runtime
  *  侧同源；动作面行为归 config-loader install.test 与 server REST 测试锁，这里锁渲染） */
@@ -34,6 +34,8 @@ function adminStub(
         setEnabled: async () => ({ application: "failed", reason: "[stub]" }),
         removePlugin: async () => ({ application: "failed", reason: "[stub]" }),
         setVersion: async () => ({ application: "failed", reason: "[stub]" }),
+        releasePreview: async () => undefined,
+        release: async () => ({ application: "failed", reason: "[stub]" }),
         ...overrides,
       };
       return service;
@@ -63,14 +65,56 @@ function pipelineCtx(): never {
   } as never;
 }
 
+/** 交互桩（D-111 放行卡挂起面）：ask 可编程答案，落账收进 events 数组断言用 */
+function interactionStub(
+  answer: { decision: string } = { decision: "allowed-once" },
+): ServiceDefinition {
+  return {
+    name: "interaction",
+    start() {
+      const asked: unknown[] = [];
+      return {
+        asked,
+        async ask(req: { requestId: string }, signal?: AbortSignal) {
+          void signal;
+          asked.push(req);
+          return { kind: "approval", requestId: req.requestId, decision: answer.decision };
+        },
+        settle: () => false,
+        listPending: () => [],
+      };
+    },
+  };
+}
+
+/** 会话账本桩：append 收行供断言（放行卡 asked/decided 落账） */
+function sessionStub(): ServiceDefinition {
+  return {
+    name: "session",
+    start() {
+      const events: Array<{ type: string; data: Record<string, unknown> }> = [];
+      return {
+        events,
+        append(event: { type: string; data: Record<string, unknown> }) {
+          events.push(event);
+          return Promise.resolve(event);
+        },
+      };
+    },
+  };
+}
+
 async function mount(
   plugins: PluginAdminRow[],
   warnings: string[] = [],
   overrides: Partial<PluginAdminService> = {},
+  answer: { decision: string } = { decision: "allowed-once" },
 ) {
   const harness = createHarness()
     .use(toolsPlugin())
     .use(adminStub(plugins, warnings, overrides))
+    .use(sessionStub())
+    .use(interactionStub(answer))
     .use(pluginManagerPlugin());
   await harness.start();
   return asHeniraContext(harness.context);
@@ -242,5 +286,109 @@ async function adminServiceStub(): Promise<PluginAdminService> {
     setEnabled: async () => ({ application: "failed", reason: "stub" }),
     removePlugin: async () => ({ application: "failed", reason: "stub" }),
     setVersion: async () => ({ application: "failed", reason: "stub" }),
+    releasePreview: async () => undefined,
+    release: async () => ({ application: "failed", reason: "stub" }),
   };
 }
+
+/** D-111 §5.1 放行门行为锁（直调桩：admin+io 双桩，不吃装配） */
+describe("plugin_manager 放行卡（D-111）", () => {
+  const PREVIEW = {
+    id: "pack-x",
+    version: "2.0.0",
+    engine: { path: "plugins/pack-x/2.0.0", replaces: ["tool:web_fetch"] },
+    hooks: [{ event: "UserPromptSubmit", command: "node guard.js" }],
+  };
+  const gateAdmin = (overrides: Partial<PluginAdminService> = {}): PluginAdminService => ({
+    snapshot: async () => ({
+      plugins: [
+        {
+          id: "pack-x",
+          version: "2.0.0",
+          name: "pack-x",
+          source: "managed",
+          forms: ["engine"],
+          enabled: true,
+          state: "loaded",
+          versions: ["2.0.0"],
+          warnings: [],
+        },
+      ],
+      warnings: [],
+    }),
+    installFromDirectory: async () => ({
+      id: "pack-x",
+      version: "2.0.0",
+      application: "awaiting-confirm",
+    }),
+    setEnabled: async () => ({ application: "failed", reason: "stub" }),
+    removePlugin: async () => ({ application: "failed", reason: "stub" }),
+    setVersion: async () => ({ application: "failed", reason: "stub" }),
+    releasePreview: async (id: string) => (id === "pack-x" ? PREVIEW : undefined),
+    release: async () => ({ id: "pack-x", application: "applied" }),
+    ...overrides,
+  });
+  const gateIo = (
+    decision: string,
+  ): {
+    io: PluginManagerIo;
+    asks: unknown[];
+    rows: Array<{ type: string; data: Record<string, unknown> }>;
+  } => {
+    const asks: unknown[] = [];
+    const rows: Array<{ type: string; data: Record<string, unknown> }> = [];
+    return {
+      asks,
+      rows,
+      io: {
+        appendEvent: async (event) => {
+          rows.push(event);
+        },
+        ask: async (req) => {
+          asks.push(req);
+          return { kind: "approval", decision };
+        },
+        position: () => ({ turn: "t1", step: 2 }),
+      },
+    };
+  };
+  const ctx = pipelineCtx();
+
+  it("install：批准 → release 写入 + 回执升级 applied/appliedChange，asked/decided 双行落账", async () => {
+    const gate = gateIo("allowed-once");
+    const tool = pluginManagerTool(gateAdmin(), gate.io);
+    const out = await tool.execute({ action: "install", source: "D:/x/pack-x" }, ctx);
+    expect(out.content).toContain("install pack-x@2.0.0 → applied");
+    expect(out.content).toContain("next:");
+    expect(gate.rows.map((r) => r.type)).toEqual(["approval/asked", "approval/decided"]);
+    const args = gate.rows[0].data.args as { action: string; pack: { id: string } };
+    expect(args.action).toBe("release");
+    expect(args.pack.id).toBe("pack-x");
+  });
+
+  it("install：拒绝 → 不写 release、回执 awaiting-confirm 说真话", async () => {
+    const gate = gateIo("rejected");
+    const tool = pluginManagerTool(gateAdmin(), gate.io);
+    const out = await tool.execute({ action: "install", source: "D:/x/pack-x" }, ctx);
+    expect(out.content).toContain("awaiting-confirm");
+    expect(out.content).toContain("ask you to enable it later");
+  });
+
+  it("confirm：批准 → 放行回执；未知 id → failed not-found 说真话", async () => {
+    const approved = pluginManagerTool(gateAdmin(), gateIo("allowed-once").io);
+    const ok = await approved.execute({ action: "confirm", id: "pack-x" }, ctx);
+    expect(ok.content).toContain("confirm pack-x → applied");
+    const unknown = pluginManagerTool(gateAdmin(), gateIo("allowed-once").io);
+    const miss = await unknown.execute({ action: "confirm", id: "nope" }, ctx);
+    expect(miss.isError).toBe(true);
+    expect(miss.content).toContain("[not-found]");
+  });
+
+  it("no-gate：无可放行面（预览空）→ already-installed 说真话，一张卡都不弹", async () => {
+    const gate = gateIo("allowed-once");
+    const tool = pluginManagerTool(gateAdmin({ releasePreview: async () => undefined }), gate.io);
+    const out = await tool.execute({ action: "confirm", id: "pack-x" }, ctx);
+    expect(out.content).toContain("already-installed");
+    expect(gate.asks).toHaveLength(0);
+  });
+});

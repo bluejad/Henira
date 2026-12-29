@@ -70,11 +70,40 @@ export interface PluginAdminRow {
   overridden?: PluginOverrideRow[];
 }
 
+/** 放行卡预览载荷（D-111 §5.1）：装配扫描可读字段的人话清单。引擎段只列**清单可读
+ *  字段**（代码路径 / 依赖 / 盖谁声明）——不预列工具名：枚举注册面须先执行引擎代码，
+ *  「未放行先执行」违背门义（工具名放行后管理面可见）。 */
+export interface ReleasePreview {
+  id: string;
+  /** 待放行版本 */
+  version: string;
+  /** 升级场景：此前已放行的版本（缺省 = 首次放行） */
+  previousConfirmed?: string;
+  description?: string;
+  /** 引擎段（forms 含 engine 且待放行时在场） */
+  engine?: {
+    /** 版本目录（用户级插件根下） */
+    path: string;
+    dependencies?: string[];
+    /** 盖谁声明（D-048 卡点名） */
+    replaces?: string[];
+    /** 盖的含心脏槽官方件（D-109 决定 5，卡上强化点名「系统核心件」） */
+    replacesCore?: boolean;
+  };
+  /** 待放行的钩子（文件可读全文；UI 预览窄化） */
+  hooks?: Array<{ event: string; command: string }>;
+  /** 待放行的 MCP server（target 原始值，密钥引用不展开） */
+  mcp?: Array<{ name: string; target: string }>;
+  /** 行级覆盖声明（M8；补丁包侧） */
+  patches?: Array<{ kind: string; name: string; core?: boolean }>;
+}
+
 /** nextStep 静态码表（D-105 决定 3，dsh tools.ts 形状——查表拼装一句，不是生成句）：
  *  协议层为唯一事实源（server / runtime / 工具面 / config-loader 安装口共读，禁漂移）。
  *  appliedContent = 内容槽当前会话即时可见（装了就生效；hooks/MCP 声明走回合边界重挂、
- *  各需一次指纹确认）；appliedChange = 变更生效模型 =回合边界重建插件装配（软重启）；
- *  removed = 回落官方；awaitingConfirm = 引擎件人类唯一放行点；alreadyInstalled = 无变更。
+ *  随安装的放行卡一次确认）；appliedChange = 变更生效模型 =回合边界重建插件装配（软重启）；
+ *  removed = 回落官方；awaitingConfirm = 引擎件人类唯一放行点（D-111：对话放行卡，
+ *  不再指设置页）；alreadyInstalled = 无变更。
  *  *Restart 三键 = 重启生效变体（2026-12-22 整体审查 P2 修正）：SDK 嵌入运行时没有回合
  *  边界重挂机——管理动作 / hooks·MCP 槽随安装只在**新开会话**生效，回执必须说真话
  *  （dsh restart-required 同语义；server 补齐 SDK 重挂机后改用无后缀键）。 */
@@ -92,9 +121,9 @@ export const PLUGIN_NEXT_STEP: Readonly<
   >
 > = {
   appliedContent:
-    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in running sessions at the next turn boundary (each also needs one-time confirmation in Settings); new sessions pick everything up automatically.",
+    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in running sessions at the next turn boundary once the user approves the release card; new sessions pick everything up automatically.",
   appliedContentRestart:
-    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in newly opened sessions (each also needs one-time confirmation in Settings).",
+    "Pack installed. Its skills/commands are usable in this session right away; hooks and MCP declarations go live in newly opened sessions once the user approves the release card.",
   appliedChange:
     "Change applied. Running sessions rebuild their plugin assembly at the next turn boundary; new sessions pick it up automatically.",
   appliedChangeRestart:
@@ -104,7 +133,7 @@ export const PLUGIN_NEXT_STEP: Readonly<
   removedRestart:
     "Pack removed. Newly opened sessions no longer see it; sessions already running keep their current plugin assembly until reopened.",
   awaitingConfirm:
-    "Engine code needs one-time confirmation: open Settings > Plugins, review this pack, and confirm to load it (takes effect at the next turn boundary).",
+    "The user has not approved this pack's code, so it stays unloaded. Tell them they can ask you to enable it later (calling this action again raises the release card) or install the pack again.",
   alreadyInstalled: "This exact version is already installed; nothing was changed.",
 };
 
@@ -132,4 +161,10 @@ export interface PluginAdminService {
   removePlugin(id: string): Promise<PluginChangeReceipt>;
   /** 版本钉（settings.plugins.<id>.version；目标版本必须在盘上；内圈官方件拒） */
   setVersion(id: string, version: string): Promise<PluginChangeReceipt>;
+  /** 放行预览（D-111 §5.1）：装配扫描可读字段的人话清单；无可放行面（纯内容包 /
+   *  已全放行 / 未知 id）= undefined——工具面据非空与否决定弹不弹放行卡 */
+  releasePreview(id: string): Promise<ReleasePreview | undefined>;
+  /** 放行（D-111）：一次确认写三份放行记录（confirmedVersion / mcpFingerprint /
+   *  hooksFingerprint，从装配扫描现读）；由对话放行卡的批准答案触发，REST 无入口 */
+  release(id: string): Promise<PluginChangeReceipt>;
 }

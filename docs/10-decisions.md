@@ -1589,3 +1589,13 @@
 - **理由**：补全的是消费点不是新机器——keyed 词表 / single 冲突 / audit / parts 注入四台现成；dsh 官方缝 + 头号第三方同缝同形状证明消费者存在（官方 math/diff 自用 + genui 一家三口生态 = 缝开放实现多元）；本缝 = 「AI 创建插件」回复渲染类的生态开口（用户五问全落地：成品形态 / 指导库 skill / 第三方可建 / 替换语义同替换机器 / 两层交互）。
 - **非目标**：同语言多层嵌套不引（dsh `hoc` 槽种类零先例，keyed 一位够用；「两包都要包同一语言」真实需求出现再升）；通配 `*` 认领不做（dsh 亦无）；官方不做流式部分解析件（genui 流式骨架是插件侧行为，宿主只透传 streaming 布尔）；无静态默认件注册表（children 兜底已结构化，注册表冗余）。
 - **备注**：落点 = plugins.md §7.5（本批设计骨架，落码状态行随批 1/2 补）；roadmap 判据随批落册；dsh 参照 file:line 全住本条背景与 §7.5 头注；genui 全包源码留存 `D:\henira-plugin-survey-1227\genui-pkg\`（v0.22.0 npm tarball 解包，批 2 建包活体可对照）。
+
+## D-111 插件放行卡：三闸合一，对话单点确认
+
+- **状态**：设计定稿（2026-12-29），落码待批。
+- **背景**：引擎代码 / 钩子 / MCP 三道确认各自独立、全部挤在设置页（`confirmedVersion` / `hooksFingerprint` / `mcpFingerprint` 三指纹三端点三处按钮），一个全功能插件最多三处三点击；确认按钮对不懂代码的用户提供不了真实知情。dsh 对照（2026-12-29 亲读更正在案）：单层信任门——`plugin_manager` 每动作逐次审批（tools.ts:89「Every action requires danger-full-access permission or approval for this call」+ approveEscalation :106-111，理由文本点名「installed Host code runs outside the workspace sandbox」）、装/升级即生效、版本升级重问（升级也是安装动作）、构建脚本会话内单独批（:96 approvedBuilds）；缺的只是装载期每版本确认卡与钩子/MCP 指纹闸。
+- **用户裁决链（2026-12-29 三轮，逐字）**：①点击次数与 dsh 对齐；②「设置页确认按钮砍掉——用户看到这个并点启用也没啥作用，用户也不懂」，知情发生在对话里；③拒绝后插件躺着不可用，复活=跟 AI 说一声；④启停开关保留（改的只是代码放行门）；⑤纯界面包零弹卡。
+- **决定**：七条（2026-12-29 自审对码修订）——①三闸合一一张放行卡（引擎段=清单可读字段：路径/依赖/盖谁——不预列工具名，预取须先执行代码违背门义；钩子/MCP 文件可读全列；from→to），一次确认写三份放行记录（存储形状与读取逻辑不动，装载期任一指纹不符整包 awaiting fail-closed 照旧）；②卡=骑 approval 交互零新协议面（工具内 interaction.ask kind:'approval' + args:{action:'release',pack:预览}，先落 approval/asked 行——ask_user 同款 pattern；UI 仍审批卡、批 2 加 release 专用 preview 渲染；徽标/键盘/断线恢复/审计全现成），两触发器=安装/升级拷贝后工具内自动弹 + awaiting 包上模型 confirm 弹，与权限模式无关 full 也弹（对 dsh 有意偏离：砍设置页按钮后此卡是唯一人类放行点）；③install 免薄审批走 `approval/request` 缝监听器（政策位声明拷贝免审、真门=卡）——工具分类与动作面零改动（isConcurrencySafe 全工具粒度会连坐 enable/disable）；④新 `action:"confirm"` 同经缝免薄审批、工具内必弹卡——模型无权静默放行（防注入硬门）；⑤漂移主动可见：无人问询变更 → awaiting + 下回合开头主动弹一次卡（每 awaiting 幕去重）；⑥设置页砍全部确认按钮、保留待确认徽标+状态行人话，REST 三端点直接退役**不设新端点**（UI 砍钮后无消费者；放行唯一入口=对话卡），开关拨开 ≠ 放行；⑦已放行记录原样继承，生效照 §5 回合边界重挂。
+- **理由**：点击数=dsh（每次变更一次）而信息厚于 dsh（人话清单 vs 通用工具卡）、且多漂移拦截（批后换文件 dsh 无人管）；知情搬到对话是因为对话是唯一能用人话讲清「这插件要干嘛」的地方；模型 confirm 必弹卡是防提示注入的硬门（任何放行都有人类点击）。
+- **非目标**：市场/签名/沙箱边界不动；不做「永久信任发布者」；不改启停开关语义；不改 henira-doc 教学（模型侧安装流程与 nextStep 码表照旧）。
+- **备注**：设计全文 = plugins.md §5.1（判据六幕+批拆分）；现状痛点实证 = memory-anchor 1.1.0 awaiting 期间引擎/钩子/MCP 全停且旧版不代跑（discovery.ts:1517 每包只选一个版本目录）。

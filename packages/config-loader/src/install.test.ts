@@ -77,7 +77,7 @@ describe("installPlugin（安装口）", () => {
       path.join(work, "plugins"),
     );
     expect(receipt.application).toBe("awaiting-confirm");
-    expect(receipt.nextStep).toContain("Settings > Plugins");
+    expect(receipt.nextStep).toContain("release card"); // D-111：放行走对话卡，不再指设置页
     await fs.rm(work, { recursive: true, force: true });
   });
 
