@@ -800,16 +800,44 @@ describe("createWebApp", () => {
         }
         return true;
       });
-      // 切到 s-a → 全局指针写 s-a。非活跃组（alpha）初值收起（本地折叠语义）——先展开
-      const alphaGroup = [...el.querySelectorAll("button.henira-session-group")].find((b) =>
-        b.textContent?.includes("alpha"),
+      // 切到 s-a → 全局指针写 s-a。非活跃组（alpha）初值收起（本地折叠语义）——先展开。
+      // 种子 effect 的折叠提交走并发渲染调度，可能晚于前面 waitFor 看到的 DOM——先等
+      // 前提本身（alpha 已收起）再点击，不许裸踩时序（2026-12-29 重载下 7 连红实锚）
+      const alphaGroup = await vi.waitFor(
+        () => {
+          const hit = [...el.querySelectorAll("button.henira-session-group")].find((b) =>
+            b.textContent?.includes("alpha"),
+          );
+          if (hit === undefined) throw new Error("alpha group not rendered");
+          if (hit.getAttribute("aria-expanded") !== "false")
+            throw new Error(
+              `alpha group not seeded collapsed; aria-expanded=${String(hit.getAttribute("aria-expanded"))}`,
+            );
+          return hit;
+        },
+        { timeout: 5000 },
       );
-      if (alphaGroup === undefined) throw new Error("alpha group not rendered");
       fireEvent.click(alphaGroup);
-      const rowA = [...el.querySelectorAll(".henira-sessions li button")].find((b) =>
-        b.textContent?.includes("alpha"),
+      const rowA = await vi.waitFor(
+        () => {
+          const hit = [...el.querySelectorAll(".henira-sessions li button")].find((b) =>
+            b.textContent?.includes("alpha"),
+          );
+          if (hit === undefined)
+            throw new Error(
+              `s-a row not rendered after expand; groups=${JSON.stringify(
+                [...el.querySelectorAll("button.henira-session-group")].map((b) => ({
+                  t: b.textContent,
+                  open: b.getAttribute("aria-expanded"),
+                })),
+              )}; rows=${JSON.stringify(
+                [...el.querySelectorAll(".henira-sessions li button")].map((b) => b.textContent),
+              )}`,
+            );
+          return hit;
+        },
+        { timeout: 5000 },
       );
-      if (rowA === undefined) throw new Error("s-a row not rendered");
       fireEvent.click(rowA);
       await vi.waitFor(() => {
         if (!puts.some((p) => (p as { lastSessionId?: string }).lastSessionId === "s-a")) {
