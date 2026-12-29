@@ -1776,19 +1776,6 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(await deps.registry.installPluginFromDirectory(body.source.trim()));
   });
 
-  // 确认卡放行（engine 件首次生效 / 版本升级，§4 安全规则）：写 settings.plugins.<id>.confirmedVersion
-  app.post("/api/plugins/:id/confirm", async (c) => {
-    const id = c.req.param("id");
-    const body = (await c.req.json().catch(() => ({}))) as { version?: unknown };
-    const version = typeof body.version === "string" ? body.version : "";
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version)) {
-      return c.json({ error: "invalid plugin id or version" }, 400);
-    }
-    const ok = await deps.registry.confirmPlugin(id, version);
-    if (!ok) return c.json({ error: "plugin not found or not an engine plugin" }, 404);
-    return c.json({ ok: true });
-  });
-
   // ── 插件管理面（批 C，plugins.md §6.4）：启停 / 版本切换 / 卸载（官方件一律拒绝）──
   app.put("/api/plugins/:id/enabled", async (c) => {
     const id = c.req.param("id");
@@ -1847,29 +1834,6 @@ export function createApp(deps: AppDeps): Hono {
         500,
       );
     }
-  });
-
-  // MCP 变更确认放行（D-030/D-064）：写 settings.plugins.<id>.mcpFingerprint（新会话 spawn）
-  app.post("/api/plugins/:id/confirm-mcp", async (c) => {
-    const id = c.req.param("id");
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
-      return c.json({ error: "invalid plugin id" }, 400);
-    }
-    const ok = await deps.registry.confirmPluginMcp(id);
-    if (!ok) return c.json({ error: "plugin not found or has no mcp servers" }, 404);
-    return c.json({ ok: true });
-  });
-
-  // hooks 变更确认放行（2026-12-22 审查批，D-064 同形）：写 settings.plugins.<id>.hooksFingerprint
-  //（确认后钩子馈送随回合边界重挂并入运行中会话）
-  app.post("/api/plugins/:id/confirm-hooks", async (c) => {
-    const id = c.req.param("id");
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
-      return c.json({ error: "invalid plugin id" }, 400);
-    }
-    const ok = await deps.registry.confirmPluginHooks(id);
-    if (!ok) return c.json({ error: "plugin not found or has no hooks" }, 404);
-    return c.json({ ok: true });
   });
 
   // ── web 源设置（D-096：搜索源 / 抓取源下拉数据源 + 写入口）──

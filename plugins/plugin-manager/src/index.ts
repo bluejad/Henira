@@ -88,6 +88,7 @@ export function pluginManagerPlugin(): ServiceDefinition {
                     turn,
                     step: 0,
                     requestId,
+                    callId: requestId,
                     decision:
                       wire === "allowed-once"
                         ? "allowed-once"

@@ -2610,12 +2610,8 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         (blocked.ctx as unknown as { get(name: string): unknown }).get("probe"),
       ).toThrow();
 
-      const confirm = await fetch(`${base}/api/plugins/probe-pack/confirm`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: "1.0.0" }),
-      });
-      expect(confirm.status).toBe(200);
+      // D-111：放行 = registry.releasePlugin（REST 确认端点退役，唯一入口=对话卡）
+      expect(await server.registry.releasePlugin("probe-pack")).toBe("released");
 
       const after = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; state: string }[];
@@ -2646,12 +2642,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         'export default { name: "broken-probe", start() { throw new Error("broken engine boom"); } };\n',
         "utf8",
       );
-      const confirm = await fetch(`${base}/api/plugins/broken-pack/confirm`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: "1.0.0" }),
-      });
-      expect(confirm.status).toBe(200);
+      expect(await server.registry.releasePlugin("broken-pack")).toBe("released");
 
       // 建会话成功（回落官方），不再 500 砖化
       const res = await fetch(`${base}/api/sessions`, {
@@ -2708,11 +2699,18 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         'export default { name: "goal", start() { return { shadow: true }; } };\n',
         "utf8",
       );
-      await fetch(`${base}/api/plugins/plugin-goal/confirm`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: "1.0.0" }),
-      });
+      // 影子包被 prepare 拒装（failed）无可放行面——D-111 测试预写放行记录（直写设置，
+      // 与旧 confirmPlugin 的强写语义对齐；正式入口=对话放行卡）
+      const settingsPath = path.join(dataDir, "config", "settings.json");
+      const settings = JSON.parse(await fs.readFile(settingsPath, "utf8")) as {
+        version: number;
+        plugins?: Record<string, unknown>;
+      };
+      settings.plugins = {
+        ...(settings.plugins ?? {}),
+        "plugin-goal": { confirmedVersion: "1.0.0" },
+      };
+      await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2), "utf8");
 
       // 修复前这里 500（slot "goal" is already claimed）；修复后 prepare 层拒装，建会话照常
       const res = await fetch(`${base}/api/sessions`, {
@@ -2766,11 +2764,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         'export default { name: "llm", start() { return { heartPatch: true }; } };\n',
         "utf8",
       );
-      await fetch(`${base}/api/plugins/plugin-llm/confirm`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: "1.0.0" }),
-      });
+      expect(await server.registry.releasePlugin("plugin-llm")).toBe("released");
 
       // 修复前：mount 预检按「占用内圈槽位 llm」拒收替换方 → 官方退位 + 补丁缺席两头落空
       // 修复后：replaces 在案豁免预检，官方件整件退位、补丁包接管心脏槽
@@ -3287,10 +3281,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
 
       // confirm-hooks 放行 → 挂重挂 → 下一回合边界重建（该拍自身跑旧装配）→ 再下一拍才
       // 触发已确认馈送（proof 文件实锚）
-      const confirmed = (await (
-        await fetch(`${base}/api/plugins/hooked-pack/confirm-hooks`, { method: "POST" })
-      ).json()) as { ok: boolean };
-      expect(confirmed.ok).toBe(true);
+      expect(await server.registry.releasePlugin("hooked-pack")).toBe("released");
       expect(server.registry.get(id)?.pendingRemount ?? false).toBe(true);
       const harnessMid = server.registry.get(id)?.harness;
       await fetch(`${base}/api/sessions/${id}/prompt`, {
@@ -3397,14 +3388,7 @@ export default {
       expect(installed.application).toBe("awaiting-confirm"); // 引擎件走确认卡门
       expect(installed.overrides).toEqual(["tool:read"]); // 回执带盖谁清单（D-106 决定 5）
 
-      const confirmed = (await (
-        await fetch(`${base}/api/plugins/patch-pack/confirm`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ version: "1.0.0" }),
-        })
-      ).json()) as { ok: boolean };
-      expect(confirmed.ok).toBe(true);
+      expect(await server.registry.releasePlugin("patch-pack")).toBe("released");
       expect(server.registry.get(id)?.pendingRemount ?? false).toBe(true);
 
       // 过渡拍（旧装配，read 仍官方）→ 重建拍（补丁生效：注册表里 read 描述 = 补丁实现）
@@ -3551,14 +3535,7 @@ export default {
         })
       ).json()) as { application: string };
       expect(installed.application).toBe("awaiting-confirm");
-      const confirmed = (await (
-        await fetch(`${base}/api/plugins/web-patch/confirm`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ version: "1.0.0" }),
-        })
-      ).json()) as { ok: boolean };
-      expect(confirmed.ok).toBe(true);
+      expect(await server.registry.releasePlugin("web-patch")).toBe("released"); // D-111
 
       // 过渡拍（旧装配：官方 web 在场）→ 重建拍：web 槽 = 补丁实现（整件退位实证）
       const harnessMid = server.registry.get(id)?.harness;
@@ -3656,17 +3633,7 @@ export default {
           ).json()) as { application: string }
         ).application,
       ).toBe("awaiting-confirm");
-      expect(
-        (
-          (await (
-            await fetch(`${base}/api/plugins/web-crash/confirm`, {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ version: "1.0.0" }),
-            })
-          ).json()) as { ok: boolean }
-        ).ok,
-      ).toBe(true);
+      expect(await server.registry.releasePlugin("web-crash")).toBe("released"); // D-111
       const harnessBeforeCrash = server.registry.get(id)?.harness;
       await fetch(`${base}/api/sessions/${id}/prompt`, {
         method: "POST",
@@ -3898,8 +3865,7 @@ process.stdin.on("end", () => {
       await new Promise((r) => setTimeout(r, 400));
       expect(namesOf(blocked).some((n) => n.startsWith("mcp__"))).toBe(false);
 
-      const confirm = await fetch(`${base}/api/plugins/echo-mcp/confirm-mcp`, { method: "POST" });
-      expect(confirm.status).toBe(200);
+      expect(await server.registry.releasePlugin("echo-mcp")).toBe("released"); // D-111
       // settings 持久化（重启续聊语义）
       const settings = JSON.parse(
         await fs.readFile(path.join(dataDir, "config", "settings.json"), "utf8"),
@@ -3940,7 +3906,7 @@ process.stdin.on("end", () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
       await writeMcpPack(dataDir, false);
-      await fetch(`${base}/api/plugins/echo-mcp/confirm-mcp`, { method: "POST" });
+      await server.registry.releasePlugin("echo-mcp"); // D-111
       const entry = await server.registry.create({ cwd: dataDir });
       const namesOf = (): string[] =>
         (entry.ctx.get("tools") as { project(): { name: string }[] }).project().map((w) => w.name);
@@ -3984,7 +3950,7 @@ process.stdin.on("end", () => {
     const { server, base, dataDir, globalDir, cleanup } = await makeServer([]);
     try {
       await writeMcpPack(dataDir, true); // cred.json env.MY_SECRET = ${credential:test-token}
-      await fetch(`${base}/api/plugins/echo-mcp/confirm-mcp`, { method: "POST" });
+      await server.registry.releasePlugin("echo-mcp"); // D-111
       const noCred = await server.registry.create({ cwd: dataDir });
       const namesOf = (session: { ctx: { get(name: string): unknown } }): string[] =>
         (session.ctx.get("tools") as { project(): { name: string }[] })
@@ -4030,7 +3996,7 @@ process.stdin.on("end", () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
       await writeMcpPack(dataDir, false);
-      await fetch(`${base}/api/plugins/echo-mcp/confirm-mcp`, { method: "POST" });
+      await server.registry.releasePlugin("echo-mcp"); // D-111
       const off = await fetch(`${base}/api/plugins/plugin-mcp/enabled`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
@@ -4059,7 +4025,7 @@ process.stdin.on("end", () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
       const v = await writeMcpPack(dataDir, false);
-      await fetch(`${base}/api/plugins/echo-mcp/confirm-mcp`, { method: "POST" });
+      await server.registry.releasePlugin("echo-mcp"); // D-111
       const entry = await server.registry.create({ cwd: dataDir });
       const names = (): string[] =>
         (entry.ctx.get("tools") as { project(): { name: string }[] }).project().map((w) => w.name);
@@ -4198,7 +4164,7 @@ process.stdin.on("end", () => {
         JSON.stringify({ providers: { "remote-token": "sk-remote-secret" } }),
         "utf8",
       );
-      await fetch(`${base}/api/plugins/echo-mcp/confirm-mcp`, { method: "POST" });
+      await server.registry.releasePlugin("echo-mcp"); // D-111
       const entry = await server.registry.create({ cwd: dataDir });
       const names = (): string[] =>
         (entry.ctx.get("tools") as { project(): { name: string }[] }).project().map((w) => w.name);

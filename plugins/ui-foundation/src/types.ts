@@ -360,13 +360,8 @@ export interface HeniraClientLike {
     /** 装配告警（2026-12-21：坏包跳过/撞官方/装载失败上屏；旧服务器缺省 = 无告警区） */
     warnings?: string[];
   }>;
-  /** 确认卡放行（可选——engine 件首次生效/版本升级） */
-  confirmPlugin?(id: string, version: string): Promise<void>;
-  /** MCP 变更确认放行（可选——D-030/D-064：mcp/*.json 首次连接或变更后） */
-  confirmPluginMcp?(id: string): Promise<void>;
-  /** hooks 变更确认放行（可选——2026-12-22 审查批：hooks/*.json 首次生效或变更后；
-   *  未确认 = 钩子明示但不执行） */
-  confirmPluginHooks?(id: string): Promise<void>;
+  /** 插件放行退役说明（D-111）：确认入口 = 对话放行卡（plugin_manager install/confirm），
+   *  管理面只读展示状态——client 不再携带 confirmPlugin* 三方法 */
   /** 插件启停（可选——官方件拒绝；新会话生效） */
   setPluginEnabled?(id: string, enabled: boolean): Promise<void>;
   /** 插件版本钉（可选——官方件拒绝；新会话生效） */

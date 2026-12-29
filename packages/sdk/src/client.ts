@@ -528,13 +528,6 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       });
     },
 
-    async confirmPlugin(id, version) {
-      await requestJson(`/api/plugins/${encodeURIComponent(id)}/confirm`, {
-        method: "POST",
-        body: JSON.stringify({ version }),
-      });
-    },
-
     async setPluginEnabled(id, enabled) {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}/enabled`, {
         method: "PUT",
@@ -575,14 +568,6 @@ export function createClient(opts: ClientOptions): HeniraFacade {
 
     async deletePluginData(id) {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}/data`, { method: "DELETE" });
-    },
-
-    async confirmPluginMcp(id) {
-      await requestJson(`/api/plugins/${encodeURIComponent(id)}/confirm-mcp`, { method: "POST" });
-    },
-
-    async confirmPluginHooks(id) {
-      await requestJson(`/api/plugins/${encodeURIComponent(id)}/confirm-hooks`, { method: "POST" });
     },
 
     async executeResource(sessionId, pluginId, address) {

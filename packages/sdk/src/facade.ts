@@ -298,8 +298,6 @@ export interface HeniraFacade {
   /** 安装本地目录包（M7 ③ / D-105：POST /api/plugins/install 同源；拷贝进版本目录；
    *  回执权威 application + nextStep 静态码表——失败也是回执不抛） */
   installPlugin(sourceDir: string): Promise<PluginChangeReceipt>;
-  /** 确认卡放行（engine 件首次生效 / 版本升级；写 settings.plugins.<id>.confirmedVersion） */
-  confirmPlugin(id: string, version: string): Promise<void>;
   /** 插件启停（settings.plugins.<id>.enabled；官方件拒绝——§5 :222） */
   setPluginEnabled(id: string, enabled: boolean): Promise<void>;
   /** 插件 options 写入（D-096：整对象替换 settings.plugins.<id>.options；新会话生效） */
@@ -320,11 +318,6 @@ export interface HeniraFacade {
   getPluginData(id: string): Promise<PluginDataUsage>;
   /** 显式删除插件数据区（卸载默认保留，只有这个动作才清；D-029） */
   deletePluginData(id: string): Promise<void>;
-  /** MCP 变更确认放行（D-030/D-064：写 settings.plugins.<id>.mcpFingerprint，新会话 spawn） */
-  confirmPluginMcp(id: string): Promise<void>;
-  /** hooks 变更确认放行（2026-12-22 审查批：写 settings.plugins.<id>.hooksFingerprint，
-   *  新会话钩子馈送生效——SDK 无回合边界重挂机） */
-  confirmPluginHooks(id: string): Promise<void>;
   /** useResource 数据泵单跳（plugins.md §4：地址 = henira-data://<pluginId>/<server>/<tool>?args=…；
    *  所有权闸越权 403、30s 超时、200 × 1024 字符截断；执行失败 200 + {ok:false}——失败保旧数据由宿主泵负责） */
   executeResource(sessionId: string, pluginId: string, address: string): Promise<ResourceReply>;

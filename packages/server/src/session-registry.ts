@@ -503,8 +503,15 @@ export class SessionRegistry {
     const toolsByOwner = new Map<string, Map<string, string>>(); // owner → 名 → 描述（缺省 ""）
     for (const [, entry] of this.#entries) {
       if (entry.childOf !== undefined) continue; // 子代理子会话不并（深度 1 裁剪面不同）
-      // 自定义清单可无 tools 槽（ctx 类型标必填是标准装配形状）——运行期守卫
-      const tools = entry.ctx.get("tools") as ToolsService | undefined;
+      // 自定义清单可无 tools 槽（ctx 类型标必填是标准装配形状）——运行期守卫；
+      // 回合边界重挂窗口（D-105 拆后建）里 ctx 槽位全空——MissingSlotError 按缺省跳过
+      // （本段是展示级尽力而为，读面容忍缺省；D-111 放行后 snapshot×remount 竞窗实测）
+      let tools: ToolsService | undefined;
+      try {
+        tools = entry.ctx.get("tools") as ToolsService | undefined;
+      } catch {
+        continue; // 重挂窗口 / 装配异常：该会话现场清单缺省，不炸管理面读面
+      }
       for (const item of tools?.inventory?.() ?? []) {
         const owner = item.owner ?? "";
         if (owner === "") continue; // 无归属（内核直注册）不进插件行——详情页按件分组
@@ -569,55 +576,6 @@ export class SessionRegistry {
       .digest("hex")
       .slice(0, 12);
     return { plugins, fingerprint, warnings: [...prepared.warnings] };
-  }
-
-  /** 确认卡放行（批 C，§4 安全规则）：写 confirmedVersion，新会话生效；只对 engine 件生效 */
-  async confirmPlugin(id: string, version: string): Promise<boolean> {
-    const prepared = this.#prepared ?? (await this.#prepare());
-    const target = prepared.states.find((p) => p.id === id);
-    if (target === undefined || !target.forms.includes("engine")) return false;
-    await setPluginSetting(this.#opts.globalDir, id, { confirmedVersion: version });
-    this.#prepared = undefined; // 确认后状态要重算（snapshot/下一会话读到 loaded）
-    this.#markRemountPending(); // ⑦ 装了就生效：在订会话回合边界重建插件装配（D-105）
-    return true;
-  }
-
-  /** MCP 变更确认放行（D-030/D-064）：写 settings.plugins.<id>.mcpFingerprint，新会话生效；
-   *  只对带 mcp 槽的插件生效（官方五件无版本目录、无 mcp 槽 = false） */
-  async confirmPluginMcp(id: string): Promise<boolean> {
-    const prepared = this.#prepared ?? (await this.#prepare());
-    const target = prepared.states.find((p) => p.id === id);
-    if (
-      target === undefined ||
-      target.mcp === undefined ||
-      target.mcp.length === 0 ||
-      target.mcpFingerprint === undefined
-    ) {
-      return false;
-    }
-    await setPluginSetting(this.#opts.globalDir, id, { mcpFingerprint: target.mcpFingerprint });
-    this.#prepared = undefined; // 确认后状态要重算（snapshot/下一会话读到可连接）
-    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：MCP 声明随重挂重连
-    return true;
-  }
-
-  /** hooks 变更确认放行（2026-12-22 审查批，D-064 同形）：写 settings.plugins.<id>.hooksFingerprint
-   *  并挂回合边界重挂——确认后钩子馈送随重挂并入运行中会话；只对带 hooks 槽的插件生效 */
-  async confirmPluginHooks(id: string): Promise<boolean> {
-    const prepared = this.#prepared ?? (await this.#prepare());
-    const target = prepared.states.find((p) => p.id === id);
-    if (
-      target === undefined ||
-      target.hooks === undefined ||
-      target.hooks.length === 0 ||
-      target.hooksFingerprint === undefined
-    ) {
-      return false;
-    }
-    await setPluginSetting(this.#opts.globalDir, id, { hooksFingerprint: target.hooksFingerprint });
-    this.#prepared = undefined; // 确认后状态要重算（snapshot/下一会话读到已确认）
-    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：钩子馈送随重挂并入
-    return true;
   }
 
   /** 放行预览（D-111 §5.1）：装配扫描可读字段的人话清单；无可放行面（纯内容包 /

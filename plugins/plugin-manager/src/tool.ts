@@ -63,6 +63,8 @@ async function runReleaseGate(
     data: {
       ...posData(),
       requestId,
+      // 账本校验要求 callId（R202/D-085：卡片按此回查 tool 行）；真实调用 id 在场用真值
+      callId: toolCtx.callId ?? requestId,
       tool: "plugin_manager",
       argsDigest: `release ${preview.id}@${preview.version}`,
       args,
@@ -91,6 +93,7 @@ async function runReleaseGate(
     data: {
       ...posData(),
       requestId,
+      callId: toolCtx.callId ?? requestId,
       decision: decision === "approved" ? "allowed-once" : decision,
     },
   });

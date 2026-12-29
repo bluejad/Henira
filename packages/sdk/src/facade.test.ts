@@ -1181,9 +1181,24 @@ describe("runtime 独有：缺省 fail-closed", () => {
 describe.each(forms.map((f) => [f.name, f] as const))(
   "MCP 读者（D-064）双形态：%s",
   (_name, form) => {
-    it("confirm-mcp → executeResource 全链；未确认/越权拒绝", async () => {
-      const handle = await form.make([]);
+    it("放行卡 → executeResource 全链（D-111：回合开头主动挂卡 + settleApproval 放行）；未确认/越权拒绝", async () => {
+      const handle = await form.make([
+        [
+          mockToolCall("c1", "plugin_manager", '{"action":"confirm","id":"echo-mcp"}'),
+          mockUsage({ inputTokens: 1, outputTokens: 1 }),
+          mockFinish("tool-calls"),
+        ],
+        [mockText("放好了"), mockUsage({ inputTokens: 1, outputTokens: 1 }), mockFinish("stop")],
+      ]);
       const { facade, dataDir } = handle;
+      const sink: ServerFrame[] = [];
+      void (async () => {
+        try {
+          for await (const frame of facade.events()) sink.push(frame);
+        } catch {
+          // stop
+        }
+      })();
       // 写一个带 mcp 槽的纯内容包（stdio echo 桩——手写 JSON-RPC，零 SDK）
       const v = path.join(dataDir, "plugins", "echo-mcp", "1.0.0");
       await fs.mkdir(path.join(v, "mcp"), { recursive: true });
@@ -1231,10 +1246,31 @@ process.stdin.on("end", () => process.exit(0));
         facade.executeResource(session.id, "echo-mcp", "henira-data://echo-mcp/echo/echo"),
       ).rejects.toThrow();
 
-      // 确认 → 新会话 → executeResource happy（连接异步——waitFor 轮询）
-      await facade.confirmPluginMcp("echo-mcp");
-      const confirmed = (await facade.listPlugins()).plugins.find((p) => p.id === "echo-mcp");
-      expect(confirmed?.mcp?.[0]?.confirmed).toBe(true);
+      // D-111：确认入口 = 对话放行卡——用户说一声 → 模型调 confirm → 工具内挂卡 →
+      // settleApproval 放行 → 写 mcp 指纹；新会话连接（异步 waitFor 轮询）
+      await facade.prompt(session.id, "把 echo-mcp 启用");
+      const releaseRow = await waitFor(() => {
+        for (const f of framesOf(sink, session.id)) {
+          if (
+            f.kind === "delta" &&
+            f.delta.op === "row.appended" &&
+            f.delta.row.kind === "approval"
+          ) {
+            return f.delta.row;
+          }
+        }
+        return undefined;
+      });
+      expect(releaseRow.status).toBe("pending");
+      expect(await facade.settleApproval(session.id, releaseRow.requestId, "allowed-once")).toBe(
+        true,
+      );
+      const confirmed = await waitFor(async () => {
+        const snap = await facade.listPlugins();
+        const row = snap.plugins.find((p) => p.id === "echo-mcp");
+        return row?.mcp?.[0]?.confirmed === true ? row : undefined;
+      });
+      expect(confirmed.mcp?.[0]?.confirmed).toBe(true);
       const session2 = await facade.createSession({ cwd: dataDir });
       const address = `henira-data://echo-mcp/echo/echo?args=${encodeURIComponent(
         JSON.stringify({ text: "pong" }),

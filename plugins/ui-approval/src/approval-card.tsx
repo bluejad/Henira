@@ -143,6 +143,14 @@ export function ApprovalCardShell(props: {
   const preciseCommand = shell && commandOf(row.args) !== undefined;
   const precisePath = pathScoped && filePathOf(row.args) !== undefined;
   const precise = preciseCommand || precisePath;
+  // D-111 放行卡（plugin_manager action:"release"）：只给「放行/拒绝」两档——「本会话允许」
+  // 在放行卡上是谎言：允许集只记带 scope 的 decided，而放行落账无 scope，点了会静默降级
+  // 成一次放行；放行本来就该每次问（每次变更一张卡），没有记忆语义。
+  const argsRecord =
+    row.args !== null && typeof row.args === "object" && !Array.isArray(row.args)
+      ? (row.args as Record<string, unknown>)
+      : undefined;
+  const isRelease = row.toolName === "plugin_manager" && argsRecord?.action === "release";
   // 选项行（参照：编号 + 主文案 + 说明；D-088 起点击先选中，再点/Enter/确认钮裁决）
   const options: {
     label: string;
@@ -156,7 +164,7 @@ export function ApprovalCardShell(props: {
       decision: "allowed-once",
     },
   ];
-  if (shell || pathScoped) {
+  if (!isRelease && (shell || pathScoped)) {
     // 精确工具：缺命令/路径时不给中间档（一次 / 拒绝 / 说明）
     if (precise) {
       options.push({
@@ -170,7 +178,7 @@ export function ApprovalCardShell(props: {
         scope: "session",
       });
     }
-  } else {
+  } else if (!isRelease) {
     // 其余工具（MCP 等）：没有可精确的参数字段，保留工具级本会话允许
     options.push({
       label: ctx.t("approval.sessionAllow"),
@@ -179,7 +187,7 @@ export function ApprovalCardShell(props: {
       scope: "session",
     });
   }
-  if (precise) {
+  if (!isRelease && precise) {
     options.push({
       label: preciseCommand
         ? ctx.t("approval.projectAllowCommand")

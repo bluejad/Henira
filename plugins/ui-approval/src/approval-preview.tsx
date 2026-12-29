@@ -70,6 +70,154 @@ function JsonPreview({ args }: { args: unknown }): ReactNode {
   );
 }
 
+/** 放行卡预览载荷窄化（D-111 §5.1）：pack 形状不过 = null 回落通用 JSON 预览（宁缺毋滥） */
+interface ReleasePack {
+  id: string;
+  version: string;
+  description?: string;
+  engine?: {
+    path: string;
+    dependencies?: string[];
+    replaces?: string[];
+    replacesCore?: boolean;
+  };
+  hooks?: Array<{ event: string; command: string }>;
+  mcp?: Array<{ name: string; target: string }>;
+  patches?: Array<{ kind: string; name: string; core?: boolean }>;
+}
+
+function releasePackOf(args: Record<string, unknown>): ReleasePack | null {
+  const pack = args.pack;
+  if (pack === null || typeof pack !== "object" || Array.isArray(pack)) return null;
+  const p = pack as Record<string, unknown>;
+  if (typeof p.id !== "string" || typeof p.version !== "string") return null;
+  const out: ReleasePack = { id: p.id, version: p.version };
+  if (typeof p.description === "string") out.description = p.description;
+  const engine = p.engine;
+  if (engine !== null && typeof engine === "object" && !Array.isArray(engine)) {
+    const e = engine as Record<string, unknown>;
+    if (typeof e.path === "string") {
+      out.engine = {
+        path: e.path,
+        ...(Array.isArray(e.dependencies) && e.dependencies.every((d) => typeof d === "string")
+          ? { dependencies: e.dependencies as string[] }
+          : {}),
+        ...(Array.isArray(e.replaces) && e.replaces.every((r) => typeof r === "string")
+          ? { replaces: e.replaces as string[] }
+          : {}),
+        ...(e.replacesCore === true ? { replacesCore: true } : {}),
+      };
+    }
+  }
+  if (Array.isArray(p.hooks)) {
+    const hooks = p.hooks.flatMap((h) => {
+      if (h === null || typeof h !== "object") return [];
+      const rec = h as Record<string, unknown>;
+      return typeof rec.event === "string" && typeof rec.command === "string"
+        ? [{ event: rec.event, command: rec.command }]
+        : [];
+    });
+    if (hooks.length > 0) out.hooks = hooks;
+  }
+  if (Array.isArray(p.mcp)) {
+    const mcp = p.mcp.flatMap((m) => {
+      if (m === null || typeof m !== "object") return [];
+      const rec = m as Record<string, unknown>;
+      return typeof rec.name === "string" && typeof rec.target === "string"
+        ? [{ name: rec.name, target: rec.target }]
+        : [];
+    });
+    if (mcp.length > 0) out.mcp = mcp;
+  }
+  if (Array.isArray(p.patches)) {
+    const patches = p.patches.flatMap((pc) => {
+      if (pc === null || typeof pc !== "object") return [];
+      const rec = pc as Record<string, unknown>;
+      return typeof rec.kind === "string" && typeof rec.name === "string"
+        ? [
+            {
+              kind: rec.kind,
+              name: rec.name,
+              ...(rec.core === true ? { core: true } : {}),
+            },
+          ]
+        : [];
+    });
+    if (patches.length > 0) out.patches = patches;
+  }
+  return out;
+}
+
+/** 清单行（标签 + 内容；人话闸：每行一个事实，不堆术语） */
+function ReleaseRow({ label, children }: { label: string; children: ReactNode }): ReactNode {
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
+      <span
+        style={{
+          flex: "0 0 auto",
+          fontSize: "var(--henira-fs-sm)",
+          color: "var(--henira-text-muted)",
+        }}
+      >
+        {label}
+      </span>
+      <span style={{ fontSize: "var(--henira-fs-sm)", minWidth: 0, wordBreak: "break-all" }}>
+        {children}
+      </span>
+    </div>
+  );
+}
+
+/** 放行卡内容体（D-111 §5.1 决定 1）：装配扫描可读字段的人话清单——这个包要加什么、
+ *  碰不碰官方件、代码在哪。引擎段不列工具名（枚举注册面须先执行代码，未放行先执行
+ *  违背门义）；心脏槽盖写强化点名。拒绝 = 包保持不可用。 */
+function ReleasePackPreview({ pack, ctx }: { pack: ReleasePack; ctx: WebPartContext }): ReactNode {
+  const head = `${pack.id}@${pack.version}`;
+  return (
+    <div style={{ display: "grid", gap: 6 }}>
+      {pack.description !== undefined ? (
+        <div style={{ fontSize: "var(--henira-fs-sm)" }}>{pack.description}</div>
+      ) : null}
+      {pack.engine !== undefined ? (
+        <ReleaseRow label={ctx.t("approval.release.engine")}>
+          {pack.engine.replacesCore === true
+            ? ctx.t("approval.release.replacesCore")
+            : pack.engine.replaces !== undefined && pack.engine.replaces.length > 0
+              ? ctx.t("approval.release.replaces").replace("$LIST", pack.engine.replaces.join(", "))
+              : ctx.t("approval.release.enginePlain")}
+        </ReleaseRow>
+      ) : null}
+      {pack.hooks !== undefined ? (
+        <ReleaseRow label={ctx.t("approval.release.hooks")}>
+          {pack.hooks.map((h) => h.event).join(", ")}
+        </ReleaseRow>
+      ) : null}
+      {pack.mcp !== undefined ? (
+        <ReleaseRow label={ctx.t("approval.release.mcp")}>
+          {pack.mcp.map((m) => m.name).join(", ")}
+        </ReleaseRow>
+      ) : null}
+      {pack.patches !== undefined ? (
+        <ReleaseRow label={ctx.t("approval.release.patches")}>
+          {pack.patches.map((pc) => `${pc.kind}:${pc.name}`).join(", ")}
+        </ReleaseRow>
+      ) : null}
+      {pack.engine !== undefined ? (
+        <ReleaseRow label={ctx.t("approval.release.path")}>
+          <span className="henira-mono" style={{ fontSize: "var(--henira-fs-sm)" }}>
+            {pack.engine.path}
+          </span>
+        </ReleaseRow>
+      ) : null}
+      <ReleaseRow label={ctx.t("approval.release.pack")}>
+        <span className="henira-mono" style={{ fontSize: "var(--henira-fs-sm)" }}>
+          {head}
+        </span>
+      </ReleaseRow>
+    </div>
+  );
+}
+
 /** edit 审批预览：old/new diff（E5 buildDiffRows 复用；缺字段/两串相同 → null 回落通用）。
  * replace_all=true → 注记行（审查 F7：diff 只显单份，批准的实际效应是全量替换——裁决入口
  * 必须诚实；与 E5 工具卡「单份 diff+计数徽章」同族裁决） */
@@ -188,24 +336,30 @@ export function ApprovalPreview({ row, ctx }: ApprovalPreviewProps): ReactNode {
   const args = argsObject(row);
   let body: ReactNode | null = null;
   if (args !== null) {
-    switch (row.toolName) {
-      case "edit":
-        body = EditPreview({ args, ctx });
-        break;
-      case "write":
-        body = WritePreview({ args, ctx });
-        break;
-      case "bash":
-      case "powershell":
-        body = ShellPreview({ args });
-        break;
-      case "read":
-      case "glob":
-      case "grep":
-        body = SearchPreview({ args });
-        break;
-      default:
-        body = null; // 未知工具（含 mcp__*）→ 通用 JSON 预览
+    if (row.toolName === "plugin_manager" && args.action === "release") {
+      // D-111 放行卡：专门渲染（人话清单）；pack 形状不过回落通用 JSON 预览
+      const pack = releasePackOf(args);
+      body = pack !== null ? ReleasePackPreview({ pack, ctx }) : null;
+    } else {
+      switch (row.toolName) {
+        case "edit":
+          body = EditPreview({ args, ctx });
+          break;
+        case "write":
+          body = WritePreview({ args, ctx });
+          break;
+        case "bash":
+        case "powershell":
+          body = ShellPreview({ args });
+          break;
+        case "read":
+        case "glob":
+        case "grep":
+          body = SearchPreview({ args });
+          break;
+        default:
+          body = null; // 未知工具（含 mcp__*）→ 通用 JSON 预览
+      }
     }
   }
   return (

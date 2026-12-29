@@ -172,5 +172,5 @@ _发布后的演进（ backlog，不排期）：黑窗口聊天（cli 包：单�
 
 设计定稿（plugins.md §5.1 / 10-decisions D-111），落码待批。
 
-- [ ] 批 1 宿主语义：release 预览 API（装配扫描出厚卡载荷）+ 放行卡交互 kind（复用审批卡管线）+ `plugin_manager` install 改免薄审批 / 新增 confirm 动作（必弹卡）+ REST 三端点合并 `POST /api/plugins/:id/release` + 回合开头待放行主动弹卡（awaiting 幕去重）+ 单测
+- [x] 批 1 宿主语义（3aa8f62，CI 绿 52444342138）：release 预览 + 放行卡骑 approval 交互（零新协议面，对码修订）+ install 免薄审批（缝监听器）/confirm 动作（必弹卡）+ 回合开头主动挂卡（awaiting 幕去重）+ 单测；**改约**：不设 REST release 端点（无消费者不出生），旧三端点批 2 直接退役
 - [ ] 批 2 前端与收尾：放行卡 UI 渲染（Enter/Esc）+ 设置页砍三处确认按钮（留待确认徽标+状态行人话）+ locale 词条 + 文档回写（plugins.md §2.1/§5/状态模型行、interfaces 若涉）+ 活体六幕（新装一卡全开 / 拒绝躺平+AI confirm 复活 / 升级重弹列变化 / 漂移下回合主动弹 / 纯界面包零卡 / 已放行老包重启无卡）+ gate 九闸 + CI 双确认

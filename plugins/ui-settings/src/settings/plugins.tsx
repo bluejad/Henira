@@ -579,19 +579,6 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           ) : null}
         </div>
         <div className="henira-plugin-actions">
-          {row.state === "awaiting-confirm" && ctx.client.confirmPlugin !== undefined ? (
-            <button
-              type="button"
-              className="henira-ghost"
-              disabled={busy === row.id}
-              onClick={() => {
-                const confirm = ctx.client.confirmPlugin;
-                if (confirm !== undefined) void act(row.id, () => confirm(row.id, row.version));
-              }}
-            >
-              {ctx.t("settings.plugins.confirm")}
-            </button>
-          ) : null}
           {!officialCore ? (
             <button
               type="button"
@@ -672,19 +659,6 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             ) : null}
           </div>
           <div className="henira-plugin-actions">
-            {row.state === "awaiting-confirm" && ctx.client.confirmPlugin !== undefined ? (
-              <button
-                type="button"
-                className="henira-ghost"
-                disabled={busy === row.id}
-                onClick={() => {
-                  const confirm = ctx.client.confirmPlugin;
-                  if (confirm !== undefined) void act(row.id, () => confirm(row.id, row.version));
-                }}
-              >
-                {ctx.t("settings.plugins.confirm")}
-              </button>
-            ) : null}
             {!officialCore ? (
               <button
                 type="button"
@@ -814,19 +788,6 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                   );
                 })}
               </>,
-              hooksPending && ctx.client.confirmPluginHooks !== undefined ? (
-                <button
-                  type="button"
-                  className="henira-primary henira-plugin-confirm"
-                  disabled={busy === row.id}
-                  onClick={() => {
-                    const confirm = ctx.client.confirmPluginHooks;
-                    if (confirm !== undefined) void act(row.id, () => confirm(row.id));
-                  }}
-                >
-                  {ctx.t("settings.plugins.hooksConfirm")}
-                </button>
-              ) : null,
             )
           : null}
         {mcp.length > 0
@@ -880,19 +841,6 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                   );
                 })}
               </>,
-              mcpPending && ctx.client.confirmPluginMcp !== undefined ? (
-                <button
-                  type="button"
-                  className="henira-primary henira-plugin-confirm"
-                  disabled={busy === row.id}
-                  onClick={() => {
-                    const confirm = ctx.client.confirmPluginMcp;
-                    if (confirm !== undefined) void act(row.id, () => confirm(row.id));
-                  }}
-                >
-                  {ctx.t("settings.plugins.mcpConfirm")}
-                </button>
-              ) : null,
             )
           : null}
         {row.ui !== undefined

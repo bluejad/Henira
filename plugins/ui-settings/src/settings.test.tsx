@@ -582,9 +582,6 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
         setPluginEnabled: async (id, enabled) => {
           calls.push(`enabled:${id}:${String(enabled)}`);
         },
-        confirmPlugin: async (id, version) => {
-          calls.push(`confirm:${id}:${version}`);
-        },
         removePlugin: async (id) => {
           calls.push(`remove:${id}`);
         },
@@ -597,13 +594,12 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(container.textContent).toContain(zh["settings.plugins.builtinSection"]);
     // 内置件只读：switch 只有两个第三方件
     expect(container.querySelectorAll('button[role="switch"]').length).toBe(2);
-    // 确认按钮 → confirmPlugin（版本取行上的 version）
+    // D-111：确认入口 = 对话放行卡——设置页不再有确认按钮
     const confirmButton = [...container.querySelectorAll("button")].find(
       (b) => b.textContent === zh["settings.plugins.confirm"],
     );
-    expect(confirmButton).toBeDefined();
-    fireEvent.click(confirmButton as HTMLButtonElement);
-    await waitFor(() => expect(calls).toContain("confirm:new-pack:2.0.0"));
+    expect(confirmButton).toBeUndefined();
+    expect(calls.every((c) => !c.startsWith("confirm:"))).toBe(true);
     // 启停开关 → setPluginEnabled
     const firstSwitch = container.querySelector('button[role="switch"]') as HTMLButtonElement;
     fireEvent.click(firstSwitch);
@@ -1180,9 +1176,6 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
         setPluginEnabled: async (id, enabled) => {
           calls.push(`enabled:${id}:${String(enabled)}`);
         },
-        confirmPluginMcp: async (id) => {
-          calls.push(`confirmMcp:${id}`);
-        },
         removePlugin: async (id) => {
           calls.push(`remove:${id}`);
         },
@@ -1227,21 +1220,18 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     // 待确认警示行在场；详情段零徽章
     expect(mcpDetail.textContent).toContain(zh["settings.plugins.mcpNotice"]);
     expect(mcpDetail.querySelector(".henira-plugin-badge")).toBeNull();
-    // 确认按钮（有未确认 server 才出，住段头动作位）→ confirmPluginMcp
-    const confirmButton = [...container.querySelectorAll("button")].find(
+    // D-111：设置页无 MCP 确认钮——连接走对话放行卡
+    const mcpConfirmButton = [...container.querySelectorAll("button")].find(
       (b) => b.textContent === zh["settings.plugins.mcpConfirm"],
     );
-    expect(confirmButton).toBeDefined();
-    fireEvent.click(confirmButton as HTMLButtonElement);
-    await waitFor(() => expect(calls).toContain("confirmMcp:echo-mcp"));
+    expect(mcpConfirmButton).toBeUndefined();
+    expect(calls.every((c) => !c.startsWith("confirmMcp:"))).toBe(true);
   });
 });
 
 describe("插件页两级下转（2026-12-22）", () => {
   it("一级行带描述与计数摘要、钩子原文不下放列表；下钻详情分段齐全；返回回列表", async () => {
     const base = fixtureCtx();
-    // 确认态可变（点「确认执行」后重取清单 → 警示行与段头钮消失的回归锁）
-    let hooksConfirmed = false;
     const ctx: WebPartContext = {
       ...base,
       client: {
@@ -1265,7 +1255,7 @@ describe("插件页两级下转（2026-12-22）", () => {
                   type: "shell" as const,
                   command: "node -e \"fs.appendFileSync(p, 'UPS')\"",
                   statusMessage: "记录提问进站",
-                  confirmed: hooksConfirmed,
+                  confirmed: false,
                 },
               ],
               mcp: [{ name: "echo", target: "node stub.js", confirmed: true }],
@@ -1293,9 +1283,6 @@ describe("插件页两级下转（2026-12-22）", () => {
         }),
         setPluginEnabled: async () => {},
         removePlugin: async () => {},
-        confirmPluginHooks: async () => {
-          hooksConfirmed = true;
-        },
       },
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
@@ -1361,9 +1348,9 @@ describe("插件页两级下转（2026-12-22）", () => {
     expect(sectionRow.textContent).toContain("场景化提示词");
     expect(sectionRow.textContent).not.toContain("meeting.md");
     expect(sectionRow.querySelector(".henira-plugin-click-row")).toBeNull();
-    // 钩子段（2026-12-23 终形）：待确认 → 段头「确认执行」+ 警示行；行 = 标题行 +
+    // 钩子段（D-111 后）：警示行在场、**无**段头确认钮（启用走对话放行卡）；行 = 标题行 +
     // statusMessage 第二行（写了才显）、无箭头无 hover 面；命令默认收起点行展开
-    expect(detail.textContent).toContain(zh["settings.plugins.hooksConfirm"]);
+    expect(detail.textContent).not.toContain(zh["settings.plugins.hooksConfirm"]);
     expect(detail.textContent).toContain(zh["settings.plugins.hooksNotice"]);
     expect(detail.textContent).toContain("记录提问进站");
     const hookRow = detail.querySelector(
@@ -1375,16 +1362,7 @@ describe("插件页两级下转（2026-12-22）", () => {
       "appendFileSync",
     );
     expect(hookRow.getAttribute("aria-expanded")).toBe("true");
-    // 确认执行 → 重取清单 → 警示行与段头钮一起消失（整段回归纯目录，无「已确认」第二套样式）
-    fireEvent.click(
-      [...detail.querySelectorAll("button")].find(
-        (b) => b.textContent === zh["settings.plugins.hooksConfirm"],
-      ) as HTMLButtonElement,
-    );
-    await waitFor(() =>
-      expect(detail.textContent).not.toContain(zh["settings.plugins.hooksConfirm"]),
-    );
-    expect(detail.textContent).not.toContain(zh["settings.plugins.hooksNotice"]);
+    // D-111：全卡面无任何确认钮（警示行保留——启用走对话放行卡）
     // 返回回列表
     fireEvent.click(
       [...detail.querySelectorAll("button")].find(
