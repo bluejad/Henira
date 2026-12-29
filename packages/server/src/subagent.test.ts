@@ -779,9 +779,14 @@ describe("subagent server integration（M5 批 1）", () => {
       expect(childHeader.parentSession).toBe(id);
       expect(childHeader.parentToolCallId).toBe("call-1");
       expect(childHeader.subagent).toMatchObject({ name: "agent-1", depth: 1 });
-      // 结算后子 harness 已释放：删除父会话（含整棵子目录）成功
-      const del = await fetch(`${base}/api/sessions/${id}`, { method: "DELETE" });
-      expect(del.status).toBe(200);
+      // 结算后子 harness 已释放：删除父会话（含整棵子目录）成功。
+      // 上面的 busy 轮询只证明「当时闲」——第二次结算的 ack 回合随时把 busy 翻回 true
+      // （2026-12-29 gate 竞窗：轮询落在两 ack 回合之间，DELETE 落下时 busy 已翻回 → 409）。
+      // busy 闸拒删是正确产品行为，所以对 409 重试直到真闲。
+      await waitFor(async () => {
+        const del = await fetch(`${base}/api/sessions/${id}`, { method: "DELETE" });
+        return del.status === 200;
+      });
     } finally {
       await close();
     }
@@ -798,6 +803,16 @@ describe("subagent server integration（M5 批 1）", () => {
       await waitFor(async () => (await listSubagents(base, id))[0]?.status === "completed");
       const runId = (await listSubagents(base, id))[0]?.childSessionId as string;
       const parentDir = (await server.registry.resolveSessionDir(id)) as string;
+      // 持久基线（2026-12-29 CI 竞窗修复）：上面等到的 completed 是内存登记簿态——settle()
+      // 先翻登记簿后落账（subagent/settled 在写路径末尾），而 fork 复制的是磁盘账本前缀；
+      // 复制若抢在落盘前，前缀缺 settled → 重放成 started-无-settled → 重启收口误判
+      // interrupted。等 settled 真落盘再 fork。
+      await waitFor(async () => {
+        const events = await ledger(parentDir);
+        return events.some(
+          (event) => event.type === "subagent/settled" && event.data.childSessionId === runId,
+        );
+      });
 
       const forkRes = await fetch(`${base}/api/sessions/${id}/fork`, {
         method: "POST",

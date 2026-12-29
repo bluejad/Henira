@@ -817,6 +817,8 @@ export function subagentPlugin(options: SubagentPluginOptions): ServiceDefinitio
                   : stoppedBy === "system"
                     ? "interrupted"
                     : settlement.status;
+          // 顺序即窗口：登记簿先终态、账本后落（下方 appendSettledSafe）——窗内 fork/重启
+          // 重放只见 started-无-settled（收口 interrupted）；外部要持久基线必须直读账本
           entry.status = status;
           entry.endedAt = Date.now();
           entry.activations += 1;
