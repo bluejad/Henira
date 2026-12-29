@@ -15,6 +15,9 @@ export default defineConfig({
     headless: true,
     trace: "retain-on-failure",
     actionTimeout: 10_000,
+    // 本地直接开系统 Chrome（channel 指定，免下载 playwright 自带浏览器二进制）；
+    // CI 不设 channel——仍用工作流 install 的 bundled chromium，环境不变
+    ...(process.env.CI ? {} : { channel: "chrome" }),
   },
   expect: { timeout: 10_000 },
 });
