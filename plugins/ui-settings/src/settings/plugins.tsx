@@ -7,8 +7,8 @@ import type { PluginDataUsage, WebPartContext } from "@henira/ui-foundation";
 import { ConfirmDialog, HeniraSelect, slotPart } from "@henira/ui-foundation";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 
-// ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 版本切换 / 卸载 / 数据区 +
-// 装载告警 ──（2026-12-02 补版本下拉与数据区展示/删除，D-029）
+// ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 卸载 / 数据区 +
+// 装载告警 ──（2026-12-02 补数据区展示/删除，D-029；D-112 版本下拉退役为只读）
 // 状态模型见 §5（enabled 只是选择；loaded/failed/awaiting-confirm 才是装载结果）。
 // 官方五件只读展示（不给关、不给版本钉、不可卸载——§5 :222）；分段与卸载可见性按
 // 服务端 source 判定（R188 审查 P2：外圈官方件曾被误分到「可管理」并给出必 404 的卸载）。
@@ -238,8 +238,8 @@ function WebKeyForm(props: {
 
 function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const { ctx } = props;
-  // D-109 零件槽：版本切换下拉与卸载/删数据确认弹窗走槽上解析（第三方 replaceSlot
-  // 顶替、卸载回落官方默认件）
+  // D-109 零件槽：选择件与卸载/删数据确认弹窗走槽上解析（第三方 replaceSlot
+  // 顶替、卸载回落官方默认件；D-112 版本切换下拉退役，选择件余详情页等消费）
   const Select = slotPart(ctx, "ui.select", HeniraSelect);
   const Confirm = slotPart(ctx, "ui.confirm-dialog", ConfirmDialog);
   const [rows, setRows] = useState<PluginRow[] | null>(null);

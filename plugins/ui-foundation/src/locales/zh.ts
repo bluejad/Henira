@@ -564,14 +564,13 @@ export const zh = {
   "settings.models.errBaseUrl": "基础 URL 必填",
   "settings.models.errModels": "至少添加一个模型（model-id）",
   "settings.plugins.empty":
-    "还没有已装插件——插件由 AI 创建在 ~/.henira/plugins/<id>/<版本>/（格式见 plugins.md）",
+    "还没有已装插件——插件由 AI 创建在 ~/.henira/plugins/<id>/（格式见 plugins.md）",
   "settings.plugins.unsupported": "当前宿主不支持插件管理",
   "settings.plugins.pageTitle": "插件",
-  "settings.plugins.pageHint":
-    "启停、版本切换与卸载；数据区可单独清理。内置核心件由引擎护住，不在此停用。",
+  "settings.plugins.pageHint": "启停与卸载；数据区可单独清理。内置核心件由引擎护住，不在此停用。",
   "settings.plugins.createPlugin": "创建插件",
   "settings.plugins.createPluginHint":
-    "告诉 AI 你想要的插件，它会把插件包写进 ~/.henira/plugins/<id>/<版本>/，新会话生效；带引擎代码的包会先弹确认卡。",
+    "告诉 AI 你想要的插件，它会把插件包写进 ~/.henira/plugins/<id>/（一盘一份），新会话生效；带引擎代码的包会先弹确认卡。",
   "settings.plugins.createPluginDraft": "帮我创建一个插件，需求是：",
   "settings.plugins.addPack": "添加插件",
   "settings.plugins.addPackHint": "从本地目录安装插件包（拷贝进插件家目录，非引用）",
