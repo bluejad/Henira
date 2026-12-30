@@ -29,7 +29,8 @@ const ARTIFACTS = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
   "artifacts",
-  "real-shapes");
+  "real-shapes",
+);
 const BASE = process.env.HENIRA_BASE ?? "";
 const ONLY_PROVIDERS = process.env.HENIRA_REAL_PROVIDERS?.split(",").map((s) => s.trim());
 const MODEL_OVERRIDE = new Map<string, string>(
@@ -39,7 +40,8 @@ const MODEL_OVERRIDE = new Map<string, string>(
     .map((s) => {
       const i = s.indexOf("/");
       return [s.slice(0, i).trim(), s.slice(i + 1).trim()];
-    }));
+    }),
+);
 /** 补拍过滤（本机用）：只跑指定形态，如 "tool,reasoning,usage" */
 const SHAPES_ONLY = process.env.HENIRA_SHAPES_ONLY?.split(",").map((s) => s.trim());
 const shouldRun = (shape: string): boolean =>
@@ -115,14 +117,16 @@ async function waitPending(
   id: string,
   kind: "approval" | "question",
   afterSeq: number,
-  timeoutMs: number): Promise<Row | undefined> {
+  timeoutMs: number,
+): Promise<Row | undefined> {
   const deadline = Date.now() + timeoutMs;
   let started = false;
   while (Date.now() < deadline) {
     const snap = await snapshot(id);
     started = started || snap.state.busy;
     const pending = (snap.rows ?? []).find(
-      (r) => r.kind === kind && r.status === "pending" && r.rowSeq > afterSeq);
+      (r) => r.kind === kind && r.status === "pending" && r.rowSeq > afterSeq,
+    );
     if (pending !== undefined) return pending;
     const fresh = (snap.rows ?? []).filter((r) => r.rowSeq > afterSeq);
     const terminal = fresh.some((r) => r.kind === "assistant" || r.kind === "error");
@@ -156,7 +160,8 @@ async function runPrompt(
   id: string,
   modelId: string,
   text: string,
-  opts: { permissionMode?: "ask" | "full"; reasoningEffort?: string } = {}): Promise<Row[]> {
+  opts: { permissionMode?: "ask" | "full"; reasoningEffort?: string } = {},
+): Promise<Row[]> {
   const after = await rowsMaxSeq(id);
   await api(`/api/sessions/${id}/prompt`, {
     method: "POST",
@@ -201,7 +206,8 @@ const results: Result[] = [];
 function record(provider: string, shape: string, ok: boolean, note?: string): void {
   results.push({ provider, shape, ok, ...(note === undefined ? {} : { note }) });
   console.log(
-    `  ${ok ? "ok  " : "MISS"} ${provider}/${shape}${note === undefined ? "" : ` — ${note}`}`);
+    `  ${ok ? "ok  " : "MISS"} ${provider}/${shape}${note === undefined ? "" : ` — ${note}`}`,
+  );
 }
 
 /** 从行里找工具调用/错误/完成原因，给结果一条人话备注 */
@@ -229,7 +235,8 @@ test("三家真 provider 经 serve 链路逐形态验收（交互形态）", asy
     providers: Record<string, { models?: Array<{ id: string }> }>;
   }>("/api/models");
   const providers = Object.keys(catalog.providers).filter(
-    (p) => ONLY_PROVIDERS === undefined || ONLY_PROVIDERS.includes(p));
+    (p) => ONLY_PROVIDERS === undefined || ONLY_PROVIDERS.includes(p),
+  );
   expect(providers.length).toBeGreaterThan(0);
 
   for (const provider of providers) {
@@ -286,7 +293,8 @@ test("三家真 provider 经 serve 链路逐形态验收（交互形态）", asy
           provider,
           shape,
           fresh.some((r) => r.kind === "assistant"),
-          summarize(fresh));
+          summarize(fresh),
+        );
       }
 
       // 5) 推理块：high 档；完成轮折叠 → 先展开「已工作」，再展开思考体
@@ -333,7 +341,8 @@ test("三家真 provider 经 serve 链路逐形态验收（交互形态）", asy
           provider,
           "truncation",
           tool !== undefined,
-          tool !== undefined ? "output.truncated present" : summarize(fresh));
+          tool !== undefined ? "output.truncated present" : summarize(fresh),
+        );
       }
 
       // 7) 审批卡：ask 模式挂起 → 截图 → 允许 → 收口
@@ -429,7 +438,8 @@ test("三家真 provider 经 serve 链路逐形态验收（交互形态）", asy
           provider,
           "long",
           fresh.some((r) => r.kind === "assistant"),
-          summarize(fresh));
+          summarize(fresh),
+        );
       }
       if (shouldRun("usage")) {
         const entry = page.locator(".henira-context-entry");
@@ -478,7 +488,8 @@ test("三家真 provider 经 serve 链路逐形态验收（交互形态）", asy
           row !== undefined,
           row !== undefined
             ? `state=${row.state ?? ""} trigger=${row.trigger ?? ""}`
-            : `resp=${JSON.stringify(resp)}`);
+            : `resp=${JSON.stringify(resp)}`,
+        );
       }
     } finally {
       // 清理会话（截图留档；会话列表不背验收垃圾）
@@ -527,7 +538,8 @@ test("三家真 provider 经 serve 链路逐形态验收（交互形态）", asy
         "all",
         "error",
         fresh.some((r) => r.kind === "error"),
-        summarize(fresh));
+        summarize(fresh),
+      );
     } finally {
       if (broken.id !== undefined) {
         await api(`/api/providers/${broken.id}`, { method: "DELETE" }).catch(() => {});

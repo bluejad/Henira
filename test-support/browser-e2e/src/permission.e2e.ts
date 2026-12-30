@@ -36,19 +36,22 @@ async function waitPermissionPersisted(page: Page, mode: string): Promise<void> 
         ).json()) as { permissionMode?: string };
         return doc.permissionMode;
       },
-      { timeout: 5_000, message: "session ui-state did not persist" })
+      { timeout: 5_000, message: "session ui-state did not persist" },
+    )
     .toBe(mode);
 }
 
 async function startServer(
-  script?: Parameters<typeof mockLlm>[0]): Promise<{ server: HeniraServer; stop: () => Promise<void> }> {
+  script?: Parameters<typeof mockLlm>[0],
+): Promise<{ server: HeniraServer; stop: () => Promise<void> }> {
   const dataDir = await fs.mkdtemp(path.join(tmpdir(), "henira-perm-e2e-"));
   const globalDir = path.join(dataDir, "config");
   await fs.mkdir(globalDir, { recursive: true });
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   const writeRound = [
     mockToolCall("w", "write", '{"file_path":"e2e-perm.txt","content":"x"}'),
     mockUsage({ inputTokens: 1, outputTokens: 1 }),
@@ -60,7 +63,8 @@ async function startServer(
     mockFinish("stop"),
   ] as const;
   const mock = mockLlm(
-    script ?? [writeRound, textRound, writeRound, textRound, writeRound, textRound]);
+    script ?? [writeRound, textRound, writeRound, textRound, writeRound, textRound],
+  );
   const server = await createServer({
     dataDir,
     globalDir,
@@ -141,9 +145,11 @@ test("D-087 路径级允许 + 拒绝说明：同路径免卡 / 异路径再卡 /
           };
           return snap.rows.find(
             (row) =>
-              row.kind === "approval" && row.status === "settled" && row.decision === "rejected")?.feedback;
+              row.kind === "approval" && row.status === "settled" && row.decision === "rejected",
+          )?.feedback;
         },
-        { timeout: 10_000, message: "feedback did not reach the ledger" })
+        { timeout: 10_000, message: "feedback did not reach the ledger" },
+      )
       .toBe("用 pnpm");
     // 官方对话流不渲染审批痕迹（既有纪律：pending 在 dock、settled 不产正文行）；
     // 说明已随账本/快照落定，这里只留截图证据
@@ -317,7 +323,8 @@ test("D-088 审批卡选中 + 确认：默认首行/↑↓ 换选中/Enter 裁�
     await feedback.click();
     await expect(card.locator(".henira-approval-feedback")).toHaveClass(/is-selected/);
     await expect(
-      card.getByRole("button", { name: zh["approval.allow"], exact: true })).not.toHaveClass(/is-selected/);
+      card.getByRole("button", { name: zh["approval.allow"], exact: true }),
+    ).not.toHaveClass(/is-selected/);
     await expect(confirm).toBeDisabled();
     await shot(page, "10-card-feedback-selected.png");
 

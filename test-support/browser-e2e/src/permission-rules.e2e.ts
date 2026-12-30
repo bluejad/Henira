@@ -22,14 +22,16 @@ async function shot(page: Page, name: string): Promise<void> {
 
 async function startServer(
   command = "echo e2e-perm-rules",
-  cycles = 3): Promise<{ server: HeniraServer; stop: () => Promise<void>; dataDir: string }> {
+  cycles = 3,
+): Promise<{ server: HeniraServer; stop: () => Promise<void>; dataDir: string }> {
   const dataDir = await fs.mkdtemp(path.join(tmpdir(), "henira-perm-rules-e2e-"));
   const globalDir = path.join(dataDir, "config");
   await fs.mkdir(globalDir, { recursive: true });
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   const bashRound = [
     mockToolCall("b", "bash", JSON.stringify({ command })),
     mockUsage({ inputTokens: 1, outputTokens: 1 }),
@@ -71,9 +73,11 @@ test("permission rules: allow command in session → same command skips card →
     const card = page.getByRole("dialog", { name: zh["approval.title"] });
     await expect(card).toBeVisible({ timeout: 20_000 });
     await expect(
-      card.getByRole("button", { name: zh["approval.sessionAllowCommand"], exact: true })).toBeVisible();
+      card.getByRole("button", { name: zh["approval.sessionAllowCommand"], exact: true }),
+    ).toBeVisible();
     await expect(
-      card.getByRole("button", { name: zh["approval.projectAllowCommand"], exact: true })).toBeVisible();
+      card.getByRole("button", { name: zh["approval.projectAllowCommand"], exact: true }),
+    ).toBeVisible();
     await shot(page, "01-command-options.png");
     await chooseApprovalOption(card, zh["approval.sessionAllowCommand"]);
     await expect(page.getByText("rules flow complete").first()).toBeVisible({ timeout: 20_000 });
@@ -92,7 +96,8 @@ test("permission rules: allow command in session → same command skips card →
     await page.getByRole("menu").waitFor({ state: "visible" });
     await expect(page.getByText(zh["composer.permission.sessionAllowed"])).toBeVisible();
     await expect(page.locator(".henira-permission-extra-count")).toHaveText(
-      `1 ${zh["composer.permission.unit"]}`);
+      `1 ${zh["composer.permission.unit"]}`,
+    );
     await page
       .getByRole("button", { name: new RegExp(zh["composer.permission.viewRules"]) })
       .click();
@@ -138,7 +143,8 @@ test("permission rules: allow command for project writes permissions.json → sa
     await page.getByRole("menu").waitFor({ state: "visible" });
     await expect(page.getByText(zh["composer.permission.projectAllowed"])).toBeVisible();
     await expect(page.locator(".henira-permission-extra-count")).toHaveText(
-      `1 ${zh["composer.permission.unit"]}`);
+      `1 ${zh["composer.permission.unit"]}`,
+    );
     await page.keyboard.press("Escape");
     await shot(page, "06-project-allowed.png");
 

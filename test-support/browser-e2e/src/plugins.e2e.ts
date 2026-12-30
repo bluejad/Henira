@@ -23,13 +23,15 @@ async function writeUiPlugin(
   dataDir: string,
   id: string,
   version: string,
-  text: string): Promise<void> {
+  text: string,
+): Promise<void> {
   const dir = path.join(dataDir, "plugins", id);
   await fs.mkdir(path.join(dir, "ui"), { recursive: true });
   await fs.writeFile(
     path.join(dir, "package.json"),
     JSON.stringify({ name: id, version, henira: { ui: { title: id } } }),
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(
     path.join(dir, "ui", "main.js"),
     `import React from "react";
@@ -43,7 +45,8 @@ export function apply(ctx) {
   return ctx.registerSlot("turn.tail", Tail);
 }
 `,
-    "utf8");
+    "utf8",
+  );
 }
 
 /** 渲染即抛错的崩溃件（验证 slot ErrorBoundary 隔离，不白屏） */
@@ -53,7 +56,8 @@ async function writeCrashPlugin(dataDir: string): Promise<void> {
   await fs.writeFile(
     path.join(dir, "package.json"),
     JSON.stringify({ name: "crash-pack", version: "1.0.0", henira: { ui: { title: "crash" } } }),
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(
     path.join(dir, "ui", "main.js"),
     `import { jsx } from "react/jsx-runtime";
@@ -65,7 +69,8 @@ export function apply(ctx) {
   return ctx.registerSlot("turn.tail", Boom);
 }
 `,
-    "utf8");
+    "utf8",
+  );
 }
 
 async function startServer(): Promise<{
@@ -80,7 +85,8 @@ async function startServer(): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   const server = await createServer({
     dataDir,
     globalDir,
@@ -123,7 +129,8 @@ test("UI 插件：目录装载渲染 → 新版本轮询自动重装（不刷新
         model: "mock/mock-1",
         plugins: { "hello-pack": { enabled: false } },
       }),
-      "utf8");
+      "utf8",
+    );
     await expect(page.locator('[data-ui-plugin="hello-pack"]')).toHaveCount(0, { timeout: 12000 });
     await expect(page.locator(".henira-composer")).toBeVisible();
     await shot(page, "03-disabled.png");
@@ -305,7 +312,8 @@ test("管理面：版本只读（D-112 版本钉退役锁）+ 数据区占用/�
           ).json()) as { exists: boolean };
           return info.exists;
         },
-        { timeout: 8000 })
+        { timeout: 8000 },
+      )
       .toBe(false);
     // 磁盘真值：数据区目录本身也已被删（API exists 就来自这次 stat）
     await expect
@@ -407,7 +415,8 @@ test("管理面：卸载勾选「同时删除数据区」→ 数据区随包清�
           ).json()) as { exists: boolean };
           return info.exists;
         },
-        { timeout: 8000 })
+        { timeout: 8000 },
+      )
       .toBe(false);
     // 磁盘真值：数据区目录与插件目录都已不在
     await expect
@@ -456,20 +465,24 @@ async function writeAssetPack(dataDir: string): Promise<void> {
         sections: [{ dir: "prompts", title: "E2E-SECTION-TITLE", description: "E2E-SECTION-DESC" }],
       },
     }),
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(path.join(dir, "prompts", "meeting.md"), "# meeting opener\n", "utf8");
   await fs.writeFile(
     path.join(dir, "ui", "main.js"),
     "export function apply() {\n  return () => {};\n}\n",
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(
     path.join(dir, "themes", "ocean.css"),
     '/* E2E-THEME-DESC：深海蓝绿档。结构同官方 tokens。 */\n.henira-app[data-theme="ocean"] { --henira-bg: #0e1c24; }\n',
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(
     path.join(dir, "locales", "zh-Hant.json"),
     JSON.stringify({ "app.title": "Henira" }),
-    "utf8");
+    "utf8",
+  );
 }
 
 test("管理面详情：界面件行=ui.title 人话先行 + 主题/语言段（2026-12-23 行语法）", async ({

@@ -11,7 +11,7 @@ import { CommandsRegistry } from "./service.js";
 async function writeCommand(
   heniraHome: string,
   packId: string,
-  version: string,
+  _version: string,
   file: string,
   body: string,
 ): Promise<void> {

@@ -21,7 +21,8 @@ async function writeFacadePlugin(dataDir: string): Promise<void> {
       version,
       henira: { ui: { title: id, slots: ["conversation"] } },
     }),
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(
     path.join(dir, "ui", "main.js"),
     `import { useEffect, useState } from "react";
@@ -82,7 +83,8 @@ export function apply(ctx) {
   return ctx.registerSlot("conversation", Probe, { order: 1000 });
 }
 `,
-    "utf8");
+    "utf8",
+  );
 }
 
 async function startServer(): Promise<{ server: HeniraServer; stop: () => Promise<void> }> {
@@ -92,7 +94,8 @@ async function startServer(): Promise<{ server: HeniraServer; stop: () => Promis
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   await writeFacadePlugin(dataDir);
   // 第一回合慢流（500ms）：保证第二句在回合进行中提交（入队）；第二回合 = 队列冲刷
   const slowFirstTurn = async function* () {
@@ -136,7 +139,8 @@ test("facade: sendPrompt + queued receipt + onTurnFinished + subscribe types fil
       "ok:probe reply|ok:probe second",
       {
         timeout: 20_000,
-      });
+      },
+    );
   } finally {
     await stop();
   }

@@ -19,7 +19,8 @@ const ARTIFACTS = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
   "artifacts",
-  "hooks");
+  "hooks",
+);
 
 async function shot(page: Page, name: string): Promise<void> {
   await fs.mkdir(ARTIFACTS, { recursive: true });
@@ -90,7 +91,8 @@ async function writeHookPack(dataDir: string): Promise<void> {
   await fs.writeFile(
     path.join(dir, "package.json"),
     JSON.stringify({ name: "hook-e2e", version: "1.0.0", description: "hooks e2e pack" }),
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(path.join(dir, "scripts", "hook.cjs"), HOOK_SCRIPT, "utf8");
   const hooks: { event: string; matcher?: string; statusMessage?: string }[] = [
     { event: "SessionStart", matcher: "startup|resume|fork" },
@@ -112,7 +114,8 @@ async function writeHookPack(dataDir: string): Promise<void> {
         command: 'node "${HENIRA_PLUGIN_ROOT}/scripts/hook.cjs"',
         timeout: 15,
       }),
-      "utf8");
+      "utf8",
+    );
   }
 }
 
@@ -144,7 +147,8 @@ async function startServer(): Promise<Fixture> {
       model: "mock/mock-1",
       plugins: { "hook-e2e": { hooksFingerprint: hash.digest("hex") } },
     }),
-    "utf8");
+    "utf8",
+  );
   const mock = mockLlm([
     [mockText("UPS-CONTEXT-REPLY"), mockFinish("stop")],
     [
@@ -205,7 +209,8 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
           sessions = (await (await fetch(`${server.url}/api/sessions`)).json()) as typeof sessions;
           return sessions.some((item) => server.registry.get(item.id) !== undefined);
         },
-        { timeout: 10_000 })
+        { timeout: 10_000 },
+      )
       .toBe(true);
     const mounted = sessions.find((item) => server.registry.get(item.id) !== undefined);
     expect(mounted).toBeDefined();
@@ -223,8 +228,10 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
           events().some(
             (event) =>
               event.type === "user/message" &&
-              (event.data as { source?: string }).source === "hooks:SessionStart"),
-        { timeout: 10_000 })
+              (event.data as { source?: string }).source === "hooks:SessionStart",
+          ),
+        { timeout: 10_000 },
+      )
       .toBe(true);
 
     // ── 管理面：插件行内 hooks 明示区（D-030）——event + command 可见 ──
@@ -272,10 +279,12 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
     expect(hasHookResult(events(), "PreToolUse", "block")).toBe(true);
     const third = mock.requests[2];
     expect(
-      third?.messages.some((m) => m.role === "tool" && m.content.includes("E2E-PRE-BLOCKED"))).toBe(true);
+      third?.messages.some((m) => m.role === "tool" && m.content.includes("E2E-PRE-BLOCKED")),
+    ).toBe(true);
     const ranBlockedTool = await fs.access(path.join(sessionCwd, "pre-should-not-run.txt")).then(
       () => true,
-      () => false);
+      () => false,
+    );
     expect(ranBlockedTool).toBe(false);
     await shot(page, "hooks-04-pretooluse-blocked.png");
 
@@ -288,7 +297,8 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
     expect(hasHookResult(events(), "PostToolUse", "block")).toBe(true);
     const fourth = mock.requests[4];
     expect(
-      fourth?.messages.some((m) => m.role === "tool" && m.content.includes("E2E-POST-REPLACED"))).toBe(true);
+      fourth?.messages.some((m) => m.role === "tool" && m.content.includes("E2E-POST-REPLACED")),
+    ).toBe(true);
     await shot(page, "hooks-05-posttooluse-tamper.png");
 
     // ── ⑤ Stop 续跑：assistant 说 STOP-ME → Veto 同回合内联续跑一步 ──
@@ -300,7 +310,9 @@ test("hooks 读者件：详情明示 + SessionStart 注入 + UPS 拦/注入 + Pr
         (event) =>
           event.type === "user/message" &&
           (event.data as { source?: string }).source === "veto" &&
-          (event.data as { content?: string }).content === "E2E-STOP-VETO")).toBe(true);
+          (event.data as { content?: string }).content === "E2E-STOP-VETO",
+      ),
+    ).toBe(true);
     expect(mock.requests).toHaveLength(7);
     await shot(page, "hooks-06-stop-continued.png");
 

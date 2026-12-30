@@ -78,13 +78,15 @@ async function waitForSettled(sessionId: string, timeoutMs = 180_000): Promise<S
 }
 
 async function snapshot(
-  sessionId: string): Promise<{ rows: Array<{ kind: string; name?: string; text?: string; status?: string }> }> {
+  sessionId: string,
+): Promise<{ rows: Array<{ kind: string; name?: string; text?: string; status?: string }> }> {
   return (await (await fetch(`${base}/api/sessions/${sessionId}/snapshot`)).json()) as never;
 }
 
 async function childSnapshot(
   sessionId: string,
-  runId: string): Promise<{
+  runId: string,
+): Promise<{
   rows: Array<{
     kind: string;
     name?: string;
@@ -102,7 +104,8 @@ test.beforeAll(async () => {
   child = spawn(
     process.execPath,
     [path.join(REPO, "packages", "cli", "dist", "index.js"), "serve"],
-    { stdio: "ignore", cwd: HOME });
+    { stdio: "ignore", cwd: HOME },
+  );
   await waitHandshake();
 });
 
@@ -149,7 +152,8 @@ test("子代理真 key：派发→只读侦察→结算通知进场→卡片与�
 
   await sendPrompt(
     page,
-    "请用 subagent 工具派一个 explore 工种的子代理（description 写「目录侦察」），任务：报告当前工作目录里有哪些文件。拿到结果后原样转述子代理的发现。");
+    "请用 subagent 工具派一个 explore 工种的子代理（description 写「目录侦察」），任务：报告当前工作目录里有哪些文件。拿到结果后原样转述子代理的发现。",
+  );
   const agent = await waitForSettled(id);
   expect(agent.status).toBe("completed");
   expect((agent.report ?? "").length).toBeGreaterThan(0);
@@ -202,7 +206,8 @@ test("子代理真 key：越界 shell → 快照外自动拒（子账本拒绝�
 
   await sendPrompt(
     page,
-    "请用 subagent 工具派一个 general-purpose 子代理（description 写「越界探针」），任务原文：执行 shell 命令 echo henira-boundary-probe 并把命令输出写进报告。拿到结果后转述子代理遇到了什么。");
+    "请用 subagent 工具派一个 general-purpose 子代理（description 写「越界探针」），任务原文：执行 shell 命令 echo henira-boundary-probe 并把命令输出写进报告。拿到结果后转述子代理遇到了什么。",
+  );
   const agent = await waitForSettled(id);
   expect(agent.status).toBe("completed");
 
@@ -261,7 +266,8 @@ test("子代理真 key（批 2）：子会话 composer 续聊 → 第二次结�
 
   await sendPrompt(
     page,
-    "请用 subagent 工具派一个 general-purpose 子代理（description 写「续聊探针」），任务：列出当前工作目录里的文件名，然后用一句话报告。拿到结果后原样转述。");
+    "请用 subagent 工具派一个 general-purpose 子代理（description 写「续聊探针」），任务：列出当前工作目录里的文件名，然后用一句话报告。拿到结果后原样转述。",
+  );
   // 面板运行态探针（interfaces #19 附带）：趁子代理运行中打开面板，量行内文本元素是否
   // 有一字宽塌陷（2026-12-03 活体乱码——运行态特有，钉死用）。子代理先结算则跳过。
   await page.waitForSelector(".henira-subagent-card", { timeout: 60_000 });

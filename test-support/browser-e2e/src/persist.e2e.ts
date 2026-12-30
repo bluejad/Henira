@@ -39,7 +39,8 @@ async function startPersistServer(script: MockEntry[] = []): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   let server = await createServer({
     dataDir,
     globalDir,
@@ -79,7 +80,8 @@ async function startPersistServer(script: MockEntry[] = []): Promise<{
 /** 轮询任一会话目录的 ui-state.json 含谓词命中（防抖落盘的确定性等待） */
 async function waitUiStateOnDisk(
   dataDir: string,
-  match: (doc: Record<string, unknown>) => boolean): Promise<void> {
+  match: (doc: Record<string, unknown>) => boolean,
+): Promise<void> {
   const deadline = Date.now() + 5000;
   for (;;) {
     try {
@@ -90,7 +92,8 @@ async function waitUiStateOnDisk(
           try {
             const raw = await fs.readFile(
               path.join(dataDir, "projects", key, "sessions", id, "ui-state.json"),
-              "utf8");
+              "utf8",
+            );
             if (match(JSON.parse(raw) as Record<string, unknown>)) return;
           } catch {
             // 尚未落盘——继续轮询

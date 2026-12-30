@@ -73,7 +73,8 @@ async function startServer(): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   const mock = mockLlm([
     [
       mockText("attachments flow complete"),
@@ -109,7 +110,9 @@ test("attachments flow: upload via + menu → composer rail → send → message
       pngPath,
       Buffer.from(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-        "base64"));
+        "base64",
+      ),
+    );
     const txtPath = path.join(dataDir, "notes.txt");
     await fs.writeFile(txtPath, "attachment body text", "utf8");
 
@@ -195,14 +198,16 @@ test("attachments flow: upload via + menu → composer rail → send → message
             return img !== null && img.naturalWidth > 0 ? el.style.width : "pending";
           });
         },
-        { timeout: 10_000 })
+        { timeout: 10_000 },
+      )
       .toBe("1px");
     // 基线干扰回归锁（白块事故 2026-12-25）：thumb 是 <button>——前缀必须压过基线
     expect(
       await thumb.evaluate((el) => {
         const cs = getComputedStyle(el);
         return `${cs.paddingTop}/${cs.backgroundColor !== "rgba(0, 0, 0, 0)" ? "bg" : "transparent"}`;
-      })).toBe("0px/bg");
+      }),
+    ).toBe("0px/bg");
     const pill = page.locator(".henira-msg-attach-pill");
     await expect(pill).toHaveCount(1);
     await expect(pill).toContainText("notes.txt");
@@ -218,7 +223,8 @@ test("attachments flow: upload via + menu → composer rail → send → message
     await expect(page.locator(".henira-right-preview")).toBeVisible({ timeout: 10_000 });
     await expect(page.locator(".henira-right-preview .henira-preview-text")).toHaveText(
       "attachment body text",
-      { timeout: 10_000 });
+      { timeout: 10_000 },
+    );
     await shot(page, "02-attachments-preview.png");
 
     // 重启回放（判据 2 离线版）：刷新重建快照，消息附件行仍在、缩略图重新水合
@@ -227,7 +233,8 @@ test("attachments flow: upload via + menu → composer rail → send → message
     await expect(page.locator(".henira-msg-attach-thumb")).toHaveCount(1);
     await expect(page.locator(".henira-msg-attach-thumb img")).toHaveAttribute(
       "src",
-      /attachments\/[^/]+\/content/);
+      /attachments\/[^/]+\/content/,
+    );
     await expect(page.locator(".henira-msg-attach-pill")).toHaveCount(1);
 
     // 发送后无删除入口（判据 3 后半）：消息行胶囊上没有 ✕
@@ -258,7 +265,8 @@ test("attachments flow: upload via + menu → composer rail → send → message
           body: JSON.stringify({ text: "文件夹胶囊点击", attachments: [ref] }),
         });
       },
-      { sid: sessionId, ref: { path: folder.path, name: folder.name } });
+      { sid: sessionId, ref: { path: folder.path, name: folder.name } },
+    );
     const folderPill = page.locator(".henira-msg-attach-pill", { hasText: "live-pkg" });
     await expect(folderPill).toHaveCount(1, { timeout: 20_000 });
     await expect(folderPill).toContainText("2 个文件");

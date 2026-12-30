@@ -94,11 +94,13 @@ function buildMockScript(): MockEntry[] {
       mockToolCall(
         "e6a",
         "edit",
-        '{"file_path":"e6-demo.txt","old_string":"one\\ntwo","new_string":"one\\nTWO"}'),
+        '{"file_path":"e6-demo.txt","old_string":"one\\ntwo","new_string":"one\\nTWO"}',
+      ),
       mockToolCall(
         "e6b",
         "edit",
-        '{"file_path":"e6-demo.txt","old_string":"TWO","new_string":"THREE"}'),
+        '{"file_path":"e6-demo.txt","old_string":"TWO","new_string":"THREE"}',
+      ),
       mockUsage(USAGE),
       mockFinish("tool-calls"),
     ],
@@ -117,7 +119,8 @@ function buildMockScript(): MockEntry[] {
               options: [{ label: "Alpha", description: "first" }, { label: "Beta" }],
             },
           ],
-        })),
+        }),
+      ),
       mockUsage(USAGE),
       mockFinish("tool-calls"),
     ],
@@ -134,7 +137,8 @@ function buildMockScript(): MockEntry[] {
               options: [{ label: "Yes" }, { label: "No" }],
             },
           ],
-        })),
+        }),
+      ),
       mockUsage(USAGE),
       mockFinish("tool-calls"),
     ],
@@ -154,7 +158,8 @@ function buildMockScript(): MockEntry[] {
             },
             { id: "second", question: "Second question?", header: "Second" },
           ],
-        })),
+        }),
+      ),
       mockUsage(USAGE),
       mockFinish("tool-calls"),
     ],
@@ -210,7 +215,8 @@ test.beforeAll(async () => {
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   server = await createServer({ dataDir, globalDir, llm: mockLlmSlot, port: 0 });
   const entry = await server.registry.create({ cwd: dataDir });
   entry.ctx.get("tools").register(probeTool);
@@ -464,7 +470,8 @@ test("long conversation: snapshot tail window, virtualization, loadOlder, back-t
           const first = document.querySelector(".henira-conversation [data-index='0']");
           return first?.textContent?.includes("回合 0") ? true : undefined;
         }),
-      { timeout: 15_000 })
+      { timeout: 15_000 },
+    )
     .toBe(true);
   // 阅读位置稳定（前插不跳顶的用户可感知结果）：翻页前视口顶部内容（回合 2）仍可见
   await expect(page.getByText("问 2")).toBeVisible();
@@ -483,7 +490,8 @@ test("long conversation: snapshot tail window, virtualization, loadOlder, back-t
   expect(Math.round(backBox.width)).toBe(32);
   expect(Math.round(backBox.height)).toBe(32);
   expect(
-    Math.abs(backBox.x + backBox.width / 2 - (inputBox.x + inputBox.width / 2))).toBeLessThanOrEqual(3);
+    Math.abs(backBox.x + backBox.width / 2 - (inputBox.x + inputBox.width / 2)),
+  ).toBeLessThanOrEqual(3);
   expect(backBox.y + backBox.height).toBeLessThan(inputBox.y);
   await page.screenshot({ path: `${ARTIFACTS}/11-back-to-bottom-visible.png` });
   await back.click();
@@ -493,7 +501,8 @@ test("long conversation: snapshot tail window, virtualization, loadOlder, back-t
       (el as HTMLElement).scrollHeight -
         (el as HTMLElement).scrollTop -
         (el as HTMLElement).clientHeight <
-      64);
+      64,
+  );
   expect(atBottom).toBe(true);
   await page.screenshot({ path: `${ARTIFACTS}/12-back-at-bottom.png` });
 
@@ -507,8 +516,10 @@ test("long conversation: snapshot tail window, virtualization, loadOlder, back-t
             (el as HTMLElement).scrollHeight -
               (el as HTMLElement).scrollTop -
               (el as HTMLElement).clientHeight <
-            64),
-      { timeout: 5_000 })
+            64,
+        ),
+      { timeout: 5_000 },
+    )
     .toBe(true);
   await page.screenshot({ path: `${ARTIFACTS}/13-back-to-bottom-resize-follow.png` });
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -779,7 +790,8 @@ test("R176: zero list requests while streaming + cross-window push sync", async 
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   const r176Mock = mockLlm([finalStream(), finalStream()]);
   const srv = await createServer({
     dataDir: dir,

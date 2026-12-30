@@ -45,26 +45,30 @@ const textRound = (text: string): readonly StreamEvent[] => [
 async function startServer(
   script: readonly MockEntry[],
   globalRules?: unknown,
-  projects?: readonly unknown[]): Promise<{ server: HeniraServer; dataDir: string; stop: () => Promise<void> }> {
+  projects?: readonly unknown[],
+): Promise<{ server: HeniraServer; dataDir: string; stop: () => Promise<void> }> {
   const dataDir = await fs.mkdtemp(path.join(tmpdir(), "henira-perm-mgmt-e2e-"));
   const globalDir = path.join(dataDir, "config");
   await fs.mkdir(globalDir, { recursive: true });
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   if (globalRules !== undefined) {
     await fs.writeFile(
       path.join(globalDir, "permissions.json"),
       JSON.stringify(globalRules),
-      "utf8");
+      "utf8",
+    );
   }
   // R199 样式回归：预置长名项目，选择器弹层才会出现超宽标签（会话自建项目名很短）
   if (projects !== undefined) {
     await fs.writeFile(
       path.join(dataDir, "projects.json"),
       JSON.stringify({ version: 1, lastUpdatedAt: 0, projects }),
-      "utf8");
+      "utf8",
+    );
   }
   const mock = mockLlm(script);
   const server = await createServer({
@@ -335,7 +339,8 @@ test("permission management: global rule in settings → delete → same command
       bashRound("g2", command),
       textRound("global done 2"),
     ],
-    { version: 1, rules: [{ match: { tool: "bash", commandExact: command }, decision: "allow" }] });
+    { version: 1, rules: [{ match: { tool: "bash", commandExact: command }, decision: "allow" }] },
+  );
   try {
     await page.goto(server.url);
     const chip = page.getByRole("button", { name: zh["composer.permission"] });

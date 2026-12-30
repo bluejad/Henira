@@ -1568,11 +1568,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       engineWaivedIds: waived,
     });
     if (receipt.application !== "failed") {
-            if (receipt.id !== undefined) {
+      if (receipt.id !== undefined) {
         outerModuleCache.delete(`${path.join(dataDir, "plugins")}::${receipt.id}`);
         invalidateShipModule(path.join(dataDir, "plugins", receipt.id, "dist", "index.js"));
       }
-const receiptNow =
+      const receiptNow =
         receipt.application === "applied"
           ? { ...receipt, nextStep: PLUGIN_NEXT_STEP.appliedContentRestart }
           : receipt;

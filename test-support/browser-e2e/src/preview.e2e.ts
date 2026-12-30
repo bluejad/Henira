@@ -28,7 +28,8 @@ async function writePreviewPlugin(dataDir: string): Promise<void> {
   await fs.writeFile(
     path.join(dir, "package.json"),
     JSON.stringify({ name: id, version, henira: { ui: { title: id } } }),
-    "utf8");
+    "utf8",
+  );
   await fs.writeFile(
     path.join(dir, "ui", "main.js"),
     `import { jsx } from "react/jsx-runtime";
@@ -43,7 +44,8 @@ export function apply(ctx) {
   return ctx.registerSlot("sidebar.right.preview.txt", TxtPreview);
 }
 `,
-    "utf8");
+    "utf8",
+  );
 }
 
 async function startServer(): Promise<{
@@ -58,7 +60,8 @@ async function startServer(): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8");
+    "utf8",
+  );
   await writePreviewPlugin(dataDir);
   const mock = mockLlm([
     [
@@ -132,15 +135,15 @@ test("preview seam: plugin body takes over .txt, disable falls back to official"
         model: "mock/mock-1",
         plugins: { "txt-pack": { enabled: false } },
       }),
-      "utf8");
+      "utf8",
+    );
     await expect(seam).toHaveCount(0, { timeout: 15_000 });
     await expect(page.locator(".henira-right-preview .henira-preview-text")).toContainText("alpha");
     await expect(page.locator(".henira-right-preview .henira-preview-text")).toContainText("beta");
     await shot(page, "02-official-fallback.png");
 
     // 数据目录断言（插件仍在盘上，只是 enabled=false——回落不靠删除）
-    expect((await fs.stat(path.join(dataDir, "plugins", "txt-pack"))).isDirectory()).toBe(
-      true);
+    expect((await fs.stat(path.join(dataDir, "plugins", "txt-pack"))).isDirectory()).toBe(true);
   } finally {
     await stop();
     // 工具写的演示文件落在测试进程 cwd（默认会话目录）——清掉不留工作树脏物
