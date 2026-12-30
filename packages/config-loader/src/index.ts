@@ -17,6 +17,7 @@ export {
   CORE_SLOTS,
   compareVersions,
   type EngineModuleLoad,
+  invalidateShipModule,
   loadEngineModule,
   loadShipModule,
   type McpServerDecl,

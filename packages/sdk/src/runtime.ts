@@ -19,6 +19,7 @@ import {
   globalPermissionsPath,
   HOST_COUPLED_OUTER_IDS,
   installPlugin,
+  invalidateShipModule,
   loadShipModule,
   OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
@@ -568,6 +569,9 @@ async function importOuterModule(id: string, pluginRoot: string): Promise<OuterM
           `[sdk] 插件：${id} 盘上包装载失败（${err instanceof Error ? err.message : String(err)}）——尝试 workspace 内置`,
         );
       }
+    }
+    if (process.env.HENIRA_SIMULATE_PROD === "1") {
+      return undefined; // 生产模拟（活体/测试后门）：workspace 兜底一并关闭——如实降级
     }
     try {
       return (await import(`@henira/${id}`)) as OuterModule;
@@ -1564,7 +1568,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       engineWaivedIds: waived,
     });
     if (receipt.application !== "failed") {
-      const receiptNow =
+            if (receipt.id !== undefined) {
+        outerModuleCache.delete(`${path.join(dataDir, "plugins")}::${receipt.id}`);
+        invalidateShipModule(path.join(dataDir, "plugins", receipt.id, "dist", "index.js"));
+      }
+const receiptNow =
         receipt.application === "applied"
           ? { ...receipt, nextStep: PLUGIN_NEXT_STEP.appliedContentRestart }
           : receipt;
@@ -1650,6 +1658,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const dir = path.join(dataDir, "plugins", id);
     if (!existsSync(dir)) throw new Error("plugin not found");
     await fs.rm(dir, { recursive: true, force: true });
+    outerModuleCache.delete(`${path.join(dataDir, "plugins")}::${id}`);
+    invalidateShipModule(path.join(dataDir, "plugins", id, "dist", "index.js"));
     const settings = await readSettings(globalDir);
     if (settings?.plugins?.[id] !== undefined) {
       const plugins = { ...settings.plugins };

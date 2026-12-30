@@ -77,8 +77,7 @@ async function startServer(script: Parameters<typeof mockLlm>[0]): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8",
-  );
+    "utf8");
   const server = await createServer({
     dataDir,
     globalDir,
@@ -192,8 +191,7 @@ test("message sent while a compact command is running queues behind it", async (
     await expect(area).toHaveText("");
     await openQueuePanel(page);
     await expect(
-      page.locator(QUEUE_ROW).filter({ hasText: "queued during compact" }),
-    ).toBeVisible();
+      page.locator(QUEUE_ROW).filter({ hasText: "queued during compact" })).toBeVisible();
     await expect(page.getByText("ran after compact")).toHaveCount(0);
     expect(posts.compact).toHaveLength(1);
     expect(posts.messages).toHaveLength(1);

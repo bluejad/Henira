@@ -29,8 +29,7 @@ const MODEL_OVERRIDE = new Map<string, string>(
     .map((s) => {
       const i = s.indexOf("/");
       return [s.slice(0, i).trim(), s.slice(i + 1).trim()];
-    }),
-);
+    }));
 // providers 在 beforeAll 懒读（顶层 await 会让 CI 上无 ~/.henira 的机器在模块加载期就炸——skip 也救不了加载期）
 let PROVIDERS: string[] = [];
 
@@ -90,8 +89,7 @@ test.beforeAll(async () => {
   try {
     PROVIDERS = Object.keys(
       JSON.parse(await fs.readFile(path.join(HOME, ".henira", "config", "models.json"), "utf8"))
-        .providers ?? {},
-    ) as string[];
+        .providers ?? {}) as string[];
   } catch {
     PROVIDERS = [];
   }
@@ -102,8 +100,7 @@ test.beforeAll(async () => {
     {
       stdio: "ignore",
       cwd: HOME,
-    },
-  );
+    });
   await waitHandshake();
   try {
     const settings = (await (await fetch(`${base}/api/settings`)).json()) as { model?: string };

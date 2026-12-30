@@ -22,21 +22,18 @@ async function startServerWithCommands(): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8",
-  );
+    "utf8");
   // mock 插件包：契约正确的 package.json（name = 目录 id）+ 一条 prompt 命令
-  const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
+  const cmdDir = path.join(dataDir, "plugins", "demo", "commands");
   await fs.mkdir(cmdDir, { recursive: true });
   await fs.writeFile(
-    path.join(dataDir, "plugins", "demo", "1.0.0", "package.json"),
+    path.join(dataDir, "plugins", "demo", "package.json"),
     JSON.stringify({ name: "demo", version: "1.0.0", description: "demo commands" }),
-    "utf8",
-  );
+    "utf8");
   await fs.writeFile(
     path.join(cmdDir, "deploy.md"),
     '---\ndescription: deploy the demo service\nargument-hint: "[env]"\n---\n\nDeploy the demo service to $ARGUMENTS.\n',
-    "utf8",
-  );
+    "utf8");
   const server = await createServer({
     dataDir,
     globalDir,
@@ -97,14 +94,12 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
       page
         .locator(MENU)
         .locator(".henira-command-menu-row")
-        .filter({ hasText: /^\/deploy/ }),
-    ).toBeVisible();
+        .filter({ hasText: /^\/deploy/ })).toBeVisible();
     await expect(
       page
         .locator(MENU)
         .locator(".henira-command-menu-row")
-        .filter({ hasText: /^\/henira-doc/ }),
-    ).toBeVisible();
+        .filter({ hasText: /^\/henira-doc/ })).toBeVisible();
     await expect(page.locator(MENU).getByText(zh["commandMenu.commands"] ?? "命令")).toBeVisible();
     await page.screenshot({ path: "artifacts/commands-menu-open.png" });
 
@@ -115,8 +110,7 @@ test("command menu: two groups, filter, pick fills, submit expands and sends (cr
       page
         .locator(MENU)
         .locator(".henira-command-menu-row")
-        .filter({ hasText: /^\/plugin/ }),
-    ).toHaveCount(0);
+        .filter({ hasText: /^\/plugin/ })).toHaveCount(0);
 
     // 部分名 Enter = 选中回填（/deploy + 空格），不开回合
     await area.press("Enter");
@@ -183,8 +177,7 @@ test.fixme("inline slash segment mid-text: menu opens, expands in place, faces s
             const body = JSON.parse(p) as { text?: string; modelText?: string };
             return `${body.text ?? ""}\u241e${body.modelText ?? ""}`;
           })
-          .join("\n"),
-      )
+          .join("\n"))
       .toContain("帮我 /deploy staging\u241eDeploy the demo service to staging.");
     await expect(page.getByText("帮我 /deploy staging").first()).toBeVisible();
     await expect(page.getByText("mock reply")).toBeVisible({ timeout: 30_000 });
@@ -222,15 +215,13 @@ test("action command /plugin opens settings plugins section; Esc keeps draft (cr
       page
         .locator(MENU)
         .locator(".henira-command-menu-row")
-        .filter({ hasText: /^\/plugin(?![-A-Za-z0-9])/ }),
-    ).toBeVisible();
+        .filter({ hasText: /^\/plugin(?![-A-Za-z0-9])/ })).toBeVisible();
     await area.press("Enter");
     await expect(page.locator(".henira-overlay")).toBeVisible({ timeout: 10_000 });
     await expect(
       page
         .locator(".henira-overlay")
-        .getByRole("heading", { name: zh["settings.plugins.pageTitle"] ?? "插件" }),
-    ).toBeVisible(); // f3fad65 起页面含「创建插件/内置插件」等多处含「插件」字样——断言收 Heading
+        .getByRole("heading", { name: zh["settings.plugins.pageTitle"] ?? "插件" })).toBeVisible(); // f3fad65 起页面含「创建插件/内置插件」等多处含「插件」字样——断言收 Heading
     await expect(area).toHaveText(""); // action 执行后草稿清空、无回合
   } finally {
     await stop();

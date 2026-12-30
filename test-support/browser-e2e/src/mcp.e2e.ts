@@ -18,8 +18,7 @@ const ARTIFACTS = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
   "artifacts",
-  "C5-mcp",
-);
+  "C5-mcp");
 
 async function shot(page: Page, name: string): Promise<void> {
   await fs.mkdir(ARTIFACTS, { recursive: true });
@@ -51,15 +50,14 @@ process.stdin.on("end", () => process.exit(0));
 /** echo-mcp 包：mcp 槽（stdio 桩）+ UI 件（turn.tail 面板调 host.useResource——所有权闸
  *  绑定本插件 id） */
 async function writeMcpUiPack(dataDir: string): Promise<void> {
-  const dir = path.join(dataDir, "plugins", "echo-mcp", "1.0.0");
+  const dir = path.join(dataDir, "plugins", "echo-mcp");
   await fs.mkdir(path.join(dir, "mcp"), { recursive: true });
   await fs.mkdir(path.join(dir, "ui"), { recursive: true });
   await fs.writeFile(path.join(dir, "stub.js"), MCP_STUB, "utf8");
   await fs.writeFile(
     path.join(dir, "package.json"),
     JSON.stringify({ name: "echo-mcp", version: "1.0.0", henira: { ui: { title: "echo-mcp" } } }),
-    "utf8",
-  );
+    "utf8");
   await fs.writeFile(
     path.join(dir, "mcp", "echo.json"),
     JSON.stringify({
@@ -67,8 +65,7 @@ async function writeMcpUiPack(dataDir: string): Promise<void> {
       args: [path.join(dir, "stub.js")],
       description: "E2E-MCP-DESC",
     }),
-    "utf8",
-  );
+    "utf8");
   await fs.writeFile(
     path.join(dir, "ui", "main.js"),
     `import { jsx } from "react/jsx-runtime";
@@ -87,8 +84,7 @@ export function apply(ctx) {
   return ctx.registerSlot("turn.tail", PumpPanel);
 }
 `,
-    "utf8",
-  );
+    "utf8");
 }
 
 async function startServer(): Promise<{
@@ -102,8 +98,7 @@ async function startServer(): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8",
-  );
+    "utf8");
   const server = await createServer({
     dataDir,
     globalDir,
@@ -230,8 +225,7 @@ test("MCP 全链：未确认泵 failed → 对话放行卡确认 → 回合边�
           ", error=" +
           errorText +
           ")\nsessions:\n" +
-          lines.join("\n"),
-      );
+          lines.join("\n"));
     }
     const text =
       (await page.locator("[data-pump-state]").first().getAttribute("data-pump-text")) ?? "{}";

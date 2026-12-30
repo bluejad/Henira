@@ -36,15 +36,13 @@ async function shot(page: Page, name: string): Promise<void> {
 /** 每用例独立 server：脚本 + 可注册工具；结束 stop + 清理 tmp */
 async function startServer(
   script: Parameters<typeof mockLlm>[0],
-  tools: ToolDefinition[] = [],
-): Promise<{ server: HeniraServer; dataDir: string; stop: () => Promise<void> }> {
+  tools: ToolDefinition[] = []): Promise<{ server: HeniraServer; dataDir: string; stop: () => Promise<void> }> {
   const dataDir = await fs.mkdtemp(path.join(tmpdir(), "henira-forms-"));
   const globalDir = await fs.mkdtemp(path.join(tmpdir(), "henira-forms-cfg-"));
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8",
-  );
+    "utf8");
   const mock = mockLlm(script);
   const server = await createServer({
     dataDir,
@@ -136,8 +134,7 @@ test("审批拒绝：deny → settled rejected → 回合继续", async ({ page 
       ],
       [mockText("Denied as requested."), mockUsage(USAGE), mockFinish("stop")],
     ],
-    [probeTool],
-  );
+    [probeTool]);
   await page.goto(server.url);
   await send(page, "run probe");
   const card = page.getByRole("dialog", { name: zh["approval.title"] });
@@ -160,8 +157,7 @@ test("中断：停止 → 部分文本定格 + 已中断徽章", async ({ page }
         signal.addEventListener(
           "abort",
           () => reject(new LlmError("ABORTED", "hung until aborted")),
-          { once: true },
-        );
+          { once: true });
       });
     })()) as Parameters<typeof mockLlm>[0][number];
   const { server, stop } = await startServer([partialThenHang]);
@@ -203,8 +199,7 @@ test("多工具并行：两 call 各占一行", async ({ page }) => {
       ],
       [mockText("Both tools ran."), mockUsage(USAGE), mockFinish("stop")],
     ],
-    [echo, echoB],
-  );
+    [echo, echoB]);
   await page.goto(server.url);
   await send(page, "run both tools");
   await expect(page.getByText("Both tools ran.")).toBeVisible();
@@ -239,8 +234,7 @@ test("插话 steer：忙时投递升格 → step 边界进场带 steer 徽章", 
       [mockToolCall("c1", "slow-probe", "{}"), mockUsage(USAGE), mockFinish("tool-calls")],
       [mockText("Steer received."), mockUsage(USAGE), mockFinish("stop")],
     ],
-    [slow],
-  );
+    [slow]);
   await page.goto(server.url);
   await send(page, "start working");
   await expect(page.getByText("Slow Probe")).toBeVisible(); // 工具执行窗内
@@ -276,8 +270,7 @@ test("排队卡：忙时 Enter 入队 → 面板可见 → Ctrl+Enter 插话徽�
         signal.addEventListener(
           "abort",
           () => reject(new LlmError("ABORTED", "hung until aborted")),
-          { once: true },
-        );
+          { once: true });
       });
     })()) as Parameters<typeof mockLlm>[0][number];
   const { server, stop } = await startServer([
@@ -331,8 +324,7 @@ test("中断冻结：停止 → 队列留守 + 暂停横幅 → 继续发送 →
         signal.addEventListener(
           "abort",
           () => reject(new LlmError("ABORTED", "hung until aborted")),
-          { once: true },
-        );
+          { once: true });
       });
     })()) as Parameters<typeof mockLlm>[0][number];
   const { server, stop } = await startServer([
@@ -386,8 +378,7 @@ test("输出截断：徽章 + 尾注 + spill 落盘会话 artifacts/", async ({ 
       [mockToolCall("c1", "big-output", "{}"), mockUsage(USAGE), mockFinish("tool-calls")],
       [mockText("Output inspected."), mockUsage(USAGE), mockFinish("stop")],
     ],
-    [big],
-  );
+    [big]);
   await page.goto(server.url);
   await send(page, "read the big output");
   await expect(page.getByText("Output inspected.")).toBeVisible();

@@ -22,6 +22,7 @@ import {
   HOST_COUPLED_OUTER_IDS,
   INNER_PRESET_IDS,
   installPlugin,
+  invalidateShipModule,
   loadShipModule,
   OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
@@ -201,6 +202,9 @@ async function importOuterModule(
           `[server] 插件：${id} 盘上包装载失败（${err instanceof Error ? err.message : String(err)}）——尝试 workspace 内置`,
         );
       }
+    }
+    if (process.env.HENIRA_SIMULATE_PROD === "1") {
+      return undefined; // 生产模拟（活体/测试后门）：workspace 兜底一并关闭——如实降级
     }
     try {
       return (await import(`@henira/${id}`)) as OuterModule;
@@ -802,6 +806,9 @@ export class SessionRegistry {
     const dir = path.join(this.#pluginRoot, id);
     if (!existsSync(dir)) return "missing";
     await fs.rm(dir, { recursive: true, force: true });
+    // 外圈模块缓存失效（D-112 批 2）：卸载后同 id 的盘上包模块不得复用
+    this.#outerModules.delete(id);
+    invalidateShipModule(path.join(dir, "dist", "index.js"));
     // settings 里清该 id 的插件设置（开关/版本/确认记录随包一起失效）
     const settings = await readSettings(this.#opts.globalDir);
     if (settings?.plugins?.[id] !== undefined) {
@@ -952,6 +959,11 @@ export class SessionRegistry {
     });
     if (receipt.application !== "failed") {
       this.#prepared = undefined; // 快照重算（新包进管理面）
+      // 外圈模块缓存失效（D-112 批 2）：换装后新版本模块重载（同 entryPath 内容已变）
+      if (receipt.id !== undefined) {
+        this.#outerModules.delete(receipt.id);
+        invalidateShipModule(path.join(this.#pluginRoot, receipt.id, "dist", "index.js"));
+      }
       await this.#refreshContentReaders(); // 内容槽即时可见（两条安装口同权，D-105 决定 7）
       // 非 engine 包带 hooks/ mcp/ 槽（2026-12-22 整体审查补齐）：装配态槽位 refresh() 送
       // 不到——hooks 馈送 / MCP 声明只随装配重建入会话，装完即挂回合边界重挂（hooks 并入

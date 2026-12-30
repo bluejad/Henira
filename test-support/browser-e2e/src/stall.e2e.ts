@@ -70,21 +70,18 @@ async function startServer(providerBaseUrl: string): Promise<{
       // 测试压缩：1.5s 静默即判死（生产默认 180s，语义同一条看门狗）
       plugins: { "plugin-llm": { options: { streamIdleTimeoutMs: 1500 } } },
     }),
-    "utf8",
-  );
+    "utf8");
   await fs.writeFile(
     path.join(globalDir, "models.json"),
     JSON.stringify({
       version: 1,
       providers: { silent: { label: "Silent", baseUrl: providerBaseUrl } },
     }),
-    "utf8",
-  );
+    "utf8");
   await fs.writeFile(
     path.join(globalDir, "credentials.json"),
     JSON.stringify({ providers: { silent: "e2e-fake-key" } }),
-    "utf8",
-  );
+    "utf8");
   // 不注入 llm 桩：走官方 plugin-llm + 真 AI SDK 流（看门狗所在层）
   const server = await createServer({ dataDir, globalDir, port: 0 });
   return {

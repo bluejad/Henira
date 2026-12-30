@@ -26,8 +26,7 @@ async function startServer(): Promise<{ server: HeniraServer; stop: () => Promis
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8",
-  );
+    "utf8");
   // 长回复把对话撑出滚动条（截图能看到 thumb 在滚动视口最右）
   const mock = mockLlm([
     [
@@ -108,11 +107,9 @@ test("layout: scrollbar hugs the center pane; user bubble and composer share the
             return Math.max(
               Math.abs(m.convRight - m.wrapRight),
               Math.abs(m.bubbleRight - m.cardRight),
-              Math.abs(m.assistantLeft - m.cardLeft),
-            );
+              Math.abs(m.assistantLeft - m.cardLeft));
           },
-          { timeout: 5_000, message: `layout not settled at ${width}px` },
-        )
+          { timeout: 5_000, message: `layout not settled at ${width}px` })
         .toBeLessThanOrEqual(1);
       const m = await readMetrics(page);
       // 滚动视口铺满中列 → 滚动条（视口右缘）贴中列最右
@@ -146,11 +143,9 @@ test("layout: scrollbar hugs the center pane; user bubble and composer share the
           return Math.max(
             Math.abs(m.convRight - m.wrapRight),
             Math.abs(m.bubbleRight - m.cardRight),
-            Math.abs(m.assistantLeft - m.cardLeft),
-          );
+            Math.abs(m.assistantLeft - m.cardLeft));
         },
-        { timeout: 5_000, message: "layout not settled with right panel open" },
-      )
+        { timeout: 5_000, message: "layout not settled with right panel open" })
       .toBeLessThanOrEqual(1);
     const open = await readMetrics(page);
     expect(Math.abs(open.convRight - open.wrapRight)).toBeLessThanOrEqual(1);

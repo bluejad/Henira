@@ -610,6 +610,12 @@ export function loadShipModule(entryPath: string, alias: Record<string, string>)
   return cached;
 }
 
+/** 官方盘上包模块缓存失效（D-112 批 2）：卸载/换装后同 entryPath 的旧模块不得复用
+ *  （包目录 D-024 不可变以「同路径同内容」为前提——盘上管理动作打破它，宿主显式失效） */
+export function invalidateShipModule(entryPath: string): void {
+  shipModuleCache.delete(entryPath);
+}
+
 function withToolOwnerCtx(ctx: unknown, id: string): unknown {
   const base = ctx as {
     get: (slot: string) => unknown;

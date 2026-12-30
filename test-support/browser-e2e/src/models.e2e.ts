@@ -28,19 +28,16 @@ async function startServer(script: MockEntry[] = []): Promise<{
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "deepseek/deepseek-flash" }),
-    "utf8",
-  );
+    "utf8");
   // 预置已连接的已知厂商（断开/重连往返步用：组消失但 baseUrl 承重保留——收敛批语义）
   await fs.writeFile(
     path.join(globalDir, "models.json"),
     JSON.stringify({ providers: { deepseek: { baseUrl: "https://api.deepseek.com" } } }),
-    "utf8",
-  );
+    "utf8");
   await fs.writeFile(
     path.join(globalDir, "credentials.json"),
     JSON.stringify({ providers: { deepseek: "sk-e2e" } }),
-    "utf8",
-  );
+    "utf8");
   const server = await createServer({
     dataDir,
     globalDir,
@@ -72,11 +69,9 @@ test("模型管理（四视图）：自定义厂商连接 → 分组/开关 → 
     // 厂商选择页：返回在顶部工具行 + 自定义入口第一行 + DeepSeek（快照预设）
     await page.getByRole("button", { name: zh["settings.models.addProvider"] }).click();
     await expect(
-      page.locator(".henira-models-toolbar").getByText(zh["settings.models.back"]),
-    ).toBeVisible();
+      page.locator(".henira-models-toolbar").getByText(zh["settings.models.back"])).toBeVisible();
     await expect(page.locator(".henira-provider-picker .henira-picker-item").first()).toContainText(
-      zh["settings.models.customEntry"],
-    );
+      zh["settings.models.customEntry"]);
     await expect(page.getByText(zh["settings.models.hot"])).toBeVisible();
     await expect(page.getByText("DeepSeek").first()).toBeVisible();
 

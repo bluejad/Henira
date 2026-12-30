@@ -15,20 +15,17 @@ async function startServer(): Promise<{ server: HeniraServer; stop: () => Promis
   await fs.writeFile(
     path.join(globalDir, "settings.json"),
     JSON.stringify({ version: 1, model: "mock/mock-1" }),
-    "utf8",
-  );
-  const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
+    "utf8");
+  const cmdDir = path.join(dataDir, "plugins", "demo", "commands");
   await fs.mkdir(cmdDir, { recursive: true });
   await fs.writeFile(
-    path.join(dataDir, "plugins", "demo", "1.0.0", "package.json"),
+    path.join(dataDir, "plugins", "demo", "package.json"),
     JSON.stringify({ name: "demo", version: "1.0.0", description: "demo commands" }),
-    "utf8",
-  );
+    "utf8");
   await fs.writeFile(
     path.join(cmdDir, "deploy.md"),
     '---\ndescription: deploy the demo service\nargument-hint: "[env]"\n---\n\nDeploy the demo service to $ARGUMENTS.\n',
-    "utf8",
-  );
+    "utf8");
   const server = await createServer({
     dataDir,
     globalDir,
