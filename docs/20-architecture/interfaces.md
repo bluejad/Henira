@@ -600,7 +600,7 @@ applyConfig(harness: Harness, cfg: HeniraConfig): void;   // 翻译成 .use() �
 - 工具 `ask_user`：`isConcurrencySafe: true`（无副作用，且必须绕过审批默认链——否则提问前先弹审批卡）。入参 `questions` 1–4（`id` / `question` / `header`≤12 字符 / `options` 2–4 `{label, description?}` / `multiSelect`）；运行时校验 id 与 option label 唯一。
 - 挂起/收答：append `question/asked` → `interaction.ask({ kind:"question" })` → append `question/settled`。用户取消 / 回合 abort / 交互服务缺席 → settled `cancelled` + 工具 Error 结果，**回合继续**（模型可自行判断或重问）；无墙钟自动收口——重启由 session repair 补 `question/settled{invalidated}`。
 - 结果：模型可见文本逐题「问题 → 答案（跳过）」；`__meta = { kind:"ask_user", questions, answers?, cancelled? }`（痕迹卡数据源，不进模型上下文）。
-- 装配：`plugin-ask-user` 进 defaultPreset（可停用、不可卸载）；inject `session` / `tools` / `interaction`。
+- 装配：`plugin-ask-user` 进 defaultPreset（可停用；D-112 起可卸载——外圈安装件走 npm 第二来源）；inject `session` / `tools` / `interaction`。
 
 ## 能力服务与注入装载（D-049）
 
