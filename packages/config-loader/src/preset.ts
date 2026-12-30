@@ -76,6 +76,24 @@ export const defaultPreset: PluginEntry[] = [
   { id: "plugin-attachments" },
 ];
 
+/** 内圈六件（D-112 壳核心第一层）：不可停用 / 卸载 / 整包替换——它们是承载「换」的
+ *  机器本身（session / tools / llm / approval / loop / plugin-manager 管理件自保护）。
+ *  单一真源住本文件：server / SDK 两宿主与恢复默认外圈派生同读此清单，禁各表漂移。 */
+export const INNER_PRESET_IDS: ReadonlySet<string> = new Set([
+  "plugin-session",
+  "plugin-tools",
+  "plugin-llm",
+  "plugin-approval",
+  "plugin-loop",
+  "plugin-manager",
+]);
+
+/** 外圈 21 件（defaultPreset 减内圈，D-112 第二来源主体）：npm 可卸可装回（恢复默认 =
+ *  对本集合逐件 npm 装缺件；npm 包名 = `@henira/<id>`，剥 scope 即 id） */
+export const OUTER_PRESET_IDS: ReadonlySet<string> = new Set(
+  defaultPreset.map((entry) => entry.id).filter((id) => !INNER_PRESET_IDS.has(id)),
+);
+
 /** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），
  *  本清单留给宿主侧消费者（UI 列表等）；技能发现不读它 */
 export const bundledSkillDirs: string[] = [];

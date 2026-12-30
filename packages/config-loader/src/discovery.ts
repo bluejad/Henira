@@ -174,6 +174,35 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+/** 平铺单文件 JSON 读取（scanPlugins 新形状探测用）：文件不在 / 不是 JSON = undefined */
+async function readJsonFile(filePath: string): Promise<Record<string, unknown> | undefined> {
+  try {
+    const raw = JSON.parse(await fs.readFile(filePath, "utf8")) as unknown;
+    return raw !== null && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** npm 包名 ↔ 插件 id 等价映射（D-112 批 1，单一真源）：官方 npm 发布全 @henira/* scope
+ *  （43 包既成事实），盘上 id 是剥 scope 裸名（plugins/<id>/ 目录名 SAFE_SEG）——清单
+ *  name 允许 `@henira/<id>` 与 `<id>` 两形（install.ts npm 来源 id 换算同规则共用，
+ *  禁双源漂移）。非 @henira 的 scoped 名不匹配（v1 第二来源只收自家 scope 或非 scoped 名） */
+export function pluginNameMatchesId(name: string, id: string): boolean {
+  return name === id || name === `@henira/${id}`;
+}
+
+/** npm 包名 → 插件 id（install.ts npm 来源换算，反向规则同 pluginNameMatchesId）：
+ *  `@henira/<x>` → `<x>`（须 SAFE_SEG）；非 scoped 名原样（SAFE_SEG 原样验）；
+ *  其他 scoped 名 → undefined（拒装） */
+export function npmIdOf(packageName: string): string | undefined {
+  const m = /^@henira\/([^/]+)$/.exec(packageName);
+  const candidate = m !== null ? (m[1] as string) : packageName;
+  return SAFE_SEG.test(candidate) ? candidate : undefined;
+}
+
 /** 引擎兼容门（§3 `engines` 形如 "^0.1" / "0.1" / "0.1.x" / "*"）：只支持前缀匹配
  * （项目零 semver 依赖；0.1 期的兼容门按 major.minor 前缀判，够用且可解释） */
 export function matchesEngineRange(range: string | undefined, version: string): boolean {
@@ -226,7 +255,7 @@ async function readManifest(
     warnings.push(`${prefix}: 清单缺少 name（必填）——跳过该版本`);
     return undefined;
   }
-  if (raw.name !== id) {
+  if (!pluginNameMatchesId(raw.name, id)) {
     warnings.push(`${prefix}: name "${raw.name}" 与目录名不一致——跳过该版本`);
     return undefined;
   }
@@ -418,10 +447,7 @@ async function readManifest(
  * 扫插件根（`~/.henira/plugins`）：每个 id 选一个版本（settings pin ?? 最高合法版本）。
  * 目录不存在 = 没有插件；坏一个不挡其他（§3 :66）。
  */
-export async function scanPlugins(
-  pluginRoot: string,
-  opts?: { pinned?: Readonly<Record<string, string>> },
-): Promise<PluginDiscovery> {
+export async function scanPlugins(pluginRoot: string): Promise<PluginDiscovery> {
   const warnings: string[] = [];
   const plugins: PluginManifest[] = [];
   const versionsByPlugin: Record<string, string[]> = {};
@@ -438,6 +464,29 @@ export async function scanPlugins(
       continue;
     }
     const idDir = path.join(pluginRoot, id);
+    // ── 新形状（D-112 一盘一份）：<id>/package.json 在 = 平铺单版本（版本只住清单，
+    //  目录名不带版本层）。npm 第二来源一律落此形状；旧形状存量照常可读（下分支），
+    //  该 id 目录下次换装时自然收敛（install.ts 落新删旧）。──
+    const flatRaw = await readJsonFile(path.join(idDir, "package.json"));
+    if (flatRaw !== undefined) {
+      const flatVersion =
+        typeof (flatRaw as { version?: unknown }).version === "string"
+          ? ((flatRaw as { version: string }).version as string)
+          : undefined;
+      if (flatVersion === undefined || !SAFE_SEG.test(flatVersion)) {
+        warnings.push(`${id}: 平铺清单缺 version 或版本名非法——跳过`);
+        continue;
+      }
+      const parsed = await readManifest(id, flatVersion, idDir, warnings);
+      if (parsed !== undefined) {
+        plugins.push(parsed);
+        versionsByPlugin[id] = [flatVersion];
+      }
+      continue; // package.json 在 = flat 形状定案——不再尝试旧形状分支
+    }
+    // ── 旧形状（存量兼容）：<id>/<version>/ 多版本目录全扫，最高版本当选。
+    //  版本钉已退役（D-112：换版本 = 卸载重装，一 id 一份一版本）——settings 里的
+    //  version 字段读取忽略，旧形状存量回落最高版本。──
     let versions: string[] = [];
     try {
       versions = (await fs.readdir(idDir)).filter((v) => SAFE_SEG.test(v));
@@ -452,21 +501,10 @@ export async function scanPlugins(
       if (parsed !== undefined) candidates.set(version, parsed);
     }
     if (candidates.size === 0) continue;
-    // 管理面版本切换要看到全部合法版本（选中以外的也列；排序降序 = 最新在前）
+    // 管理面读面：旧形状存量的全部合法版本仍列（排序降序 = 最新在前）；flat 形状单版本
     versionsByPlugin[id] = [...candidates.keys()].sort(compareVersions).reverse();
-    const pin = opts?.pinned?.[id];
-    let chosen: PluginManifest | undefined;
-    if (pin !== undefined) {
-      chosen = candidates.get(pin);
-      if (chosen === undefined) {
-        warnings.push(`${id}: 钉版本 "${pin}" 不存在或清单非法——回落最高版本`);
-      }
-    }
-    if (chosen === undefined) {
-      const sorted = [...candidates.keys()].sort(compareVersions);
-      chosen = candidates.get(sorted[sorted.length - 1] as string);
-    }
-    if (chosen !== undefined) plugins.push(chosen);
+    const sorted = [...candidates.keys()].sort(compareVersions);
+    plugins.push(candidates.get(sorted[sorted.length - 1] as string) as PluginManifest);
   }
   return { plugins, versions: versionsByPlugin, warnings };
 }
@@ -619,7 +657,12 @@ export const CORE_SLOTS = [
  *  hooksFingerprint = hooks 变更确认记录，2026-12-22 审查批——指纹不符 = 不馈送，同口径） */
 export interface PluginSettingsEntry {
   enabled?: boolean;
+  /** 退役中（D-112：版本钉收敛——换版本 = 卸载重装一 id 一份）：字段保留读侧忽略
+   *  （存量 settings.json 无害死字段），scanPlugins / preparePlugins 不再消费 */
   version?: string;
+  /** engines.henira 装前预检豁免（D-112 批 1）：true = 该 id 安装口与装载门跳过引擎
+   *  兼容判——用户在设置层的主动决定（工具面无豁免参数，AI 撞门报给用户，门不退） */
+  engineWaiver?: boolean;
   confirmedVersion?: string;
   mcpFingerprint?: string;
   hooksFingerprint?: string;
@@ -1373,11 +1416,7 @@ export async function preparePlugins(opts: {
    *  槽官方件（state.replacesCore 强化点名）判据；缺省 = 不标 core */
   officialSlotsByEntry?: ReadonlyMap<string, string | undefined>;
 }): Promise<PrepareResult> {
-  const pinned: Record<string, string> = {};
-  for (const [id, entry] of Object.entries(opts.settings?.plugins ?? {})) {
-    if (entry.version !== undefined) pinned[id] = entry.version;
-  }
-  const discovery = await scanPlugins(opts.pluginRoot, { pinned });
+  const discovery = await scanPlugins(opts.pluginRoot);
   const warnings = [...discovery.warnings];
   const states: PluginState[] = [];
   const loaded: Array<{ id: string; definition: unknown; inject: string[]; name?: string }> = [];
@@ -1509,9 +1548,9 @@ export async function preparePlugins(opts: {
       }
     }
     if (manifest.engine !== undefined) {
-      if (!matchesEngineRange(manifest.engines, opts.hostVersion)) {
+      if (!matchesEngineRange(manifest.engines, opts.hostVersion) && pref?.engineWaiver !== true) {
         state.state = "failed";
-        state.reason = `引擎版本不兼容（requires ${String(manifest.engines)}，host ${opts.hostVersion}）`;
+        state.reason = `引擎版本不兼容（requires ${String(manifest.engines)}，host ${opts.hostVersion}${pref?.engineWaiver ? "" : "；设置层 engineWaiver 可豁免"}）`;
         warnings.push(`${manifest.id}: ${state.reason}——跳过`);
         slotsAllowed = false;
       } else if (pref?.confirmedVersion !== manifest.version) {

@@ -1767,19 +1767,53 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(await deps.registry.pluginSnapshot());
   });
 
-  // ── 安装口（M7 ③ / D-105 决定 2）：两消费者之一（设置页「添加插件」按钮；另一消费者
-  //    = 会话内 plugin_manager 工具经 pluginAdmin 缝共用同一实现）。v1 只收本地目录
-  //    （来源缝给远程留位）；拷贝进版本目录（非 link）；回执权威 application + nextStep
-  //    静态码表（失败也 200 带回执——模型/页面读 application 分支，不猜 HTTP 码）。
+  // ── 安装口（M7 ③ / D-105 决定 2；D-112 批 1 三路）：两消费者之一（设置页「添加插件」
+  //    按钮；另一消费者 = 会话内 plugin_manager 工具经 pluginAdmin 缝共用同一实现）。
+  //    body.kind 二路：缺省 / "local-directory" = 本地目录（AI 直写 / 手工放）；
+  //    "npm-package" = npm 包名（第二来源，@henira/* scope；version 缺省 latest）。
+  //    拷贝进 plugins/<id>/（非 link）；回执权威 application + nextStep 静态码表
+  //    （失败也 200 带回执——模型/页面读 application 分支，不猜 HTTP 码）。
   app.post("/api/plugins/install", async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { source?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as {
+      kind?: unknown;
+      source?: unknown;
+      name?: unknown;
+      version?: unknown;
+    };
+    if (body.kind === "npm-package") {
+      if (typeof body.name !== "string" || body.name.trim() === "") {
+        return c.json({ error: "invalid name (npm package name required)" }, 400);
+      }
+      if (body.version !== undefined && typeof body.version !== "string") {
+        return c.json({ error: "invalid version" }, 400);
+      }
+      return c.json(
+        await deps.registry.installPluginFromNpm(
+          body.name.trim(),
+          typeof body.version === "string" ? body.version : undefined,
+        ),
+      );
+    }
     if (typeof body.source !== "string" || body.source.trim() === "") {
-      return c.json({ error: "invalid source (absolute local directory path required)" }, 400);
+      return c.json(
+        {
+          error:
+            'invalid source (absolute local directory path required, or kind:"npm-package" + name)',
+        },
+        400,
+      );
     }
     return c.json(await deps.registry.installPluginFromDirectory(body.source.trim()));
   });
 
-  // ── 插件管理面（批 C，plugins.md §6.4）：启停 / 版本切换 / 卸载（官方件一律拒绝）──
+  // ── 恢复默认（D-112 批 1 决定 4 缺件恢复路）：外圈 21 件逐件 npm 装缺件（在盘不动）。
+  //    消费者 = SDK client（设置页恢复按钮批 4 接线）──
+  app.post("/api/plugins/restore-defaults", async (c) => {
+    return c.json(await deps.registry.restoreDefaultPlugins());
+  });
+
+  // ── 插件管理面（批 C，plugins.md §6.4）：启停 / 卸载（壳核心一律拒绝）。
+  //    版本切换端点已退役（D-112：换版本 = 卸载重装一 id 一份，版本钉收敛）──
   app.put("/api/plugins/:id/enabled", async (c) => {
     const id = c.req.param("id");
     const body = (await c.req.json().catch(() => ({}))) as { enabled?: unknown };
@@ -1788,17 +1822,6 @@ export function createApp(deps: AppDeps): Hono {
     }
     const ok = await deps.registry.setPluginEnabled(id, body.enabled);
     if (!ok) return c.json({ error: "plugin not found or official (not toggleable)" }, 404);
-    return c.json({ ok: true });
-  });
-
-  app.put("/api/plugins/:id/version", async (c) => {
-    const id = c.req.param("id");
-    const body = (await c.req.json().catch(() => ({}))) as { version?: unknown };
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || typeof body.version !== "string") {
-      return c.json({ error: "invalid plugin id or version" }, 400);
-    }
-    const ok = await deps.registry.setPluginVersion(id, body.version);
-    if (!ok) return c.json({ error: "plugin or version not found" }, 404);
     return c.json({ ok: true });
   });
 

@@ -1,0 +1,170 @@
+// npm 拉取机器（D-112 批 1 / 决定 1）：spawn npm 拉 tarball + 系统 tar 解包——npm 来源
+// 安装的「取包」半程，落盘校验半程归 install.ts（symlink 预扫 / engines 门 / 暂存改名）。
+// 选型留档（四家参照 + 三方案对照）：
+//   spawn npm（定案）——吃用户 .npmrc（镜像源 / token / 代理），国内镜像刚需免费；
+//     dsh 同构选择（spawn pnpm view/add，plugin-manager/src/versions.ts + index.ts:1125）；
+//   pacote 排除——npm 内部库依赖链 20+，dsh 未用；
+//   手写 packument fetch 排除——绕过 .npmrc 镜像配置 = 倒退。
+// tarball 解包用系统 tar（Win10+ 自带 bsdtar / mac/linux 自带）零新依赖——tar 格式变体
+// （ustar / pax / GNU）不手写。EXE 形态（无系统 npm）临近时换机器另判（D-112 备注）。
+// 安全：包名与版本先经 SAFE_SEG / scope 规则严格验证（install.ts npmIdOf）才进到这里，
+// spawn shell 元字符注入面封死；npm 等待有超时（挂死不拖宿主）。
+
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+
+/** npm 拉取失败码（回执 reason 前缀 + 测试锁）：机器层三态 + 解包一层 */
+export type NpmFetchFailureCode =
+  | "npm-not-found"
+  | "not-found"
+  | "registry-failed"
+  | "unpack-failed";
+
+export class NpmFetchError extends Error {
+  code: NpmFetchFailureCode;
+  constructor(code: NpmFetchFailureCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** npm pack / tar 都可能慢（大包下载）——单命令硬顶（dsh lookupTimeout/idleTimeout 的量体裁衣） */
+const COMMAND_TIMEOUT_MS = 300_000;
+
+interface RunResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+}
+
+/** spawn 一个命令收全量 stdout（Windows 上 npm 是 .cmd shim——shell 走 cmd 解析；
+ *  超时杀进程不留孤儿）。参数拼进命令串（args 数组 + shell:true 的组合是 Node ≥22
+ *  DEP0190 弃用形状）；注入面 = 参数内容本身，调用方（npmIdOf）已用字符集白名单
+ *  封死——白名单字符不含 shell 元字符，拼接无歧义。 */
+function runCommand(command: string, args: string[], opts?: { cwd?: string }): Promise<RunResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn([command, ...args].join(" "), {
+      shell: process.platform === "win32",
+      ...(opts?.cwd !== undefined ? { cwd: opts.cwd } : {}),
+    });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(
+        new NpmFetchError("registry-failed", `${command} timed out after ${COMMAND_TIMEOUT_MS}ms`),
+      );
+    }, COMMAND_TIMEOUT_MS);
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.on("error", (err: NodeJS.ErrnoException) => {
+      clearTimeout(timer);
+      if (err.code === "ENOENT") {
+        reject(
+          new NpmFetchError(
+            "npm-not-found",
+            `"${command}" is not available on PATH — installing from npm needs the npm CLI (it ships with Node).`,
+          ),
+        );
+      } else {
+        reject(new NpmFetchError("registry-failed", `${command} failed to start: ${err.message}`));
+      }
+    });
+    child.on("close", (exitCode) => {
+      clearTimeout(timer);
+      resolve({ stdout, stderr, exitCode });
+    });
+  });
+}
+
+/**
+ * 拉一个 npm 包的最新（或指定）版本 tarball 并解到暂存目录。
+ * @returns 解包后的实包根目录（`<unpackDir>/package/`，npm tarball 固定前缀）；
+ *          调用方负责清理 download/unpack 两层暂存。
+ * @throws NpmFetchError（code 见 NpmFetchFailureCode）
+ */
+export async function fetchNpmPackage(
+  name: string,
+  destDir: string,
+  version?: string,
+): Promise<string> {
+  const spec = version === undefined ? name : `${name}@${version}`;
+  const downloadDir = path.join(destDir, "download");
+  const unpackDir = path.join(destDir, "unpack");
+  await fs.mkdir(downloadDir, { recursive: true });
+  // ── npm pack：只拉 tarball 不装依赖树（纯拷贝模型不需要 node_modules；--json 好
+  //  解析——stdout 末段为 [{"filename": "pkg-1.2.3.tgz", ...}]，进度条走 stderr 不混入）──
+  const packed = await runCommand("npm", [
+    "pack",
+    spec,
+    "--pack-destination",
+    downloadDir,
+    "--json",
+  ]);
+  if (packed.exitCode !== 0) {
+    const noise = `${packed.stderr}\n${packed.stdout}`.trim();
+    if (/\bE404\b|Not found|not in the registry/i.test(noise)) {
+      throw new NpmFetchError("not-found", `Package ${spec} does not exist on the registry.`);
+    }
+    throw new NpmFetchError(
+      "registry-failed",
+      `npm pack failed for ${spec} (exit ${packed.exitCode}): ${noise.slice(-400)}`,
+    );
+  }
+  const tarball = parsePackFilename(packed.stdout);
+  if (tarball === undefined) {
+    throw new NpmFetchError(
+      "registry-failed",
+      `npm pack printed no tarball filename — unexpected npm output: ${packed.stdout.trim().slice(-200)}`,
+    );
+  }
+  // ── 系统 tar 解包：tarball 固定顶层 package/ 目录（npm 打包规范），实包根 = unpack/package。
+  //  cwd 挂 download 目录走**相对路径**——Windows 上 PATH 里的 GNU tar（Git Bash 等）把
+  //  `C:\...` 盘符当远程主机名（"Cannot connect to C: resolve failed"），裸文件名 +
+  //  相对 -C 两家 tar（GNU / Windows bsdtar / mac linux）通吃。──
+  await fs.mkdir(unpackDir, { recursive: true });
+  const untar = await runCommand("tar", ["-xzf", tarball, "-C", "../unpack"], {
+    cwd: downloadDir,
+  });
+  if (untar.exitCode !== 0) {
+    throw new NpmFetchError(
+      "unpack-failed",
+      `tar failed to extract the pack tarball (exit ${untar.exitCode}): ${(untar.stderr || untar.stdout).trim().slice(-400)}`,
+    );
+  }
+  const root = path.join(unpackDir, "package");
+  const stat = await fs.stat(root).catch(() => undefined);
+  if (stat?.isDirectory() !== true) {
+    throw new NpmFetchError(
+      "unpack-failed",
+      "The pack tarball did not contain a package/ directory.",
+    );
+  }
+  return root;
+}
+
+/** npm pack --json 输出里的 tarball 文件名（相对 pack-destination） */
+function parsePackFilename(stdout: string): string | undefined {
+  const start = stdout.indexOf("[");
+  if (start < 0) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout.slice(start));
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return undefined;
+  const first = parsed[0] as { filename?: unknown } | undefined;
+  return typeof first?.filename === "string" && first.filename !== "" ? first.filename : undefined;
+}
+
+/** 暂存目录名前缀（install.ts 的 .staging-* 与 npm 取包暂存共用一层命名约定） */
+export function npmStagingDirName(): string {
+  return `.staging-${randomUUID()}`;
+}

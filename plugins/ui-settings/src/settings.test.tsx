@@ -705,7 +705,7 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(legacy.container.textContent).not.toContain(zh["settings.plugins.warningsTitle"]);
   });
 
-  it("版本切换下拉 + 数据区展示/删除（D-029）", async () => {
+  it("版本只读展示（D-112 版本钉退役锁）+ 数据区展示/删除（D-029）", async () => {
     const base = fixtureCtx();
     const calls: string[] = [];
     const ctx: WebPartContext = {
@@ -739,9 +739,6 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
           ],
           fingerprint: "abc123456789",
         }),
-        setPluginVersion: async (id, version) => {
-          calls.push(`version:${id}:${version}`);
-        },
         getPluginData: async (id) =>
           id === "multi-pack"
             ? { exists: true, files: 3, bytes: 2048 }
@@ -755,20 +752,11 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     await waitFor(() => expect(container.textContent).toContain("multi-pack"));
     const multi = container.querySelector('[data-plugin-id="multi-pack"]') as HTMLElement;
     const solo = container.querySelector('[data-plugin-id="solo-pack"]') as HTMLElement;
-    // 多版本 → 下拉；单版本 → 纯文本，没有下拉
-    expect(multi.querySelector(".henira-plugin-version .henira-select-trigger")).not.toBeNull();
-    expect(solo.querySelector(".henira-plugin-version")).toBeNull();
+    // 版本钉退役（D-112）：多版本存量也只读展示——版本下拉不再存在（钮复活照样抓）
+    expect(multi.querySelector(".henira-plugin-version")).toBeNull();
+    expect(multi.textContent).toContain("v2.0.0");
+    expect(solo.textContent).toContain("v1.0.0");
     // 数据区住详情页（2026-12-22 下沉）：下钻 multi-pack 才见占用
-    // 切版本 → setPluginVersion（版本下拉留在一级行，布局按当前代码）
-    fireEvent.click(
-      multi.querySelector(".henira-plugin-version .henira-select-trigger") as HTMLElement,
-    );
-    const option = [...document.querySelectorAll('[role="option"]')].find(
-      (el) => el.textContent === "v1.0.0",
-    );
-    expect(option).toBeDefined();
-    fireEvent.click(option as HTMLElement);
-    await waitFor(() => expect(calls).toContain("version:multi-pack:1.0.0"));
     fireEvent.click(multi.querySelector(".henira-plugin-drill") as HTMLElement);
     const detail = await waitFor(() => {
       const el = container.querySelector('[data-plugin-detail="multi-pack"]');

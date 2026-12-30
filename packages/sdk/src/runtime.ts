@@ -16,9 +16,11 @@ import {
   globalPermissionsPath,
   installPlugin,
   OFFICIAL_PRESET_IDS,
+  OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginEntry,
   type PluginSettingsEntry,
+  type PluginSource,
   type PluginState,
   type PreparePatches,
   type PrepareResult,
@@ -1379,16 +1381,24 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     return { plugins, fingerprint, warnings: [...current.warnings] };
   };
 
-  /** 安装口（M7 ③，与 server registry.installPluginFromDirectory 同构）：本地目录拷贝进
-   *  版本目录（config-loader 同一实现）；失败回执不抛（REST/工具读 application 分支）；
-   *  非失败即广播内容槽刷新并**等完才回执**（两条安装口同权，与 server 同语义）。
-   *  nextStep 换 restart 真话变体（2026-12-22 整体审查 P2）：SDK 无回合边界重挂机——
-   *  hooks/MCP 声明只在**新开会话**生效，协议码表 appliedContent 的回合边界句在此不真 */
-  const installFromDirectory = async (sourceDir: string): Promise<PluginChangeReceipt> => {
+  /** 安装口（M7 ③，与 server registry.#install 同构；D-112 批 1 两路归一）：本地目录 /
+   *  npm 包名拷贝进 plugins/<id>/（config-loader 同一实现）；失败回执不抛（REST/工具读
+   *  application 分支）；非失败即广播内容槽刷新并**等完才回执**（两条安装口同权，与
+   *  server 同语义）。nextStep 换 restart 真话变体（2026-12-22 整体审查 P2）：SDK 无回合
+   *  边界重挂机——hooks/MCP 声明只在**新开会话**生效，协议码表 appliedContent 的回合
+   *  边界句在此不真 */
+  const installFromSource = async (source: PluginSource): Promise<PluginChangeReceipt> => {
+    const settings = await readSettings(globalDir);
+    const waived = new Set<string>();
+    for (const [id, entry] of Object.entries(settings?.plugins ?? {})) {
+      if (entry?.engineWaiver === true) waived.add(id);
+    }
     const receipt = await installPlugin({
-      source: { kind: "local-directory", path: sourceDir },
+      source,
       pluginRoot: path.join(dataDir, "plugins"),
       officialIds: OFFICIAL_PRESET_IDS,
+      hostVersion: sdkVersion(),
+      engineWaivedIds: waived,
     });
     if (receipt.application !== "failed") {
       const receiptNow =
@@ -1399,6 +1409,42 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return receiptNow;
     }
     return receipt;
+  };
+
+  const installFromDirectory = async (sourceDir: string): Promise<PluginChangeReceipt> =>
+    installFromSource({ kind: "local-directory", path: sourceDir });
+
+  /** npm 第二来源安装（D-112 批 1）：`@henira/<id>` 剥 scope 落位；version 缺省 latest */
+  const installFromNpm = async (name: string, version?: string): Promise<PluginChangeReceipt> =>
+    installFromSource({
+      kind: "npm-package",
+      name,
+      ...(version !== undefined ? { version } : {}),
+    });
+
+  /** 恢复默认（D-112 决定 4 缺件恢复路；与 server restoreDefaultPlugins 同构）：
+   *  外圈 21 件逐件 npm 装缺件——缺件才装，在盘不动 */
+  const restoreDefaultPlugins = async (): Promise<{
+    installed: string[];
+    skipped: string[];
+    failed: { id: string; reason: string }[];
+  }> => {
+    const installed: string[] = [];
+    const skipped: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+    for (const id of OUTER_PRESET_IDS) {
+      if (existsSync(path.join(dataDir, "plugins", id))) {
+        skipped.push(id);
+        continue;
+      }
+      const receipt = await installFromNpm(`@henira/${id}`);
+      if (receipt.application === "failed") {
+        failed.push({ id, reason: receipt.reason ?? "install failed" });
+      } else {
+        installed.push(id);
+      }
+    }
+    return { installed, skipped, failed };
   };
 
   /** ⑦ 内容槽即时刷（D-105 决定 7 轻档）：遍历在订顶层会话刷 skills / commands 读者件
@@ -1446,13 +1492,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       await writeSettings(globalDir, { plugins });
     }
   };
-  const pinPluginVersion = async (id: string, version: string): Promise<void> => {
-    if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not pinnable");
-    if (!existsSync(path.join(dataDir, "plugins", id, version, "package.json"))) {
-      throw new Error("plugin or version not found");
-    }
-    await setPluginSetting(globalDir, id, { version });
-  };
+  // 版本钉退役（D-112 批 1：换版本 = 卸载重装一 id 一份）——pinPluginVersion 删除
 
   /** 放行预览（D-111 §5.1；SDK 与 server releasePreview 同构，状态源=现场重扫）：
    *  无可放行面（纯内容包 / 已全放行 / 未知 id / 官方件）= undefined */
@@ -1467,7 +1507,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const preview: ReleasePreview = { id, version: target.version };
     if (target.description !== undefined) preview.description = target.description;
     if (enginePending) {
-      const versionDir = path.join(dataDir, "plugins", id, target.version);
+      // 包根双形状（D-112）：flat = <id>/package.json 在（新形状）；否则旧形状版本层
+      // <id>/<version>/（存量兼容——预览 path 与 dependencies 两形状都真）
+      const idDir = path.join(dataDir, "plugins", id);
+      const versionDir = existsSync(path.join(idDir, "package.json"))
+        ? idDir
+        : path.join(idDir, target.version);
       let dependencies: string[] | undefined;
       try {
         const manifest = JSON.parse(
@@ -1557,6 +1602,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           async installFromDirectory(sourceDir) {
             return installFromDirectory(sourceDir);
           },
+          async installFromNpm(name, version) {
+            return installFromNpm(name, version);
+          },
+          async restoreDefaults() {
+            return restoreDefaultPlugins();
+          },
           async setEnabled(id, enabled) {
             if (OFFICIAL_PLUGIN_IDS.has(id)) {
               return {
@@ -1595,30 +1646,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
               };
             }
             return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removedRestart };
-          },
-          async setVersion(id, version) {
-            if (OFFICIAL_PLUGIN_IDS.has(id)) {
-              return {
-                id,
-                application: "failed",
-                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
-              };
-            }
-            try {
-              await pinPluginVersion(id, version);
-            } catch {
-              return {
-                id,
-                application: "failed",
-                reason: "[not-found] No such plugin/version pair is installed on disk.",
-              };
-            }
-            return {
-              id,
-              version,
-              application: "applied",
-              nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart,
-            };
           },
           async releasePreview(id) {
             return releasePreviewFor(id);
@@ -2322,6 +2349,16 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       return installFromDirectory(sourceDir);
     },
 
+    async installPluginFromNpm(name, version) {
+      // npm 第二来源（D-112 批 1）：与 pluginAdmin 缝共用 installFromNpm
+      return installFromNpm(name, version);
+    },
+
+    async restoreDefaultPlugins() {
+      // 恢复默认（D-112 决定 4）：与 pluginAdmin 缝共用实现（一操作两调用者）
+      return restoreDefaultPlugins();
+    },
+
     async executeResource(sessionId, pluginId, address): Promise<ResourceReply> {
       const now = Date.now();
       const parsed = parseResourceAddress(address);
@@ -2406,11 +2443,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         search: [],
         fetch: [],
       };
-    },
-
-    async setPluginVersion(id, version) {
-      // 体住 pinPluginVersion（M7 ④ 抽出——与 pluginAdmin 缝共用实现）
-      await pinPluginVersion(id, version);
     },
 
     async removePlugin(id) {

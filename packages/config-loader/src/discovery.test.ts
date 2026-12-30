@@ -92,27 +92,59 @@ describe("scanPlugins（plugin.json 发现与校验）", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("settings 钉版本优先；钉的版本不存在 → 回落最高 + 告警", async () => {
+  it("版本钉退役（D-112）：旧形状多版本回落最高版本，settings version 字段不再消费", async () => {
     const root = await makeRoot();
     await writePlugin(root, "pack-a", "1.0.0", { name: "pack-a" });
     await writePlugin(root, "pack-a", "2.0.0", { name: "pack-a" });
-    const pinned = await scanPlugins(root, { pinned: { "pack-a": "1.0.0" } });
-    expect(pinned.plugins[0]?.version).toBe("1.0.0");
-    const missing = await scanPlugins(root, { pinned: { "pack-a": "9.9.9" } });
-    expect(missing.plugins[0]?.version).toBe("2.0.0");
-    expect(missing.warnings.some((w) => w.includes("9.9.9"))).toBe(true);
+    const out = await scanPlugins(root);
+    expect(out.plugins[0]?.version).toBe("2.0.0"); // 无钉 = 最高版本当选
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("versions 列表：全部合法清单、降序、选中版本也在内；坏清单不进列表", async () => {
+  it("flat 新形状（D-112 一盘一份）：<id>/package.json 平铺单版本；旧形状同仓共存照读", async () => {
+    const root = await makeRoot();
+    // 新形状：plugins/flat-pack/package.json（无版本目录层）
+    const flatDir = path.join(root, "flat-pack");
+    await fs.mkdir(flatDir, { recursive: true });
+    await fs.writeFile(
+      path.join(flatDir, "package.json"),
+      JSON.stringify({ name: "flat-pack", version: "3.1.4" }),
+      "utf8",
+    );
+    // scoped 清单名等价（官方 npm 第二来源形状）：name = @henira/flat-scoped，目录 = flat-scoped
+    const scopedDir = path.join(root, "flat-scoped");
+    await fs.mkdir(scopedDir, { recursive: true });
+    await fs.writeFile(
+      path.join(scopedDir, "package.json"),
+      JSON.stringify({ name: "@henira/flat-scoped", version: "1.0.0" }),
+      "utf8",
+    );
+    // 旧形状存量照常可读
+    await writePlugin(root, "pack-v", "1.0.0", { name: "pack-v" });
+    const out = await scanPlugins(root);
+    expect(out.plugins.find((p) => p.id === "flat-pack")?.version).toBe("3.1.4");
+    expect(out.plugins.find((p) => p.id === "flat-scoped")?.version).toBe("1.0.0");
+    expect(out.versions["flat-pack"]).toEqual(["3.1.4"]);
+    expect(out.versions["pack-v"]).toEqual(["1.0.0"]);
+    // 装配读面同样认得（双形状同仓）
+    const prepared = await preparePlugins({
+      pluginRoot: root,
+      engineAlias: {},
+      hostVersion: "0.4.0",
+    });
+    expect(prepared.states.find((state) => state.id === "flat-pack")?.version).toBe("3.1.4");
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("versions 列表：旧形状全部合法清单、降序；坏清单不进列表", async () => {
     const root = await makeRoot();
     await writePlugin(root, "pack-v", "1.0.0", { name: "pack-v" });
     await writePlugin(root, "pack-v", "1.10.0", { name: "pack-v" });
     await writePlugin(root, "pack-v", "2.0.0", { name: "pack-v" });
-    // 清单非法（name 与目录不符）→ 告警跳过，不进可切版本列表
+    // 清单非法（name 与目录不符）→ 告警跳过，不进列表
     await writePlugin(root, "pack-v", "3.0.0", { name: "other" });
-    const out = await scanPlugins(root, { pinned: { "pack-v": "1.0.0" } });
-    expect(out.plugins[0]?.version).toBe("1.0.0");
+    const out = await scanPlugins(root);
+    expect(out.plugins[0]?.version).toBe("2.0.0"); // 最高版本当选
     expect(out.versions["pack-v"]).toEqual(["2.0.0", "1.10.0", "1.0.0"]);
     // 装配状态同样带版本列表（管理面读面）
     const prepared = await preparePlugins({

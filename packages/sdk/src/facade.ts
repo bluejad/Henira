@@ -295,9 +295,18 @@ export interface HeniraFacade {
   /** 插件清单（批 C：GET /api/plugins 同源——状态 enabled≠loaded + 指纹；UI 宿主轮询重装用；
    *  M7 补 warnings 上屏——与 server pluginSnapshot 同源三件套） */
   listPlugins(): Promise<{ plugins: PluginState[]; fingerprint: string; warnings: string[] }>;
-  /** 安装本地目录包（M7 ③ / D-105：POST /api/plugins/install 同源；拷贝进版本目录；
+  /** 安装本地目录包（M7 ③ / D-105：POST /api/plugins/install 同源；拷贝进 plugins/<id>/；
    *  回执权威 application + nextStep 静态码表——失败也是回执不抛） */
   installPlugin(sourceDir: string): Promise<PluginChangeReceipt>;
+  /** 安装 npm 包（D-112 批 1 第二来源）：`@henira/<id>` 剥 scope 落位；version 缺省 latest；
+   *  engines.henira 装前预检（不满足 = incompatible-version 拒装回执，豁免住设置层） */
+  installPluginFromNpm(name: string, version?: string): Promise<PluginChangeReceipt>;
+  /** 恢复默认（D-112 决定 4 缺件恢复路）：外圈 21 件逐件 npm 装缺件（在盘不动） */
+  restoreDefaultPlugins(): Promise<{
+    installed: string[];
+    skipped: string[];
+    failed: { id: string; reason: string }[];
+  }>;
   /** 插件启停（settings.plugins.<id>.enabled；官方件拒绝——§5 :222） */
   setPluginEnabled(id: string, enabled: boolean): Promise<void>;
   /** 插件 options 写入（D-096：整对象替换 settings.plugins.<id>.options；新会话生效） */
@@ -310,8 +319,6 @@ export interface HeniraFacade {
     search: { id: string; available: boolean }[];
     fetch: { id: string; available: boolean }[];
   }>;
-  /** 插件版本钉（settings.plugins.<id>.version；新会话生效；官方件拒绝） */
-  setPluginVersion(id: string, version: string): Promise<void>;
   /** 卸载插件（删 plugins/<id> 整目录；plugins-data 默认保留；官方件拒绝） */
   removePlugin(id: string): Promise<void>;
   /** 插件数据区占用（plugins-data/<id>/：文件数/字节数；不跟 symlink，超上限 truncated） */

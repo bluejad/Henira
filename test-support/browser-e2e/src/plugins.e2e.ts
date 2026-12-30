@@ -264,7 +264,7 @@ test("管理面：返回列表回到点进去的位置（两支常驻滚动保�
   }
 });
 
-test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", async ({ page }) => {
+test("管理面：版本只读（D-112 版本钉退役锁）+ 数据区占用/删除", async ({ page }) => {
   const { server, dataDir, stop } = await startServer();
   try {
     await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
@@ -276,7 +276,7 @@ test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", as
     await fs.writeFile(path.join(pluginData, "sub", "b.txt"), "12", "utf8");
 
     await page.goto(server.url);
-    // 缺省 = 最高版本
+    // 缺省 = 最高版本（旧形状存量双版本可读；D-112 起新装一律 flat 一盘一份）
     await expect(page.locator('[data-ui-plugin="hello-pack"][data-version="2.0.0"]')).toBeVisible({
       timeout: 12000,
     });
@@ -284,15 +284,10 @@ test("管理面：版本切换（降级到 1.0.0）+ 数据区占用/删除", as
     await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
-    // 版本下拉留在列表级（2026-12-22 两级下转：数据区住详情页）
-    await row.locator(".henira-plugin-version .henira-select-trigger").click();
-    await page.locator('[role="option"]').filter({ hasText: "v1.0.0" }).click();
-    await expect(row.getByText("v1.0.0")).toBeVisible({ timeout: 8000 });
-    // 指纹轮询 → 界面插件换到 1.0.0（不刷新页面）
-    await expect(page.locator('[data-ui-plugin="hello-pack"][data-version="1.0.0"]')).toBeVisible({
-      timeout: 12000,
-    });
-    await shot(page, "09-admin-version-switched.png");
+    // 版本钉退役（D-112）：多版本存量也只读展示——下拉不再存在（复活照样抓）
+    await expect(row.locator(".henira-plugin-version .henira-select-trigger")).toHaveCount(0);
+    await expect(row.getByText("v2.0.0")).toBeVisible({ timeout: 8000 });
+    await shot(page, "09-admin-version-readonly.png");
     // 下钻详情 → 数据区占用可见
     await row.click({ position: { x: 24, y: 24 } }); // 点行下钻（2026-12-23 去可视箭头：整行命中面）
     const detail = page.locator('[data-plugin-detail="hello-pack"]');

@@ -101,7 +101,8 @@ async function pickLatestVersion(packDir: string): Promise<string | undefined> {
   return numeric[numeric.length - 1]?.name;
 }
 
-/** 用户级插件包命令根（commands.md §2：`~/.henira/plugins/<id>/<最高版本>/commands/`）；
+/** 用户级插件包命令根（commands.md §2；D-112 双形状：flat = `plugins/<id>/commands/`
+ *  优先——一盘一份包根直下即槽；旧形状存量 = `plugins/<id>/<最高版本>/commands/`）；
  *  目录不存在 = 无来源（静默）；读失败（权限等）≠ 没有——告警按空处理（skills 同款） */
 export async function resolveCommandRoots(
   heniraHome: string,
@@ -123,6 +124,16 @@ export async function resolveCommandRoots(
   const roots: CommandRootSpec[] = [];
   for (const packId of packIds) {
     const packDir = path.join(packsDir, packId);
+    // flat 优先（D-112）：包根直下 commands/ 在 = 一盘一份形状
+    const flatSlot = path.join(packDir, "commands");
+    const flatIsDir = await fs
+      .stat(flatSlot)
+      .then((s) => s.isDirectory())
+      .catch(() => false);
+    if (flatIsDir) {
+      roots.push({ packId, dir: flatSlot });
+      continue;
+    }
     const version = await pickLatestVersion(packDir);
     if (version === undefined) continue;
     roots.push({ packId, dir: path.join(packDir, version, "commands") });

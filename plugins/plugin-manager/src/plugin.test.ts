@@ -31,9 +31,13 @@ function adminStub(
           application: "failed",
           reason: "[stub] install is covered by config-loader install.test + server REST test",
         }),
+        installFromNpm: async () => ({
+          application: "failed",
+          reason: "[stub] npm install is covered by config-loader install.test + server REST test",
+        }),
+        restoreDefaults: async () => ({ installed: [], skipped: [], failed: [] }),
         setEnabled: async () => ({ application: "failed", reason: "[stub]" }),
         removePlugin: async () => ({ application: "failed", reason: "[stub]" }),
-        setVersion: async () => ({ application: "failed", reason: "[stub]" }),
         releasePreview: async () => undefined,
         release: async () => ({ application: "failed", reason: "[stub]" }),
         ...overrides,
@@ -261,20 +265,28 @@ describe("pluginManagerPlugin（M7 工具面）", () => {
     expect(direct.content).toContain("unknown action");
   });
 
-  it("set_version 缺 version = 结构化错误；齐参走缝", async () => {
+  it("restore-defaults 汇总回执（D-112 批 1：installed/skipped/failed 三段透出）", async () => {
     const ctx = await mount([], [], {
-      setVersion: async (id, version) => ({
-        id,
-        version,
-        application: "applied",
-        nextStep: "Change applied.",
+      restoreDefaults: async () => ({
+        installed: ["plugin-fs"],
+        skipped: ["plugin-shell"],
+        failed: [{ id: "plugin-goal", reason: "[not-found] no such package" }],
       }),
     });
-    const missing = await callTool(ctx, '{"action":"set_version","id":"pack-a"}');
-    expect(missing.isError).toBe(true);
-    expect(missing.content).toContain('"version"');
-    const ok = await callTool(ctx, '{"action":"set_version","id":"pack-a","version":"1.0.0"}');
-    expect(ok.content).toContain("set_version pack-a@1.0.0 → applied");
+    const ok = await callTool(ctx, '{"action":"restore-defaults"}');
+    expect(ok.content).toContain("installed 1, skipped 1 (already on disk), failed 1");
+    expect(ok.content).toContain("installed: plugin-fs");
+    expect(ok.content).toContain("failed plugin-goal: [not-found] no such package");
+  });
+
+  it("install 二路：双参齐给 = 结构化错误（npm / 本地二选一）", async () => {
+    const ctx = await mount([], []);
+    const both = await callTool(ctx, '{"action":"install","name":"a","source":"b"}');
+    expect(both.isError).toBe(true);
+    expect(both.content).toContain("exactly one");
+    const none = await callTool(ctx, '{"action":"install"}');
+    expect(none.isError).toBe(true);
+    expect(none.content).toContain("exactly one");
   });
 });
 
@@ -283,9 +295,10 @@ async function adminServiceStub(): Promise<PluginAdminService> {
   return {
     snapshot: async () => ({ plugins: [], warnings: [] }),
     installFromDirectory: async () => ({ application: "failed", reason: "stub" }),
+    installFromNpm: async () => ({ application: "failed", reason: "stub" }),
+    restoreDefaults: async () => ({ installed: [], skipped: [], failed: [] }),
     setEnabled: async () => ({ application: "failed", reason: "stub" }),
     removePlugin: async () => ({ application: "failed", reason: "stub" }),
-    setVersion: async () => ({ application: "failed", reason: "stub" }),
     releasePreview: async () => undefined,
     release: async () => ({ application: "failed", reason: "stub" }),
   };
@@ -321,9 +334,14 @@ describe("plugin_manager 放行卡（D-111）", () => {
       version: "2.0.0",
       application: "awaiting-confirm",
     }),
+    installFromNpm: async () => ({
+      id: "pack-x",
+      version: "2.0.0",
+      application: "awaiting-confirm",
+    }),
+    restoreDefaults: async () => ({ installed: [], skipped: [], failed: [] }),
     setEnabled: async () => ({ application: "failed", reason: "stub" }),
     removePlugin: async () => ({ application: "failed", reason: "stub" }),
-    setVersion: async () => ({ application: "failed", reason: "stub" }),
     releasePreview: async (id: string) => (id === "pack-x" ? PREVIEW : undefined),
     release: async () => ({ id: "pack-x", application: "applied" }),
     ...overrides,

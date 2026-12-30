@@ -16,14 +16,17 @@ import {
   createConfigService,
   defaultPreset,
   expandMcpServers,
+  INNER_PRESET_IDS,
   installPlugin,
   OFFICIAL_PRESET_IDS,
+  OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginDataUsage,
   type PluginEntry,
   type PluginOverrideInfo,
   type PluginPatchStatus,
   type PluginSettingsEntry,
+  type PluginSource,
   type PluginState,
   type PreparePatches,
   type PrepareResult,
@@ -177,16 +180,9 @@ function engineAlias(): Record<string, string> {
 }
 
 /** 内圈槽位名：目录件不得占用（§7.1 撞官方 = 跳过 + 告警；同 id 替换随 D-048 挂账） */
-/** 官方六件 id（defaultPreset）：不给关、不给版本钉、不可卸载（§5 :222 / §6.4；
- *  plugin-manager 随 M7 / D-105 加入——管理件自保护=不可被自己停用/卸载/替换） */
-const OFFICIAL_PLUGIN_IDS = new Set([
-  "plugin-session",
-  "plugin-tools",
-  "plugin-llm",
-  "plugin-approval",
-  "plugin-loop",
-  "plugin-manager",
-]);
+/** 内圈六件 id（D-112 壳核心；D-112 批 1 起单源住 config-loader INNER_PRESET_IDS——
+ *  不给关、不可卸载；plugin-manager 管理件自保护=不可被自己停用/卸载/替换） */
+const OFFICIAL_PLUGIN_IDS = INNER_PRESET_IDS;
 
 // 出厂清单 id（保留字）改从 config-loader 导入（M8：工具盖 officialIds 判据同源单源化）——
 // 原本地派生定义删除，defaultPreset 加件两边自动生效的语义不变
@@ -720,19 +716,6 @@ export class SessionRegistry {
     return (await entry?.ctx.get("web").describeProviders()) ?? undefined;
   }
 
-  /** 版本切换（§6.2：settings.plugins.<id>.version 钉；新会话生效）。目标版本必须在盘上 */
-  async setPluginVersion(id: string, version: string): Promise<boolean> {
-    if (OFFICIAL_PLUGIN_IDS.has(id)) return false; // 官方件不提供版本钉（§5 :222）
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version)) {
-      return false;
-    }
-    const manifestPath = path.join(this.#pluginRoot, id, version, "package.json");
-    if (!existsSync(manifestPath)) return false;
-    await setPluginSetting(this.#opts.globalDir, id, { version });
-    this.#markRemountPending(); // ⑦ 装了就生效（D-105）：版本切换回合边界生效
-    return true;
-  }
-
   /** 卸载（§6.4：删 plugins/<id>/ 整目录；plugins-data 默认保留；官方件拒绝） */
   async removePlugin(id: string): Promise<"ok" | "official" | "missing"> {
     if (OFFICIAL_PLUGIN_IDS.has(id)) return "official";
@@ -757,14 +740,69 @@ export class SessionRegistry {
     return readPluginDataUsage(this.#opts.dataDir, id);
   }
 
-  /** 安装口（M7 ③ / D-105 决定 2）：本地目录**拷贝**进版本目录（非 link，D-024）——
-   *  settings 零改动（发现层每次现场扫描，装完即进管理面读面）；失败不落半包（暂存 +
-   *  改名）；回执权威 application + nextStep 静态码表。REST 与会话内工具两消费者共用。 */
+  /** 安装口（M7 ③ / D-105 决定 2；D-112 一盘一份）：本地目录**拷贝**进 plugins/<id>/
+   *  （非 link，D-024）——settings 零改动（发现层每次现场扫描，装完即进管理面读面）；
+   *  失败不落半包（暂存 + 改名）；回执权威 application + nextStep 静态码表。REST 与会话
+   *  内工具两消费者共用。engines.henira 装前预检（豁免 = settings engineWaiver 收集）。 */
   async installPluginFromDirectory(sourceDir: string): Promise<PluginChangeReceipt> {
+    return this.#install({ kind: "local-directory", path: sourceDir });
+  }
+
+  /** 安装 npm 包（D-112 批 1 第二来源）：`@henira/<id>` 剥 scope 落位 plugins/<id>/，
+   *  version 缺省 = registry latest。换装语义与本地目录同一条管线（落新删旧一盘一份）。 */
+  async installPluginFromNpm(name: string, version?: string): Promise<PluginChangeReceipt> {
+    return this.#install({
+      kind: "npm-package",
+      name,
+      ...(version !== undefined ? { version } : {}),
+    });
+  }
+
+  /** 恢复默认（D-112 决定 4 缺件恢复路）：外圈 21 件逐件 npm 装缺件——**缺件才装，
+   *  在盘不动**（尊重用户已装版本）。npm 包名 = `@henira/<id>`（剥 scope 即 id）。 */
+  async restoreDefaultPlugins(): Promise<{
+    installed: string[];
+    skipped: string[];
+    failed: { id: string; reason: string }[];
+  }> {
+    const installed: string[] = [];
+    const skipped: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+    for (const id of OUTER_PRESET_IDS) {
+      const onDisk = existsSync(path.join(this.#pluginRoot, id));
+      if (onDisk) {
+        skipped.push(id);
+        continue;
+      }
+      const receipt = await this.installPluginFromNpm(`@henira/${id}`);
+      if (receipt.application === "failed") {
+        failed.push({ id, reason: receipt.reason ?? "install failed" });
+      } else {
+        installed.push(id);
+      }
+    }
+    return { installed, skipped, failed };
+  }
+
+  /** engines 豁免集（settings.plugins.<id>.engineWaiver === true 的 id）——安装口装前
+   *  预检的放行名册（D-112 批 1：豁免是用户设置层主动决定，工具面无豁免参数）。 */
+  async #engineWaivedIds(): Promise<Set<string>> {
+    const waived = new Set<string>();
+    const settings = await readSettings(this.#opts.globalDir);
+    for (const [id, entry] of Object.entries(settings?.plugins ?? {})) {
+      if (entry?.engineWaiver === true) waived.add(id);
+    }
+    return waived;
+  }
+
+  /** 两条安装口共用落位链（一盘一份 + 刷新 + 重挂，D-112 批 1 归一） */
+  async #install(source: PluginSource): Promise<PluginChangeReceipt> {
     const receipt = await installPlugin({
-      source: { kind: "local-directory", path: sourceDir },
+      source,
       pluginRoot: this.#pluginRoot,
       officialIds: OFFICIAL_PRESET_IDS,
+      hostVersion: serverVersion(),
+      engineWaivedIds: await this.#engineWaivedIds(),
     });
     if (receipt.application !== "failed") {
       this.#prepared = undefined; // 快照重算（新包进管理面）
@@ -778,7 +816,7 @@ export class SessionRegistry {
         receipt.id !== undefined &&
         receipt.version !== undefined
       ) {
-        const installed = path.join(this.#pluginRoot, receipt.id, receipt.version);
+        const installed = path.join(this.#pluginRoot, receipt.id);
         if (existsSync(path.join(installed, "hooks")) || existsSync(path.join(installed, "mcp"))) {
           this.#markRemountPending();
         }
@@ -2303,6 +2341,12 @@ export class SessionRegistry {
           async installFromDirectory(sourceDir) {
             return registry.installPluginFromDirectory(sourceDir);
           },
+          async installFromNpm(name, version) {
+            return registry.installPluginFromNpm(name, version);
+          },
+          async restoreDefaults() {
+            return registry.restoreDefaultPlugins();
+          },
           async setEnabled(id, enabled) {
             if (OFFICIAL_PLUGIN_IDS.has(id)) {
               return {
@@ -2338,29 +2382,6 @@ export class SessionRegistry {
               };
             }
             return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removed };
-          },
-          async setVersion(id, version) {
-            if (OFFICIAL_PLUGIN_IDS.has(id)) {
-              return {
-                id,
-                application: "failed",
-                reason: `[protected] ${PLUGIN_ACTION_FAILURE.protected}`,
-              };
-            }
-            const ok = await registry.setPluginVersion(id, version);
-            if (!ok) {
-              return {
-                id,
-                application: "failed",
-                reason: "[not-found] No such plugin/version pair is installed on disk.",
-              };
-            }
-            return {
-              id,
-              version,
-              application: "applied",
-              nextStep: PLUGIN_NEXT_STEP.appliedChange,
-            };
           },
           async releasePreview(id) {
             return registry.releasePreview(id);

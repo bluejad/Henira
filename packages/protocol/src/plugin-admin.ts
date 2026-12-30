@@ -137,11 +137,11 @@ export const PLUGIN_NEXT_STEP: Readonly<
   alreadyInstalled: "This exact version is already installed; nothing was changed.",
 };
 
-/** 变更动作的失败原因静态句（protected = 内圈官方件不可动；notFound = 盘上无此件）——
+/** 变更动作的失败原因静态句（protected = 壳核心官方件不可动；notFound = 盘上无此件）——
  *  两宿主同文，禁各自措辞 */
 export const PLUGIN_ACTION_FAILURE: Readonly<Record<"protected" | "notFound", string>> = {
   protected:
-    "Official core plugins cannot be disabled, pinned, or removed (the plugin manager protects itself the same way).",
+    "Core shell plugins cannot be disabled or removed (the plugin manager protects itself the same way).",
   notFound: "No such plugin is installed on disk.",
 };
 
@@ -150,17 +150,28 @@ export const PLUGIN_ACTION_FAILURE: Readonly<Record<"protected" | "notFound", st
 export interface PluginAdminService {
   /** 装配快照（GET /api/plugins 同源投影：官方件 + 目录件状态 + 告警；每次现场发现） */
   snapshot(): Promise<{ plugins: PluginAdminRow[]; warnings: string[] }>;
-  /** 安装本地目录包（v1 唯一来源；拷贝进版本目录非 link；官方保留字/坏清单/同版本
-   *  异内容拒绝；回执权威 application + nextStep 静态码表）。**缝契约（2026-12-22 审查批）**：
-   *  装成功（非 failed）宿主须刷全部在订顶层会话的内容槽读者件（skills/commands）并
-   *  **等完才回执**——工具面不自刷（双刷收口），第三方宿主同责 */
+  /** 安装本地目录包（D-112 三路之二「AI 直写 / 手工放」；拷贝进 plugins/<id>/ 非 link；
+   *  官方保留字/坏清单/同版本异内容拒绝；回执权威 application + nextStep 静态码表）。
+   *  **缝契约（2026-12-22 审查批）**：装成功（非 failed）宿主须刷全部在订顶层会话的内容
+   *  槽读者件（skills/commands）并**等完才回执**——工具面不自刷（双刷收口），第三方宿主同责 */
   installFromDirectory(sourceDir: string): Promise<PluginChangeReceipt>;
+  /** 安装 npm 包（D-112 决定 1 第二来源，批 1）：`@henira/<id>` 剥 scope 落位
+   *  plugins/<id>/；version 缺省 = registry latest；engines.henira 装前预检（不满足 =
+   *  incompatible-version 拒装；豁免住设置层 engineWaiver，本缝无豁免参数——AI 撞门
+   *  报给用户）。换装语义同 installFromDirectory（落新删旧一盘一份）。缝契约同上 */
+  installFromNpm(name: string, version?: string): Promise<PluginChangeReceipt>;
+  /** 恢复默认（D-112 决定 4 缺件恢复路）：外圈 21 件（OUTER_PRESET_IDS）逐件按
+   *  `@henira/<id>@latest` 装**缺件**——在盘不覆盖（尊重用户已装版本）。installed =
+   *  本次装回的 id，skipped = 盘上已在的 id，failed = 拉取/校验失败明细 */
+  restoreDefaults(): Promise<{
+    installed: string[];
+    skipped: string[];
+    failed: { id: string; reason: string }[];
+  }>;
   /** 启停（settings.plugins.<id>.enabled；内圈官方件拒） */
   setEnabled(id: string, enabled: boolean): Promise<PluginChangeReceipt>;
-  /** 卸载（删版本目录整树；内圈官方件拒） */
+  /** 卸载（删 plugins/<id>/ 整目录，数据区保留；壳核心拒） */
   removePlugin(id: string): Promise<PluginChangeReceipt>;
-  /** 版本钉（settings.plugins.<id>.version；目标版本必须在盘上；内圈官方件拒） */
-  setVersion(id: string, version: string): Promise<PluginChangeReceipt>;
   /** 放行预览（D-111 §5.1）：装配扫描可读字段的人话清单；无可放行面（纯内容包 /
    *  已全放行 / 未知 id）= undefined——工具面据非空与否决定弹不弹放行卡 */
   releasePreview(id: string): Promise<ReleasePreview | undefined>;

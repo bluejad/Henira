@@ -14,7 +14,10 @@ export interface SettingsFile {
     string,
     {
       enabled?: boolean;
+      /** 退役中（D-112：版本钉收敛——读侧忽略，存量无害死字段） */
       version?: string;
+      /** engines.henira 装前预检豁免（D-112 批 1：用户设置层主动决定） */
+      engineWaiver?: boolean;
       /** 确认卡记录（批 C：engine 件首次生效 / 版本升级需用户确认） */
       confirmedVersion?: string;
       /** MCP 变更确认记录（D-030/D-064：mcp/*.json 内容指纹，不符 = 不 spawn） */

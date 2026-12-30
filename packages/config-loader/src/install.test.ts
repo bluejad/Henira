@@ -1,13 +1,17 @@
-// 安装口（M7 ③ / D-105 决定 2）：inspect 拒装矩阵（坏清单/无版本/非法 id/官方保留字）/
-// 拷贝语义（内容包 applied / 引擎件 awaiting-confirm / .git 不进包 / 失败不落半包）/
-// 同版本判同异（一致 already-installed / 异内容 version-conflict）/ 来源缝（非本地拒）。
+// 安装口（M7 ③ / D-105 决定 2；D-112 批 1 重构）：inspect 拒装矩阵 / 拷贝语义 /
+// 一盘一份（换装 = 落新删旧只留一份 / 同版本判同异）/ 旧形状 versioned 存量迁移收敛 /
+// engines.henira 装前预检与豁免 / npm 来源全链（本地 registry fixture 回放——真 npm 真
+// tar 零出网）/ npm 名验证。盘上形状 = `plugins/<id>/` 平铺（版本只住清单）。
 
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { installPlugin, type PluginSource } from "./install.js";
+import { fetchNpmPackage } from "./npm-fetch.js";
 
 async function makeDir(prefix: string): Promise<string> {
   return fs.mkdtemp(path.join(tmpdir(), prefix));
@@ -31,13 +35,41 @@ async function makePack(
 }
 
 const OFFICIAL = new Set(["plugin-goal", "plugin-session"]);
+const HOST_VERSION = "0.4.0";
 
-async function install(source: PluginSource, pluginRoot: string) {
-  return installPlugin({ source, pluginRoot, officialIds: OFFICIAL });
+async function install(source: PluginSource, pluginRoot: string, waived?: ReadonlySet<string>) {
+  return installPlugin({
+    source,
+    pluginRoot,
+    officialIds: OFFICIAL,
+    hostVersion: HOST_VERSION,
+    engineWaivedIds: waived,
+  });
 }
 
-describe("installPlugin（安装口）", () => {
-  it("内容包 → applied 拷贝进版本目录（skills/ 等槽随包走；nextStep 静态句）", async () => {
+/** npm pack 对本地目录打包（真 tarball 产出——npm 来源测试的包体来源）。
+ *  Windows 上 .cmd shim 必须走 shell（Node ≥18.20 对 .cmd 直接 spawn 抛 EINVAL） */
+async function packLocal(dir: string, dest: string): Promise<string> {
+  await fs.mkdir(dest, { recursive: true });
+  const out = await new Promise<string>((resolve, reject) => {
+    const child = spawn("npm", ["pack", dir, "--pack-destination", dest, "--json"], {
+      shell: process.platform === "win32",
+    });
+    let stdout = "";
+    child.stdout.on("data", (c: Buffer) => {
+      stdout += c.toString("utf8");
+    });
+    child.on("error", reject);
+    child.on("close", (code) =>
+      code === 0 ? resolve(stdout) : reject(new Error(`npm pack exit ${code}`)),
+    );
+  });
+  const parsed = JSON.parse(out.slice(out.indexOf("["))) as { filename: string }[];
+  return path.join(dest, parsed[0]!.filename);
+}
+
+describe("installPlugin（安装口 · D-112 一盘一份）", () => {
+  it("内容包 → applied 平铺落位（skills/ 等槽随包走；版本只住清单；nextStep 静态句）", async () => {
     const work = await makeDir("henira-install-");
     const src = await makePack(
       work,
@@ -49,18 +81,19 @@ describe("installPlugin（安装口）", () => {
     expect(receipt.application).toBe("applied");
     expect(receipt).toMatchObject({ id: "greeter", version: "1.0.0" });
     expect(receipt.nextStep).toContain("usable in this session");
+    // 平铺形状：<id>/ 直下就是包根（无版本目录层）
     const copied = await fs.readFile(
-      path.join(pluginRoot, "greeter", "1.0.0", "skills", "greet", "SKILL.md"),
+      path.join(pluginRoot, "greeter", "skills", "greet", "SKILL.md"),
       "utf8",
     );
     expect(copied).toContain("Hi");
+    expect(
+      JSON.parse(await fs.readFile(path.join(pluginRoot, "greeter", "package.json"), "utf8")),
+    ).toMatchObject({ version: "1.0.0" });
     // 已装件与源目录解耦（拷贝语义——改源不碰已装件）
     await fs.writeFile(path.join(src, "skills", "greet", "SKILL.md"), "changed\n", "utf8");
     expect(
-      await fs.readFile(
-        path.join(pluginRoot, "greeter", "1.0.0", "skills", "greet", "SKILL.md"),
-        "utf8",
-      ),
+      await fs.readFile(path.join(pluginRoot, "greeter", "skills", "greet", "SKILL.md"), "utf8"),
     ).toContain("Hi");
     await fs.rm(work, { recursive: true, force: true });
   });
@@ -110,7 +143,7 @@ describe("installPlugin（安装口）", () => {
     await fs.rm(work, { recursive: true, force: true });
   });
 
-  it("官方保留字拒装（official-collision）+ 非本地来源拒（unsupported-source）", async () => {
+  it("官方保留字拒装（official-collision）+ 非支持来源拒（unsupported-source）", async () => {
     const work = await makeDir("henira-install-");
     const pluginRoot = path.join(work, "plugins");
     const shadow = await makePack(work, { name: "plugin-goal", version: "1.0.0" });
@@ -125,7 +158,7 @@ describe("installPlugin（安装口）", () => {
     await fs.rm(work, { recursive: true, force: true });
   });
 
-  it("同版本在盘：内容一致 already-installed；异内容 version-conflict（版本目录不可变）", async () => {
+  it("同版本在盘：内容一致 already-installed；异内容 version-conflict（版本号 = 内容身份）", async () => {
     const work = await makeDir("henira-install-");
     const pluginRoot = path.join(work, "plugins");
     const src = await makePack(work, { name: "twin", version: "1.0.0" }, { "skills/a.md": "same" });
@@ -140,9 +173,141 @@ describe("installPlugin（安装口）", () => {
     expect(conflict.application).toBe("failed");
     expect(conflict.reason).toContain("[version-conflict]");
     // 已装内容未被冲突安装污染
+    expect(await fs.readFile(path.join(pluginRoot, "twin", "skills", "a.md"), "utf8")).toBe("same");
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("换装 = 落新删旧（盘上永远一份）：装 2.0 后 1.0 目录不存在", async () => {
+    const work = await makeDir("henira-install-");
+    const pluginRoot = path.join(work, "plugins");
+    const v1 = await makePack(work, { name: "iter", version: "1.0.0" }, { "skills/a.md": "v1" });
+    expect((await install({ kind: "local-directory", path: v1 }, pluginRoot)).application).toBe(
+      "applied",
+    );
+    const v2 = await makePack(work, { name: "iter", version: "2.0.0" }, { "skills/a.md": "v2" });
+    const receipt = await install({ kind: "local-directory", path: v2 }, pluginRoot);
+    expect(receipt.application).toBe("applied");
+    expect(receipt).toMatchObject({ id: "iter", version: "2.0.0" });
+    // 一盘一份：2.0 平铺在位，1.0 不留残骸；暂存与 trash 不残留
+    expect(await fs.readFile(path.join(pluginRoot, "iter", "skills", "a.md"), "utf8")).toBe("v2");
     expect(
-      await fs.readFile(path.join(pluginRoot, "twin", "1.0.0", "skills", "a.md"), "utf8"),
-    ).toBe("same");
+      await fs.access(path.join(pluginRoot, "iter", "1.0.0")).then(
+        () => "present",
+        () => "absent",
+      ),
+    ).toBe("absent");
+    expect(
+      (await fs.readdir(pluginRoot)).filter(
+        (x) => x.startsWith(".staging") || x.startsWith(".trash"),
+      ),
+    ).toEqual([]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it(".git 不进包 + 源不存在拒装（invalid-manifest）+ 失败不落半包", async () => {
+    const work = await makeDir("henira-install-");
+    const pluginRoot = path.join(work, "plugins");
+    const withGit = await makePack(work, { name: "gitpack", version: "1.0.0" });
+    await fs.mkdir(path.join(withGit, ".git"), { recursive: true });
+    await fs.writeFile(path.join(withGit, ".git", "HEAD"), "ref", "utf8");
+    await install({ kind: "local-directory", path: withGit }, pluginRoot);
+    await expect(fs.access(path.join(pluginRoot, "gitpack", ".git"))).rejects.toThrow();
+    // 源不存在 = inspect 拒（invalid-manifest）；安装暂存不残留
+    const ghost = path.join(work, "ghost-src");
+    const receipt = await install({ kind: "local-directory", path: ghost }, pluginRoot);
+    expect(receipt.application).toBe("failed");
+    expect(receipt.reason).toContain("[invalid-manifest]");
+    expect(
+      (await fs.readdir(pluginRoot).catch(() => [])).filter((x) => x.startsWith(".staging")),
+    ).toEqual([]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("旧形状 versioned 存量：同版本同内容装 = 形状迁移收敛（already-installed + 平铺化）", async () => {
+    const work = await makeDir("henira-install-");
+    const pluginRoot = path.join(work, "plugins");
+    // 手造旧形状：plugins/legacy/1.0.0/{package.json,skills/a.md}
+    const legacy = path.join(pluginRoot, "legacy", "1.0.0");
+    await fs.mkdir(path.join(legacy, "skills"), { recursive: true });
+    await fs.writeFile(
+      path.join(legacy, "package.json"),
+      JSON.stringify({ name: "legacy", version: "1.0.0" }),
+      "utf8",
+    );
+    await fs.writeFile(path.join(legacy, "skills", "a.md"), "same", "utf8");
+    const src = await makePack(
+      work,
+      { name: "legacy", version: "1.0.0" },
+      { "skills/a.md": "same" },
+    );
+    const receipt = await install({ kind: "local-directory", path: src }, pluginRoot);
+    expect(receipt.application).toBe("already-installed"); // 内容无变更——不触发刷新重挂
+    // 形状已收敛：平铺在位、1.0.0 版本层消失
+    expect(await fs.readFile(path.join(pluginRoot, "legacy", "skills", "a.md"), "utf8")).toBe(
+      "same",
+    );
+    await expect(fs.access(path.join(pluginRoot, "legacy", "1.0.0"))).rejects.toThrow();
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("旧形状 versioned 存量：异版本装 = 换装（整个旧形状目录退役，多版本全删）", async () => {
+    const work = await makeDir("henira-install-");
+    const pluginRoot = path.join(work, "plugins");
+    for (const v of ["0.9.0", "1.0.0"]) {
+      const dir = path.join(pluginRoot, "vintage", v);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(
+        path.join(dir, "package.json"),
+        JSON.stringify({ name: "vintage", version: v }),
+        "utf8",
+      );
+    }
+    const src = await makePack(
+      work,
+      { name: "vintage", version: "2.0.0" },
+      { "skills/b.md": "new" },
+    );
+    const receipt = await install({ kind: "local-directory", path: src }, pluginRoot);
+    expect(receipt.application).toBe("applied");
+    expect(await fs.readFile(path.join(pluginRoot, "vintage", "skills", "b.md"), "utf8")).toBe(
+      "new",
+    );
+    const remaining = await fs.readdir(path.join(pluginRoot, "vintage"));
+    expect(remaining).toEqual(expect.arrayContaining(["package.json", "skills"]));
+    expect(remaining).not.toContain("0.9.0");
+    expect(remaining).not.toContain("1.0.0");
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("engines.henira 装前预检：不匹配拒装不入盘（incompatible-version）；豁免集内放行", async () => {
+    const work = await makeDir("henira-install-");
+    const pluginRoot = path.join(work, "plugins");
+    const gated = await makePack(work, {
+      name: "gated",
+      version: "1.0.0",
+      engines: { henira: "^9.9" },
+    });
+    const rejected = await install({ kind: "local-directory", path: gated }, pluginRoot);
+    expect(rejected.application).toBe("failed");
+    expect(rejected.reason).toContain("[incompatible-version]");
+    // 拒装不入盘
+    await expect(fs.access(path.join(pluginRoot, "gated"))).rejects.toThrow();
+    // 豁免集内 = 用户设置层主动豁免 → 放行落位
+    const waived = await install(
+      { kind: "local-directory", path: gated },
+      pluginRoot,
+      new Set(["gated"]),
+    );
+    expect(waived.application).toBe("applied");
+    // 兼容门不受豁免影响（匹配时正常装）
+    const fine = await makePack(work, {
+      name: "fine",
+      version: "1.0.0",
+      engines: { henira: "^0.4" },
+    });
+    expect((await install({ kind: "local-directory", path: fine }, pluginRoot)).application).toBe(
+      "applied",
+    );
     await fs.rm(work, { recursive: true, force: true });
   });
 
@@ -171,7 +336,7 @@ describe("installPlugin（安装口）", () => {
     expect(receipt.application).toBe("failed");
     expect(receipt.reason).toContain("[unsafe-symlink]");
     expect(receipt.reason).toContain("leak.txt");
-    // 拒装不落半包：版本目录与暂存都不残留
+    // 拒装不落半包：id 目录与暂存都不残留
     await expect(fs.access(path.join(pluginRoot, "linked"))).rejects.toThrow();
     expect(
       (await fs.readdir(pluginRoot).catch(() => [])).filter((x) => x.startsWith(".staging")),
@@ -179,35 +344,12 @@ describe("installPlugin（安装口）", () => {
     await fs.rm(work, { recursive: true, force: true });
   });
 
-  it("新版本目录共存（换版本重装 = applied）+ .git 不进包 + 失败不落半包", async () => {
+  it("npm 名验证：非 @henira scoped 名拒（unsafe-id）——spawn 前封死注入面", async () => {
     const work = await makeDir("henira-install-");
     const pluginRoot = path.join(work, "plugins");
-    const v1 = await makePack(work, { name: "iter", version: "1.0.0" }, { "skills/a.md": "v1" });
-    expect((await install({ kind: "local-directory", path: v1 }, pluginRoot)).application).toBe(
-      "applied",
-    );
-    const v2 = await makePack(work, { name: "iter", version: "2.0.0" }, { "skills/a.md": "v2" });
-    expect((await install({ kind: "local-directory", path: v2 }, pluginRoot)).application).toBe(
-      "applied",
-    );
-    expect(await fs.readdir(path.join(pluginRoot, "iter")).then((xs) => xs.sort())).toEqual([
-      "1.0.0",
-      "2.0.0",
-    ]);
-    // .git 不进包
-    const withGit = await makePack(work, { name: "gitpack", version: "1.0.0" });
-    await fs.mkdir(path.join(withGit, ".git"), { recursive: true });
-    await fs.writeFile(path.join(withGit, ".git", "HEAD"), "ref", "utf8");
-    await install({ kind: "local-directory", path: withGit }, pluginRoot);
-    await expect(fs.access(path.join(pluginRoot, "gitpack", "1.0.0", ".git"))).rejects.toThrow();
-    // 源不存在 = inspect 拒（invalid-manifest）；安装暂存不残留
-    const ghost = path.join(work, "ghost-src");
-    const receipt = await install({ kind: "local-directory", path: ghost }, pluginRoot);
+    const receipt = await install({ kind: "npm-package", name: "@evil/pack" }, pluginRoot);
     expect(receipt.application).toBe("failed");
-    expect(receipt.reason).toContain("[invalid-manifest]");
-    expect(
-      (await fs.readdir(pluginRoot).catch(() => [])).filter((x) => x.startsWith(".staging")),
-    ).toEqual([]);
+    expect(receipt.reason).toContain("[unsafe-id]");
     await fs.rm(work, { recursive: true, force: true });
   });
 
@@ -234,6 +376,106 @@ describe("installPlugin（安装口）", () => {
     const receipt = await install({ kind: "local-directory", path: src }, pluginRoot);
     expect(receipt.application).toBe("awaiting-confirm"); // 引擎件走确认门
     expect(receipt.overrides).toEqual(["tool:read", "service:web"]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
+});
+
+describe("npm 来源全链（本地 registry fixture——真 npm pack / 真 tar，零出网）", () => {
+  let server: Server | undefined;
+  let registryUrl: string;
+  let fixtureDir: string;
+  let tarballPath: string;
+  const PACK_NAME = "@henira/plugin-demo";
+  const oldRegistry = process.env.npm_config_registry;
+
+  beforeAll(async () => {
+    fixtureDir = await makeDir("henira-npm-registry-");
+    // fixture 包：scoped 官方形状（清单 name = @henira/plugin-demo → 盘上 id = plugin-demo）
+    const src = await makePack(
+      fixtureDir,
+      { name: PACK_NAME, version: "1.0.0", description: "demo pack" },
+      { "skills/demo.md": "from npm" },
+    );
+    tarballPath = await packLocal(src, path.join(fixtureDir, "tarball"));
+    const tarball = await fs.readFile(tarballPath);
+    server = createServer((req, res) => {
+      const url = req.url ?? "";
+      if (url === "/@henira%2fplugin-demo" || url === "/@henira/plugin-demo") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            name: PACK_NAME,
+            "dist-tags": { latest: "1.0.0" },
+            versions: {
+              "1.0.0": {
+                name: PACK_NAME,
+                version: "1.0.0",
+                dist: { tarball: `${registryUrl}/demo-1.0.0.tgz` },
+              },
+            },
+          }),
+        );
+        return;
+      }
+      if (url === "/demo-1.0.0.tgz") {
+        res.writeHead(200, { "content-type": "application/x-tar" });
+        res.end(tarball);
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "Not found", code: "E404" }));
+    });
+    const srv = server as Server;
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const addr = srv.address();
+    if (addr === null || typeof addr === "string") throw new Error("no port");
+    registryUrl = `http://127.0.0.1:${addr.port}`;
+    // npm spawn 经环境变量吃 registry（npm_config_* 是 npm 官方环境配置通道）
+    process.env.npm_config_registry = registryUrl;
+  });
+
+  afterAll(async () => {
+    if (oldRegistry === undefined) delete process.env.npm_config_registry;
+    else process.env.npm_config_registry = oldRegistry;
+    server?.close();
+    await fs.rm(fixtureDir, { recursive: true, force: true });
+  });
+
+  it("fetchNpmPackage：registry 拉取 → tar 解包 → 实包根（package/ 前缀剥离）", async () => {
+    const work = await makeDir("henira-npm-fetch-");
+    const root = await fetchNpmPackage(PACK_NAME, work);
+    const manifest = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
+    expect(manifest).toMatchObject({ name: PACK_NAME, version: "1.0.0" });
+    expect(await fs.readFile(path.join(root, "skills", "demo.md"), "utf8")).toContain("from npm");
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("installPlugin npm 来源：@henira/<id> 剥 scope 落位 plugins/<id>/（scoped 清单名等价可读）", async () => {
+    const work = await makeDir("henira-npm-install-");
+    const pluginRoot = path.join(work, "plugins");
+    const receipt = await install({ kind: "npm-package", name: PACK_NAME }, pluginRoot);
+    expect(receipt.application).toBe("applied");
+    expect(receipt).toMatchObject({ id: "plugin-demo", version: "1.0.0" });
+    expect(
+      await fs.readFile(path.join(pluginRoot, "plugin-demo", "skills", "demo.md"), "utf8"),
+    ).toContain("from npm");
+    // npm 暂存（download/unpack）不残留
+    expect((await fs.readdir(pluginRoot)).filter((x) => x.startsWith(".staging"))).toEqual([]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("npm 来源 not-found：registry 404 → not-found 拒装（零落盘零暂存）", async () => {
+    const work = await makeDir("henira-npm-404-");
+    const pluginRoot = path.join(work, "plugins");
+    const receipt = await install(
+      { kind: "npm-package", name: "@henira/plugin-missing" },
+      pluginRoot,
+    );
+    expect(receipt.application).toBe("failed");
+    expect(receipt.reason).toContain("[not-found]");
+    expect(
+      (await fs.readdir(pluginRoot).catch(() => [])).filter((x) => x.startsWith(".staging")),
+    ).toEqual([]);
     await fs.rm(work, { recursive: true, force: true });
   });
 });

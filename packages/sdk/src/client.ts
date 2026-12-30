@@ -528,6 +528,25 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       });
     },
 
+    async installPluginFromNpm(name: string, version?: string) {
+      return requestJson("/api/plugins/install", {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "npm-package",
+          name,
+          ...(version !== undefined ? { version } : {}),
+        }),
+      });
+    },
+
+    async restoreDefaultPlugins() {
+      return requestJson<{
+        installed: string[];
+        skipped: string[];
+        failed: { id: string; reason: string }[];
+      }>("/api/plugins/restore-defaults", { method: "POST" });
+    },
+
     async setPluginEnabled(id, enabled) {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}/enabled`, {
         method: "PUT",
@@ -549,13 +568,6 @@ export function createClient(opts: ClientOptions): HeniraFacade {
         search: { id: string; available: boolean }[];
         fetch: { id: string; available: boolean }[];
       }>("/api/web/sources");
-    },
-
-    async setPluginVersion(id, version) {
-      await requestJson(`/api/plugins/${encodeURIComponent(id)}/version`, {
-        method: "PUT",
-        body: JSON.stringify({ version }),
-      });
     },
 
     async removePlugin(id) {

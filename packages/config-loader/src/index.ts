@@ -21,6 +21,7 @@ export {
   type McpServerDecl,
   type McpSlotInfo,
   matchesEngineRange,
+  npmIdOf,
   OFFICIAL_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginDiscovery,
@@ -34,6 +35,7 @@ export {
   type PluginUiManifest,
   type PreparePatches,
   type PrepareResult,
+  pluginNameMatchesId,
   preparePlugins,
   scanPlugins,
   withToolOwner,
@@ -49,6 +51,7 @@ export {
   parseResourceAddress,
   scrubSpawnEnv,
 } from "./mcp-expand.js";
+export { fetchNpmPackage, NpmFetchError, type NpmFetchFailureCode } from "./npm-fetch.js";
 export {
   addPermissionRule,
   globalPermissionsPath,
@@ -66,7 +69,13 @@ export {
   pluginDataUsage,
   removePluginData,
 } from "./plugin-data.js";
-export { bundledSkillDirs, defaultPreset, type PluginEntry } from "./preset.js";
+export {
+  bundledSkillDirs,
+  defaultPreset,
+  INNER_PRESET_IDS,
+  OUTER_PRESET_IDS,
+  type PluginEntry,
+} from "./preset.js";
 export {
   scanUiAssets,
   type UiAssetLocale,

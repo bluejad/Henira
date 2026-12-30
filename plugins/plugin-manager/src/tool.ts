@@ -1,8 +1,9 @@
-// plugin_manager 工具面（M7 / D-105 决定 2+3；D-111 放行卡）：插件管理动作的会话内入口。
-// 能力住宿主（pluginAdmin 缝），本件只做形状与输出（D-049 工具件形状，fs-tools 同款纯
-// 适配器）。权限类：非只读——enable/disable/remove/set_version 逐次审批；install/confirm
-// 经缝监听器免薄审批（拷贝无执行，真门 = 工具内放行卡，D-111 §5.1 决定 3/4）；输出有界；
-// 回执 = application + nextStep 静态码表（protocol PLUGIN_NEXT_STEP，查表拼装不是生成句）。
+// plugin_manager 工具面（M7 / D-105 决定 2+3；D-111 放行卡；D-112 批 1 npm 来源）：
+// 插件管理动作的会话内入口。能力住宿主（pluginAdmin 缝），本件只做形状与输出（D-049
+// 工具件形状，fs-tools 同款纯适配器）。权限类：非只读——enable/disable/remove 逐次
+// 审批；install/confirm/restore-defaults 经缝监听器免薄审批（拷贝无执行，真门 = 工具内
+// 放行卡，D-111 §5.1 决定 3/4）；输出有界；回执 = application + nextStep 静态码表
+// （protocol PLUGIN_NEXT_STEP，查表拼装不是生成句）。
 // 铁律随工具走（dsh plugin-development 同精神）：模型只写自己 workspace，安装由本工具
 // 搬运——直接手写 Henira 家目录的每一次落盘都要单独审批，别那么干。
 
@@ -219,45 +220,55 @@ const asId = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 
 /** plugin_manager 工具（动作面：list / install / confirm / enable / disable / remove /
- *  set_version）。内容槽刷新职责住宿主 pluginAdmin 缝（装成功宿主刷全部在订会话并等完
- *  才回执——2026-12-22 审查批双刷收口：工具面不再自刷，避免同一条目录扫两遍 + 两路漂移）。
- *  io 缺省 = 无放行卡面（旧调用方 / 嵌入形态）：install/confirm 语义退回「装完待确认」，
- *  回执 awaitingConfirm 说真话。 */
+ *  restore-defaults；D-112 批 1：install 二路来源（npm 包名 / 本地目录），set_version
+ *  随版本钉退役——换版本 = 卸载重装一 id 一份）。内容槽刷新职责住宿主 pluginAdmin 缝
+ *  （装成功宿主刷全部在订会话并等完才回执——2026-12-22 审查批双刷收口：工具面不再自刷，
+ *  避免同一条目录扫两遍 + 两路漂移）。io 缺省 = 无放行卡面（旧调用方 / 嵌入形态）：
+ *  install/confirm 语义退回「装完待确认」，回执 awaitingConfirm 说真话。 */
 export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerIo): ToolDefinition {
   return {
     name: "plugin_manager",
     description:
       "Manage installed Henira plugins: list them (id, version, source, lifecycle state, " +
-      "assembly warnings), install a pack from a local directory, confirm a pending pack's " +
-      "release, enable or disable one, remove one, or pin its version. Author packs only " +
-      "inside your workspace and install them with the install action — never write into " +
-      "the Henira home directory yourself. enable/disable/remove/set_version need user " +
-      "approval; install and confirm do not ask first — instead the user gets a release " +
-      "card inside the call and must approve it there. Call only when the result decides " +
-      "your next step.",
+      "assembly warnings), install a pack (from an npm package name or a local directory), " +
+      "confirm a pending pack's release, enable or disable one, remove one, or restore the " +
+      "official default packs that are missing. Author packs only inside your workspace and " +
+      "install them with the install action — never write into the Henira home directory " +
+      "yourself. enable/disable/remove need user approval; install and confirm do not ask " +
+      "first — instead the user gets a release card inside the call and must approve it " +
+      "there. Installing the same pack again brings its new version in (one version per pack " +
+      "on disk; there is no version pinning). Call only when the result decides your next step.",
     inputSchema: {
       type: "object",
       properties: {
         action: {
           type: "string",
-          enum: ["list", "install", "confirm", "enable", "disable", "remove", "set_version"],
+          enum: ["list", "install", "confirm", "enable", "disable", "remove", "restore-defaults"],
           description: "Management action to perform.",
+        },
+        name: {
+          type: "string",
+          description:
+            "npm package name to install (install only, npm route) — the @henira scope or a " +
+            "plain non-scoped name; the latest published version is installed unless " +
+            "version is given.",
         },
         source: {
           type: "string",
           description:
-            "Absolute path of the pack directory to install (install only). The pack root is " +
-            "the directory holding package.json; the tool copies it into the Henira home.",
+            "Absolute path of the pack directory to install (install only, local route). The " +
+            "pack root is the directory holding package.json; the tool copies it into the " +
+            "Henira home.",
+        },
+        version: {
+          type: "string",
+          description: "Exact npm version to install (install npm route only; default = latest).",
         },
         id: {
           type: "string",
           description:
-            "Plugin id (confirm / enable / disable / remove / set_version). confirm raises " +
-            "the release card for a pack whose code is pending approval.",
-        },
-        version: {
-          type: "string",
-          description: "Version to pin (set_version only); it must already be installed on disk.",
+            "Plugin id (confirm / enable / disable / remove). confirm raises the release card " +
+            "for a pack whose code is pending approval.",
         },
       },
       required: ["action"],
@@ -270,14 +281,20 @@ export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerI
           return { content: renderSnapshot(snapshot) };
         }
         case "install": {
+          const npmName = asId(args.name);
           const source = asId(args.source);
-          if (source === undefined) {
+          if ((npmName === undefined) === (source === undefined)) {
             return {
-              content: '[error] install requires "source" (absolute pack directory)',
+              content:
+                '[error] install requires exactly one of "name" (npm package) or "source" (absolute pack directory)',
               isError: true,
             };
           }
-          const receipt = await admin.installFromDirectory(source);
+          const npmVersion = asId(args.version);
+          const receipt =
+            npmName !== undefined
+              ? await admin.installFromNpm(npmName, npmVersion)
+              : await admin.installFromDirectory(source as string);
           // 内容槽刷新在宿主缝内已完成并等完（协议缝契约）——工具面只透传回执
           if (receipt.application === "failed" || receipt.application === "already-installed") {
             return { content: renderReceipt("install", receipt) };
@@ -303,6 +320,16 @@ export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerI
             };
           }
           return { content: renderReceipt("install", receipt) };
+        }
+
+        case "restore-defaults": {
+          const result = await admin.restoreDefaults();
+          const lines = [
+            `restore-defaults → installed ${result.installed.length}, skipped ${result.skipped.length} (already on disk), failed ${result.failed.length}`,
+            ...(result.installed.length > 0 ? [`installed: ${result.installed.join(", ")}`] : []),
+            ...result.failed.map((f) => `failed ${f.id}: ${f.reason}`),
+          ];
+          return { content: lines.join("\n") };
         }
         case "confirm": {
           const id = asId(args.id);
@@ -358,16 +385,6 @@ export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerI
             return { content: '[error] remove requires "id"', isError: true };
           }
           return { content: renderReceipt("remove", await admin.removePlugin(id)) };
-        }
-        case "set_version": {
-          const id = asId(args.id);
-          const version = asId(args.version);
-          if (id === undefined || version === undefined) {
-            return { content: '[error] set_version requires "id" and "version"', isError: true };
-          }
-          return {
-            content: renderReceipt("set_version", await admin.setVersion(id, version)),
-          };
         }
         default:
           return { content: `[error] unknown action "${String(action)}"`, isError: true };

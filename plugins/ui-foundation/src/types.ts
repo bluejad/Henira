@@ -364,11 +364,9 @@ export interface HeniraClientLike {
    *  管理面只读展示状态——client 不再携带 confirmPlugin* 三方法 */
   /** 插件启停（可选——官方件拒绝；新会话生效） */
   setPluginEnabled?(id: string, enabled: boolean): Promise<void>;
-  /** 插件版本钉（可选——官方件拒绝；新会话生效） */
-  setPluginVersion?(id: string, version: string): Promise<void>;
   /** 卸载插件（可选——删 plugins/<id>；plugins-data 保留；官方件拒绝） */
   removePlugin?(id: string): Promise<void>;
-  /** 安装本地目录包（可选——M7 ⑤ / D-105：安装口两消费者之一；拷贝进版本目录；
+  /** 安装本地目录包（可选——M7 ⑤ / D-105：安装口两消费者之一；拷贝进 plugins/<id>/；
    *  回执权威 application + nextStep 静态码表，失败也是回执不抛） */
   installPlugin?(sourceDir: string): Promise<{
     application: "applied" | "awaiting-confirm" | "already-installed" | "failed";

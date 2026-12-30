@@ -81,6 +81,22 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
   }
   for (const packId of packIds) {
     const packDir = path.join(packsDir, packId);
+    // flat 优先（D-112 一盘一份）：包根直下 skills/ 在 = 平铺形状；否则旧形状版本层取最高
+    const flatSlot = path.join(packDir, "skills");
+    const flatIsDir = await fs
+      .stat(flatSlot)
+      .then((s) => s.isDirectory())
+      .catch(() => false);
+    if (flatIsDir) {
+      roots.push({
+        source: "user-plugin",
+        dir: flatSlot,
+        rank: RANK.userPlugin,
+        packId,
+        allowFlat: true,
+      });
+      continue;
+    }
     const version = await pickLatestVersion(packDir);
     if (version === undefined) continue;
     roots.push({

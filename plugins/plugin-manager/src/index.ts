@@ -148,12 +148,16 @@ export function pluginManagerPlugin(): ServiceDefinition {
           );
         });
       });
-      // D-111 §5.1 决定 3/4：install/confirm 免薄审批——缝上短路 allow（不调 next = 否决
-      // 下游），工具内放行卡是唯一人类放行点；enable/disable/remove/set_version 照旧走
-      // 答卡。凭据硬拒 / deny 规则在缝之前，不受本监听器影响。
+      // D-111 §5.1 决定 3/4：install/confirm/restore-defaults 免薄审批——缝上短路 allow
+      // （不调 next = 否决下游），工具内放行卡是唯一人类放行点（恢复默认 = install 的批量
+      // 形态，缺件才装、引擎件放行卡照旧接管）；enable/disable/remove 照旧走答卡。
+      // 凭据硬拒 / deny 规则在缝之前，不受本监听器影响。
       ctx.events.onWaterfall<SeamVerdict>("approval/request", (value, next) => {
         const action = (value.args as { action?: string } | undefined)?.action;
-        if (value.tool === "plugin_manager" && (action === "install" || action === "confirm")) {
+        if (
+          value.tool === "plugin_manager" &&
+          (action === "install" || action === "confirm" || action === "restore-defaults")
+        ) {
           return { ...value, verdict: "allow" };
         }
         return next(value);

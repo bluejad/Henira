@@ -2592,20 +2592,24 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       // 弹卡时刻的预览（卡上所见 = 1.0.0）
       const expected = await server.registry.releasePreview("probe-pack");
       expect(expected?.version).toBe("1.0.0");
-      // 卡挂起窗口内包升级：新版本落盘 + 版本钉切到 2.0.0（awaiting 翻到新指纹）
-      const v2 = path.join(dataDir, "plugins", "probe-pack", "2.0.0");
-      await fs.mkdir(path.join(v2, "engine"), { recursive: true });
+      // 卡挂起窗口内包升级（D-112 一盘一份换装语义）：旧版本目录删、2.0.0 以 flat 形状
+      // 落位 plugins/probe-pack/（模拟他方会话 AI 装 / 手动换盘的漂移场景）
+      await fs.rm(path.join(dataDir, "plugins", "probe-pack", "1.0.0"), {
+        recursive: true,
+        force: true,
+      });
+      const flatDir = path.join(dataDir, "plugins", "probe-pack");
+      await fs.mkdir(path.join(flatDir, "engine"), { recursive: true });
       await fs.writeFile(
-        path.join(v2, "package.json"),
+        path.join(flatDir, "package.json"),
         JSON.stringify({ name: "probe-pack", version: "2.0.0", henira: { engine: {} } }),
         "utf8",
       );
       await fs.writeFile(
-        path.join(v2, "engine", "main.js"),
+        path.join(flatDir, "engine", "main.js"),
         'export const inject = ["tools"];\nexport default { name: "probe", start() { return { ok: true }; } };\n',
         "utf8",
       );
-      expect(await server.registry.setPluginVersion("probe-pack", "2.0.0")).toBe(true);
       // 拿旧卡批准：现场已是 2.0.0 → 核对不符 fail-closed，不写放行记录
       expect(await server.registry.releasePlugin("probe-pack", expected)).toBe("stale-preview");
       const mid = (await (await fetch(`${base}/api/plugins`)).json()) as {
@@ -3006,28 +3010,19 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         404,
       );
 
-      // 版本钉：盘上存在的版本 ok；不存在 404；官方件拒绝
+      // 版本钉退役（D-112）：版本切换端点不再存在——PUT 撞 404（换版本 = 卸载重装）
       expect((await putJson("/api/plugins/admin-pack/version", { version: "1.0.0" })).status).toBe(
-        200,
-      );
-      expect((await putJson("/api/plugins/admin-pack/version", { version: "9.9.9" })).status).toBe(
-        404,
-      );
-      expect((await putJson("/api/plugins/plugin-loop/version", { version: "1.0.0" })).status).toBe(
         404,
       );
 
       // M7 管理件自保护（D-105 决定 2）：plugin-manager 入内圈六件——快照在列
-      // （source official / loaded），不给关、不给钉、不可卸载
+      // （source official / loaded），不给关、不可卸载
       expect(listed.plugins.find((plugin) => plugin.id === "plugin-manager")).toMatchObject({
         source: "official",
         state: "loaded",
       });
       expect(
         (await putJson("/api/plugins/plugin-manager/enabled", { enabled: false })).status,
-      ).toBe(404);
-      expect(
-        (await putJson("/api/plugins/plugin-manager/version", { version: "1.0.0" })).status,
       ).toBe(404);
       expect((await fetch(`${base}/api/plugins/plugin-manager`, { method: "DELETE" })).status).toBe(
         403,
@@ -3131,8 +3126,9 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       expect(applied.application).toBe("applied");
       expect(applied).toMatchObject({ id: "greeter", version: "1.0.0" });
       expect(applied.nextStep).toContain("usable in this session");
+      // 平铺落位（D-112 一盘一份）：plugins/greeter/ 直下就是包根
       await expect(
-        fs.access(path.join(dataDir, "plugins", "greeter", "1.0.0", "package.json")),
+        fs.access(path.join(dataDir, "plugins", "greeter", "package.json")),
       ).resolves.toBeUndefined();
 
       // 同版本重装 → already-installed；同版本异内容 → version-conflict（已装内容不被污染）

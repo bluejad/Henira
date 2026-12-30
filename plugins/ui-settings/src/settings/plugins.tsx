@@ -540,29 +540,9 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             ) : null}
           </div>
           <div className="henira-plugin-meta">
-            {!builtin &&
-            (row.versions?.length ?? 0) > 1 &&
-            ctx.client.setPluginVersion !== undefined ? (
-              <span className="henira-plugin-version">
-                <Select
-                  variant="ghost"
-                  ariaLabel={ctx.t("settings.plugins.version")}
-                  value={row.version}
-                  valueLabel={`v${row.version}`}
-                  options={(row.versions ?? []).map((version) => ({
-                    value: version,
-                    label: `v${version}`,
-                  }))}
-                  disabled={busy === row.id}
-                  onChange={(version) => {
-                    const set = ctx.client.setPluginVersion;
-                    if (set !== undefined) void act(row.id, () => set(row.id, version));
-                  }}
-                />
-              </span>
-            ) : (
-              <span>v{row.version}</span>
-            )}
+            {/* 版本只读展示（D-112：版本钉退役——换版本 = 卸载重装一 id 一份，
+                旧形状存量的多版本下拉随之退役） */}
+            <span>v{row.version}</span>
             {row.forms.map((form) => (
               <span key={form} className="henira-plugin-form">
                 {form}
