@@ -821,9 +821,13 @@ export class SessionRegistry {
    *  态（devDependencies 在）——跳过拉件（开发态 workspace 加载保留，dev 不走 npm，
    *  roadmap 批 2 判据）。fire-and-forget：失败静默（告警已在逐件 receipt 里点名）。 */
   async #bootstrapOuterPlugins(): Promise<void> {
-    // dev 探测：任取一件试解析——dev checkout 的 devDependencies 链接必在
-    const probe = await import("@henira/plugin-fs").then(() => true).catch(() => false);
-    if (probe) return; // 开发态：workspace 加载，不走 npm
+    // dev 探测：任取一件试解析——dev checkout 的 devDependencies 链接必在。
+    // HENIRA_SIMULATE_PROD=1 = 生产模拟后门（活体/测试专用）：跳过 workspace 兜底，
+    // 强制走「首启 npm 拉件」的生产路径（全新 HOME 首启判据的真网验收口）
+    if (process.env.HENIRA_SIMULATE_PROD !== "1") {
+      const probe = await import("@henira/plugin-fs").then(() => true).catch(() => false);
+      if (probe) return; // 开发态：workspace 加载，不走 npm
+    }
     const result = await this.restoreDefaultPluginsFast();
     if (result.failed.length > 0) {
       console.warn(

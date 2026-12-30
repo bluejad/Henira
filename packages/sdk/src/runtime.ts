@@ -827,8 +827,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   // 首启拉件屏障（D-112 批 2，server 同构）：后台开跑，首个装配前 await——有网满血
   // 就绪，无网快速失败降级（逐件告警点名）
   const outerBootstrap = (async () => {
-    const probe = await import("@henira/plugin-fs").then(() => true).catch(() => false);
-    if (probe) return; // 开发态：workspace 加载，不走 npm
+    // HENIRA_SIMULATE_PROD=1 = 生产模拟后门（活体/测试专用，server 同构）：跳过
+    // workspace 兜底，强制走「首启 npm 拉件」的生产路径
+    if (process.env.HENIRA_SIMULATE_PROD !== "1") {
+      const probe = await import("@henira/plugin-fs").then(() => true).catch(() => false);
+      if (probe) return; // 开发态：workspace 加载，不走 npm
+    }
     const pluginRoot = path.join(dataDir, "plugins");
     const installed: string[] = [];
     const failed: { id: string; reason: string }[] = [];
