@@ -545,6 +545,12 @@ function engineAlias(): Record<string, string> {
       "@modelcontextprotocol/client",
       "../../node_modules/@modelcontextprotocol/client",
     ),
+    // 子路径键（批 2 审查 P1，server 同构）：jiti alias 对「键/子路径」是值+子路径
+    // 纯字符串拼接——官方件用到的每个子路径必须显式入键
+    "@modelcontextprotocol/client/stdio": resolvePackageEntry(
+      "@modelcontextprotocol/client/stdio",
+      "../../node_modules/@modelcontextprotocol/client",
+    ),
   };
 }
 
@@ -630,7 +636,7 @@ async function prepareRuntimePlugins(dataDir: string, globalDir: string): Promis
 
 /** 官方件具名服务槽全集（M8 / D-106；与 server #officialSlots 同构）：builtin 工厂产物的
  *  def.name——服务盖 inert 判据。工厂调用是纯对象字面量（start 才消费 ctx），stub 构建
- *  无副作用；一次构建缓存 */
+ *  无副作用；构建缓存随装卸动作清表重建（installFromSource / removePluginDir——批 2 审查 P2） */
 const officialSlotByEntry = new Map<string, string | undefined>();
 async function officialSlotNames(): Promise<ReadonlySet<string>> {
   if (officialSlotByEntry.size === 0) {
@@ -911,9 +917,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     isPresetEntryEnabled: (id: string) => boolean;
     /** 盘上已装载件 id 集（D-112 批 2 盘上优先）：内置分派对这些 id 让位（防 dev 双达撞名） */
     diskLoadedIds?: ReadonlySet<string>;
-    /** 宿主耦合外圈件中待放行的 id 集（D-111 同构：prepared.states 的 awaiting 行）——
-     *  分派跳过（放行卡批准 → confirmedVersion 写回 → 重挂放行） */
-    hostCoupledAwaitingIds?: ReadonlySet<string>;
+    /** 外圈官方件待放行 id 集（D-111 同构：prepared.states 的**全部** awaiting 行——宿主
+     *  耦合 4 件 + henira.engine 段直构件，决定⑨不写 npm 免卡特例）——分派跳过
+     *  （放行卡批准 → confirmedVersion 写回 → 重挂放行） */
+    awaitingPluginIds?: ReadonlySet<string>;
     /** 子 harness 形态（M5 批 1，subagent.md §7.1）：永不问 + 注册白名单 + 无 interaction；
      *  delegation = 父会话级允许快照种子（§8） */
     child?: {
@@ -962,9 +969,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       if (!OFFICIAL_PLUGIN_IDS.has(entry.id) && ctx.diskLoadedIds?.has(entry.id) === true) {
         continue;
       }
-      // 宿主耦合 4 件确认门（D-112 批 2）：盘上行未放行 = 分派跳过（dev 内置行不进
-      // awaiting 集——workspace 代码不设卡，与原世界一致）
-      if (ctx.hostCoupledAwaitingIds?.has(entry.id) === true) {
+      // 外圈官方件确认门（D-112 批 2；批 2 审查求真改名）：盘上行未放行 = 分派跳过——
+      // 集合实为**全部** awaiting 官方行（宿主耦合 4 件 + henira.engine 段 17 直构件，
+      // 决定⑨不写 npm 免卡特例）；dev 内置行不在盘（无 awaiting 行）——workspace 代码
+      // 不设卡，与原世界一致
+      if (ctx.awaitingPluginIds?.has(entry.id) === true) {
         continue;
       }
       const built = await builtinDefinition(entry, { ...ctx, dataDir }, opts.llm);
@@ -1114,7 +1123,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       )
       .map((state) => ({
         pluginId: state.id,
-        dir: path.join(dataDir, "plugins", state.id, state.version, "agents"),
+        // 一盘一份（D-112）：包根即版本目录——旧两层 <id>/<version>/agents 已随批 C 砍除
+        // （server pluginAgentDirs 同构：versionDir ?? 包根）
+        dir: path.join(state.versionDir ?? path.join(dataDir, "plugins", state.id), "agents"),
       }));
     for (const definition of await baseDefinitions({
       id,
@@ -1126,8 +1137,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       ...(prepared.patches !== undefined ? { patches: prepared.patches } : {}),
       ...(replacedOfficialIds.size > 0 ? { replacedOfficialIds } : {}),
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
-      // 宿主耦合 4 件确认门（D-112 批 2）：preparedNow 的 awaiting 行（prepare 层已标）
-      hostCoupledAwaitingIds: new Set(
+      // 外圈官方件确认门（D-112 批 2）：preparedNow 的全部 awaiting 行（prepare 层已标）
+      awaitingPluginIds: new Set(
         prepared.states.filter((s) => s.state === "awaiting-confirm").map((s) => s.id),
       ),
       ...(child !== undefined
@@ -1571,6 +1582,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       if (receipt.id !== undefined) {
         outerModuleCache.delete(`${path.join(dataDir, "plugins")}::${receipt.id}`);
         invalidateShipModule(path.join(dataDir, "plugins", receipt.id, "dist", "index.js"));
+        // 官方槽名表随装卸失效（批 2 审查 P2，server 同构）：缺件期冻结的 undefined 不残留
+        officialSlotByEntry.clear();
       }
       const receiptNow =
         receipt.application === "applied"
@@ -1660,6 +1673,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     await fs.rm(dir, { recursive: true, force: true });
     outerModuleCache.delete(`${path.join(dataDir, "plugins")}::${id}`);
     invalidateShipModule(path.join(dataDir, "plugins", id, "dist", "index.js"));
+    officialSlotByEntry.clear(); // 槽名表随卸载失效（同 installFromSource）
     const settings = await readSettings(globalDir);
     if (settings?.plugins?.[id] !== undefined) {
       const plugins = { ...settings.plugins };

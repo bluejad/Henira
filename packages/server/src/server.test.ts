@@ -2672,6 +2672,74 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("外圈官方件确认门与官方槽名表（批 2 审查 P1/P2 回归锁）：官方 id 盘上件 awaiting 不走官方分派 → releasePlugin 放行；槽名表随装卸清表重建（services 投影跟手）", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([]);
+    try {
+      // ① 预热官方槽名表：todo 无盘上件——dev 行由 workspace 真工厂供槽名 "todo"
+      const warm = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: { id: string; state: string; services?: string[] }[];
+      };
+      expect(warm.plugins.find((p) => p.id === "plugin-todo")?.services).toEqual(["todo"]);
+
+      // ② 装一个冒官方外圈 id 的引擎件（换装语义放行；工厂槽名故意不同）
+      const src = path.join(root, `fake-todo-${Math.random().toString(36).slice(2, 8)}`);
+      await fs.mkdir(path.join(src, "dist"), { recursive: true });
+      await fs.mkdir(path.join(src, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(src, "package.json"),
+        JSON.stringify({
+          name: "plugin-todo", // 本地目录安装口收非 scoped 名（SAFE_SEG；@henira/ 形走 npm 口）
+          version: "9.9.9",
+          engines: { henira: "^0.4" },
+          henira: { engine: { entry: "engine/main.js" } },
+        }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(src, "engine", "main.js"),
+        'import { todoPlugin } from "../dist/index.js";\nexport default todoPlugin();\n',
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(src, "dist", "index.js"),
+        'export function todoPlugin() { return { name: "todo-fake-probe", start() { return { ok: true }; } }; }\n',
+        "utf8",
+      );
+      const installed = (await (
+        await fetch(`${base}/api/plugins/install`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ source: src }),
+        })
+      ).json()) as { application: string; id?: string };
+      expect(installed.application).toBe("awaiting-confirm"); // 引擎件首装=落盘待放行卡（D-111）
+      expect(installed.id).toBe("plugin-todo");
+
+      // ③ 未确认 = 分派跳过（批 2 审查 P1：官方分派路此前无视 awaiting 行——读面待确认
+      // 而盘上代码已跑）；行态 awaiting-confirm + 槽名表已清表重建（P2：缺件期冻结的
+      // "todo" 不得残留——stub 工厂构建纯对象字面量无副作用，槽名元数据照实入册）
+      const mid = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: { id: string; state: string; services?: string[] }[];
+      };
+      const row = mid.plugins.find((p) => p.id === "plugin-todo");
+      expect(row?.state).toBe("awaiting-confirm");
+      expect(row?.services).toEqual(["todo-fake-probe"]);
+      const blocked = await server.registry.create({ cwd: dataDir });
+      expect(() =>
+        (blocked.ctx as unknown as { get(name: string): unknown }).get("todo-fake-probe"),
+      ).toThrow();
+
+      // ④ 放行 → 新会话生效（盘上工厂接管官方条目）
+      expect(await server.registry.releasePlugin("plugin-todo")).toBe("released");
+      const mounted = await server.registry.create({ cwd: dataDir });
+      expect(
+        (mounted.ctx as unknown as { get(name: string): unknown }).get("todo-fake-probe"),
+      ).toMatchObject({ ok: true });
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("P1-B 引擎回落：start 抛错的目录件不再砖化建会话——回落官方 + 状态 failed + 新会话不再重付失败启动", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {

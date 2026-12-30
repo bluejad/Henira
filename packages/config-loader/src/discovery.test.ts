@@ -2,6 +2,7 @@
 // 确认门（fail-closed）、inject 预检、依赖表硬规矩（@henira/* 禁入）。
 
 import { promises as fs } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareVersions,
   loadEngineModule,
+  loadShipModule,
   matchesEngineRange,
   preparePlugins,
   scanPlugins,
@@ -259,6 +261,44 @@ describe("loadEngineModule（jiti 装载 + 硬规矩）", () => {
     const scan = await scanPlugins(root);
     expect(scan.plugins.map((p) => p.id)).toEqual(["plugin-shipped-pack"]);
     await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("mcp 子路径 alias（批 2 审查 P1 修复锁）：官方包 dist 子路径 import 只能走显式子路径键（真包真 jiti）", async () => {
+    // jiti alias 对「键/子路径」是值+子路径纯字符串拼接——裸名键值是入口文件路径时拼出
+    // <file>/stdio 必炸；官方件每个子路径 import 必须显式入键。真 mcp 包 dist 拷两份进
+    // tmp（npm 纯拷贝同构：tmp 上溯无 node_modules）走 loadShipModule 真通道；正反两份
+    // 各用独立目录——shipModuleCache 键 = entryPath 不含 alias，共用会串缓存。
+    const repoDist = fileURLToPath(new URL("../../../plugins/mcp/dist", import.meta.url));
+    const req = createRequire(new URL("../../server/package.json", import.meta.url).href);
+    // 反向锁基座：裸名键（值 = 入口文件路径）——生产无子路径键时的必炸形状
+    const bare = {
+      "@henira/kernel": fileURLToPath(new URL("../../kernel/dist/index.js", import.meta.url)),
+      "@henira/protocol": fileURLToPath(new URL("../../protocol/dist/index.js", import.meta.url)),
+      "@modelcontextprotocol/client": req.resolve("@modelcontextprotocol/client"),
+    };
+    const alias = {
+      ...bare,
+      "@modelcontextprotocol/client/stdio": req.resolve("@modelcontextprotocol/client/stdio"),
+    };
+    const roots = [
+      await fs.mkdtemp(path.join(tmpdir(), "henira-mcp-subpath-")),
+      await fs.mkdtemp(path.join(tmpdir(), "henira-mcp-subpath-")),
+    ];
+    for (const dir of roots) await fs.cp(repoDist, path.join(dir, "dist"), { recursive: true });
+    let negative = "";
+    try {
+      await loadShipModule(path.join(roots[0]!, "dist", "index.js"), bare);
+    } catch (err) {
+      negative = err instanceof Error ? err.message : String(err);
+    }
+    expect(negative).toContain("stdio");
+    // 正向：子路径键在场 = 官方 mcp 包盘上装载走通（工厂导出可取——宿主分派消费面）
+    const mod = (await loadShipModule(path.join(roots[1]!, "dist", "index.js"), alias)) as {
+      mcpPlugin?: unknown;
+    };
+    expect(typeof mod.mcpPlugin).toBe("function");
+    await fs.rm(roots[0]!, { recursive: true, force: true });
+    await fs.rm(roots[1]!, { recursive: true, force: true });
   });
 });
 

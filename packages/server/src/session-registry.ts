@@ -175,6 +175,13 @@ function engineAlias(): Record<string, string> {
       "@modelcontextprotocol/client",
       "../../node_modules/@modelcontextprotocol/client",
     ),
+    // 子路径键（批 2 审查 P1）：jiti alias 对「键/子路径」是值+子路径纯字符串拼接
+    // （alias 值为入口文件路径时拼出 <file>/stdio 必炸）——官方件用到的每个子路径
+    // 必须显式入键（import.meta.resolve 走包 exports 解析子路径，正确落 dist/stdio）
+    "@modelcontextprotocol/client/stdio": resolvePackageEntry(
+      "@modelcontextprotocol/client/stdio",
+      "../../node_modules/@modelcontextprotocol/client",
+    ),
   };
 }
 
@@ -402,7 +409,8 @@ export class SessionRegistry {
 
   /** 官方件具名服务槽全集 + id→槽名映射（M8 / D-106）：builtin 工厂产物的 def.name——
    *  服务盖的 inert 判据（prepare.officialSlots）与官方行「被覆盖」投影共用。工厂调用是
-   *  纯对象字面量（start 才消费 ctx），stub ctx 构建无副作用；一次构建缓存 */
+   *  纯对象字面量（start 才消费 ctx），stub ctx 构建无副作用；构建缓存随装卸动作清表
+   *  重建（#install / removePlugin clear——缺件期冻结的 undefined 不残留，批 2 审查 P2） */
   readonly #officialSlotByEntry = new Map<string, string | undefined>();
   /** 外圈件模块缓存（D-112 批 2 宿主双态）：id → 盘上/workspace 模块的 Promise——
    *  并发去重，包不可变故一次解析终身复用（见 importOuterModule） */
@@ -418,8 +426,8 @@ export class SessionRegistry {
         hookFeeds: [] as HookFeed[],
       };
       for (const entry of defaultPreset) {
-        // 外圈缺件（生产未拉到）= 槽名缺席——服务盖目标判据照实缺（补丁包到场后
-        // prepared 重算，届时包已在盘、槽名入册）
+        // 外圈缺件（生产未拉到）= 槽名缺席——服务盖目标判据照实缺；装卸动作清表，
+        // 下一轮 #prepare 按盘上真槽名重建（#install / removePlugin）
         const built = await this.#builtinDefinition(entry, stub);
         this.#officialSlotByEntry.set(entry.id, built?.name);
       }
@@ -643,7 +651,13 @@ export class SessionRegistry {
       const tools = [...(toolsByOwner.get(state.id)?.entries() ?? [])]
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([name, description]) => (description === "" ? { name } : { name, description }));
-      const services = servicesByOwner.get(state.id);
+      // 外圈官方盘上件补官方槽名（批 2 审查 P2 伴生面：dev 行走 #officialSlotByEntry，
+      // 盘上行此前只接补丁机顶替槽——详情页「服务槽」行两来源不一致；managed 第三方
+      // 件不查官方表，供槽仍只看换位表）
+      const slot = OUTER_PRESET_IDS.has(state.id)
+        ? this.#officialSlotByEntry.get(state.id)
+        : undefined;
+      const services = servicesByOwner.get(state.id) ?? (slot !== undefined ? [slot] : undefined);
       if (tools.length > 0) state.tools = tools;
       if (services !== undefined && services.length > 0) state.services = services;
     }
@@ -809,6 +823,7 @@ export class SessionRegistry {
     // 外圈模块缓存失效（D-112 批 2）：卸载后同 id 的盘上包模块不得复用
     this.#outerModules.delete(id);
     invalidateShipModule(path.join(dir, "dist", "index.js"));
+    this.#officialSlotByEntry.clear(); // 槽名表随卸载失效（同 #install——缺件期 undefined 不残留）
     // settings 里清该 id 的插件设置（开关/版本/确认记录随包一起失效）
     const settings = await readSettings(this.#opts.globalDir);
     if (settings?.plugins?.[id] !== undefined) {
@@ -963,6 +978,9 @@ export class SessionRegistry {
       if (receipt.id !== undefined) {
         this.#outerModules.delete(receipt.id);
         invalidateShipModule(path.join(this.#pluginRoot, receipt.id, "dist", "index.js"));
+        // 官方槽名表随装卸失效（批 2 审查 P2）：缺件期冻结的 undefined 不得残留——
+        // 装回后下一轮 #prepare 重建，服务盖判据 / 被覆盖投影 / 盘上行 services 按真槽名判
+        this.#officialSlotByEntry.clear();
       }
       await this.#refreshContentReaders(); // 内容槽即时可见（两条安装口同权，D-105 决定 7）
       // 非 engine 包带 hooks/ mcp/ 槽（2026-12-22 整体审查补齐）：装配态槽位 refresh() 送
@@ -1083,11 +1101,14 @@ export class SessionRegistry {
       ) {
         continue;
       }
-      // 宿主耦合 4 件确认门（D-111 同构，决定⑨）：盘上包未放行 = 分派跳过
-      // （#prepare 后处理已把对应盘上行标 awaiting-confirm——放行卡批准 → confirmedVersion
-      // 写回 → pendingRemount 重建，分派守卫自然放行）
+      // 外圈官方件确认门（D-111 同构，决定⑨不写 npm 免卡特例；批 2 审查 P1 补）：盘上行
+      // 未放行 = 分派跳过——宿主耦合 4 件由 #prepare 后处理标 awaiting，17 直构件
+      // （henira.engine 段）由装配层引擎门标 awaiting；此前守卫只查 HOST_COUPLED，官方
+      // 分派路（#outerFactory→盘上优先）会无视其余 awaiting 行——读面待确认而盘上代码
+      // 已跑。放行卡批准 → confirmedVersion 写回 → 重挂，守卫自然放行；dev 内置行不在盘
+      // （无 awaiting 行）——workspace 代码不设卡，与原世界一致
       if (
-        HOST_COUPLED_OUTER_IDS.has(entry.id) &&
+        !INNER_PRESET_IDS.has(entry.id) &&
         this.#prepared?.states.find((s) => s.id === entry.id)?.state === "awaiting-confirm"
       ) {
         continue;
