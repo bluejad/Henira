@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-fs-search",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "文件搜索工具：glob / grep",
   "license": "MIT",
   "author": "bluejade",

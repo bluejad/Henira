@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-attachments",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "会话附件：attachments/ 唯一写者（admit/discard/confirm/resolve）——引用寄宿 user/message，模型只收路径句柄按需 read（D-108 / attachment.md）",
   "license": "MIT",
   "author": "bluejade",

@@ -1,5 +1,19 @@
 # @henira/example-real
 
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies [5072db5]
+  - @henira/plugin-session@0.4.0
+  - @henira/protocol@0.4.0
+  - @henira/config-loader@0.4.0
+  - @henira/plugin-loop@0.4.0
+  - @henira/plugin-tools@0.4.0
+  - @henira/plugin-approval@0.4.0
+  - @henira/plugin-llm@0.4.0
+
 ## 0.3.0
 
 ### Patch Changes

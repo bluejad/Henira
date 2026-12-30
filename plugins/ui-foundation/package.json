@@ -1,6 +1,6 @@
 {
   "name": "@henira/ui-foundation",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "界面底座：门面类型真源、图标、行 chrome 原语、下拉/弹窗基件、locale 字典与样式基座（官方 UI 域包公共层）",
   "license": "MIT",
   "author": "bluejade",

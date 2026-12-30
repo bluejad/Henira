@@ -1,6 +1,6 @@
 {
   "name": "@henira/ui-shell",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "外壳域界面包：三栏布局框架（layout 槽）与右栏 tab 框架（sidebar.right 槽）（官方 UI 域包，对齐 dsh ui-shell 包粒度）",
   "license": "MIT",
   "author": "bluejade",

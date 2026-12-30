@@ -1,6 +1,6 @@
 {
   "name": "@henira/ui-settings",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "设置域界面包：设置弹窗外壳与五页（外观/语言/权限/模型管理/插件）（官方 UI 域包，对齐 dsh ui-settings 包粒度）",
   "license": "MIT",
   "author": "bluejade",

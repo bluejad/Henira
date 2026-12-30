@@ -1,6 +1,6 @@
 {
   "name": "@henira/ui-approval",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "审批域界面包：审批卡外壳/通用卡/队首路由、per-tool 预览体（args 窄化 + diff 机器）、settled 痕迹行（官方 UI 域包，对齐 dsh ui-approval 包粒度）",
   "license": "MIT",
   "author": "bluejade",

@@ -1,6 +1,6 @@
 {
   "name": "@henira/cli",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "命令入口：henira serve / henira run",
   "license": "MIT",
   "author": "bluejade",

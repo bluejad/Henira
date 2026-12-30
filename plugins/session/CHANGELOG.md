@@ -1,5 +1,13 @@
 # @henira/plugin-session
 
+## 0.4.0
+
+### Patch Changes
+
+- D-111 定向审查批补挂（87cd723 两包漏账）：plugin-session = 回合闸孤儿答复放行（账内挂起 asked 在案的 decided/settled 落账）+ 配对收紧（decided↔approvals、settled↔questions 各归其位，跨表 requestId 拒收）；plugin-skills = henira-doc 四处旧世界指引改真话（「去 Settings > Plugins 一键确认」→ 对话放行卡入口——设置页确认钮已退役；checklist 两处 + workflow + engine-swap 模板 README）。
+- Updated dependencies [5072db5]
+  - @henira/protocol@0.4.0
+
 ## 0.3.0
 
 ### Patch Changes
