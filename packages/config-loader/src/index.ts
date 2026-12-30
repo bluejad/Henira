@@ -73,9 +73,12 @@ export {
   removePluginData,
 } from "./plugin-data.js";
 export {
+  ALL_PRESET_IDS,
   bundledSkillDirs,
+  CORE_RESERVED_IDS,
   defaultPreset,
   INNER_PRESET_IDS,
+  INTERFACE_PRESET_IDS,
   OUTER_PRESET_IDS,
   type PluginEntry,
 } from "./preset.js";

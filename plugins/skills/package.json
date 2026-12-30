@@ -12,13 +12,15 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=20.3"
+    "node": ">=20.3",
+    "henira": "^0.4"
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "files": [
+    "engine",
     "dist",
     "skills",
     "tools",
@@ -40,5 +42,10 @@
   "devDependencies": {
     "@henira/kernel": "workspace:*",
     "@types/node": "^24.0.0"
+  },
+  "henira": {
+    "engine": {
+      "entry": "engine/main.js"
+    }
   }
 }

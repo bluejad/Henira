@@ -2723,20 +2723,20 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
-  it("同官方 id 目录件拒装（P1，2026-12-21 活体实锚）：goal 影子包不再 500 砖化建会话——state failed + 告警上快照", async () => {
+  it("同官方 id 目录件拒装缩壳后只对内圈（D-112 批 2）：manager 影子包 failed + 告警上快照；外圈影子放行换装", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
-      // 活体 500 的原形：同 id = plugin-goal 的目录件，确认后服务名 "goal" 撞官方命名槽
-      const v = path.join(dataDir, "plugins", "plugin-goal", "1.0.0");
+      // 内圈影子（保留字拒装缩壳后存续：plugin-manager 是「换」的机器本身）
+      const v = path.join(dataDir, "plugins", "plugin-manager", "1.0.0");
       await fs.mkdir(path.join(v, "engine"), { recursive: true });
       await fs.writeFile(
         path.join(v, "package.json"),
-        JSON.stringify({ name: "plugin-goal", version: "1.0.0", henira: { engine: {} } }),
+        JSON.stringify({ name: "plugin-manager", version: "1.0.0", henira: { engine: {} } }),
         "utf8",
       );
       await fs.writeFile(
         path.join(v, "engine", "main.js"),
-        'export default { name: "goal", start() { return { shadow: true }; } };\n',
+        'export default { name: "mgr-shadow", start() { return { shadow: true }; } };\n',
         "utf8",
       );
       // 影子包被 prepare 拒装（failed）无可放行面——D-111 测试预写放行记录（直写设置，
@@ -2748,7 +2748,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       };
       settings.plugins = {
         ...(settings.plugins ?? {}),
-        "plugin-goal": { confirmedVersion: "1.0.0" },
+        "plugin-manager": { confirmedVersion: "1.0.0" },
       };
       await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2), "utf8");
 
@@ -2762,15 +2762,15 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       const created = (await res.json()) as { id: string };
       expect(created.id).toMatch(/^s-/);
 
-      // 影子件 failed + 撞官方原因可见；goal 官方服务由官方件继续提供（非影子 {shadow:true}）
+      // 内圈影子 failed + 撞官方原因可见；官方管理服务由官方件继续提供（非影子）
       const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; state: string; reason?: string; source?: string }[];
         warnings?: string[];
       };
-      const shadow = snap.plugins.find((p) => p.id === "plugin-goal" && p.source === "managed");
+      const shadow = snap.plugins.find((p) => p.id === "plugin-manager" && p.source === "managed");
       expect(shadow?.state).toBe("failed");
       expect(shadow?.reason).toContain("同 id 撞官方插件");
-      expect(snap.warnings?.some((w) => w.includes("plugin-goal"))).toBe(true);
+      expect(snap.warnings?.some((w) => w.includes("plugin-manager"))).toBe(true);
       const mounted = server.registry.get(created.id);
       expect(mounted).toBeDefined();
       const goalService = (
@@ -3143,12 +3143,13 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       expect(conflict.application).toBe("failed");
       expect(conflict.reason).toContain("[version-conflict]");
 
-      // 官方保留字 → failed official-collision（与 preparePlugins 同口径）
-      const shadow = path.join(workspace, "goal-shadow");
+      // 壳核心保留字（D-112 批 2 缩壳）→ failed official-collision：内圈/界面件仍拒；
+      // 用 plugin-manager（内圈「换」的机器本身）
+      const shadow = path.join(workspace, "manager-shadow");
       await fs.mkdir(shadow, { recursive: true });
       await fs.writeFile(
         path.join(shadow, "package.json"),
-        JSON.stringify({ name: "plugin-goal", version: "1.0.0" }),
+        JSON.stringify({ name: "plugin-manager", version: "1.0.0" }),
         "utf8",
       );
       const coll = (await (await post(shadow)).json()) as { application: string; reason?: string };

@@ -4,6 +4,7 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { HookFeed } from "@henira/protocol";
 import { describe, expect, it } from "vitest";
 import {
@@ -200,6 +201,56 @@ describe("loadEngineModule（jiti 装载 + 硬规矩）", () => {
     expect(rejected.error).toContain("@henira/kernel");
     await fs.rm(root, { recursive: true, force: true });
   });
+
+  it("官方盘上形状（D-112 批 2 外圈搬家）：engine/main.js → dist 工厂 → dist 再 import @henira/*（alias 二级传递承重锁）", async () => {
+    const root = await makeRoot();
+    // npm pack 产物形状（官方外圈包同款）：清单带 henira.engine 段 + engine/main.js 工厂
+    // 直构 + dist/ 库产物（内部 import "@henira/protocol"——npm 纯拷贝模型下盘上无
+    // node_modules，依赖解析全靠宿主 engineAlias 传递到间接 import）
+    const distSrc = [
+      'import * as protocol from "@henira/protocol";',
+      "export function makePlugin() {",
+      "  return {",
+      '    name: "shipped-pack",',
+      "    inject: [],",
+      "    protocolLoaded: Object.keys(protocol).length > 0,",
+      "    start() {},",
+      "  };",
+      "}",
+    ].join("\n");
+    const mainSrc = [
+      'import { makePlugin } from "../dist/index.js";',
+      "export default makePlugin();",
+    ].join("\n");
+    const v = await writePlugin(
+      root,
+      "plugin-shipped-pack",
+      "1.0.0",
+      { name: "@henira/plugin-shipped-pack", engine: { entry: "engine/main.js" } },
+      { "engine/main.js": mainSrc, "dist/index.js": distSrc },
+    );
+    // 宿主 alias 构造（server/sdk 提交 B 同款形状）：@henira/* → 仓内唯一实例 dist
+    // （本文件住 packages/config-loader/src/ —— 上两级 = packages/）
+    const alias = {
+      "@henira/protocol": fileURLToPath(new URL("../../protocol/dist/index.js", import.meta.url)),
+      "@henira/kernel": fileURLToPath(new URL("../../kernel/dist/index.js", import.meta.url)),
+    };
+    const loaded = await loadEngineModule({
+      versionDir: v,
+      entry: "engine/main.js",
+      alias,
+    });
+    expect(loaded.error).toBeUndefined();
+    const def = loaded.definition as { name?: string; protocolLoaded?: boolean };
+    expect(def.name).toBe("shipped-pack");
+    // 承重断言：engine/main.js → dist 的**间接** import 也吃到 alias——官方包盘上
+    // 依赖解析的唯一通道（纯拷贝模型无 node_modules）
+    expect(def.protocolLoaded).toBe(true);
+    // scoped 清单名等价（pluginNameMatchesId）：@henira/<id> 包的 id = 剥 scope
+    const scan = await scanPlugins(root);
+    expect(scan.plugins.map((p) => p.id)).toEqual(["plugin-shipped-pack"]);
+    await fs.rm(root, { recursive: true, force: true });
+  });
 });
 
 describe("preparePlugins（装配前置：确认门 / 兼容门 / inject 预检 / enabled）", () => {
@@ -293,32 +344,48 @@ export default { name: "needy", start() { return {}; } };
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("同官方 id 拒装（P1，2026-12-21 goal 影子包 500 砖活体实锚）：engine 与纯内容形都 failed，不进定义不馈 hooks", async () => {
+  it("同官方 id 拒装缩壳后只对内圈（D-112 批 2）：内圈影子 failed；外圈影子照常装载（装同 id = 换装一盘一份）", async () => {
     const root = await makeRoot();
-    // engine 形影子（活体 500 的形状：服务名撞外圈命名槽）
+    // 内圈影子（保留字拒装语义的缩壳存续——plugin-manager 是「换」的机器本身）
     await writePlugin(
       root,
-      "plugin-goal",
+      "plugin-manager",
       "1.0.0",
-      { name: "plugin-goal", engine: {} },
+      { name: "plugin-manager", engine: {} },
       {
-        "engine/main.js": `export default { name: "goal", start() { return { shadow: true }; } };\n`,
+        "engine/main.js": `export default { name: "manager", start() { return { shadow: true }; } };\n`,
       },
     );
-    // 纯内容形同 id（无声共存档——同样保留字拒装）
-    await writePlugin(root, "plugin-todo", "1.0.0", { name: "plugin-todo" });
+    // 外圈影子（D-112 缩壳放行：外圈官方 id 不再保留——npm 拉 @henira/plugin-todo 落盘
+    // 就是合法盘上件，第三方同 id = 普通换装冲突语义，不触发影子拒装）
+    await writePlugin(
+      root,
+      "plugin-todo",
+      "1.0.0",
+      { name: "plugin-todo", engine: {} },
+      {
+        "engine/main.js": `export default { name: "todo", start() { return { shadow: true }; } };\n`,
+      },
+    );
     const out = await preparePlugins({
       pluginRoot: root,
-      settings: { plugins: { "plugin-goal": { confirmedVersion: "1.0.0" } } },
+      settings: {
+        plugins: {
+          "plugin-manager": { confirmedVersion: "1.0.0" },
+          "plugin-todo": { confirmedVersion: "1.0.0" },
+        },
+      },
       engineAlias: {},
       hostVersion: "0.0.0",
     });
     const byId = new Map(out.states.map((s) => [s.id, s]));
-    expect(byId.get("plugin-goal")?.state).toBe("failed");
-    expect(byId.get("plugin-goal")?.reason).toContain("同 id 撞官方插件");
-    expect(byId.get("plugin-todo")?.state).toBe("failed");
-    expect(out.definitions).toHaveLength(0);
-    expect(out.warnings.some((w) => w.includes("plugin-goal") && w.includes("撞官方"))).toBe(true);
+    expect(byId.get("plugin-manager")?.state).toBe("failed");
+    expect(byId.get("plugin-manager")?.reason).toContain("同 id 撞官方插件");
+    expect(byId.get("plugin-todo")?.state).toBe("loaded"); // 缩壳放行锁（D-112 批 2）
+    expect(out.definitions.map((d) => d.id)).toEqual(["plugin-todo"]);
+    expect(out.warnings.some((w) => w.includes("plugin-manager") && w.includes("撞官方"))).toBe(
+      true,
+    );
     await fs.rm(root, { recursive: true, force: true });
   });
 });
@@ -1334,16 +1401,13 @@ describe("全量可替换（D-109）", () => {
       hostVersion: "0.0.0",
     });
     const byId = new Map(out.states.map((s) => [s.id, s]));
-    // 替换声明方：装载 + 声明读面 + 计划记账（同 id 显式替换 = D-048 原话兑现）
+    // 外圈 goal（D-112 批 2 缩壳）：不在官方保留字集 → replaces 机器不再消费（换装语义
+    // 取代整包替换——装同 id 就是官方件本体），装载照常、声明读面不出现、计划不记账
     expect(byId.get("plugin-goal")?.state).toBe("loaded");
-    expect(byId.get("plugin-goal")?.replaces).toEqual(["plugin-goal"]);
-    expect(out.patches?.replacesTargets).toEqual([
-      { officialId: "plugin-goal", patcherId: "plugin-goal" },
-    ]);
-    // 无声明同 id：D-106 v1 拒装语义保形
-    expect(byId.get("plugin-todo")?.state).toBe("failed");
-    expect(byId.get("plugin-todo")?.reason).toContain("拒装");
-    // 管理件不可被替（唯一绝对拒盖保留）
+    expect(byId.get("plugin-goal")?.replaces).toBeUndefined();
+    // 外圈 todo 无声明同 id：缩壳放行（外圈官方 id 不再保留——影子拒装只对内圈）
+    expect(byId.get("plugin-todo")?.state).toBe("loaded");
+    // 管理件不可被替（唯一绝对拒盖保留——replaces 机器对内圈存续到批 3 退役）
     expect(byId.get("plugin-manager")?.state).toBe("failed");
     expect(byId.get("plugin-manager")?.reason).toContain("不可被替");
     await fs.rm(root, { recursive: true, force: true });

@@ -94,6 +94,34 @@ export const OUTER_PRESET_IDS: ReadonlySet<string> = new Set(
   defaultPreset.map((entry) => entry.id).filter((id) => !INNER_PRESET_IDS.has(id)),
 );
 
+/** 界面件 9 件（D-112 壳核心第三层）：web-ui/ui-* 界面包——不进管理页、显示锁定、
+ *  npm 名与盘上 id 一样是保留字（安装口拒装；dsh HIDDEN_BUNDLES 同构）。宿主随包
+ *  出厂（packages/web + plugins/ui-*），住址不走 plugins/——装同 id 影子包只添乱。 */
+export const INTERFACE_PRESET_IDS: ReadonlySet<string> = new Set([
+  "web-ui",
+  "ui-foundation",
+  "ui-settings",
+  "ui-shell",
+  "ui-sidebar",
+  "ui-composer",
+  "ui-conversation",
+  "ui-approval",
+  "ui-attachment",
+]);
+
+/** 壳核心保留字全集（D-112 批 2 缩壳后的安装口 officialIds）：内圈 6 + 界面件 9。
+ *  外圈官方 id **不再保留**——npm 装 @henira/<外圈 id> = 换装（一盘一份），装卸自由。
+ *  宿主安装口（server / sdk）统一传本集合；工具盖等仍需官方全集的消费者用
+ *  ALL_PRESET_IDS（外圈退役随批 3 替换机器退役再议）。 */
+export const CORE_RESERVED_IDS: ReadonlySet<string> = new Set([
+  ...INNER_PRESET_IDS,
+  ...INTERFACE_PRESET_IDS,
+]);
+
+/** defaultPreset 全集 id（27，装配条目原样派生）——工具盖 officialIds 等仍认官方
+ *  全集的消费者用；保留字判据见 CORE_RESERVED_IDS（缩壳后语义） */
+export const ALL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
+
 /** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），
  *  本清单留给宿主侧消费者（UI 列表等）；技能发现不读它 */
 export const bundledSkillDirs: string[] = [];

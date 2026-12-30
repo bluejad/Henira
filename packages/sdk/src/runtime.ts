@@ -9,6 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ALL_PRESET_IDS,
+  CORE_RESERVED_IDS,
   createConfigService,
   Dictionary,
   defaultPreset,
@@ -16,7 +18,6 @@ import {
   expandMcpServers,
   globalPermissionsPath,
   installPlugin,
-  OFFICIAL_PRESET_IDS,
   OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginEntry,
@@ -270,7 +271,9 @@ function builtinDefinition(
               ? {
                   toolPatch: {
                     plan: ctx.patches.toolPatches,
-                    officialIds: OFFICIAL_PRESET_IDS,
+                    // 工具盖 owner 全集（≠ 安装保留字）：官方件挂起不落表的判据——缩内圈
+                    // 会让外圈工具走第三方撞名抛错（server 同修，批 3 重审）
+                    officialIds: ALL_PRESET_IDS,
                     protectedOwners: PATCH_PROTECTED_PLUGIN_IDS,
                   },
                 }
@@ -1397,7 +1400,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const receipt = await installPlugin({
       source,
       pluginRoot: path.join(dataDir, "plugins"),
-      officialIds: OFFICIAL_PRESET_IDS,
+      // D-112 批 2 缩壳：保留字 = 内圈 6 + 界面件 9（外圈官方 id 放行——装 @henira/<外圈
+      // id> = 换装一盘一份；npm 拉 @henira/ui-settings 这类界面包仍拒——壳核心不收影子）
+      officialIds: CORE_RESERVED_IDS,
       hostVersion: sdkVersion(),
       engineWaivedIds: waived,
     });

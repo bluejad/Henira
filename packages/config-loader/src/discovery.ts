@@ -10,12 +10,15 @@ import path from "node:path";
 import { HOOK_EVENTS, type HookConfig, type HookFeed } from "@henira/protocol";
 import { createJiti } from "jiti";
 import { parse as parseYaml } from "yaml";
-import { defaultPreset } from "./preset.js";
+import { defaultPreset, INNER_PRESET_IDS } from "./preset.js";
 
-/** 出厂清单 id（preset.ts defaultPreset）：目录件保留字——同 id 整件拒装（P1，见 preparePlugins）。
- *  M8 起导出（工具盖核验的 officialIds 判据同源，D-106） */
+/** 内圈保留字（D-112 批 2 缩壳）：派生从 defaultPreset 全集缩到内圈 6——外圈官方件
+ *  盘上化（npm 第二来源）后与第三方包同权（装同 id = 换装一盘一份），影子拒装与
+ *  目录件保留字只对内圈成立（界面件保留字另见 preset.ts CORE_RESERVED_IDS——界面件
+ *  不走目录装载，不进本集合）。原全集派生退役留痕：外圈件 npm 拉回后曾被自己的
+ *  保留字拒装（换装=撞官方的旧世界语义随外圈搬家一并退役）。 */
 export const OFFICIAL_PRESET_IDS: ReadonlySet<string> = new Set(
-  defaultPreset.map((entry) => entry.id),
+  defaultPreset.map((entry) => entry.id).filter((id) => INNER_PRESET_IDS.has(id)),
 );
 
 /** 安全段：插件 id / 版本目录名 / 入口路径段（data-directory 实测口径，ASCII 起步；

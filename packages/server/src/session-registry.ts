@@ -12,6 +12,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ALL_PRESET_IDS,
+  CORE_RESERVED_IDS,
   CORE_SLOTS,
   createConfigService,
   defaultPreset,
@@ -19,7 +21,6 @@ import {
   expandMcpServers,
   INNER_PRESET_IDS,
   installPlugin,
-  OFFICIAL_PRESET_IDS,
   OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginDataUsage,
@@ -803,7 +804,9 @@ export class SessionRegistry {
     const receipt = await installPlugin({
       source,
       pluginRoot: this.#pluginRoot,
-      officialIds: OFFICIAL_PRESET_IDS,
+      // D-112 批 2 缩壳：保留字 = 内圈 6 + 界面件 9（外圈官方 id 放行——npm 拉件的前提；
+      // 单源 CORE_RESERVED_IDS 住 config-loader preset.ts，SDK 同源同值）
+      officialIds: CORE_RESERVED_IDS,
       hostVersion: serverVersion(),
       engineWaivedIds: await this.#engineWaivedIds(),
     });
@@ -1211,7 +1214,10 @@ export class SessionRegistry {
                 ? {
                     toolPatch: {
                       plan: ctx.patches.toolPatches,
-                      officialIds: OFFICIAL_PRESET_IDS,
+                      // 工具盖 owner 全集（≠ 安装保留字）：registry 以它判「注册者是官方件
+                      // → 挂起不落表等补丁核验」——缩到内圈会让外圈工具（fs-tools read 等）
+                      // 走第三方撞名抛错，工具盖全链砖化。全集语义批 3 替换机器退役时重审
+                      officialIds: ALL_PRESET_IDS,
                       protectedOwners: PATCH_PROTECTED_PLUGIN_IDS,
                     },
                   }
