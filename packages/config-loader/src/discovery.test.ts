@@ -20,9 +20,10 @@ async function makeRoot(): Promise<string> {
   return fs.mkdtemp(path.join(tmpdir(), "henira-plugins-"));
 }
 
-/** npm 工程形状夹具（M7 / D-105 决定 1）：入参保持旧 plugin.json 字段形状（测试体零改动），
- *  助手负责映射——engines → npm engines.henira；engine/ui/patches 段 → `"henira"` 键；
- *  name/version/description 原样透传 */
+/** npm 工程形状夹具（M7 / D-105 决定 1；D-112 批 2 一盘一份 flat）：入参保持旧
+ *  plugin.json 字段形状（测试体零改动），助手负责映射——engines → npm engines.henira；
+ *  engine/ui/patches 段 → `"henira"` 键；name/version/description 原样透传。
+ *  目录 = `<root>/<id>/` 平铺（版本只住清单——旧两层形状随兼容砍除退役）。 */
 async function writePlugin(
   root: string,
   id: string,
@@ -30,10 +31,13 @@ async function writePlugin(
   manifest: Record<string, unknown>,
   files?: Record<string, string>,
 ): Promise<string> {
-  const dir = path.join(root, id, version);
+  const dir = path.join(root, id);
   await fs.mkdir(dir, { recursive: true });
   const { engines, engine, ui, patches, replaces, ...rest } = manifest;
-  const pkg: Record<string, unknown> = { ...rest };
+  const pkg: Record<string, unknown> = {
+    ...rest,
+    version, // flat 形状：版本只住清单（装时必填与目录名一致性校验随形状退役）
+  };
   if (engines !== undefined) pkg.engines = { henira: engines };
   if (engine !== undefined || ui !== undefined || patches !== undefined || replaces !== undefined) {
     pkg.henira = {
@@ -137,27 +141,32 @@ describe("scanPlugins（plugin.json 发现与校验）", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("versions 列表：旧形状全部合法清单、降序；坏清单不进列表", async () => {
+  it("旧形状兼容砍除（D-112 批 2）：两层 <id>/<version>/ 不再被扫描（静默失明）；flat 单版本列表", async () => {
     const root = await makeRoot();
-    await writePlugin(root, "pack-v", "1.0.0", { name: "pack-v" });
-    await writePlugin(root, "pack-v", "1.10.0", { name: "pack-v" });
-    await writePlugin(root, "pack-v", "2.0.0", { name: "pack-v" });
-    // 清单非法（name 与目录不符）→ 告警跳过，不进列表
-    await writePlugin(root, "pack-v", "3.0.0", { name: "other" });
+    // 旧形状存量（多版本两层）——砍兼容后与不存在等价（用户裁定测试件舍弃、官方件
+    // 批 2 首启拉件重拉回 flat）。手工造两层（writePlugin 已 flat 化）
+    const legacyDir = path.join(root, "legacy-pack", "1.0.0");
+    await fs.mkdir(legacyDir, { recursive: true });
+    await fs.writeFile(
+      path.join(legacyDir, "package.json"),
+      JSON.stringify({ name: "legacy-pack", version: "1.0.0" }),
+      "utf8",
+    );
+    // flat 正件照常
+    await writePlugin(root, "flat-pack", "2.0.0", { name: "flat-pack" });
     const out = await scanPlugins(root);
-    expect(out.plugins[0]?.version).toBe("2.0.0"); // 最高版本当选
-    expect(out.versions["pack-v"]).toEqual(["2.0.0", "1.10.0", "1.0.0"]);
-    // 装配状态同样带版本列表（管理面读面）
+    expect(out.plugins.map((p) => p.id)).toEqual(["flat-pack"]);
+    expect(out.plugins[0]?.version).toBe("2.0.0");
+    expect(out.versions["flat-pack"]).toEqual(["2.0.0"]); // flat 单版本
+    expect(out.versions["legacy-pack"]).toBeUndefined(); // 旧形状不识别
+    // 装配状态同源（快照 versions 面单版本）
     const prepared = await preparePlugins({
       pluginRoot: root,
       engineAlias: {},
       hostVersion: "0.1.0",
     });
-    expect(prepared.states.find((state) => state.id === "pack-v")?.versions).toEqual([
-      "2.0.0",
-      "1.10.0",
-      "1.0.0",
-    ]);
+    expect(prepared.states.find((state) => state.id === "flat-pack")?.versions).toEqual(["2.0.0"]);
+    expect(prepared.states.some((state) => state.id === "legacy-pack")).toBe(false);
     await fs.rm(root, { recursive: true, force: true });
   });
 });
@@ -1117,9 +1126,9 @@ describe("hooks 槽装载（hooks.md §2 校验矩阵，hooks 批 2026-12-17）"
     expect(confirmed.hooks).toHaveLength(1);
     expect(confirmed.hooks[0]?.pluginId).toBe("hook-pack");
     expect(confirmed.states.find((p) => p.id === "hook-pack")?.hooks?.[0]?.confirmed).toBe(true);
-    // 内容变更 → 指纹失配 → 重闸（旧指纹不再放行）
+    // 内容变更 → 指纹失配 → 重闸（旧指纹不再放行）。flat 形状：包根直下 hooks/
     await fs.writeFile(
-      path.join(root, "hook-pack", "1.0.0", "hooks", "pre.json"),
+      path.join(root, "hook-pack", "hooks", "pre.json"),
       JSON.stringify({ event: "UserPromptSubmit", type: "shell", command: "bell-v2.sh" }),
       "utf8",
     );

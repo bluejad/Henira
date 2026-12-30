@@ -1668,12 +1668,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const preview: ReleasePreview = { id, version: target.version };
     if (target.description !== undefined) preview.description = target.description;
     if (enginePending) {
-      // 包根双形状（D-112）：flat = <id>/package.json 在（新形状）；否则旧形状版本层
-      // <id>/<version>/（存量兼容——预览 path 与 dependencies 两形状都真）
-      const idDir = path.join(dataDir, "plugins", id);
-      const versionDir = existsSync(path.join(idDir, "package.json"))
-        ? idDir
-        : path.join(idDir, target.version);
+      // 一盘一份（D-112 批 2）：包根即版本目录（旧形状兼容已砍）
+      const versionDir = target.versionDir ?? path.join(dataDir, "plugins", id);
       let dependencies: string[] | undefined;
       try {
         const manifest = JSON.parse(

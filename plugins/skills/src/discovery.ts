@@ -95,17 +95,8 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
         packId,
         allowFlat: true,
       });
-      continue;
     }
-    const version = await pickLatestVersion(packDir);
-    if (version === undefined) continue;
-    roots.push({
-      source: "user-plugin",
-      dir: path.join(packDir, version, "skills"),
-      rank: RANK.userPlugin,
-      packId,
-      allowFlat: true,
-    });
+    // D-112 批 2：旧两层 <id>/<version>/ 兜底随兼容砍除退役（一盘一份形状定案）
   }
   if (inputs.bundledDir !== undefined) {
     roots.push({
@@ -119,33 +110,6 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
 }
 
 /** 包目录下的版本目录取最高版本（数值段逐段比较；无版本目录 / 全非法 → undefined） */
-async function pickLatestVersion(packDir: string): Promise<string | undefined> {
-  let names: string[];
-  try {
-    names = (await fs.readdir(packDir, { withFileTypes: true }))
-      .filter((dirent) => dirent.isDirectory())
-      .map((dirent) => dirent.name);
-  } catch {
-    return undefined;
-  }
-  const numeric = names
-    .map((name) => ({ name, segments: name.split(".").map((part) => Number(part)) }))
-    .filter(
-      ({ segments }) => segments.length > 0 && segments.every((n) => Number.isInteger(n) && n >= 0),
-    );
-  if (numeric.length === 0) return undefined;
-  numeric.sort((a, b) => {
-    const len = Math.max(a.segments.length, b.segments.length);
-    for (let i = 0; i < len; i += 1) {
-      const av = a.segments[i] ?? 0;
-      const bv = b.segments[i] ?? 0;
-      if (av !== bv) return av - bv;
-    }
-    return 0;
-  });
-  return numeric[numeric.length - 1]?.name;
-}
-
 /** 目录包 / 扁平共用的一个已装载技能（含正文——扫描即读，清单按需从 winners 投影） */
 export interface LoadedSkill extends SkillSummary {
   content: string;

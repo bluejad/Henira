@@ -70,11 +70,11 @@ describe("五级来源与同名消解（skills.md §2）", () => {
 
   it("同级多包（级 4）：包 id 字典序靠前者赢 + 告警（判据 1，plugins.md §7.1）", async () => {
     const packs = path.join(root, "home-henira", "plugins");
-    await bundle(path.join(packs, "zz-pack", "1.0.0", "skills"), "review", {
+    await bundle(path.join(packs, "zz-pack", "skills"), "review", {
       name: "review",
       description: "from zz-pack (lexically last → loses)",
     });
-    await bundle(path.join(packs, "aa-pack", "1.0.0", "skills"), "review", {
+    await bundle(path.join(packs, "aa-pack", "skills"), "review", {
       name: "review",
       description: "from aa-pack",
     });
@@ -93,12 +93,12 @@ describe("五级来源与同名消解（skills.md §2）", () => {
 
   it("名字语法大小写敏感：大写变体即非法被拒（kebab 校验先于消解；折叠仅合并层防御）", async () => {
     const packs = path.join(root, "home-henira", "plugins");
-    await bundle(path.join(packs, "aa-pack", "1.0.0", "skills"), "Deploy", {
+    await bundle(path.join(packs, "aa-pack", "skills"), "Deploy", {
       name: "Deploy",
       description: "capitalised variant is invalid",
     });
     await fs.writeFile(
-      path.join(packs, "aa-pack", "1.0.0", "skills", "deploy.md"),
+      path.join(packs, "aa-pack", "skills", "deploy.md"),
       "---\nname: deploy\ndescription: valid lowercase flat sibling\n---\n\nbody\n",
     );
     const result = await scanSkills(
@@ -112,13 +112,13 @@ describe("五级来源与同名消解（skills.md §2）", () => {
     expect(result.warnings.join("\n")).toContain("Deploy");
   });
 
-  it("级 4 每包取最高版本目录（数值段比较）", async () => {
+  it("级 4 flat 单版本（D-112 批 2 兼容砍除）：同包多目录技能并存", async () => {
     const packs = path.join(root, "home-henira", "plugins");
-    await bundle(path.join(packs, "one-pack", "1.0.0", "skills"), "old", {
+    await bundle(path.join(packs, "one-pack", "skills"), "old", {
       name: "old",
       description: "v1.0.0",
     });
-    await bundle(path.join(packs, "one-pack", "1.10.0", "skills"), "newer", {
+    await bundle(path.join(packs, "one-pack", "skills"), "newer", {
       name: "newer",
       description: "v1.10.0",
     });
@@ -129,14 +129,14 @@ describe("五级来源与同名消解（skills.md §2）", () => {
         heniraHome: path.join(root, "home-henira"),
       }),
     );
-    expect(result.winners.map((skill) => skill.name)).toEqual(["newer"]);
+    expect(result.winners.map((skill) => skill.name)).toEqual(["newer", "old"]);
   });
 });
 
 describe("格式校验矩阵（skills.md §9 判据 2，plugins.md §4 定稿逐条）", () => {
   it("description 缺失 / 空白 / 超 1024 → 跳过 + 告警，其余照常", async () => {
     // 扁平形态仅插件包根生效（.agents 根限目录包）——坏样本用扁平写进包根
-    const skills = path.join(root, "home-henira", "plugins", "val-pack", "1.0.0", "skills");
+    const skills = path.join(root, "home-henira", "plugins", "val-pack", "skills");
     await fs.mkdir(skills, { recursive: true });
     await fs.writeFile(path.join(skills, "no-desc.md"), "---\nname: no-desc\n---\n\nbody\n");
     await fs.writeFile(
@@ -157,7 +157,7 @@ describe("格式校验矩阵（skills.md §9 判据 2，plugins.md §4 定稿逐
   });
 
   it("name 缺失 / 非 kebab / 与目录名不一致 / 正文空白 → 跳过 + 告警（判据 2）", async () => {
-    const skills = path.join(root, "home-henira", "plugins", "val-pack", "1.0.0", "skills");
+    const skills = path.join(root, "home-henira", "plugins", "val-pack", "skills");
     await fs.mkdir(skills, { recursive: true });
     await fs.writeFile(path.join(skills, "no-name.md"), "---\ndescription: d\n---\n\nbody\n");
     await fs.writeFile(
@@ -203,12 +203,12 @@ describe("格式校验矩阵（skills.md §9 判据 2，plugins.md §4 定稿逐
 describe("两态发现与适用范围（skills.md §9 判据 3）", () => {
   it("插件包根：目录包 + 扁平并存、同名目录包优先；.agents 根不收扁平（判据 3）", async () => {
     const packs = path.join(root, "home-henira", "plugins");
-    await bundle(path.join(packs, "tool-pack", "1.0.0", "skills"), "both", {
+    await bundle(path.join(packs, "tool-pack", "skills"), "both", {
       name: "both",
       description: "bundle wins",
     });
-    await flat(path.join(packs, "tool-pack", "1.0.0", "skills"), "both");
-    await flat(path.join(packs, "tool-pack", "1.0.0", "skills"), "only-flat");
+    await flat(path.join(packs, "tool-pack", "skills"), "both");
+    await flat(path.join(packs, "tool-pack", "skills"), "only-flat");
     const userAgents = path.join(root, "home-agents", "skills");
     await fs.mkdir(userAgents, { recursive: true });
     await fs.writeFile(
@@ -229,7 +229,7 @@ describe("两态发现与适用范围（skills.md §9 判据 3）", () => {
 
 describe("容错与只读（skills.md §9 判据 6 / 9）", () => {
   it("坏 YAML 单文件跳过 + 告警，不拖垮其余；list 语义单测在 plugin.test（判据 6）", async () => {
-    const skills = path.join(root, "home-henira", "plugins", "val-pack", "1.0.0", "skills");
+    const skills = path.join(root, "home-henira", "plugins", "val-pack", "skills");
     await fs.mkdir(skills, { recursive: true });
     await fs.writeFile(path.join(skills, "broken.md"), "---\nname: [unclosed\n---\n\nbody\n");
     await bundle(skills, "fine", { name: "fine", description: "survives" });

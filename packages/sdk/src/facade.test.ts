@@ -1207,7 +1207,7 @@ describe.each(forms.map((f) => [f.name, f] as const))(
         }
       })();
       // 写一个带 mcp 槽的纯内容包（stdio echo 桩——手写 JSON-RPC，零 SDK）
-      const v = path.join(dataDir, "plugins", "echo-mcp", "1.0.0");
+      const v = path.join(dataDir, "plugins", "echo-mcp");
       await fs.mkdir(path.join(v, "mcp"), { recursive: true });
       await fs.writeFile(
         path.join(v, "stub.js"),
@@ -1635,10 +1635,10 @@ describe.each(forms.map((f) => [f.name, f] as const))(
       const { facade, dataDir } = await form.make([]);
       // 用户级包命令（造数据同 composer-surface.e2e：demo 包 + deploy.md）——先落盘再建
       // 会话：命令读者装配期扫描恰一次（commands plugin start() ensureScan），会后写不入表
-      const cmdDir = path.join(dataDir, "plugins", "demo", "1.0.0", "commands");
+      const cmdDir = path.join(dataDir, "plugins", "demo", "commands");
       await fs.mkdir(cmdDir, { recursive: true });
       await fs.writeFile(
-        path.join(dataDir, "plugins", "demo", "1.0.0", "package.json"),
+        path.join(dataDir, "plugins", "demo", "package.json"),
         JSON.stringify({
           name: "demo",
           version: "1.0.0",

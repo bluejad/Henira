@@ -447,8 +447,11 @@ async function readManifest(
 }
 
 /**
- * 扫插件根（`~/.henira/plugins`）：每个 id 选一个版本（settings pin ?? 最高合法版本）。
- * 目录不存在 = 没有插件；坏一个不挡其他（§3 :66）。
+ * 扫插件根（`~/.henira/plugins`）：一盘一份（D-112 批 2 形状定案）——`<id>/package.json`
+ * 平铺单版本，版本只住清单。目录不存在 = 没有插件；坏一个不挡其他（§3 :66）。
+ * 旧两层 `<id>/<version>/` 存量兼容**已砍**（2026-12-31 批 2，用户裁定测试件舍弃、
+ * 0.4.0 外部用户≈0 最佳窗口；官方外圈件批 2 首启拉件重拉回 flat）——旧形状目录不再
+ * 被扫描（静默失明，与不存在等价）。
  */
 export async function scanPlugins(pluginRoot: string): Promise<PluginDiscovery> {
   const warnings: string[] = [];
@@ -467,47 +470,21 @@ export async function scanPlugins(pluginRoot: string): Promise<PluginDiscovery> 
       continue;
     }
     const idDir = path.join(pluginRoot, id);
-    // ── 新形状（D-112 一盘一份）：<id>/package.json 在 = 平铺单版本（版本只住清单，
-    //  目录名不带版本层）。npm 第二来源一律落此形状；旧形状存量照常可读（下分支），
-    //  该 id 目录下次换装时自然收敛（install.ts 落新删旧）。──
     const flatRaw = await readJsonFile(path.join(idDir, "package.json"));
-    if (flatRaw !== undefined) {
-      const flatVersion =
-        typeof (flatRaw as { version?: unknown }).version === "string"
-          ? ((flatRaw as { version: string }).version as string)
-          : undefined;
-      if (flatVersion === undefined || !SAFE_SEG.test(flatVersion)) {
-        warnings.push(`${id}: 平铺清单缺 version 或版本名非法——跳过`);
-        continue;
-      }
-      const parsed = await readManifest(id, flatVersion, idDir, warnings);
-      if (parsed !== undefined) {
-        plugins.push(parsed);
-        versionsByPlugin[id] = [flatVersion];
-      }
-      continue; // package.json 在 = flat 形状定案——不再尝试旧形状分支
+    if (flatRaw === undefined) continue; // 非 flat 形状（旧形状存量 / 空壳）= 不识别，静默
+    const flatVersion =
+      typeof (flatRaw as { version?: unknown }).version === "string"
+        ? ((flatRaw as { version: string }).version as string)
+        : undefined;
+    if (flatVersion === undefined || !SAFE_SEG.test(flatVersion)) {
+      warnings.push(`${id}: 平铺清单缺 version 或版本名非法——跳过`);
+      continue;
     }
-    // ── 旧形状（存量兼容）：<id>/<version>/ 多版本目录全扫，最高版本当选。
-    //  版本钉已退役（D-112：换版本 = 卸载重装，一 id 一份一版本）——settings 里的
-    //  version 字段读取忽略，旧形状存量回落最高版本。──
-    let versions: string[] = [];
-    try {
-      versions = (await fs.readdir(idDir)).filter((v) => SAFE_SEG.test(v));
-    } catch {
-      continue; // 不是目录 / 读不了
+    const parsed = await readManifest(id, flatVersion, idDir, warnings);
+    if (parsed !== undefined) {
+      plugins.push(parsed);
+      versionsByPlugin[id] = [flatVersion];
     }
-    if (versions.length === 0) continue;
-    // 全版本解析（合法清单才参与选择）：选中版本以外的问题版本也进告警（管理面可见）
-    const candidates = new Map<string, PluginManifest>();
-    for (const version of versions) {
-      const parsed = await readManifest(id, version, path.join(idDir, version), warnings);
-      if (parsed !== undefined) candidates.set(version, parsed);
-    }
-    if (candidates.size === 0) continue;
-    // 管理面读面：旧形状存量的全部合法版本仍列（排序降序 = 最新在前）；flat 形状单版本
-    versionsByPlugin[id] = [...candidates.keys()].sort(compareVersions).reverse();
-    const sorted = [...candidates.keys()].sort(compareVersions);
-    plugins.push(candidates.get(sorted[sorted.length - 1] as string) as PluginManifest);
   }
   return { plugins, versions: versionsByPlugin, warnings };
 }
@@ -749,6 +726,9 @@ export interface PluginState {
   version: string;
   /** 已装合法版本（compareVersions 降序；official = 空数组——无版本目录、不可钉版） */
   versions: string[];
+  /** 包根目录（一盘一份 D-112：= plugins/<id>/，即版本目录——宿主旧形状路径判据的
+   *  单一真源替代；official 内圈行无盘上目录不落键） */
+  versionDir?: string;
   name: string;
   description?: string;
   /** 来源（R188 审查 P2）：official = defaultPreset 官方件（含外圈 fs/shell/breaker/ask-user/mcp），
@@ -1464,6 +1444,7 @@ export async function preparePlugins(opts: {
       state: "loaded",
       inject: [],
       warnings: manifest.warnings,
+      versionDir: manifest.versionDir,
     };
     if (manifest.description !== undefined) state.description = manifest.description;
     if (manifest.ui !== undefined) state.ui = manifest.ui;

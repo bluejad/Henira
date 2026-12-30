@@ -223,10 +223,11 @@ describe("installPlugin（安装口 · D-112 一盘一份）", () => {
     await fs.rm(work, { recursive: true, force: true });
   });
 
-  it("旧形状 versioned 存量：同版本同内容装 = 形状迁移收敛（already-installed + 平铺化）", async () => {
+  it("旧形状 versioned 存量：兼容砍除后判空壳——安装直顶（flat 落位收敛，2026-12-31 批 2）", async () => {
     const work = await makeDir("henira-install-");
     const pluginRoot = path.join(work, "plugins");
-    // 手造旧形状：plugins/legacy/1.0.0/{package.json,skills/a.md}
+    // 手造旧形状：plugins/legacy/1.0.0/{package.json,skills/a.md}——砍兼容后 detectInstalled
+    // 判 undefined（空壳），安装不再走「形状迁移 already-installed」而是直接换装顶掉
     const legacy = path.join(pluginRoot, "legacy", "1.0.0");
     await fs.mkdir(path.join(legacy, "skills"), { recursive: true });
     await fs.writeFile(
@@ -241,7 +242,7 @@ describe("installPlugin（安装口 · D-112 一盘一份）", () => {
       { "skills/a.md": "same" },
     );
     const receipt = await install({ kind: "local-directory", path: src }, pluginRoot);
-    expect(receipt.application).toBe("already-installed"); // 内容无变更——不触发刷新重挂
+    expect(receipt.application).toBe("applied"); // 空壳直顶（不再 already-installed）
     // 形状已收敛：平铺在位、1.0.0 版本层消失
     expect(await fs.readFile(path.join(pluginRoot, "legacy", "skills", "a.md"), "utf8")).toBe(
       "same",

@@ -1918,7 +1918,9 @@ export function createApp(deps: AppDeps): Hono {
       return c.json({ error: "invalid asset path" }, 400);
     }
     const root = path.resolve(deps.pluginRoot);
-    const resolved = path.resolve(root, id, version, kind, file);
+    // 一盘一份（D-112 批 2）：文件住 <root>/<id>/<kind>/<file>——url 的 :version 段退为
+    // 当前版本标签（清单版本），不再参与路径
+    const resolved = path.resolve(root, id, kind, file);
     if (!resolved.startsWith(root + path.sep)) return c.json({ error: "invalid asset path" }, 400);
     try {
       const body = await fs.readFile(resolved);
@@ -1977,7 +1979,8 @@ export function createApp(deps: AppDeps): Hono {
     ) {
       return c.json({ error: "invalid asset path" }, 400);
     }
-    const versionDir = path.resolve(deps.pluginRoot, id, version);
+    // 一盘一份（D-112 批 2）：ui 入口住包根（url :version 段退为标签，不参与路径）
+    const versionDir = path.resolve(deps.pluginRoot, id);
     const resolved = path.resolve(versionDir, ...segments);
     if (!resolved.startsWith(versionDir + path.sep)) {
       return c.json({ error: "invalid asset path" }, 400);

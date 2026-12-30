@@ -16,7 +16,7 @@ async function mount(opts: { packCommands?: boolean }): Promise<{
 }> {
   const root = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-plugin-"));
   if (opts.packCommands === true) {
-    const dir = path.join(root, "plugins", "deployer", "1.0.0", "commands");
+    const dir = path.join(root, "plugins", "deployer", "commands");
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(
       path.join(dir, "deploy.md"),
@@ -55,7 +55,7 @@ describe("commandsPlugin（判据 8 / 4 服务侧）", () => {
         .some((c) => c.name === "deploy"),
     ).toBe(false);
     // 挂载后新装包（根在 start 期枚举——新包不在旧根里，refresh 必须重解根）
-    const dir = path.join(root, "plugins", "deployer", "1.0.0", "commands");
+    const dir = path.join(root, "plugins", "deployer", "commands");
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(
       path.join(dir, "deploy.md"),
@@ -75,7 +75,7 @@ describe("commandsPlugin（判据 8 / 4 服务侧）", () => {
 
   it("引号 argument-hint 原样透传（推荐写法）", async () => {
     const root = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-hint-"));
-    const dir = path.join(root, "plugins", "hinter", "1.0.0", "commands");
+    const dir = path.join(root, "plugins", "hinter", "commands");
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(
       path.join(dir, "hinted.md"),

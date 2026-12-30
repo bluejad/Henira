@@ -42,48 +42,52 @@ export async function scanUiAssets(pluginRoot: string): Promise<UiAssets> {
   }
   for (const id of ids.sort()) {
     if (!SAFE_SEG.test(id)) continue;
+    // 一盘一份（D-112 批 2）：包根直下 locales/themes，版本读清单——旧两层形状
+    // （readdir 当版本层）随兼容砍除退役；无清单 = 旧形状存量/空壳，跳过
     const idDir = path.join(pluginsDir, id);
-    let versions: string[];
+    let version = "";
     try {
-      versions = await fs.readdir(idDir);
+      const manifest = JSON.parse(await fs.readFile(path.join(idDir, "package.json"), "utf8")) as {
+        version?: unknown;
+      };
+      if (typeof manifest.version === "string" && SAFE_SEG.test(manifest.version)) {
+        version = manifest.version;
+      }
     } catch {
       continue;
     }
-    for (const version of versions.sort()) {
-      if (!SAFE_SEG.test(version)) continue;
-      const versionDir = path.join(idDir, version);
-      const localesDir = path.join(versionDir, "locales");
-      try {
-        for (const file of (await fs.readdir(localesDir)).sort()) {
-          if (!file.endsWith(".json")) continue;
-          const lang = file.slice(0, -5);
-          if (!SAFE_SEG.test(lang)) continue;
-          out.locales.push({
-            pluginId: id,
-            version,
-            lang,
-            url: `/api/ui-assets/${id}/${version}/locales/${file}`,
-          });
-        }
-      } catch {
-        // 无 locales 目录 = 没有该槽位
+    if (version === "") continue;
+    const localesDir = path.join(idDir, "locales");
+    try {
+      for (const file of (await fs.readdir(localesDir)).sort()) {
+        if (!file.endsWith(".json")) continue;
+        const lang = file.slice(0, -5);
+        if (!SAFE_SEG.test(lang)) continue;
+        out.locales.push({
+          pluginId: id,
+          version,
+          lang,
+          url: `/api/ui-assets/${id}/${version}/locales/${file}`,
+        });
       }
-      const themesDir = path.join(versionDir, "themes");
-      try {
-        for (const file of (await fs.readdir(themesDir)).sort()) {
-          if (!file.endsWith(".css")) continue;
-          const name = file.slice(0, -4);
-          if (!SAFE_SEG.test(name)) continue;
-          out.themes.push({
-            pluginId: id,
-            version,
-            name,
-            url: `/api/ui-assets/${id}/${version}/themes/${file}`,
-          });
-        }
-      } catch {
-        // 无 themes 目录 = 没有该槽位
+    } catch {
+      // 无 locales 目录 = 没有该槽位
+    }
+    const themesDir = path.join(idDir, "themes");
+    try {
+      for (const file of (await fs.readdir(themesDir)).sort()) {
+        if (!file.endsWith(".css")) continue;
+        const name = file.slice(0, -4);
+        if (!SAFE_SEG.test(name)) continue;
+        out.themes.push({
+          pluginId: id,
+          version,
+          name,
+          url: `/api/ui-assets/${id}/${version}/themes/${file}`,
+        });
       }
+    } catch {
+      // 无 themes 目录 = 没有该槽位
     }
   }
   return out;

@@ -13,9 +13,10 @@ async function makePluginRoot(): Promise<string> {
 describe("scanUiAssets（D-059）", () => {
   it("枚举已装插件的 locales/*.json 与 themes/*.css（排序稳定）", async () => {
     const pluginRoot = await makePluginRoot();
-    const v = path.join(pluginRoot, "ja-pack", "1.0.0");
+    const v = path.join(pluginRoot, "ja-pack"); // 一盘一份（D-112 批 2）：包根直下槽目录
     await fs.mkdir(path.join(v, "locales"), { recursive: true });
     await fs.mkdir(path.join(v, "themes"), { recursive: true });
+    await fs.writeFile(path.join(v, "package.json"), JSON.stringify({ version: "1.0.0" }));
     await fs.writeFile(path.join(v, "locales", "ja.json"), "{}");
     await fs.writeFile(path.join(v, "locales", "ko.json"), "{}");
     await fs.writeFile(path.join(v, "themes", "sea.css"), ".henira-app{}");
@@ -41,10 +42,10 @@ describe("scanUiAssets（D-059）", () => {
 
   it("损坏名（非法字符开头）跳过；缺目录 = 空表不抛", async () => {
     const pluginRoot = await makePluginRoot();
-    const hidden = path.join(pluginRoot, ".hidden", "1.0.0", "locales");
+    const hidden = path.join(pluginRoot, ".hidden", "locales");
     await fs.mkdir(hidden, { recursive: true });
     await fs.writeFile(path.join(hidden, "ja.json"), "{}");
-    await fs.mkdir(path.join(pluginRoot, "ok-pack"), { recursive: true }); // 无版本目录
+    await fs.mkdir(path.join(pluginRoot, "ok-pack"), { recursive: true }); // 无清单（非 flat 件）
     expect(await scanUiAssets(pluginRoot)).toEqual({ locales: [], themes: [] });
     expect(await scanUiAssets(path.join(pluginRoot, "不存在"))).toEqual({
       locales: [],

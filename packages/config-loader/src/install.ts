@@ -105,14 +105,13 @@ async function treeMatches(a: string, b: string): Promise<boolean> {
   return true;
 }
 
-/** 盘上现状探测（一盘一份 + 旧形状兼容，D-112 批 1）：flat = `<id>/package.json` 在
- *  （新形状单版本，版本读清单）；versioned = `<id>/<version>/` 旧形状多版本存量
- *  （version → 版本目录全列，同异判定用）。undefined = id 目录不在 / 空壳无包。
+/** 盘上现状探测（一盘一份，D-112 批 2 形状定案）：flat = `<id>/package.json` 在
+ *  （单版本，版本读清单）。undefined = id 目录不在 / 旧形状存量 / 空壳无包——
+ *  **旧两层 `<id>/<version>/` 兼容已砍**（2026-12-31 批 2）：旧形状目录判 undefined =
+ *  空壳，恢复默认/手装换装顶掉（收敛进 flat）。
  *  导出复用：restore-defaults 缺件判据同尺（目录在 ≠ 包在——空壳可被恢复默认换装顶掉，
  *  2026-12-30 批 1 审查 P2 归一，server 与 SDK 两宿主共用）。 */
-export type InstalledOnDisk =
-  | { shape: "flat"; dir: string; version: string }
-  | { shape: "versioned"; versions: Map<string, string> };
+export type InstalledOnDisk = { shape: "flat"; dir: string; version: string };
 
 export async function detectInstalled(
   pluginRoot: string,
@@ -128,19 +127,7 @@ export async function detectInstalled(
     if (version === "" || !SAFE_SEG.test(version)) return undefined; // 清单坏 = 视作空壳，换装顶掉
     return { shape: "flat", dir, version };
   }
-  let entries: string[] = [];
-  try {
-    entries = (await fs.readdir(dir)).filter((v) => SAFE_SEG.test(v));
-  } catch {
-    return undefined; // id 目录不在 / 读不了
-  }
-  const versions = new Map<string, string>();
-  for (const version of entries) {
-    const manifestPath = path.join(dir, version, "package.json");
-    const stat = await fs.stat(manifestPath).catch(() => undefined);
-    if (stat?.isFile() === true) versions.set(version, path.join(dir, version));
-  }
-  return versions.size > 0 ? { shape: "versioned", versions } : undefined;
+  return undefined;
 }
 
 /**
@@ -349,15 +336,11 @@ async function installFromSourceDir(
     );
   }
   // ── 盘上探测 + 同版本判同异（一盘一份：同 id 同版本同内容 = 无变更；同版本异内容
-  //  拒——版本号是内容身份，换内容 bump 版本；异版本 / 旧形状存量 = 换装收敛）──
+  //  拒——版本号是内容身份，换内容 bump 版本；异版本 = 换装。旧形状存量判空壳直顶）──
   const target = path.join(input.pluginRoot, id);
   const onDisk = await detectInstalled(input.pluginRoot, id);
   const installedSameVersion =
-    onDisk?.shape === "flat" && onDisk.version === version
-      ? onDisk.dir
-      : onDisk?.shape === "versioned" && onDisk.versions.has(version)
-        ? (onDisk.versions.get(version) as string)
-        : undefined;
+    onDisk?.shape === "flat" && onDisk.version === version ? onDisk.dir : undefined;
   if (installedSameVersion !== undefined) {
     const same = await treeMatches(sourceDir, installedSameVersion);
     if (!same) {
@@ -366,18 +349,13 @@ async function installFromSourceDir(
         `Version ${version} of "${id}" is already installed with different content — version numbers are content identity; bump the version to install the change.`,
       );
     }
-    if (onDisk?.shape === "flat") {
-      return {
-        id,
-        version,
-        application: "already-installed",
-        nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
-      };
-    }
-    // 旧形状同版本同内容 = 形状迁移（内容无变更）：走下方落位收敛形状，回执仍
-    // already-installed（内容没变——宿主不刷新不重挂，装载侧双形状照常可读）
+    return {
+      id,
+      version,
+      application: "already-installed",
+      nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
+    };
   }
-  const isVersionedMigration = installedSameVersion !== undefined;
   // ── 符号链接拒装（fail-closed，见 firstSymlink）；rename 链与拷贝 filter 再拦一道
   //  （预扫与落位之间的竞窗——预扫过后源树被并发改出链接时 cp 当场失败，暂存由
   //  下方 catch 清理）──
@@ -428,14 +406,6 @@ async function installFromSourceDir(
       "copy-failed",
       `Place failed: ${err instanceof Error ? err.message : String(err)}`,
     );
-  }
-  if (isVersionedMigration) {
-    return {
-      id,
-      version,
-      application: "already-installed",
-      nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
-    };
   }
   return {
     id,

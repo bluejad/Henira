@@ -1026,7 +1026,7 @@ describe("subagent server integration（M5 批 1）", () => {
     const dataDir = path.join(root, "data-j");
     // 用户级插件包命令（造数据同 server.test.ts 命令面冒烟）：挂载前落盘——父装配、
     // 子装配、直读兜底三路同源发现
-    const cmdDir = path.join(dataDir, "plugins", "mock-cmds", "1.0.0", "commands");
+    const cmdDir = path.join(dataDir, "plugins", "mock-cmds", "commands");
     await fs.mkdir(cmdDir, { recursive: true });
     await fs.writeFile(
       path.join(cmdDir, "deploy.md"),

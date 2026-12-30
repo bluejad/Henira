@@ -666,7 +666,7 @@ export class SessionRegistry {
     const preview: ReleasePreview = { id, version: target.version };
     if (target.description !== undefined) preview.description = target.description;
     if (enginePending) {
-      const versionDir = path.join(this.#pluginRoot, id, target.version);
+      const versionDir = target.versionDir ?? path.join(this.#pluginRoot, id); // 一盘一份（D-112）：包根即版本目录
       let dependencies: string[] | undefined;
       try {
         const manifest = JSON.parse(
@@ -1471,7 +1471,7 @@ export class SessionRegistry {
           )
           .map((state) => ({
             pluginId: state.id,
-            dir: path.join(this.#pluginRoot, state.id, state.version, "agents"),
+            dir: path.join(state.versionDir ?? path.join(this.#pluginRoot, state.id), "agents"),
           }));
         // D-112 批 2：盘上包工厂（宿主耦合件——sources/parentTools/promptOptions 是
         // 宿主装配参：工种目录、提权闸基准、投轮档位）

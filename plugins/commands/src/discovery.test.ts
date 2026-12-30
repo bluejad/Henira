@@ -15,7 +15,7 @@ async function writeCommand(
   file: string,
   body: string,
 ): Promise<void> {
-  const dir = path.join(heniraHome, "plugins", packId, version, "commands");
+  const dir = path.join(heniraHome, "plugins", packId, "commands"); // flat（D-112）
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, file), body, "utf8");
 }
@@ -90,15 +90,14 @@ describe("scanCommands（判据 1–2）", () => {
     expect(result.warnings.some((w) => w.includes("bbb") && w.includes("ignored"))).toBe(true);
   });
 
-  it("版本目录取最高版本；无 commands 槽的包静默跳过；坏根（非 ENOENT）告警", async () => {
+  it("flat 单版本（D-112 批 2 兼容砍除）；无 commands 槽的包静默跳过", async () => {
     const home = await fs.mkdtemp(path.join(tmpdir(), "henira-commands-"));
-    await writeCommand(home, "multi", "1.0.0", "old.md", "---\ndescription: old\n---\n\nOLD\n");
-    await writeCommand(home, "multi", "2.0.0", "new.md", "---\ndescription: new\n---\n\nNEW\n");
-    await fs.mkdir(path.join(home, "plugins", "nocommands", "1.0.0"), { recursive: true });
+    await writeCommand(home, "multi", "1.0.0", "only.md", "---\ndescription: only\n---\n\nONLY\n");
+    await fs.mkdir(path.join(home, "plugins", "nocommands"), { recursive: true });
     const warnings: string[] = [];
     const roots = await resolveCommandRoots(home, (m) => warnings.push(m));
     const result = await scanCommands(roots);
-    expect(result.commands.map((c) => c.name)).toEqual(["new"]); // 2.0.0 胜 1.0.0
+    expect(result.commands.map((c) => c.name)).toEqual(["only"]);
     expect(result.warnings).toEqual([]);
   });
 });

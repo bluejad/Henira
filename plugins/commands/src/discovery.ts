@@ -73,34 +73,6 @@ function scalarHint(value: unknown): string | undefined {
   return undefined;
 }
 
-/** 包目录下的版本目录取最高版本（skills pickLatestVersion 同款复制） */
-async function pickLatestVersion(packDir: string): Promise<string | undefined> {
-  let names: string[];
-  try {
-    names = (await fs.readdir(packDir, { withFileTypes: true }))
-      .filter((dirent) => dirent.isDirectory())
-      .map((dirent) => dirent.name);
-  } catch {
-    return undefined;
-  }
-  const numeric = names
-    .map((name) => ({ name, segments: name.split(".").map((part) => Number(part)) }))
-    .filter(
-      ({ segments }) => segments.length > 0 && segments.every((n) => Number.isInteger(n) && n >= 0),
-    );
-  if (numeric.length === 0) return undefined;
-  numeric.sort((a, b) => {
-    const len = Math.max(a.segments.length, b.segments.length);
-    for (let i = 0; i < len; i += 1) {
-      const av = a.segments[i] ?? 0;
-      const bv = b.segments[i] ?? 0;
-      if (av !== bv) return av - bv;
-    }
-    return 0;
-  });
-  return numeric[numeric.length - 1]?.name;
-}
-
 /** 用户级插件包命令根（commands.md §2；D-112 双形状：flat = `plugins/<id>/commands/`
  *  优先——一盘一份包根直下即槽；旧形状存量 = `plugins/<id>/<最高版本>/commands/`）；
  *  目录不存在 = 无来源（静默）；读失败（权限等）≠ 没有——告警按空处理（skills 同款） */
@@ -132,11 +104,9 @@ export async function resolveCommandRoots(
       .catch(() => false);
     if (flatIsDir) {
       roots.push({ packId, dir: flatSlot });
-      continue;
     }
-    const version = await pickLatestVersion(packDir);
-    if (version === undefined) continue;
-    roots.push({ packId, dir: path.join(packDir, version, "commands") });
+    // D-112 批 2：旧两层 <id>/<version>/ 兜底随兼容砍除退役（一盘一份形状定案——
+    // 旧形状存量不再被读者认领）
   }
   return roots;
 }

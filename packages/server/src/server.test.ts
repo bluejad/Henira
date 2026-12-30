@@ -1769,8 +1769,14 @@ describe("REST 面与设置", () => {
   it("ui-assets（D-059）：清单枚举已装语言包 + 资产只读伺服 + 穿越与非法 kind 拒绝", async () => {
     const { base, dataDir, cleanup } = await makeServer([]);
     try {
-      const v = path.join(dataDir, "plugins", "ja-pack", "1.0.0");
+      const v = path.join(dataDir, "plugins", "ja-pack");
       await fs.mkdir(path.join(v, "locales"), { recursive: true });
+      // 一盘一份（D-112 批 2）：版本读清单
+      await fs.writeFile(
+        path.join(v, "package.json"),
+        JSON.stringify({ name: "ja-pack", version: "1.0.0" }),
+        "utf8",
+      );
       await fs.writeFile(
         path.join(v, "locales", "ja.json"),
         JSON.stringify({ "row.reasoning": "思考" }),
@@ -2571,7 +2577,7 @@ describe("模型管理面（四视图服务端半边）", () => {
 describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）", () => {
   /** 写一个最小 engine 件（probe 服务 + inject tools） */
   async function writeProbePack(dataDir: string): Promise<void> {
-    const v = path.join(dataDir, "plugins", "probe-pack", "1.0.0");
+    const v = path.join(dataDir, "plugins", "probe-pack");
     await fs.mkdir(path.join(v, "engine"), { recursive: true });
     await fs.writeFile(
       path.join(v, "package.json"),
@@ -2594,7 +2600,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       expect(expected?.version).toBe("1.0.0");
       // 卡挂起窗口内包升级（D-112 一盘一份换装语义）：旧版本目录删、2.0.0 以 flat 形状
       // 落位 plugins/probe-pack/（模拟他方会话 AI 装 / 手动换盘的漂移场景）
-      await fs.rm(path.join(dataDir, "plugins", "probe-pack", "1.0.0"), {
+      await fs.rm(path.join(dataDir, "plugins", "probe-pack"), {
         recursive: true,
         force: true,
       });
@@ -2670,7 +2676,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
       // 坏引擎件：确认门放行后 start 即抛（活体实锚 2026-12-18 的 brick 形态）
-      const v = path.join(dataDir, "plugins", "broken-pack", "1.0.0");
+      const v = path.join(dataDir, "plugins", "broken-pack");
       await fs.mkdir(path.join(v, "engine"), { recursive: true });
       await fs.writeFile(
         path.join(v, "package.json"),
@@ -2727,7 +2733,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
       // 内圈影子（保留字拒装缩壳后存续：plugin-manager 是「换」的机器本身）
-      const v = path.join(dataDir, "plugins", "plugin-manager", "1.0.0");
+      const v = path.join(dataDir, "plugins", "plugin-manager");
       await fs.mkdir(path.join(v, "engine"), { recursive: true });
       await fs.writeFile(
         path.join(v, "package.json"),
@@ -2788,7 +2794,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     try {
       // 与活体 llm-patch（patches:[{service:"llm"}]）同一意图的 replaces 写法：
       // 包 id 同官方、定义名 = 官方槽名（宿主装配点兑现校验的兑现形状）
-      const v = path.join(dataDir, "plugins", "plugin-llm", "1.0.0");
+      const v = path.join(dataDir, "plugins", "plugin-llm");
       await fs.mkdir(path.join(v, "engine"), { recursive: true });
       await fs.writeFile(
         path.join(v, "package.json"),
@@ -2885,10 +2891,10 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
   it("坏清单 / 依赖违规：跳过 + 告警不挡启动，/api/plugins 可见 failed", async () => {
     const { server, base, globalDir, dataDir, cleanup } = await makeServer([]);
     try {
-      const badJson = path.join(dataDir, "plugins", "bad-pack", "1.0.0");
+      const badJson = path.join(dataDir, "plugins", "bad-pack");
       await fs.mkdir(badJson, { recursive: true });
       await fs.writeFile(path.join(badJson, "package.json"), "{", "utf8");
-      const forbidden = path.join(dataDir, "plugins", "forbidden-pack", "1.0.0");
+      const forbidden = path.join(dataDir, "plugins", "forbidden-pack");
       await fs.mkdir(path.join(forbidden, "engine"), { recursive: true });
       await fs.writeFile(
         path.join(forbidden, "package.json"),
@@ -2978,24 +2984,22 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         body: JSON.stringify(body),
       });
     try {
-      // 装一个双版本 UI 件
-      for (const version of ["1.0.0", "2.0.0"]) {
-        const v = path.join(dataDir, "plugins", "admin-pack", version);
-        await fs.mkdir(v, { recursive: true });
-        await fs.writeFile(
-          path.join(v, "package.json"),
-          JSON.stringify({ name: "admin-pack", version }),
-          "utf8",
-        );
-      }
+      // 装一个 flat UI 件（D-112 一盘一份：版本只住清单；双版本并存随形状退役）
+      const v = path.join(dataDir, "plugins", "admin-pack");
+      await fs.mkdir(v, { recursive: true });
+      await fs.writeFile(
+        path.join(v, "package.json"),
+        JSON.stringify({ name: "admin-pack", version: "2.0.0" }),
+        "utf8",
+      );
 
-      // 列表：managed 行带全部合法版本（降序）；官方行无版本目录 = 空数组
+      // 列表：managed 行 flat 单版本；官方行无盘上目录 = 空数组
       const listed = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: Array<{ id: string; version: string; versions: string[] }>;
       };
       const admin = listed.plugins.find((plugin) => plugin.id === "admin-pack");
       expect(admin?.version).toBe("2.0.0");
-      expect(admin?.versions).toEqual(["2.0.0", "1.0.0"]);
+      expect(admin?.versions).toEqual(["2.0.0"]);
       expect(listed.plugins.find((plugin) => plugin.id === "plugin-loop")?.versions).toEqual([]);
 
       // 启停：写 settings.plugins.<id>.enabled；官方五件拒绝
@@ -3029,7 +3033,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       );
 
       // 同 id 目录件拒装（OFFICIAL_PRESET_IDS 保留字派生自 defaultPreset——新件自动在册）
-      const shadow = path.join(dataDir, "plugins", "plugin-manager", "1.0.0");
+      const shadow = path.join(dataDir, "plugins", "plugin-manager");
       await fs.mkdir(shadow, { recursive: true });
       await fs.writeFile(
         path.join(shadow, "package.json"),
@@ -3734,7 +3738,7 @@ export default {
       expect(live?.pendingRemount ?? false).toBe(false);
 
       // 装一个内容包并停用 → setPluginEnabled 成功 = 重挂挂起标记
-      const pack = path.join(dataDir, "plugins", "remount-pack", "1.0.0");
+      const pack = path.join(dataDir, "plugins", "remount-pack");
       await fs.mkdir(pack, { recursive: true });
       await fs.writeFile(
         path.join(pack, "package.json"),
@@ -3824,7 +3828,7 @@ process.stdin.on("end", () => {
 
   /** 写一个带 mcp 槽的纯内容包（echo stdio server + 凭据 server） */
   async function writeMcpPack(dataDir: string, withCredentialRef: boolean): Promise<string> {
-    const v = path.join(dataDir, "plugins", "echo-mcp", "1.0.0");
+    const v = path.join(dataDir, "plugins", "echo-mcp");
     await fs.mkdir(path.join(v, "mcp"), { recursive: true });
     await fs.writeFile(path.join(v, "stub.js"), MCP_STUB, "utf8");
     await fs.writeFile(
@@ -4232,9 +4236,9 @@ process.stdin.on("end", () => {
   it("确认端点 404：无 mcp 槽的插件 / 未知 id", async () => {
     const { base, dataDir, cleanup } = await makeServer([]);
     try {
-      await fs.mkdir(path.join(dataDir, "plugins", "plain-pack", "1.0.0"), { recursive: true });
+      await fs.mkdir(path.join(dataDir, "plugins", "plain-pack"), { recursive: true });
       await fs.writeFile(
-        path.join(dataDir, "plugins", "plain-pack", "1.0.0", "package.json"),
+        path.join(dataDir, "plugins", "plain-pack", "package.json"),
         JSON.stringify({ name: "plain-pack", version: "1.0.0" }),
         "utf8",
       );
@@ -4315,7 +4319,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       // 槽 → 会话装配发现 → REST 两区 → expand 命中 / 未知 404
       const cwd = path.join(dataDir, "proj");
       await fs.mkdir(cwd, { recursive: true });
-      const cmdDir = path.join(dataDir, "plugins", "mock-cmds", "1.0.0", "commands");
+      const cmdDir = path.join(dataDir, "plugins", "mock-cmds", "commands");
       await fs.mkdir(cmdDir, { recursive: true });
       await fs.writeFile(
         path.join(cmdDir, "deploy.md"),
@@ -5671,7 +5675,7 @@ describe("附件 REST 三端点（D-108 批 1：goal 端点桥同款）", () => 
 
 describe("D-111 放行卡宿主面：releasePreview / releasePlugin", () => {
   async function writeReleasePack(dataDir: string): Promise<void> {
-    const v = path.join(dataDir, "plugins", "release-pack", "1.0.0");
+    const v = path.join(dataDir, "plugins", "release-pack");
     await fs.mkdir(path.join(v, "engine"), { recursive: true });
     await fs.writeFile(
       path.join(v, "package.json"),
@@ -5691,7 +5695,7 @@ describe("D-111 放行卡宿主面：releasePreview / releasePlugin", () => {
       await writeReleasePack(dataDir);
       const before = await server.registry.releasePreview("release-pack");
       expect(before?.version).toBe("1.0.0");
-      expect(before?.engine?.path).toContain(path.join("release-pack", "1.0.0"));
+      expect(before?.engine?.path).toContain(path.join("release-pack")); // 一盘一份（D-112）
       expect(before?.engine?.path).toContain("plugins");
       expect(await server.registry.releasePreview("nope")).toBeUndefined();
       await server.registry.releasePlugin("release-pack");

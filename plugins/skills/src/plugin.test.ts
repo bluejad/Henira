@@ -137,15 +137,7 @@ describe("refresh（M7 ⑦ 装了就生效轻档）", () => {
     const fixture = await mount({ skills: [{ name: "alpha", description: "Alpha skill" }] });
     expect((await fixture.ctx.get("skills").list()).map((x) => x.name)).toEqual(["alpha"]);
     // 挂载后新装包（根在 start 期枚举——新包不在旧根里，refresh 必须重解根）
-    const packSkills = path.join(
-      fixture.root,
-      "henira",
-      "plugins",
-      "packer",
-      "1.0.0",
-      "skills",
-      "beta",
-    );
+    const packSkills = path.join(fixture.root, "henira", "plugins", "packer", "skills", "beta");
     await fs.mkdir(packSkills, { recursive: true });
     await fs.writeFile(
       path.join(packSkills, "SKILL.md"),
