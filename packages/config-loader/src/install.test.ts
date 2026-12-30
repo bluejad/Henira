@@ -386,6 +386,7 @@ describe("npm 来源全链（本地 registry fixture——真 npm pack / 真 tar
   let fixtureDir: string;
   let tarballPath: string;
   const PACK_NAME = "@henira/plugin-demo";
+  const GATED_NAME = "@henira/plugin-gated";
   const oldRegistry = process.env.npm_config_registry;
 
   beforeAll(async () => {
@@ -398,28 +399,44 @@ describe("npm 来源全链（本地 registry fixture——真 npm pack / 真 tar
     );
     tarballPath = await packLocal(src, path.join(fixtureDir, "tarball"));
     const tarball = await fs.readFile(tarballPath);
+    // 带引擎门的包（engines.henira = "9.9.9"）：拉包成功后撞装前预检——失败路径暂存清理的锁
+    const gatedSrc = await makePack(
+      fixtureDir,
+      { name: GATED_NAME, version: "1.0.0", engines: { henira: "9.9.9" } },
+      { "skills/gated.md": "gated" },
+    );
+    const gatedTarball = await fs.readFile(
+      await packLocal(gatedSrc, path.join(fixtureDir, "tarball")),
+    );
+    const tarballs = new Map<string, Buffer>([
+      ["/demo-1.0.0.tgz", tarball],
+      ["/gated-1.0.0.tgz", gatedTarball],
+    ]);
+    // packument 现场构造（registryUrl 在 listen(0) 随机端口后才确定——回调内闭包取现值）
+    const packumentPaths = new Map<string, [name: string, tarball: string]>([
+      ["/@henira/plugin-demo", [PACK_NAME, "/demo-1.0.0.tgz"]],
+      ["/@henira/plugin-gated", [GATED_NAME, "/gated-1.0.0.tgz"]],
+    ]);
+    const packumentFor = (name: string, tarballUrl: string): string =>
+      JSON.stringify({
+        name,
+        "dist-tags": { latest: "1.0.0" },
+        versions: {
+          "1.0.0": { name, version: "1.0.0", dist: { tarball: `${registryUrl}${tarballUrl}` } },
+        },
+      });
     server = createServer((req, res) => {
-      const url = req.url ?? "";
-      if (url === "/@henira%2fplugin-demo" || url === "/@henira/plugin-demo") {
+      const bare = ((req.url ?? "").split("?")[0] as string).replace(/^\/@henira%2f/, "/@henira/");
+      const entry = packumentPaths.get(bare);
+      if (entry !== undefined) {
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            name: PACK_NAME,
-            "dist-tags": { latest: "1.0.0" },
-            versions: {
-              "1.0.0": {
-                name: PACK_NAME,
-                version: "1.0.0",
-                dist: { tarball: `${registryUrl}/demo-1.0.0.tgz` },
-              },
-            },
-          }),
-        );
+        res.end(packumentFor(entry[0], entry[1]));
         return;
       }
-      if (url === "/demo-1.0.0.tgz") {
+      const data = tarballs.get(bare);
+      if (data !== undefined) {
         res.writeHead(200, { "content-type": "application/x-tar" });
-        res.end(tarball);
+        res.end(data);
         return;
       }
       res.writeHead(404, { "content-type": "application/json" });
@@ -476,6 +493,41 @@ describe("npm 来源全链（本地 registry fixture——真 npm pack / 真 tar
     expect(
       (await fs.readdir(pluginRoot).catch(() => [])).filter((x) => x.startsWith(".staging")),
     ).toEqual([]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("npm 失败路径暂存清理（2026-12-30 审查 P2）：拉包成功后撞 engines 门拒装 → .staging- 不残留", async () => {
+    const work = await makeDir("henira-npm-gate-");
+    const pluginRoot = path.join(work, "plugins");
+    const receipt = await install({ kind: "npm-package", name: GATED_NAME }, pluginRoot);
+    expect(receipt.application).toBe("failed");
+    expect(receipt.reason).toContain("[incompatible-version]");
+    // 拉包成功（tarball + 解包已落暂存）后才撞门——finally 单点化必须把暂存清干净
+    expect(
+      (await fs.readdir(pluginRoot).catch(() => [])).filter((x) => x.startsWith(".staging")),
+    ).toEqual([]);
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  it("中断残留顺手清（2026-12-30 审查 P2）：installPlugin 开跑清超 1h 的 .staging-/.trash-，新鲜目录不动", async () => {
+    const work = await makeDir("henira-stale-");
+    const pluginRoot = path.join(work, "plugins");
+    await fs.mkdir(pluginRoot, { recursive: true });
+    const staleStaging = path.join(pluginRoot, ".staging-old");
+    const staleTrash = path.join(pluginRoot, ".trash-old");
+    const freshStaging = path.join(pluginRoot, ".staging-fresh");
+    for (const dir of [staleStaging, staleTrash, freshStaging]) {
+      await fs.mkdir(path.join(dir, "inner"), { recursive: true });
+      await fs.writeFile(path.join(dir, "inner", "f.txt"), "data", "utf8");
+    }
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await fs.utimes(staleStaging, twoHoursAgo, twoHoursAgo);
+    await fs.utimes(staleTrash, twoHoursAgo, twoHoursAgo);
+    // 正常安装照常成功；在途安装的新鲜暂存（mtime 阈值内）不被误删
+    const receipt = await install({ kind: "npm-package", name: PACK_NAME }, pluginRoot);
+    expect(receipt.application).toBe("applied");
+    const left = (await fs.readdir(pluginRoot)).sort();
+    expect(left).toEqual([".staging-fresh", "plugin-demo"]);
     await fs.rm(work, { recursive: true, force: true });
   });
 });

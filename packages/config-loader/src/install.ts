@@ -107,12 +107,14 @@ async function treeMatches(a: string, b: string): Promise<boolean> {
 
 /** 盘上现状探测（一盘一份 + 旧形状兼容，D-112 批 1）：flat = `<id>/package.json` 在
  *  （新形状单版本，版本读清单）；versioned = `<id>/<version>/` 旧形状多版本存量
- *  （version → 版本目录全列，同异判定用）。undefined = id 目录不在 / 空壳无包。 */
-type InstalledOnDisk =
+ *  （version → 版本目录全列，同异判定用）。undefined = id 目录不在 / 空壳无包。
+ *  导出复用：restore-defaults 缺件判据同尺（目录在 ≠ 包在——空壳可被恢复默认换装顶掉，
+ *  2026-12-30 批 1 审查 P2 归一，server 与 SDK 两宿主共用）。 */
+export type InstalledOnDisk =
   | { shape: "flat"; dir: string; version: string }
   | { shape: "versioned"; versions: Map<string, string> };
 
-async function detectInstalled(
+export async function detectInstalled(
   pluginRoot: string,
   id: string,
 ): Promise<InstalledOnDisk | undefined> {
@@ -173,7 +175,7 @@ async function placeNew(preparedDir: string, target: string, trashDir: string): 
  * （application / nextStep 静态码表）。settings 零改动——发现层每次现场扫描，装完即进
  * 管理面读面。engines 门在装前（不兼容不入盘；豁免集 = 宿主从 settings 收集传入）。
  */
-export async function installPlugin(input: {
+export interface InstallPluginInput {
   source: PluginSource;
   pluginRoot: string;
   officialIds: ReadonlySet<string>;
@@ -181,7 +183,33 @@ export async function installPlugin(input: {
   /** engines 预检豁免集（settings.plugins.<id>.engineWaiver 为 true 的 id；工具面不提供
    *  豁免参数——AI 撞门报给用户，豁免是用户在设置层的主动决定，D-112 决定 9 门不退） */
   engineWaivedIds?: ReadonlySet<string>;
-}): Promise<PluginChangeReceipt> {
+}
+
+/** 安装暂存与 trash 残留清理（2026-12-30 批 1 审查 P2）：进程死亡可落在任何两步之间——
+ *  `.staging-<uuid>`（npm 取包 / local 暂存拷贝）与 `.trash-<uuid>`（换装旧包）就此残留
+ *  且无主。按 mtime 粗判：超 1 小时 = 中断残留（正常安装生命周期 ≤ npm/tar 双 300s 超时
+ *  上限，阈值与在途安装零交集——并发安装不会误删别人的暂存）。每次安装开跑顺手清一次；
+ *  trash 恢复不做（目录名无 id 无法归因），丢了的重装路已有（restore-defaults / 手动再装）。 */
+export async function cleanupStaleInstallArtifacts(pluginRoot: string): Promise<void> {
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(pluginRoot, { withFileTypes: true });
+  } catch {
+    return; // 无插件根 / 读不了 = 无残留
+  }
+  const staleCutoff = Date.now() - 60 * 60 * 1000;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    if (!entry.name.startsWith(".staging-") && !entry.name.startsWith(".trash-")) continue;
+    const dir = path.join(pluginRoot, entry.name);
+    const stat = await fs.stat(dir).catch(() => undefined);
+    if (stat === undefined || stat.mtimeMs > staleCutoff) continue;
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+export async function installPlugin(input: InstallPluginInput): Promise<PluginChangeReceipt> {
+  await cleanupStaleInstallArtifacts(input.pluginRoot); // 中断残留顺手清（见上注释）
   // ── 来源半程：npm = 拉包解包（id 先行换算——spawn 参数注入面在包名验证处封死）；
   //  local = 直接用源目录。npm 暂存（download/unpack）与 local 暂存拷贝分头清理。──
   let sourceDir: string;
@@ -213,6 +241,26 @@ export async function installPlugin(input: {
       "Only local directory and npm package sources are supported (zip / market sources arrive with the market batch).",
     );
   }
+  // ── 落位半程（inspect → 门 → 判定 → 落位，抽 installFromSourceDir）：npm 暂存清理
+  //  在 finally 单点化——主体任一失败路径（清单坏 / engines 门 / 官方撞名 / 同版本异
+  //  内容 / 符号链接）都不留 .staging-<uuid> 垃圾（2026-12-30 批 1 审查 P2）──
+  try {
+    return await installFromSourceDir(input, sourceDir, id);
+  } finally {
+    if (npmStaging !== undefined) {
+      await fs.rm(npmStaging, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+}
+
+/** 落位半程（installPlugin 的 inspect → 门 → 判定 → 落位主体，抽函数只为 npm 暂存
+ *  finally 清理单点化）：sourceDir = 实包根（npm = unpack/package；local = 源目录直用）；
+ *  id = npm 来源已换算（npmIdOf），local 来源 = 清单 name（inspect 段判定，传入占位 ""）。 */
+async function installFromSourceDir(
+  input: InstallPluginInput,
+  sourceDir: string,
+  id: string,
+): Promise<PluginChangeReceipt> {
   // ── inspect：package.json 必须在源根（npm 工程形状；无版本 = 安装不了，装时必填比装载严）──
   let raw: Record<string, unknown>;
   try {
@@ -375,16 +423,11 @@ export async function installPlugin(input: {
     await placeNew(prepared, target, path.join(input.pluginRoot, `.trash-${randomUUID()}`));
   } catch (err) {
     await fs.rm(prepared, { recursive: true, force: true }).catch(() => undefined);
-    if (npmStaging !== undefined) {
-      await fs.rm(npmStaging, { recursive: true, force: true }).catch(() => undefined);
-    }
+    // npm 暂存归外层 installPlugin 的 finally 统一清（staging 清理单点化）
     return failed(
       "copy-failed",
       `Place failed: ${err instanceof Error ? err.message : String(err)}`,
     );
-  }
-  if (npmStaging !== undefined) {
-    await fs.rm(npmStaging, { recursive: true, force: true }).catch(() => undefined);
   }
   if (isVersionedMigration) {
     return {

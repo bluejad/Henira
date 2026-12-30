@@ -15,6 +15,7 @@ import {
   CORE_SLOTS,
   createConfigService,
   defaultPreset,
+  detectInstalled,
   expandMcpServers,
   INNER_PRESET_IDS,
   installPlugin,
@@ -759,7 +760,9 @@ export class SessionRegistry {
   }
 
   /** 恢复默认（D-112 决定 4 缺件恢复路）：外圈 21 件逐件 npm 装缺件——**缺件才装，
-   *  在盘不动**（尊重用户已装版本）。npm 包名 = `@henira/<id>`（剥 scope 即 id）。 */
+   *  在盘不动**（尊重用户已装版本）。缺件判据 = detectInstalled（与安装口同尺：
+   *  flat 清单可用 / 旧形状有合法版本目录才算「在盘」——空壳目录不算，恢复默认换装
+   *  顶掉；2026-12-30 批 1 审查 P2 归一）。npm 包名 = `@henira/<id>`（剥 scope 即 id）。 */
   async restoreDefaultPlugins(): Promise<{
     installed: string[];
     skipped: string[];
@@ -769,8 +772,8 @@ export class SessionRegistry {
     const skipped: string[] = [];
     const failed: { id: string; reason: string }[] = [];
     for (const id of OUTER_PRESET_IDS) {
-      const onDisk = existsSync(path.join(this.#pluginRoot, id));
-      if (onDisk) {
+      const onDisk = await detectInstalled(this.#pluginRoot, id);
+      if (onDisk !== undefined) {
         skipped.push(id);
         continue;
       }

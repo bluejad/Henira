@@ -41,7 +41,10 @@ export {
   withToolOwner,
 } from "./discovery.js";
 export {
+  cleanupStaleInstallArtifacts,
+  detectInstalled,
   type InstallFailureCode,
+  type InstallPluginInput,
   installPlugin,
   type PluginSource,
 } from "./install.js";

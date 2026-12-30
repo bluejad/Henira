@@ -12,6 +12,7 @@ import {
   createConfigService,
   Dictionary,
   defaultPreset,
+  detectInstalled,
   expandMcpServers,
   globalPermissionsPath,
   installPlugin,
@@ -1423,7 +1424,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     });
 
   /** 恢复默认（D-112 决定 4 缺件恢复路；与 server restoreDefaultPlugins 同构）：
-   *  外圈 21 件逐件 npm 装缺件——缺件才装，在盘不动 */
+   *  外圈 21 件逐件 npm 装缺件——缺件才装，在盘不动。缺件判据 = detectInstalled
+   *  （与安装口同尺：空壳目录不算在盘，恢复默认换装顶掉；2026-12-30 批 1 审查 P2 归一） */
   const restoreDefaultPlugins = async (): Promise<{
     installed: string[];
     skipped: string[];
@@ -1433,7 +1435,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const skipped: string[] = [];
     const failed: { id: string; reason: string }[] = [];
     for (const id of OUTER_PRESET_IDS) {
-      if (existsSync(path.join(dataDir, "plugins", id))) {
+      const onDisk = await detectInstalled(path.join(dataDir, "plugins"), id);
+      if (onDisk !== undefined) {
         skipped.push(id);
         continue;
       }
