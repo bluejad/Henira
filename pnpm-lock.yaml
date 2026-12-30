@@ -183,6 +183,43 @@ importers:
       '@henira/plugin-approval':
         specifier: workspace:*
         version: link:../../plugins/approval
+      '@henira/plugin-llm':
+        specifier: workspace:*
+        version: link:../../plugins/llm
+      '@henira/plugin-loop':
+        specifier: workspace:*
+        version: link:../../plugins/loop
+      '@henira/plugin-manager':
+        specifier: workspace:*
+        version: link:../../plugins/plugin-manager
+      '@henira/plugin-session':
+        specifier: workspace:*
+        version: link:../../plugins/session
+      '@henira/plugin-tools':
+        specifier: workspace:*
+        version: link:../../plugins/tools
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@joplin/turndown-plugin-gfm':
+        specifier: ^1.0.49
+        version: 1.0.71
+      '@modelcontextprotocol/client':
+        specifier: ^2.4.0
+        version: 2.4.0
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.6(@types/node@24.19.2)
+      turndown:
+        specifier: ^7.2.0
+        version: 7.2.5
+      yaml:
+        specifier: ^2.6.1
+        version: 2.9.1
+    devDependencies:
+      '@henira/llm-mock':
+        specifier: workspace:*
+        version: link:../../test-support/llm-mock
       '@henira/plugin-ask-user':
         specifier: workspace:*
         version: link:../../plugins/ask-user
@@ -213,21 +250,9 @@ importers:
       '@henira/plugin-hooks':
         specifier: workspace:*
         version: link:../../plugins/hooks
-      '@henira/plugin-llm':
-        specifier: workspace:*
-        version: link:../../plugins/llm
-      '@henira/plugin-loop':
-        specifier: workspace:*
-        version: link:../../plugins/loop
-      '@henira/plugin-manager':
-        specifier: workspace:*
-        version: link:../../plugins/plugin-manager
       '@henira/plugin-mcp':
         specifier: workspace:*
         version: link:../../plugins/mcp
-      '@henira/plugin-session':
-        specifier: workspace:*
-        version: link:../../plugins/session
       '@henira/plugin-shell':
         specifier: workspace:*
         version: link:../../plugins/shell
@@ -246,16 +271,6 @@ importers:
       '@henira/plugin-todo':
         specifier: workspace:*
         version: link:../../plugins/todo
-      '@henira/plugin-tools':
-        specifier: workspace:*
-        version: link:../../plugins/tools
-      '@henira/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-    devDependencies:
-      '@henira/llm-mock':
-        specifier: workspace:*
-        version: link:../../test-support/llm-mock
       '@henira/server':
         specifier: workspace:*
         version: link:../server
@@ -274,6 +289,52 @@ importers:
       '@henira/plugin-approval':
         specifier: workspace:*
         version: link:../../plugins/approval
+      '@henira/plugin-llm':
+        specifier: workspace:*
+        version: link:../../plugins/llm
+      '@henira/plugin-loop':
+        specifier: workspace:*
+        version: link:../../plugins/loop
+      '@henira/plugin-manager':
+        specifier: workspace:*
+        version: link:../../plugins/plugin-manager
+      '@henira/plugin-session':
+        specifier: workspace:*
+        version: link:../../plugins/session
+      '@henira/plugin-tools':
+        specifier: workspace:*
+        version: link:../../plugins/tools
+      '@henira/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@hono/node-server':
+        specifier: ^2.1.8
+        version: 2.1.8(hono@4.13.18)
+      '@joplin/turndown-plugin-gfm':
+        specifier: ^1.0.49
+        version: 1.0.71
+      '@modelcontextprotocol/client':
+        specifier: ^2.4.0
+        version: 2.4.0
+      hono:
+        specifier: ^4.13.18
+        version: 4.13.18
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.6(@types/node@24.19.2)
+      turndown:
+        specifier: ^7.2.0
+        version: 7.2.5
+      yaml:
+        specifier: ^2.6.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@henira/llm-mock':
+        specifier: workspace:*
+        version: link:../../test-support/llm-mock
       '@henira/plugin-ask-user':
         specifier: workspace:*
         version: link:../../plugins/ask-user
@@ -304,21 +365,9 @@ importers:
       '@henira/plugin-hooks':
         specifier: workspace:*
         version: link:../../plugins/hooks
-      '@henira/plugin-llm':
-        specifier: workspace:*
-        version: link:../../plugins/llm
-      '@henira/plugin-loop':
-        specifier: workspace:*
-        version: link:../../plugins/loop
-      '@henira/plugin-manager':
-        specifier: workspace:*
-        version: link:../../plugins/plugin-manager
       '@henira/plugin-mcp':
         specifier: workspace:*
         version: link:../../plugins/mcp
-      '@henira/plugin-session':
-        specifier: workspace:*
-        version: link:../../plugins/session
       '@henira/plugin-shell':
         specifier: workspace:*
         version: link:../../plugins/shell
@@ -337,9 +386,6 @@ importers:
       '@henira/plugin-todo':
         specifier: workspace:*
         version: link:../../plugins/todo
-      '@henira/plugin-tools':
-        specifier: workspace:*
-        version: link:../../plugins/tools
       '@henira/plugin-web':
         specifier: workspace:*
         version: link:../../plugins/web
@@ -352,22 +398,6 @@ importers:
       '@henira/plugin-web-tools':
         specifier: workspace:*
         version: link:../../plugins/web-tools
-      '@henira/protocol':
-        specifier: workspace:*
-        version: link:../protocol
-      '@hono/node-server':
-        specifier: ^2.1.8
-        version: 2.1.8(hono@4.13.18)
-      hono:
-        specifier: ^4.13.18
-        version: 4.13.18
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@henira/llm-mock':
-        specifier: workspace:*
-        version: link:../../test-support/llm-mock
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
@@ -2039,8 +2069,8 @@ packages:
   '@manypkg/get-packages@1.1.3':
     resolution: {integrity: sha512-fo+QhuU3qE/2TQMQmbVMqaQ6EWbMhi4ABWP+O4AM1NqPBuy0OrApV5LO6BrrgnhtAHS2NH6RrVk9OL181tTi8A==}
 
-  '@mixmark-io/domino@2.2.0':
-    resolution: {integrity: sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==}
+  '@mixmark-io/domino@2.3.0':
+    resolution: {integrity: sha512-O6F8Yv5+hw4yegCsSNg52Jc7r3JSL1S5ZnO6uY5AHtEMz0ujWQOwpT43l0TAzW/HoK3HokTsZD32fPqnDl0l7w==}
 
   '@modelcontextprotocol/client@2.4.0':
     resolution: {integrity: sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==}
@@ -2542,6 +2572,10 @@ packages:
 
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+    engines: {node: '>= 8'}
+
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   cssstyle@4.0.1:
@@ -3185,8 +3219,8 @@ packages:
     resolution: {integrity: sha512-uB80kBFb/tfd68bVleG9T5GGsGPjJrLAUpR5PZIrhBnIaRTQRjqdJSsIKkOP6OAIFbj7GOrcudc5pNjZ+geV2g==}
     engines: {node: '>=6'}
 
-  pkce-challenge@5.0.0:
-    resolution: {integrity: sha512-ueGLflrrnvwB3xuo/uGob5pd5FN7l0MsLf0Z87o/UQmRtwjvfylfc9MurIxRAWywCYTgrvpXBcqjV4OfCYGCIQ==}
+  pkce-challenge@5.0.2:
+    resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
     engines: {node: '>=16.20.0'}
 
   playwright-core@1.65.1:
@@ -4333,16 +4367,16 @@ snapshots:
       globby: 11.0.0
       read-yaml-file: 1.1.0
 
-  '@mixmark-io/domino@2.2.0': {}
+  '@mixmark-io/domino@2.3.0': {}
 
   '@modelcontextprotocol/client@2.4.0':
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.2
       eventsource-parser: 3.1.1
       jose: 6.2.17
-      pkce-challenge: 5.0.0
+      pkce-challenge: 5.0.2
       zod: 4.6.7
 
   '@modelcontextprotocol/core@2.4.0':
@@ -4793,6 +4827,12 @@ snapshots:
   convert-source-map@2.0.0: {}
 
   cross-spawn@7.0.6:
+    dependencies:
+      path-key: 3.1.1
+      shebang-command: 2.0.0
+      which: 2.0.1
+
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -5680,7 +5720,7 @@ snapshots:
 
   pify@4.0.1: {}
 
-  pkce-challenge@5.0.0: {}
+  pkce-challenge@5.0.2: {}
 
   playwright-core@1.65.1: {}
 
@@ -5992,7 +6032,7 @@ snapshots:
 
   turndown@7.2.5:
     dependencies:
-      '@mixmark-io/domino': 2.2.0
+      '@mixmark-io/domino': 2.3.0
 
   typescript@5.9.2: {}
 

@@ -17,7 +17,9 @@ import {
   detectInstalled,
   expandMcpServers,
   globalPermissionsPath,
+  HOST_COUPLED_OUTER_IDS,
   installPlugin,
+  loadShipModule,
   OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginEntry,
@@ -41,20 +43,9 @@ import {
 import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
 import { approvalPlugin, sessionAllowance } from "@henira/plugin-approval";
-import { askUserPlugin } from "@henira/plugin-ask-user";
-import { attachmentsPlugin } from "@henira/plugin-attachments";
-import { breakerPlugin } from "@henira/plugin-breaker";
-import { commandsPlugin } from "@henira/plugin-commands";
-import { compactionPlugin } from "@henira/plugin-compaction";
-import { fsPlugin } from "@henira/plugin-fs";
-import { fsSearchPlugin } from "@henira/plugin-fs-search";
-import { fsToolsPlugin } from "@henira/plugin-fs-tools";
-import { bannerOf, goalPlugin } from "@henira/plugin-goal";
-import { hooksPlugin } from "@henira/plugin-hooks";
 import { llmPlugin } from "@henira/plugin-llm";
 import { loopPlugin } from "@henira/plugin-loop";
 import { pluginManagerPlugin } from "@henira/plugin-manager";
-import { mcpPlugin } from "@henira/plugin-mcp";
 import {
   atomicWriteFile,
   browseDirectories,
@@ -68,12 +59,6 @@ import {
   seedForkLedger,
   sessionPlugin,
 } from "@henira/plugin-session";
-import { shellPlugin } from "@henira/plugin-shell";
-import { shellToolsPlugin } from "@henira/plugin-shell-tools";
-import { skillsPlugin } from "@henira/plugin-skills";
-import { childSettlementFromEvents, subagentPlugin } from "@henira/plugin-subagent";
-import { subagentToolsPlugin } from "@henira/plugin-subagent-tools";
-import { todoPlugin } from "@henira/plugin-todo";
 import { toolsPlugin } from "@henira/plugin-tools";
 import {
   type AgentHostService,
@@ -211,8 +196,34 @@ const CORE_SLOT_NAMES = new Set([
 // 出厂清单 id（保留字）改从 config-loader 导入（M8：工具盖 officialIds 判据同源单源化）——
 // 原本地派生定义删除，defaultPreset 加件两边自动生效的语义不变
 
+/** 外圈件工厂取用（D-112 批 2，server #outerFactory 同构模块级版）：entry.definition
+ *  显式替换（D-022 TS 补丁）优先；缺件降级告警。dataDir = 运行数据根（盘上包根上级，
+ *  缺省 ~/.henira——SDK 嵌入形态无显式 dataDir 时与官方缺省同源）。 */
+async function outerFactory(
+  entry: PluginEntry,
+  factory: string,
+  dataDir: string | undefined,
+  ...args: unknown[]
+): Promise<ServiceDefinition<unknown> | undefined> {
+  if (entry.definition !== undefined) return entry.definition;
+  const pluginRoot = path.join(dataDir ?? path.join(os.homedir(), ".henira"), "plugins");
+  const mod = await importOuterModule(entry.id, pluginRoot);
+  if (mod === undefined) {
+    console.warn(
+      `[sdk] 插件：${entry.id} 缺件——npm 第二来源未拉到（恢复默认可装回；dev 态应有 workspace 链接）——跳过`,
+    );
+    return undefined;
+  }
+  const fn = mod[factory] as ((...a: unknown[]) => unknown) | undefined;
+  if (typeof fn !== "function") {
+    console.warn(`[sdk] 插件：${entry.id} 包缺工厂 ${factory}——包异常，跳过`);
+    return undefined;
+  }
+  return fn(...args) as ServiceDefinition<unknown>;
+}
+
 /** 官方清单条目 → 内置工厂（与 server #builtinDefinition 同构；llm 替换经入参传递） */
-function builtinDefinition(
+async function builtinDefinition(
   entry: PluginEntry,
   ctx: {
     id: string;
@@ -240,7 +251,7 @@ function builtinDefinition(
     agentPluginDirs?: { pluginId: string; dir: string }[];
   },
   llmOverride?: ServiceDefinition<LlmService>,
-): ServiceDefinition<unknown> | undefined {
+): Promise<ServiceDefinition<unknown> | undefined> {
   switch (entry.id) {
     case "plugin-session":
       if (entry.definition !== undefined) {
@@ -290,106 +301,92 @@ function builtinDefinition(
         loopPlugin(ctx.child?.maxTurns !== undefined ? { maxStepsPerTurn: ctx.child.maxTurns } : {})
       );
     case "plugin-fs":
-      return entry.definition ?? fsPlugin();
+      return outerFactory(entry, "fsPlugin", ctx.dataDir);
     case "plugin-fs-tools":
-      return entry.definition ?? fsToolsPlugin();
+      return outerFactory(entry, "fsToolsPlugin", ctx.dataDir);
     case "plugin-fs-search":
-      return entry.definition ?? fsSearchPlugin();
+      return outerFactory(entry, "fsSearchPlugin", ctx.dataDir);
     case "plugin-shell":
-      return entry.definition ?? shellPlugin();
+      return outerFactory(entry, "shellPlugin", ctx.dataDir);
     case "plugin-shell-tools":
-      return entry.definition ?? shellToolsPlugin();
+      return outerFactory(entry, "shellToolsPlugin", ctx.dataDir);
     case "plugin-breaker":
-      return entry.definition ?? breakerPlugin();
+      return outerFactory(entry, "breakerPlugin", ctx.dataDir);
     case "plugin-ask-user":
-      return entry.definition ?? askUserPlugin();
+      return outerFactory(entry, "askUserPlugin", ctx.dataDir);
     case "plugin-compaction":
-      return entry.definition ?? compactionPlugin();
+      return outerFactory(entry, "compactionPlugin", ctx.dataDir);
     case "plugin-mcp":
       // 外圈读者（D-064）：与 server 同构——servers 空也装配（McpService 恒在场）
-      return (
-        entry.definition ??
-        mcpPlugin({
-          servers: ctx.mcpServers,
-          spawnEnv: scrubSpawnEnv(),
-          warn: (message) => console.warn(`[sdk] MCP：${message}`),
-        })
-      );
+      return outerFactory(entry, "mcpPlugin", ctx.dataDir, {
+        servers: ctx.mcpServers,
+        spawnEnv: scrubSpawnEnv(),
+        warn: (message: string) => console.warn(`[sdk] MCP：${message}`),
+      });
     case "plugin-hooks":
       // 钩子读者件（hooks.md v1.2）：与 server 同构——spawnEnv = mcp 同款父环境清洗面
-      return (
-        entry.definition ??
-        hooksPlugin({
-          hooks: ctx.hookFeeds,
-          spawnEnv: scrubSpawnEnv(),
-          warn: (message) => console.warn(`[sdk] 钩子：${message}`),
-        })
-      );
+      return outerFactory(entry, "hooksPlugin", ctx.dataDir, {
+        hooks: ctx.hookFeeds,
+        spawnEnv: scrubSpawnEnv(),
+        warn: (message: string) => console.warn(`[sdk] 钩子：${message}`),
+      });
     case "plugin-subagent": {
       // 子代理服务件（M5 批 1）：与 server 同构——工种来源 + 父工具面（宿主闭包供给）+
       // 父会话记忆（ui-state 与输入框提交同源）
-      return (
-        entry.definition ??
-        subagentPlugin({
-          sources: {
-            projectDir: path.join(ctx.cwd, ".henira", "agents"),
-            userDir: path.join(os.homedir(), ".henira", "agents"),
-            plugins: ctx.agentPluginDirs ?? [],
-          },
-          parentTools: ctx.parentTools ?? (() => []),
-          promptOptions:
-            ctx.promptOptions ??
-            (async () => {
-              const ui = await readSessionUiState(ctx.directory);
-              return {
-                ...(ui.model !== undefined ? { modelId: ui.model } : {}),
-                ...(ui.reasoningEffort !== undefined
-                  ? { reasoningEffort: ui.reasoningEffort }
-                  : {}),
-                ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
-              };
-            }),
-        })
-      );
-    }
-    case "plugin-subagent-tools":
-      return entry.definition ?? subagentToolsPlugin();
-    case "plugin-todo":
-      // 任务清单（D-099 / todo.md）：外圈官方件——defaultPreset 在册，工厂在此注册；
-      // 缺 case 会走 default 静默跳过（工具不注册但 /api/plugins 照数清单，假绿）
-      return entry.definition ?? todoPlugin();
-    case "plugin-attachments":
-      // 会话附件（D-108 / attachment.md）：attachments 服务槽（attachments/ 唯一写者）。
-      // inject session——装配侧零入参；与 server 同构。子 harness 不装配（child 排除）
-      return entry.definition ?? attachmentsPlugin();
-    case "plugin-goal":
-      // 长时目标（D-099 / goal.md v1.1）：与 server 同构——goal 服务槽 + 三工具 + 驱动器；
-      // 投轮档位快照每次投轮时重取（ui-state 与输入框提交同源）
-      return (
-        entry.definition ??
-        goalPlugin({
-          promptOptions: async () => {
+      return outerFactory(entry, "subagentPlugin", ctx.dataDir, {
+        sources: {
+          projectDir: path.join(ctx.cwd, ".henira", "agents"),
+          userDir: path.join(os.homedir(), ".henira", "agents"),
+          plugins: ctx.agentPluginDirs ?? [],
+        },
+        parentTools: ctx.parentTools ?? (() => []),
+        promptOptions:
+          ctx.promptOptions ??
+          (async () => {
             const ui = await readSessionUiState(ctx.directory);
             return {
               ...(ui.model !== undefined ? { modelId: ui.model } : {}),
               ...(ui.reasoningEffort !== undefined ? { reasoningEffort: ui.reasoningEffort } : {}),
               ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
             };
-          },
-          warn: (message) => console.warn(`[sdk] goal：${message}`),
-        })
-      );
+          }),
+      });
+    }
+    case "plugin-subagent-tools":
+      return outerFactory(entry, "subagentToolsPlugin", ctx.dataDir);
+    case "plugin-todo":
+      // 任务清单（D-099 / todo.md）：外圈官方件——defaultPreset 在册，工厂在此注册；
+      // 缺 case 会走 default 静默跳过（工具不注册但 /api/plugins 照数清单，假绿）
+      return outerFactory(entry, "todoPlugin", ctx.dataDir);
+    case "plugin-attachments":
+      // 会话附件（D-108 / attachment.md）：attachments 服务槽（attachments/ 唯一写者）。
+      // inject session——装配侧零入参；与 server 同构。子 harness 不装配（child 排除）
+      return outerFactory(entry, "attachmentsPlugin", ctx.dataDir);
+    case "plugin-goal":
+      // 长时目标（D-099 / goal.md v1.1）：与 server 同构——goal 服务槽 + 三工具 + 驱动器；
+      // 投轮档位快照每次投轮时重取（ui-state 与输入框提交同源）
+      return outerFactory(entry, "goalPlugin", ctx.dataDir, {
+        promptOptions: async () => {
+          const ui = await readSessionUiState(ctx.directory);
+          return {
+            ...(ui.model !== undefined ? { modelId: ui.model } : {}),
+            ...(ui.reasoningEffort !== undefined ? { reasoningEffort: ui.reasoningEffort } : {}),
+            ...(ui.permissionMode !== undefined ? { permissionMode: ui.permissionMode } : {}),
+          };
+        },
+        warn: (message: string) => console.warn(`[sdk] goal：${message}`),
+      });
     case "plugin-skills":
       // 技能读者件（M6 / skills.md §4）：与 server 同构——skills 服务槽 + 目录注入 + skill 工具
-      return entry.definition ?? skillsPlugin();
+      return outerFactory(entry, "skillsPlugin", ctx.dataDir);
     case "plugin-commands":
       // 命令读者件（M6 / commands.md §4）：与 server 同构——commands 服务槽（缺 case 曾静默跳过：
       // runtime 形态命令面恒空，整体审查 P1-1）
-      return (
-        entry.definition ??
-        commandsPlugin({
-          ...(ctx.dataDir !== undefined ? { heniraHome: ctx.dataDir } : {}),
-        })
+      return outerFactory(
+        entry,
+        "commandsPlugin",
+        ctx.dataDir,
+        ctx.dataDir !== undefined ? { heniraHome: ctx.dataDir } : {},
       );
     case "plugin-manager":
       // 插件管理件（M7 / D-105 决定 2）：plugin_manager 工具面（能力住宿主 pluginAdmin
@@ -530,12 +527,56 @@ function resolvePackageEntry(name: string, fallbackRel: string): string {
   return fileURLToPath(new URL(fallbackRel, import.meta.url));
 }
 
-/** 引擎件别名（§4 硬规矩 Node 侧）：@henira/kernel / @henira/protocol → 宿主唯一实例 */
+/** 引擎件别名（§4 硬规矩 Node 侧）：@henira/kernel / @henira/protocol → 宿主唯一实例。
+ *  D-112 批 2 扩官方外圈件三方依赖（宿主 devDeps→dependencies 代扛同款——server 注释同源） */
 function engineAlias(): Record<string, string> {
   return {
     "@henira/kernel": resolvePackageEntry("@henira/kernel", "../../kernel/dist/index.js"),
     "@henira/protocol": resolvePackageEntry("@henira/protocol", "../../protocol/dist/index.js"),
+    sharp: resolvePackageEntry("sharp", "../../node_modules/sharp"),
+    yaml: resolvePackageEntry("yaml", "../../node_modules/yaml"),
+    turndown: resolvePackageEntry("turndown", "../../node_modules/turndown"),
+    "@joplin/turndown-plugin-gfm": resolvePackageEntry(
+      "@joplin/turndown-plugin-gfm",
+      "../../node_modules/@joplin/turndown-plugin-gfm",
+    ),
+    "@modelcontextprotocol/client": resolvePackageEntry(
+      "@modelcontextprotocol/client",
+      "../../node_modules/@modelcontextprotocol/client",
+    ),
   };
+}
+
+/** 外圈件模块（D-112 批 2 宿主双态，server 同构）：工厂与宿主消费导出的松形状视图。 */
+type OuterModule = Record<string, unknown>;
+
+/** 外圈件模块解析（SDK 内嵌运行时同构）：盘上 npm 包优先 → workspace devDependencies
+ *  动态 import 兜底 → undefined = 缺件降级。模块级缓存（包不可变）。 */
+const outerModuleCache = new Map<string, Promise<OuterModule | undefined>>();
+
+async function importOuterModule(id: string, pluginRoot: string): Promise<OuterModule | undefined> {
+  const cacheKey = `${pluginRoot}::${id}`; // root 入 key：同 id 不同盘上根互不污染
+  let pending = outerModuleCache.get(cacheKey);
+  if (pending !== undefined) return pending;
+  pending = (async (): Promise<OuterModule | undefined> => {
+    const diskEntry = path.join(pluginRoot, id, "dist", "index.js");
+    if (existsSync(diskEntry)) {
+      try {
+        return (await loadShipModule(diskEntry, engineAlias())) as OuterModule;
+      } catch (err) {
+        console.warn(
+          `[sdk] 插件：${id} 盘上包装载失败（${err instanceof Error ? err.message : String(err)}）——尝试 workspace 内置`,
+        );
+      }
+    }
+    try {
+      return (await import(`@henira/${id}`)) as OuterModule;
+    } catch {
+      return undefined;
+    }
+  })();
+  outerModuleCache.set(cacheKey, pending);
+  return pending;
 }
 
 /** 引擎兼容门的主机版本（sdk 发布版本；读不到 = 0.0.0） */
@@ -554,22 +595,40 @@ function sdkVersion(): string {
 /** 装配前置（与 server 同语义，双形态测试锁）：扫描 → settings 过滤 → 确认门 → 装载 → 预检 */
 async function prepareRuntimePlugins(dataDir: string, globalDir: string): Promise<PrepareResult> {
   const settings = await readSettings(globalDir);
-  return preparePlugins({
+  const result = await preparePlugins({
     pluginRoot: path.join(dataDir, "plugins"),
     settings: settings as { plugins?: Record<string, PluginSettingsEntry> } | undefined,
     engineAlias: engineAlias(),
     hostVersion: sdkVersion(),
-    officialSlots: officialSlotNames(),
+    officialSlots: await officialSlotNames(),
     // 官方 id→槽名映射（D-109 决定 5；server 同构）：replaces 目标心脏槽判定
     officialSlotsByEntry: officialSlotByEntry,
   });
+  // 宿主耦合 4 件确认门 + 读面 forms（D-112 批 2；server #prepare 同构）：盘上形状是
+  // content 件（npm 包不带 henira.engine），confirmedVersion 未放行 = awaiting-confirm
+  // （决定⑨不写 npm 免卡特例）
+  for (const state of result.states) {
+    if (HOST_COUPLED_OUTER_IDS.has(state.id)) {
+      state.forms = ["engine", ...state.forms.filter((f) => f !== "content")];
+      if (
+        state.state === "loaded" &&
+        (settings as { plugins?: Record<string, PluginSettingsEntry> } | undefined)?.plugins?.[
+          state.id
+        ]?.confirmedVersion !== state.version
+      ) {
+        state.state = "awaiting-confirm";
+        state.reason = "待确认卡放行（引擎代码首次生效 / 版本升级）";
+      }
+    }
+  }
+  return result;
 }
 
 /** 官方件具名服务槽全集（M8 / D-106；与 server #officialSlots 同构）：builtin 工厂产物的
  *  def.name——服务盖 inert 判据。工厂调用是纯对象字面量（start 才消费 ctx），stub 构建
  *  无副作用；一次构建缓存 */
 const officialSlotByEntry = new Map<string, string | undefined>();
-function officialSlotNames(): ReadonlySet<string> {
+async function officialSlotNames(): Promise<ReadonlySet<string>> {
   if (officialSlotByEntry.size === 0) {
     const stub = {
       id: "",
@@ -580,7 +639,7 @@ function officialSlotNames(): ReadonlySet<string> {
       hookFeeds: [] as HookFeed[],
     };
     for (const entry of defaultPreset) {
-      const built = builtinDefinition(entry, stub);
+      const built = await builtinDefinition(entry, stub);
       officialSlotByEntry.set(entry.id, built?.name);
     }
   }
@@ -765,6 +824,52 @@ async function runtimeProviderUnion(
 export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFacade> {
   const dataDir = opts.dataDir ?? process.env.HENIRA_HOME ?? path.join(os.homedir(), ".henira");
   const globalDir = opts.globalDir ?? process.env.HENIRA_CONFIG_DIR ?? path.join(dataDir, "config");
+  // 首启拉件屏障（D-112 批 2，server 同构）：后台开跑，首个装配前 await——有网满血
+  // 就绪，无网快速失败降级（逐件告警点名）
+  const outerBootstrap = (async () => {
+    const probe = await import("@henira/plugin-fs").then(() => true).catch(() => false);
+    if (probe) return; // 开发态：workspace 加载，不走 npm
+    const pluginRoot = path.join(dataDir, "plugins");
+    const installed: string[] = [];
+    const failed: { id: string; reason: string }[] = [];
+    let registryDown = false;
+    for (const id of OUTER_PRESET_IDS) {
+      const onDisk = await detectInstalled(pluginRoot, id);
+      if (onDisk !== undefined) continue;
+      if (registryDown) {
+        failed.push({
+          id,
+          reason: "[registry-failed] registry unreachable — skipped after first network failure",
+        });
+        continue;
+      }
+      const waived = new Set<string>();
+      const settingsNow = await readSettings(globalDir);
+      for (const [wid, wentry] of Object.entries(settingsNow?.plugins ?? {})) {
+        if (wentry?.engineWaiver === true) waived.add(wid);
+      }
+      const receipt = await installPlugin({
+        source: { kind: "npm-package", name: `@henira/${id}` },
+        pluginRoot,
+        officialIds: CORE_RESERVED_IDS,
+        hostVersion: sdkVersion(),
+        engineWaivedIds: waived,
+      });
+      if (receipt.application === "failed") {
+        failed.push({ id, reason: receipt.reason ?? "install failed" });
+        if (receipt.reason !== undefined && !receipt.reason.includes("[not-found]")) {
+          registryDown = true;
+        }
+      } else {
+        installed.push(id);
+      }
+    }
+    if (failed.length > 0) {
+      console.warn(
+        `[sdk] 外圈件首启拉件：${installed.length} 装到位，${failed.length} 件失败——${failed.map((f) => f.id).join(", ")}（恢复默认可重试）`,
+      );
+    }
+  })().catch(() => undefined);
   const settings = await readSettings(globalDir);
   const disabled = ["session", "tools", "llm", "approval", "loop", "interaction", "config"].filter(
     (id) => !isPluginEnabled(settings, id),
@@ -779,7 +884,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   const children = new Map<string, { session: RuntimeSession; parentSessionId: string }>();
   /** 基础清单解析（§5 三步①）：官方 id → 内置工厂（definition 在场 = 替换实现；
    *  session 槽 v1 只允许官方包装——宿主投影链要求，D-048 挂账） */
-  const baseDefinitions = (ctx: {
+  const baseDefinitions = async (ctx: {
     id: string;
     cwd: string;
     directory: string;
@@ -796,6 +901,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     replacedOfficialIds?: ReadonlySet<string>;
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
+    /** 盘上已装载件 id 集（D-112 批 2 盘上优先）：内置分派对这些 id 让位（防 dev 双达撞名） */
+    diskLoadedIds?: ReadonlySet<string>;
+    /** 宿主耦合外圈件中待放行的 id 集（D-111 同构：prepared.states 的 awaiting 行）——
+     *  分派跳过（放行卡批准 → confirmedVersion 写回 → 重挂放行） */
+    hostCoupledAwaitingIds?: ReadonlySet<string>;
     /** 子 harness 形态（M5 批 1，subagent.md §7.1）：永不问 + 注册白名单 + 无 interaction；
      *  delegation = 父会话级允许快照种子（§8） */
     child?: {
@@ -809,7 +919,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     promptOptions?: () => Promise<SubagentSnapshot>;
     parentTools?: () => string[];
     agentPluginDirs?: { pluginId: string; dir: string }[];
-  }): ServiceDefinition<unknown>[] => {
+  }): Promise<ServiceDefinition<unknown>[]> => {
     const configured = opts.plugins;
     const entries = configured !== undefined && configured.length > 0 ? configured : defaultPreset;
     const usingPreset = entries === defaultPreset;
@@ -839,7 +949,17 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       ) {
         continue;
       }
-      const built = builtinDefinition(entry, { ...ctx, dataDir }, opts.llm);
+      // 盘上优先（D-112 批 2 宿主双态，server 同构）：外圈件在盘已被装配层出定义
+      // ——内置分派让位，杜绝 dev 双达撞名
+      if (!OFFICIAL_PLUGIN_IDS.has(entry.id) && ctx.diskLoadedIds?.has(entry.id) === true) {
+        continue;
+      }
+      // 宿主耦合 4 件确认门（D-112 批 2）：盘上行未放行 = 分派跳过（dev 内置行不进
+      // awaiting 集——workspace 代码不设卡，与原世界一致）
+      if (ctx.hostCoupledAwaitingIds?.has(entry.id) === true) {
+        continue;
+      }
+      const built = await builtinDefinition(entry, { ...ctx, dataDir }, opts.llm);
       if (built === undefined) continue;
       // 服务盖整件退位（M8 / D-106 决定 4）：被盖官方件整个退场——名下工具/监听随定义
       // 退位（不是「只换服务保留工具」）；补丁包定义（prepared.definitions）自带全部能力补位
@@ -974,7 +1094,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
               name: p.name,
               owner: p.owner,
             })),
-            officialIds: officialSlotNames(),
+            officialIds: await officialSlotNames(),
           }
         : undefined;
     const harness = createHarness(eventPlan !== undefined ? { listeners: eventPlan } : undefined);
@@ -988,7 +1108,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         pluginId: state.id,
         dir: path.join(dataDir, "plugins", state.id, state.version, "agents"),
       }));
-    for (const definition of baseDefinitions({
+    for (const definition of await baseDefinitions({
       id,
       cwd,
       directory,
@@ -998,6 +1118,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       ...(prepared.patches !== undefined ? { patches: prepared.patches } : {}),
       ...(replacedOfficialIds.size > 0 ? { replacedOfficialIds } : {}),
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
+      // 宿主耦合 4 件确认门（D-112 批 2）：preparedNow 的 awaiting 行（prepare 层已标）
+      hostCoupledAwaitingIds: new Set(
+        prepared.states.filter((s) => s.state === "awaiting-confirm").map((s) => s.id),
+      ),
       ...(child !== undefined
         ? {
             parentSession: child.parentSession,
@@ -1150,6 +1274,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     };
     // 装配三步（§5：①基础清单 ②目录件 ③enabled 由 prepare 过滤）+ 宿主两件
     // + 引擎回落 memo 落账（P1-B：start 失败过的件 upfront 剔除，版本变化重试）
+    await outerBootstrap; // 拉件屏障（D-112 批 2）：首装配前外圈件已就位（或降级点名）
     const preparedNow = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
     // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）。
     // 心脏过闸豁免（D-109 决定 5；server 同构）：服务盖换位表 / 整包替换在案 = 确认卡
@@ -1188,6 +1313,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           onAppend,
           child,
           prepared: preparedNow,
+          ...(child === undefined
+            ? { diskLoadedIds: new Set(preparedNow.definitions.map((d) => d.id)) }
+            : {}),
           engines,
           excluded,
         });
@@ -1294,13 +1422,21 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         },
       ]);
     });
+    // bannerOf 动态取（D-112 批 2 外圈盘上化）——goal 服务在册但包解析是异步面，
+    // 挂载流程本就在 async 上下文（mountRuntimeSession），直接 await 的一角
     try {
       const goalService = session.ctx.get("goal");
       const view = goalService.get();
       const broken = goalService.broken();
       // M-9：损坏占位（get() undefined 且 broken() 非空）与「无目标」区分
-      projection.state.goal =
-        view !== undefined ? bannerOf(view) : broken !== null ? { broken } : undefined;
+      projection.state.goal = broken !== null ? { broken } : undefined;
+      if (view !== undefined) {
+        const goalMod = await importOuterModule("plugin-goal", path.join(dataDir, "plugins"));
+        projection.state.goal =
+          goalMod !== undefined
+            ? (goalMod.bannerOf as (v: unknown) => typeof projection.state.goal)(view)
+            : undefined;
+      }
       publish(id, [
         {
           op: "state.updated",
@@ -1362,9 +1498,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   }> => {
     const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
     const settings = await readSettings(globalDir);
-    const official: PluginState[] = defaultPreset.map((entry) => {
+    // 内圈壳核心行 + 外圈三来源（D-112 批 2，server 同构）：①盘上件行（prepared.states）
+    // ②dev 内置可达行 ③缺件降级行（failed + 告警点名）
+    const official: PluginState[] = [];
+    for (const entry of defaultPreset) {
       const enabled = isPluginEnabled(settings, entry.id);
-      return {
+      const row: PluginState = {
         id: entry.id,
         version: sdkVersion(),
         versions: [],
@@ -1376,7 +1515,21 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         inject: [],
         warnings: [],
       };
-    });
+      if (OFFICIAL_PLUGIN_IDS.has(entry.id)) {
+        official.push(row);
+        continue;
+      }
+      if (current.states.some((s) => s.id === entry.id)) continue; // 盘上件行已在
+      const mod = await importOuterModule(entry.id, path.join(dataDir, "plugins"));
+      if (mod === undefined) {
+        row.state = enabled ? "failed" : "disabled";
+        row.reason = "缺件——npm 第二来源未拉到（恢复默认装回）";
+      }
+      official.push(row);
+    }
+    for (const state of current.states) {
+      if (OUTER_PRESET_IDS.has(state.id)) state.source = "official";
+    }
     const plugins = [...official, ...current.states];
     const fingerprint = createHash("sha1")
       .update(JSON.stringify(plugins.map((p) => [p.id, p.version, p.state, p.enabled])))
@@ -1849,10 +2002,19 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 } finally {
                   controller = undefined;
                 }
-                return childSettlementFromEvents(
-                  childSession.events().slice(baseline),
-                  interruptReason,
+                // childSettlementFromEvents 动态取（D-112 批 2 外圈盘上化）
+                const subagentMod = await importOuterModule(
+                  "plugin-subagent",
+                  path.join(dataDir, "plugins"),
                 );
+                if (subagentMod === undefined) {
+                  throw new Error("plugin-subagent missing — child settlement unavailable");
+                }
+                const settle = subagentMod.childSettlementFromEvents as (
+                  events: unknown[],
+                  reason: unknown,
+                ) => import("@henira/protocol").ChildSettlement;
+                return settle(childSession.events().slice(baseline), interruptReason);
               },
               async send(message, opts) {
                 // 与 server 同构：空闲 loop 的 send 会开账外回合（无 run() 收结算）——拒绝，
@@ -2376,6 +2538,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       if (parsed.pluginId !== pluginId) {
         throw new Error("resource ownership violated"); // 越权 403 同语义（facade 抛错形态）
       }
+      await outerBootstrap; // 拉件屏障（D-112 批 2）
       const preparedNow = await prepareRuntimePlugins(dataDir, globalDir);
       const declared = preparedNow.mcpServers.some(
         (d) => d.pluginId === parsed.pluginId && d.server === parsed.server,

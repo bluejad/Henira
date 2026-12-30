@@ -573,8 +573,9 @@ export const zh = {
     "告诉 AI 你想要的插件，它会把插件包写进 ~/.henira/plugins/<id>/（一盘一份），新会话生效；带引擎代码的包会先弹确认卡。",
   "settings.plugins.createPluginDraft": "帮我创建一个插件，需求是：",
   "settings.plugins.addPack": "添加插件",
-  "settings.plugins.addPackHint": "从本地目录安装插件包（拷贝进插件家目录，非引用）",
-  "settings.plugins.addPackPlaceholder": "插件包目录的绝对路径（放 package.json 的那层）",
+  "settings.plugins.addPackHint":
+    "从 npm 安装插件包（拷贝进插件家目录，非引用；@henira/* 或第三方包名）",
+  "settings.plugins.addPackPlaceholder": "npm 包名（如 @henira/plugin-todo）",
   "settings.plugins.addPackGo": "安装",
   "settings.plugins.addPackCancel": "取消",
   "settings.plugins.addPackBusy": "安装中…",

@@ -615,6 +615,24 @@ export function withToolOwner(id: string, definition: unknown): unknown {
   };
 }
 
+/** 官方外圈包的宿主分派装载（D-112 批 2 宿主双态）：jiti + alias——盘上包的 `@henira/*`
+ *  与三方依赖解析唯一通道（npm 纯拷贝模型盘上无 node_modules，alias 是 §4 硬规矩的
+ *  Node 侧等价物）。只供**宿主耦合外圈件**（mcp/hooks/subagent/goal 四件——工厂需宿主
+ *  入参，不能走 loadEngineModule 无参直构通道）取工厂用；15 直构件走装配层通用通道。
+ *  jiti 实例与装载结果模块级缓存（alias 进程内恒定；包目录 D-024 不可变，二次 import
+ *  不重复执行模块副作用）。 */
+const shipModuleCache = new Map<string, Promise<unknown>>();
+
+export function loadShipModule(entryPath: string, alias: Record<string, string>): Promise<unknown> {
+  let cached = shipModuleCache.get(entryPath);
+  if (cached === undefined) {
+    const jiti = createJiti(import.meta.url, { alias, interopDefault: true });
+    cached = jiti.import(entryPath);
+    shipModuleCache.set(entryPath, cached);
+  }
+  return cached;
+}
+
 function withToolOwnerCtx(ctx: unknown, id: string): unknown {
   const base = ctx as {
     get: (slot: string) => unknown;

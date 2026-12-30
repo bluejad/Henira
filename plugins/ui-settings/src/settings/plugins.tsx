@@ -261,8 +261,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [mcpOpen, setMcpOpen] = useState<Record<string, boolean>>({});
   // 数据区占用（D-029）：按 managed 行 id 缓存——2s 列表轮询不重拉占用
   const [dataUsage, setDataUsage] = useState<Record<string, PluginDataUsage>>({});
-  // 添加插件（M7 ⑤ / D-105 决定 2：安装口两消费者之一）——行内表单收目录路径，
-  // 回执 application 分支显示；列表 2s 轮询自动跟手，成功后无需手动刷
+  // 添加插件（M7 ⑤ / D-105；D-112 批 2 表单收 npm 包名——原本地目录表单退役）——
+  // 行内表单，回执 application 分支显示；列表 2s 轮询自动跟手，成功后无需手动刷
   const [installOpen, setInstallOpen] = useState(false);
   const [installSource, setInstallSource] = useState("");
   const [installBusy, setInstallBusy] = useState(false);
@@ -1181,7 +1181,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             className="henira-plugins-install"
             onSubmit={(event) => {
               event.preventDefault();
-              const install = ctx.client.installPlugin;
+              // D-112 批 2：表单收 npm 包名（@henira/* 或第三方名；原本地目录表单退役）
+              const install = ctx.client.installPluginFromNpm;
               const source = installSource.trim();
               if (install === undefined || source === "" || installBusy) return;
               setInstallBusy(true);

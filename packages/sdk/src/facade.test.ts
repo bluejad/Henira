@@ -632,7 +632,14 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
     ]) {
       expect(ids.has(id)).toBe(true);
     }
-    expect(snapshot.plugins.every((p) => p.state === "loaded" && p.enabled)).toBe(true);
+    // D-112 批 2 真话：sdk 形态无 web 族包（sdk 依赖面本就不含）——缺件行如实 failed
+    // + reason 点名（不再假绿 loaded）；其余行 loaded 且 enabled
+    const missing = snapshot.plugins.filter((p) => p.state === "failed");
+    for (const m of missing) {
+      expect(m.reason).toContain("缺件");
+      expect(m.source).toBe("official");
+    }
+    expect(snapshot.plugins.every((p) => (p.state === "loaded" ? p.enabled : true))).toBe(true);
     // 来源标记（R189）：官方件全部 official（管理面据此分段/隐藏卸载）
     expect(snapshot.plugins.every((p) => p.source === "official")).toBe(true);
     expect(snapshot.fingerprint).toMatch(/^[0-9a-f]{12}$/);

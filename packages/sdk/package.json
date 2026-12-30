@@ -39,6 +39,22 @@
     "@henira/config-loader": "workspace:*",
     "@henira/kernel": "workspace:*",
     "@henira/plugin-approval": "workspace:*",
+    "@henira/plugin-llm": "workspace:*",
+    "@henira/plugin-loop": "workspace:*",
+    "@henira/plugin-manager": "workspace:*",
+    "@henira/plugin-session": "workspace:*",
+    "@henira/plugin-tools": "workspace:*",
+    "@henira/protocol": "workspace:*",
+    "sharp": "^0.35.5",
+    "yaml": "^2.6.1",
+    "turndown": "^7.2.0",
+    "@joplin/turndown-plugin-gfm": "^1.0.49",
+    "@modelcontextprotocol/client": "^2.4.0"
+  },
+  "devDependencies": {
+    "@henira/llm-mock": "workspace:*",
+    "@henira/server": "workspace:*",
+    "@types/node": "^24.0.0",
     "@henira/plugin-ask-user": "workspace:*",
     "@henira/plugin-attachments": "workspace:*",
     "@henira/plugin-breaker": "workspace:*",
@@ -49,23 +65,12 @@
     "@henira/plugin-fs-tools": "workspace:*",
     "@henira/plugin-goal": "workspace:*",
     "@henira/plugin-hooks": "workspace:*",
-    "@henira/plugin-llm": "workspace:*",
-    "@henira/plugin-loop": "workspace:*",
-    "@henira/plugin-manager": "workspace:*",
     "@henira/plugin-mcp": "workspace:*",
-    "@henira/plugin-session": "workspace:*",
     "@henira/plugin-shell": "workspace:*",
     "@henira/plugin-shell-tools": "workspace:*",
     "@henira/plugin-skills": "workspace:*",
     "@henira/plugin-subagent": "workspace:*",
     "@henira/plugin-subagent-tools": "workspace:*",
-    "@henira/plugin-todo": "workspace:*",
-    "@henira/plugin-tools": "workspace:*",
-    "@henira/protocol": "workspace:*"
-  },
-  "devDependencies": {
-    "@henira/llm-mock": "workspace:*",
-    "@henira/server": "workspace:*",
-    "@types/node": "^24.0.0"
+    "@henira/plugin-todo": "workspace:*"
   }
 }

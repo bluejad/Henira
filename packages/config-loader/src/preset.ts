@@ -122,6 +122,19 @@ export const CORE_RESERVED_IDS: ReadonlySet<string> = new Set([
  *  全集的消费者用；保留字判据见 CORE_RESERVED_IDS（缩壳后语义） */
 export const ALL_PRESET_IDS: ReadonlySet<string> = new Set(defaultPreset.map((entry) => entry.id));
 
+/** 宿主耦合外圈件（D-112 批 2）：外圈 21 中工厂需要会话装配参的 4 件——mcp（servers/
+ *  spawnEnv）/hooks（feeds/spawnEnv）/subagent（sources/parentTools/promptOptions）/
+ *  goal（promptOptions）。它们的 npm 包**不带** henira.engine 段（无参直构会失参）——
+ *  盘上形状是 content 件，引擎实现由宿主分派层 import 盘上包工厂带参构建。两宿主对
+ *  这 4 件补确认门（D-111 同构：confirmedVersion !== version = awaiting-confirm——
+ *  npm 来源不写免卡特例，D-112 决定⑨）与读面 forms 的 engine 标记。 */
+export const HOST_COUPLED_OUTER_IDS: ReadonlySet<string> = new Set([
+  "plugin-mcp",
+  "plugin-hooks",
+  "plugin-subagent",
+  "plugin-goal",
+]);
+
 /** 官方随包技能目录清单（D-026）：随包根由 plugin-skills 包内自解析（包相对 skills/），
  *  本清单留给宿主侧消费者（UI 列表等）；技能发现不读它 */
 export const bundledSkillDirs: string[] = [];
