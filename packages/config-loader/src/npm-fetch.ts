@@ -39,14 +39,15 @@ interface RunResult {
   exitCode: number | null;
 }
 
-/** spawn 一个命令收全量 stdout（Windows 上 npm 是 .cmd shim——shell 走 cmd 解析；
- *  超时杀进程不留孤儿）。参数拼进命令串（args 数组 + shell:true 的组合是 Node ≥22
+/** spawn 一个命令收全量 stdout（shell 走系统壳——Windows 上 npm 是 .cmd shim 必须
+ *  cmd；Unix 拼接串 + shell:false 会把整条命令当单个文件名找，两端都必须 shell）；
+ *  超时杀进程不留孤儿。参数拼进命令串（args 数组 + shell:true 的组合是 Node ≥22
  *  DEP0190 弃用形状）；注入面 = 参数内容本身，调用方（npmIdOf）已用字符集白名单
  *  封死——白名单字符不含 shell 元字符，拼接无歧义。 */
 function runCommand(command: string, args: string[], opts?: { cwd?: string }): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn([command, ...args].join(" "), {
-      shell: process.platform === "win32",
+      shell: true,
       ...(opts?.cwd !== undefined ? { cwd: opts.cwd } : {}),
     });
     let stdout = "";
