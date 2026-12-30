@@ -167,9 +167,8 @@ test("MCP 全链：未确认泵 failed → 对话放行卡确认 → 回合边�
     await expect(detail.locator(".henira-plugin-item-command")).toContainText("echo");
     await shot(page, "02-plugins-page-awaiting.png");
     // D-111 改约：设置页确认钮退役（放行唯一入口=对话放行卡）——退役回归锁
-    const confirmButton = detail
-      .locator("button")
-      .filter({ hasText: zh["settings.plugins.mcpConfirm"] });
+    //（字面量锚：locale 死键已删，钮若复活照样抓）
+    const confirmButton = detail.locator("button").filter({ hasText: "确认连接" });
     await expect(confirmButton).toHaveCount(0);
     // 关设置弹窗（对话框头部首个按钮 = 关闭钮；aria-label 三处同名「设置」须用 dialog 作用域）
     const dialog = page.getByRole("dialog", { name: zh["settings.title"] });

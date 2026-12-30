@@ -73,20 +73,39 @@ async function runReleaseGate(
   });
   // 裁决词表（protocol DECISIONS）：allowed-once = 批准；rejected/unavailable = 拒；
   // cancelled / 缺席 / 抛错 → 取消（fail-closed：没人能答就当用户取消，ask_user 同收口）
-  let decision: "approved" | "rejected" | "cancelled" = "cancelled";
+  let wire: "allowed-once" | "rejected" | "cancelled" = "cancelled";
   try {
     const answer = await io.ask(
       { kind: "approval", requestId, toolName: "plugin_manager", args, reason },
       toolCtx.signal,
     );
     if (answer.kind === "approval") {
-      if (answer.decision === "allowed-once") decision = "approved";
+      if (answer.decision === "allowed-once") wire = "allowed-once";
       else if (answer.decision === "rejected" || answer.decision === "unavailable") {
-        decision = "rejected";
+        wire = "rejected";
       }
     }
   } catch {
     // 交互面缺席 / 抛错 → 与取消同收口
+  }
+  // 落账顺序=先放行后 decided（批旧放新防线，2026-12-30 审查 P1）：release 内部现扫核对
+  // 卡上预览，不符 fail-closed 不写放行记录——允许未兑现，decided 按 unavailable 落账
+  let decision: "allowed-once" | "rejected" | "cancelled" | "unavailable" = wire;
+  let receipt: PluginChangeReceipt | undefined;
+  if (wire === "allowed-once") {
+    try {
+      receipt = await admin.release(packId, preview);
+    } catch (err) {
+      console.warn(
+        `[plugin-manager] 放行落账失败 ${packId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    if (
+      receipt === undefined ||
+      (receipt.application !== "applied" && receipt.application !== "already-installed")
+    ) {
+      decision = "unavailable";
+    }
   }
   await io.appendEvent({
     type: "approval/decided",
@@ -94,11 +113,11 @@ async function runReleaseGate(
       ...posData(),
       requestId,
       callId: toolCtx.callId ?? requestId,
-      decision: decision === "approved" ? "allowed-once" : decision,
+      decision,
     },
   });
-  if (decision !== "approved") return { kind: "declined" };
-  return { kind: "receipt", receipt: await admin.release(packId) };
+  if (receipt === undefined || decision !== "allowed-once") return { kind: "declined" };
+  return { kind: "receipt", receipt };
 }
 
 /** 行数 / 告警 / 描述截断上限（有界输出：摘要 + 截断注记，不倾全量） */

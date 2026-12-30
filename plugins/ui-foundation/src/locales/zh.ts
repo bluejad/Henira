@@ -622,9 +622,7 @@ export const zh = {
   "settings.plugins.removeDeleteData": "同时删除数据区（不可恢复）",
   "settings.plugins.removeKeepDataHint": "不勾选则保留数据区",
   "settings.plugins.removeNoData": "该插件没有数据区。",
-  "settings.plugins.mcpConfirm": "确认连接",
   "settings.plugins.mcpNotice": "要连接这些外部服务，在对话里跟 AI 说一声，放行卡上点一下即可。",
-  "settings.plugins.hooksConfirm": "确认执行",
   "settings.plugins.hooksNotice":
     "这些钩子会在事件发生时自动执行命令；在对话里跟 AI 说一声、在放行卡上点一下即可启用。",
   "settings.plugins.patchTool": "工具",

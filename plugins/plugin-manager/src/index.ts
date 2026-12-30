@@ -85,7 +85,31 @@ export function pluginManagerPlugin(): ServiceDefinition {
               .then(async (answer) => {
                 // 裁决词表（protocol DECISIONS）：allowed-once = 批准
                 const wire = answer.kind === "approval" ? answer.decision : "cancelled";
-                const approved = wire === "allowed-once";
+                let decision: "allowed-once" | "rejected" | "cancelled" | "unavailable" =
+                  wire === "allowed-once"
+                    ? "allowed-once"
+                    : wire === "rejected" || wire === "unavailable"
+                      ? "rejected"
+                      : "cancelled";
+                // 落账顺序=先放行后 decided（批旧放新防线，2026-12-30 审查 P1）：release
+                // 内部现扫核对卡上预览，不符 fail-closed——允许未兑现按 unavailable 落，
+                // 新版本下一回合按新 id@version key 重弹新内容卡
+                if (wire === "allowed-once") {
+                  try {
+                    const receipt = await admin.release(p.id, preview);
+                    if (
+                      receipt.application !== "applied" &&
+                      receipt.application !== "already-installed"
+                    ) {
+                      decision = "unavailable";
+                    }
+                  } catch (err) {
+                    console.warn(
+                      `[plugin-manager] 待放行落账失败 ${p.id}@${p.version}: ${err instanceof Error ? err.message : String(err)}`,
+                    );
+                    decision = "unavailable";
+                  }
+                }
                 await session.append({
                   type: "approval/decided",
                   data: {
@@ -93,17 +117,18 @@ export function pluginManagerPlugin(): ServiceDefinition {
                     step: 0,
                     requestId,
                     callId: requestId,
-                    decision:
-                      wire === "allowed-once"
-                        ? "allowed-once"
-                        : wire === "rejected" || wire === "unavailable"
-                          ? "rejected"
-                          : "cancelled",
+                    decision,
                   },
                 });
-                if (approved) await admin.release(p.id);
               })
-              .catch(() => {});
+              .catch((err) => {
+                // decided 落账失败不静默（同族静默吞曾把账本校验错误藏两周）——告警留痕；
+                // 升级过的包下一回合按新 id@version key 重弹（同版本原地漂移的极端场景
+                // 不重弹，逃生口=跟 AI 说一声走 confirm 路拿新卡）
+                console.warn(
+                  `[plugin-manager] 待放行应答落账失败 ${p.id}@${p.version}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+              });
           } catch (err) {
             // 单包失败不挡回合也不拦其余包——告警留痕（静默吞曾把账本校验错误藏了两周）
             console.warn(
@@ -115,7 +140,13 @@ export function pluginManagerPlugin(): ServiceDefinition {
       ctx.events.on("turn/start", (payload: unknown) => {
         const p = payload as { turn: string };
         current = { turn: p.turn, step: 0 };
-        void raisePendingReleases(p.turn);
+        // 扫描路兜底 catch：raisePendingReleases 整体（snapshot 在逐包 try 之外）抛错
+        // 不能成未处理拒绝——告警留痕，下一回合照常重扫
+        raisePendingReleases(p.turn).catch((err) => {
+          console.warn(
+            `[plugin-manager] 待放行扫描失败: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
       });
       // D-111 §5.1 决定 3/4：install/confirm 免薄审批——缝上短路 allow（不调 next = 否决
       // 下游），工具内放行卡是唯一人类放行点；enable/disable/remove/set_version 照旧走

@@ -1507,10 +1507,13 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   };
 
   /** 放行（D-111 §5.1；SDK 与 server releasePlugin 同构）：一次确认写三份放行记录。
-   *  SDK 无回合边界重挂机——放行在**新开会话**生效（回执走 restart 真话变体） */
+   *  SDK 无回合边界重挂机——放行在**新开会话**生效（回执走 restart 真话变体）。
+   *  expected = 卡上所见预览（批旧放新防线，与 server 同规）：本路每次调用本就现扫，
+   *  落账前重算预览与卡上比对，不符 = stale-preview fail-closed 不写放行记录 */
   const releasePluginRecords = async (
     id: string,
-  ): Promise<"released" | "nothing-pending" | "missing"> => {
+    expected?: ReleasePreview,
+  ): Promise<"released" | "nothing-pending" | "missing" | "stale-preview"> => {
     const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
     const target = current.states.find((p) => p.id === id);
     if (target === undefined || target.source !== "managed") return "missing";
@@ -1518,6 +1521,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const hooksPending = (target.hooks ?? []).some((h) => !h.confirmed);
     const mcpPending = (target.mcp ?? []).some((m) => !m.confirmed);
     if (!enginePending && !hooksPending && !mcpPending) return "nothing-pending";
+    if (expected !== undefined) {
+      const fresh = await releasePreviewFor(id); // 同源现扫重算，与卡上比对
+      if (fresh === undefined || JSON.stringify(fresh) !== JSON.stringify(expected)) {
+        return "stale-preview";
+      }
+    }
     const patch: { confirmedVersion?: string; mcpFingerprint?: string; hooksFingerprint?: string } =
       {};
     if (enginePending) patch.confirmedVersion = target.version;
@@ -1614,8 +1623,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           async releasePreview(id) {
             return releasePreviewFor(id);
           },
-          async release(id) {
-            const outcome = await releasePluginRecords(id);
+          async release(id, expected) {
+            const outcome = await releasePluginRecords(id, expected);
             if (outcome === "missing") {
               return {
                 id,
@@ -1628,6 +1637,15 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 id,
                 application: "already-installed",
                 nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
+              };
+            }
+            if (outcome === "stale-preview") {
+              // 卡上所见 ≠ 现场（挂起期间包变了）：fail-closed 不放行，回执说真话
+              //（awaitingConfirm 文案自带「再叫一声重弹卡」指路）
+              return {
+                id,
+                application: "awaiting-confirm",
+                nextStep: PLUGIN_NEXT_STEP.awaitingConfirm,
               };
             }
             return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart };

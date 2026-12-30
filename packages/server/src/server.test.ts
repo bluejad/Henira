@@ -2585,6 +2585,42 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     );
   }
 
+  it("批旧放新防线（2026-12-30 审查 P1）：releasePlugin(id, expected) 现扫核对——卡挂起期间升级 → stale-preview fail-closed 不放行", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([]);
+    try {
+      await writeProbePack(dataDir);
+      // 弹卡时刻的预览（卡上所见 = 1.0.0）
+      const expected = await server.registry.releasePreview("probe-pack");
+      expect(expected?.version).toBe("1.0.0");
+      // 卡挂起窗口内包升级：新版本落盘 + 版本钉切到 2.0.0（awaiting 翻到新指纹）
+      const v2 = path.join(dataDir, "plugins", "probe-pack", "2.0.0");
+      await fs.mkdir(path.join(v2, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(v2, "package.json"),
+        JSON.stringify({ name: "probe-pack", version: "2.0.0", henira: { engine: {} } }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(v2, "engine", "main.js"),
+        'export const inject = ["tools"];\nexport default { name: "probe", start() { return { ok: true }; } };\n',
+        "utf8",
+      );
+      expect(await server.registry.setPluginVersion("probe-pack", "2.0.0")).toBe(true);
+      // 拿旧卡批准：现场已是 2.0.0 → 核对不符 fail-closed，不写放行记录
+      expect(await server.registry.releasePlugin("probe-pack", expected)).toBe("stale-preview");
+      const mid = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: { id: string; state: string }[];
+      };
+      expect(mid.plugins.find((p) => p.id === "probe-pack")?.state).toBe("awaiting-confirm");
+      // 拿新卡（现扫预览 2.0.0）批准 → 放行成功
+      const fresh = await server.registry.releasePreview("probe-pack");
+      expect(fresh?.version).toBe("2.0.0");
+      expect(await server.registry.releasePlugin("probe-pack", fresh)).toBe("released");
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("engine 件：未确认不装载 → confirm 后新会话生效（probe 槽）；/api/plugins 状态跟手 + 指纹", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {

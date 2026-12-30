@@ -279,7 +279,7 @@
 
 **enabled ≠ loaded**：开关只记"想不想用"，管理面另列装载状态与失败原因；停用不影响已装文件（卸载才是删目录）。
 
-### 5.1 放行卡：三闸合一，对话单点确认（D-111，2026-12-29 定稿即落码；批 1 `3aa8f62` CI 绿；批 2 `023f8af` 推 main；**活体六幕全过（2026-12-29 真浏览器真模型）**，活体抓真 bug 两已修：主动挂卡 asked 缺 callId 静默死、decided 回合闸拒孤儿答复——store 闸认账内挂起 asked 放行 + 行为锁）
+### 5.1 放行卡：三闸合一，对话单点确认（D-111，2026-12-29 定稿即落码；批 1 `3aa8f62` CI 绿；批 2 `023f8af` 推 main；**活体六幕全过（2026-12-29 真浏览器真模型）**，活体抓真 bug 两已修：主动挂卡 asked 缺 callId 静默死、decided 回合闸拒孤儿答复——store 闸认账内挂起 asked 放行 + 行为锁；2026-12-30 定向审查批：批旧放新防线 release(id, expected) + 主动卡答案链/扫描路告警 + henira-doc 四处旧世界指引改真话）
 
 **现状痛点**：引擎代码（`confirmedVersion` 版本指纹）、钩子（`hooksFingerprint` 内容指纹）、MCP（`mcpFingerprint` 内容指纹）三道确认各自独立、全部挤在设置页——一个全功能插件最多三处三点击，且确认按钮给不懂代码的用户提供不了真实知情。dsh 对照（tools.ts:89/:106-111）：单层信任门——`plugin_manager` 每动作逐次审批、装/升级即生效、版本升级重问、无装载期二次门。
 
@@ -287,7 +287,7 @@
 
 **决定**：
 
-1. **一张放行卡承载三闸**。卡上人话清单：引擎段=**清单可读字段**（代码路径 / 依赖 / 盖谁声明 `replaces`——**不预列工具名**：枚举注册面须先执行引擎代码，「未放行先执行」违背门义；工具名放行后管理面可见）、钩子几条（事件 + 命令摘要，文件可读）、MCP 几个 server（名 + 工具数，文件可读）、来源（workspace AI 自建 / 本地目录）；升级场景加 from→to 变化对照。一次确认同时写三份放行记录（`confirmedVersion` + `hooksFingerprint` + `mcpFingerprint`，存储形状不动，读取逻辑不动）。装载期任一指纹不符 → 整包 `awaiting-confirm`（现状 fail-closed 语义不变：引擎不装载、钩子不馈、MCP 不连、内容件可见）。
+1. **一张放行卡承载三闸**。卡上人话清单：引擎段=**清单可读字段**（代码路径 / 依赖 / 盖谁声明 `replaces`——**不预列工具名**：枚举注册面须先执行引擎代码，「未放行先执行」违背门义；工具名放行后管理面可见）、钩子几条（事件 + 命令摘要，文件可读）、MCP 几个 server（名 + 工具数，文件可读）、来源（workspace AI 自建 / 本地目录）；升级场景加 from→to 变化对照。一次确认同时写三份放行记录（`confirmedVersion` + `hooksFingerprint` + `mcpFingerprint`，存储形状不动，读取逻辑不动）。装载期任一指纹不符 → 整包 `awaiting-confirm`（现状 fail-closed 语义不变：引擎不装载、钩子不馈、MCP 不连、内容件可见）。**批旧放新防线**（2026-12-30 审查批）：放行落账前现扫重算预览与卡上所见比对（`release(id, expected)`），不符 = fail-closed 不写放行记录、decided 按 `unavailable` 落账——卡挂起期间包被升级时「批的是卡上旧内容、放行的是盘上新代码」的跨时刻漂移不可达，新版本下一回合按新 id@version 重弹新内容卡。
 2. **卡的实现 = 骑 approval 交互，协议零新面**（2026-12-29 对码定稿）：工具内 `interaction.ask({kind:"approval", toolName:"plugin_manager", args:{action:"release", pack:<预览载荷>}})` + 先落 `approval/asked` 账本行（ask_user 的 append→ask→settled 同款 pattern）——交互 union / 账本行 / 徽标计数 / 键盘 Enter-Esc / 断线恢复 / 审计**全部现成**；UI 仍是审批卡，批 2 给 approval-preview 加 `action:"release"` 专用渲染（E6「args 完整透传、预览窄化归 UI」的既有扩展点）。键盘 Enter=确认放行、Esc=拒绝保持待确认。触发器两种：**安装/升级拷贝完成后工具内自动弹**（`installFromDirectory` 成功 → 放行预览非空 → 卡挂起等答案，install 工具的结果在答案后返回）；**awaiting 包上模型 `action:"confirm"` 弹**（见 4）。**与权限模式无关**——full 模式也弹（它是唯一的门；对 dsh 的一处有意偏离：dsh 全自动模式下 plugin_manager 静默，理由=我们砍掉了设置页按钮后此卡是唯一人类放行点）。
 3. **安装动作免薄审批 = `approval/request` 缝监听器**：`plugin_manager` 工具分类与动作面**零改动**（`isConcurrencySafe` 是全工具粒度，动它会连坐 enable/disable/remove 的逐次审批）——由官方缝监听器对 `action:"install"` 返回 allow（政策位声明：拷贝无执行无副作用面，真门=放行卡），判定链 seam allow → 免答卡直接执行。ask 模式下用户全程只见一张卡，点击数=dsh。
 4. **模型 `action:"confirm"`（新）**：对盘上 awaiting 包发起放行。**模型无权静默放行**——confirm 动作同样经缝监听器免薄审批、工具内必弹放行卡（一次点击）。「用户明说启用」的落地形态=用户在对话里说「启用 X」→ 模型调 confirm → 卡弹出 → 用户点一下。防注入：任何模型发起的放行都必须经过这张卡，无一例外。

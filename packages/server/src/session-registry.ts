@@ -631,15 +631,29 @@ export class SessionRegistry {
   }
 
   /** 放行（D-111 §5.1）：一次确认写三份放行记录（引擎版本 / MCP 指纹 / hooks 指纹，
-   *  从装配扫描现读），由对话放行卡的批准答案触发。missing = 未知 id；noop = 无待放行面 */
-  async releasePlugin(id: string): Promise<"released" | "nothing-pending" | "missing"> {
-    const prepared = this.#prepared ?? (await this.#prepare());
+   *  从装配扫描现读），由对话放行卡的批准答案触发。missing = 未知 id；noop = 无待放行面；
+   *  stale-preview = 卡上所见 ≠ 现场扫描（批旧放新防线：expected 预览与现扫重算不符 →
+   *  fail-closed 不写放行记录，卡挂起期间的升级下一回合按新 id@version 重弹新卡） */
+  async releasePlugin(
+    id: string,
+    expected?: ReleasePreview,
+  ): Promise<"released" | "nothing-pending" | "missing" | "stale-preview"> {
+    // 裁决时刻必须现扫：#prepared 是弹卡前后的缓存扫描，卡可能挂过整个升级窗口——
+    // 拿缓存比对=拿卡上旧世界跟自己比（2026-12-30 审查 P1）
+    this.#prepared = undefined;
+    const prepared = await this.#prepare();
     const target = prepared.states.find((p) => p.id === id);
     if (target === undefined || target.source !== "managed") return "missing";
     const enginePending = target.forms.includes("engine") && target.state === "awaiting-confirm";
     const hooksPending = (target.hooks ?? []).some((h) => !h.confirmed);
     const mcpPending = (target.mcp ?? []).some((m) => !m.confirmed);
     if (!enginePending && !hooksPending && !mcpPending) return "nothing-pending";
+    if (expected !== undefined) {
+      const fresh = await this.releasePreview(id); // 现扫缓存刚重建，同源同序
+      if (fresh === undefined || JSON.stringify(fresh) !== JSON.stringify(expected)) {
+        return "stale-preview";
+      }
+    }
     const patch: { confirmedVersion?: string; mcpFingerprint?: string; hooksFingerprint?: string } =
       {};
     if (enginePending) patch.confirmedVersion = target.version;
@@ -757,8 +771,8 @@ export class SessionRegistry {
       await this.#refreshContentReaders(); // 内容槽即时可见（两条安装口同权，D-105 决定 7）
       // 非 engine 包带 hooks/ mcp/ 槽（2026-12-22 整体审查补齐）：装配态槽位 refresh() 送
       // 不到——hooks 馈送 / MCP 声明只随装配重建入会话，装完即挂回合边界重挂（hooks 并入
-      // 馈送；MCP 仍受指纹确认闸，确认卡放行走 confirmPluginMcp 自有重挂）；已装态
-      // （already-installed）无变更不重挂，引擎件 awaiting-confirm 由确认路重挂
+      // 馈送；MCP 仍受指纹确认闸，放行走对话放行卡一次写三份记录）；已装态
+      // （already-installed）无变更不重挂，引擎件 awaiting-confirm 由放行卡批准路重挂
       if (
         receipt.application === "applied" &&
         receipt.id !== undefined &&
@@ -2351,8 +2365,8 @@ export class SessionRegistry {
           async releasePreview(id) {
             return registry.releasePreview(id);
           },
-          async release(id) {
-            const outcome = await registry.releasePlugin(id);
+          async release(id, expected) {
+            const outcome = await registry.releasePlugin(id, expected);
             if (outcome === "missing") {
               return {
                 id,
@@ -2365,6 +2379,15 @@ export class SessionRegistry {
                 id,
                 application: "already-installed",
                 nextStep: PLUGIN_NEXT_STEP.alreadyInstalled,
+              };
+            }
+            if (outcome === "stale-preview") {
+              // 卡上所见 ≠ 现场（挂起期间包变了）：fail-closed 不放行，回执说真话
+              //（awaitingConfirm 文案自带「再叫一声重弹卡」指路）
+              return {
+                id,
+                application: "awaiting-confirm",
+                nextStep: PLUGIN_NEXT_STEP.awaitingConfirm,
               };
             }
             return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChange };

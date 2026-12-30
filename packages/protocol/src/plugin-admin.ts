@@ -165,6 +165,9 @@ export interface PluginAdminService {
    *  已全放行 / 未知 id）= undefined——工具面据非空与否决定弹不弹放行卡 */
   releasePreview(id: string): Promise<ReleasePreview | undefined>;
   /** 放行（D-111）：一次确认写三份放行记录（confirmedVersion / mcpFingerprint /
-   *  hooksFingerprint，从装配扫描现读）；由对话放行卡的批准答案触发，REST 无入口 */
-  release(id: string): Promise<PluginChangeReceipt>;
+   *  hooksFingerprint，从装配扫描现读）；由对话放行卡的批准答案触发，REST 无入口。
+   *  expected = 卡上所见预览（批旧放新防线，2026-12-30 审查 P1）：落账前现扫重算预览
+   *  与卡上比对，不匹配 = fail-closed 不写放行记录（回执 awaiting-confirm 说真话，
+   *  下一回合按新 id@version 重弹新内容卡） */
+  release(id: string, expected?: ReleasePreview): Promise<PluginChangeReceipt>;
 }

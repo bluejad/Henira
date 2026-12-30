@@ -277,6 +277,41 @@ describe("审批写入规则（session.md §1.1：没有打开的回合不接受
     ).rejects.toBeInstanceOf(NoOpenTurnError);
   });
 
+  it("配对收紧：decided 只认 approvals 表——账内只有挂起提问时 decided 仍拒（2026-12-30 审查 P3）", async () => {
+    const s = await openSession("appr-cross-table");
+    await s.append(turnStart("t1"));
+    await s.append({
+      type: "question/asked",
+      data: {
+        turn: "t1",
+        step: 0,
+        requestId: "q1",
+        callId: "c1",
+        questions: [{ id: "qq", question: "选哪个？" }],
+      },
+    });
+    await s.append(turnEnd("t1"));
+    // 挂起的是 question，decided 拿同一 requestId 来答——跨表不放行
+    await expect(
+      s.append({
+        type: "approval/decided",
+        data: { turn: "t1", step: 0, requestId: "q1", decision: "allowed-once" },
+      }),
+    ).rejects.toBeInstanceOf(NoOpenTurnError);
+    // 正主 settled 照落（配对表在档）
+    const settled = await s.append({
+      type: "question/settled",
+      data: {
+        turn: "t1",
+        step: 0,
+        requestId: "q1",
+        outcome: "answered",
+        answers: [{ id: "qq", selected: ["a"] }],
+      },
+    });
+    expect(settled.type).toBe("question/settled");
+  });
+
   it("R198 撤销免回合闸：无打开回合也接受（设置动作不是审批记录）", async () => {
     const s = await openSession("appr-revoked");
     await s.append({ type: "approval/revoked", data: { scope: "session" } });

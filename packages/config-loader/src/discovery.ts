@@ -696,7 +696,7 @@ export interface PluginState {
   reason?: string;
   ui?: PluginUiManifest;
   mcp?: McpSlotInfo[];
-  /** 当前 mcp 槽指纹（confirm-mcp 端点写回 settings 用；无 mcp 槽 = 缺省） */
+  /** 当前 mcp 槽指纹（对话放行卡批准时写回 settings 用；无 mcp 槽 = 缺省） */
   mcpFingerprint?: string;
   /** hooks 槽摘要（详情明示区数据源，D-030——hooks 批 2026-12-17） */
   hooks?: HookSlotInfo[];
@@ -711,7 +711,7 @@ export interface PluginState {
   /** 词表外目录声明段（2026-12-23 自由区裁定）：声明了才显示——标题/描述来自
    *  `henira.sections`，files = 顶层文件名；无读者件不装载（展示权非执行权） */
   sections?: DeclaredSectionInfo[];
-  /** 当前 hooks 槽指纹（confirm-hooks 端点写回 settings 用；无 hooks 槽 = 缺省；
+  /** 当前 hooks 槽指纹（对话放行卡批准时写回 settings 用；无 hooks 槽 = 缺省；
    *  2026-12-22 审查批，与 mcpFingerprint 同形） */
   hooksFingerprint?: string;
   /** 行级覆盖声明与状态（M8 / D-106；补丁包侧读面——工具盖 pending 待运行期核验后由

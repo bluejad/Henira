@@ -384,6 +384,21 @@ describe("plugin_manager 放行卡（D-111）", () => {
     expect(miss.content).toContain("[not-found]");
   });
 
+  it("卡过期（批旧放新防线）：host 核对卡上预览≠现场 → decided=unavailable、回执 awaiting-confirm、无放行", async () => {
+    // host 桩：一律报 awaiting-confirm（模拟现场≠卡上——比对本体在宿主，server.test 已锁；
+    // 本例锁的是工具层映射：stale → decided=unavailable、不落 allowed-once）
+    const admin = gateAdmin({
+      release: async () => ({ id: "pack-x", application: "awaiting-confirm" }),
+    });
+    const gate = gateIo("allowed-once");
+    const tool = pluginManagerTool(admin, gate.io);
+    const out = await tool.execute({ action: "confirm", id: "pack-x" }, ctx);
+    expect(out.content).toContain("awaiting-confirm");
+    expect(out.content).not.toContain("→ applied");
+    const decided = gate.rows.find((r) => r.type === "approval/decided");
+    expect(decided?.data.decision).toBe("unavailable"); // 允许未兑现——不落 allowed-once
+  });
+
   it("no-gate：无可放行面（预览空）→ already-installed 说真话，一张卡都不弹", async () => {
     const gate = gateIo("allowed-once");
     const tool = pluginManagerTool(gateAdmin({ releasePreview: async () => undefined }), gate.io);

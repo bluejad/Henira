@@ -35,27 +35,29 @@ delivery report (skipping silently = not a delivery):
 
 ## The engine confirmation card
 
-Engine code takes effect only after the user confirms it once per version (the card
-appears in Settings > Plugins; the pack row shows `awaiting-confirm` until then). After
-the user confirms, running sessions rebuild their plugin assembly at the next turn
-boundary and the capability goes live. You cannot and must not try to bypass this gate.
+Engine code takes effect only after the user confirms it once per version (the
+release card appears in the conversation; the pack row shows `awaiting-confirm` until
+then). If no card is up, the user just tells you — calling `plugin_manager` with
+action `confirm` raises the card again. After the user approves, running sessions
+rebuild their plugin assembly at the next turn boundary and the capability goes live.
+You cannot and must not try to bypass this gate.
 
 ## Failure triage (read the receipt or the manager warnings, then fix the named cause)
 
-| Symptom                                                 | Cause                                                                           | Fix                                                                                                           |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `[invalid-manifest]`                                    | package.json missing/unreadable at the source root, or missing `name`/`version` | restore the npm shape; version is required at install time                                                    |
-| `[official-collision]`                                  | pack id matches an official plugin id                                           | pick another id — official ids are reserved, there is no override                                             |
-| `[version-conflict]`                                    | same `<id>/<version>` already installed with different content                  | version directories are immutable — bump `version` and install again                                          |
-| row `failed`: name ≠ directory id                       | manifest `name` disagrees with the pack directory id                            | make them equal                                                                                               |
-| row `failed`: 引擎版本不兼容                            | `engines.henira` rejects the running host version                               | read the running version, fix the range (widen it; never ask for an exemption)                                |
-| row `failed`: 注入的服务无提供者                        | `inject` names a slot nobody provides                                           | drop the slot or provide it; optional services should not be injected                                         |
-| row `failed`: 装载失败                                  | entry file missing / syntax error / forbidden `@henira/*` dep                   | fix the engine entry                                                                                          |
-| row `failed`: slot conflict / 争盖                      | another pack already holds this target (first installed wins)                   | pick a different target, or coordinate — only one pack may hold a seat                                        |
-| row `failed`: 声明未兑现                                | `patches` declared a name `start()` never registered                            | add the same-named definition / named listener, or drop the declaration                                       |
-| confirmation card names a core component (`core` badge) | the target is a system core slot — hardened gate                                | normal flow: read the warning to the user; a failed replacement falls back to the official part automatically |
-| row `awaiting-confirm`                                  | engine code not yet confirmed by the user                                       | tell the user; it is one click in Settings > Plugins                                                          |
-| warnings about skipped items                            | slot items failing validation                                                   | the rest of the pack still works; fix or explain each skipped item                                            |
+| Symptom                                                 | Cause                                                                           | Fix                                                                                                                |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `[invalid-manifest]`                                    | package.json missing/unreadable at the source root, or missing `name`/`version` | restore the npm shape; version is required at install time                                                         |
+| `[official-collision]`                                  | pack id matches an official plugin id                                           | pick another id — official ids are reserved, there is no override                                                  |
+| `[version-conflict]`                                    | same `<id>/<version>` already installed with different content                  | version directories are immutable — bump `version` and install again                                               |
+| row `failed`: name ≠ directory id                       | manifest `name` disagrees with the pack directory id                            | make them equal                                                                                                    |
+| row `failed`: 引擎版本不兼容                            | `engines.henira` rejects the running host version                               | read the running version, fix the range (widen it; never ask for an exemption)                                     |
+| row `failed`: 注入的服务无提供者                        | `inject` names a slot nobody provides                                           | drop the slot or provide it; optional services should not be injected                                              |
+| row `failed`: 装载失败                                  | entry file missing / syntax error / forbidden `@henira/*` dep                   | fix the engine entry                                                                                               |
+| row `failed`: slot conflict / 争盖                      | another pack already holds this target (first installed wins)                   | pick a different target, or coordinate — only one pack may hold a seat                                             |
+| row `failed`: 声明未兑现                                | `patches` declared a name `start()` never registered                            | add the same-named definition / named listener, or drop the declaration                                            |
+| confirmation card names a core component (`core` badge) | the target is a system core slot — hardened gate                                | normal flow: read the warning to the user; a failed replacement falls back to the official part automatically      |
+| row `awaiting-confirm`                                  | engine code not yet confirmed by the user                                       | tell the user; approving on the release card in the conversation (or asking you to raise it again) is all it takes |
+| warnings about skipped items                            | slot items failing validation                                                   | the rest of the pack still works; fix or explain each skipped item                                                 |
 
 ## Version gate methodology
 

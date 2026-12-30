@@ -1222,7 +1222,7 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
     expect(mcpDetail.querySelector(".henira-plugin-badge")).toBeNull();
     // D-111：设置页无 MCP 确认钮——连接走对话放行卡
     const mcpConfirmButton = [...container.querySelectorAll("button")].find(
-      (b) => b.textContent === zh["settings.plugins.mcpConfirm"],
+      (b) => b.textContent === "确认连接", // 死键已删：字面量锚（钮复活照样抓）
     );
     expect(mcpConfirmButton).toBeUndefined();
     expect(calls.every((c) => !c.startsWith("confirmMcp:"))).toBe(true);
@@ -1350,7 +1350,7 @@ describe("插件页两级下转（2026-12-22）", () => {
     expect(sectionRow.querySelector(".henira-plugin-click-row")).toBeNull();
     // 钩子段（D-111 后）：警示行在场、**无**段头确认钮（启用走对话放行卡）；行 = 标题行 +
     // statusMessage 第二行（写了才显）、无箭头无 hover 面；命令默认收起点行展开
-    expect(detail.textContent).not.toContain(zh["settings.plugins.hooksConfirm"]);
+    expect(detail.textContent).not.toContain("确认执行"); // 死键已删：字面量锚
     expect(detail.textContent).toContain(zh["settings.plugins.hooksNotice"]);
     expect(detail.textContent).toContain("记录提问进站");
     const hookRow = detail.querySelector(

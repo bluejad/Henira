@@ -26,9 +26,10 @@ exists on disk is not a delivery.
    absolute workspace directory. Read the receipt:
    - `applied` — content slots are usable in this session right away; the skills catalog
      refreshes at the next turn, slash commands appear on the next composer poll.
-   - `awaiting-confirm` — engine code; tell the user to confirm in Settings > Plugins
-     (`references/checklist.md` explains what the card shows). You cannot confirm it
-     yourself — that gate belongs to the user.
+   - `awaiting-confirm` — engine code; tell the user the release card is up in the
+     conversation (`references/checklist.md` explains what the card shows). You cannot
+     confirm it yourself — that gate belongs to the user; saying the word again raises
+     the card again.
    - `failed` — the reason names the class (`[invalid-manifest]`, `[official-collision]`,
      `[version-conflict]`, …). Fix the named cause and install again; bump the version when
      the class is `version-conflict`.

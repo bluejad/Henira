@@ -296,11 +296,13 @@ export class SessionStore {
       // 答复认账内挂起 asked/settled 在案即放行（2026-12-29 活体实锚）：D-111 主动放行卡
       // 非阻塞挂卡，其回合可先收尾——用户晚点的答复若被闸拒，卡就永远答不上（ask 落了、
       // decided 落不了、release 永不执行）。账内 asked 在案 = 上下文完备，与 repair 同义。
+      // 配对收紧（2026-12-30 审查 P3）：decided↔approvals 表、settled↔questions 表各自
+      // 对认，跨表 requestId 不放行（UUID 撞号实际不可达，纯类型面各归其位）
       const requestId = (input.data as { requestId?: unknown }).requestId;
       const answeredFromPending =
-        (input.type === "approval/decided" || input.type === "question/settled") &&
         typeof requestId === "string" &&
-        (this.pendingApprovals.has(requestId) || this.pendingQuestions.has(requestId));
+        ((input.type === "approval/decided" && this.pendingApprovals.has(requestId)) ||
+          (input.type === "question/settled" && this.pendingQuestions.has(requestId)));
       if (!answeredFromPending) {
         throw new NoOpenTurnError(input.type);
       }
