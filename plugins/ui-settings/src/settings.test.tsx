@@ -1141,15 +1141,61 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
       },
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
-    // 失败路：错误行点名 + 自动重试说明；旧形状（置空 rows）会渲染「还没有已装插件」假话
+    // 失败路：错误行点名；旧形状（置空 rows）会渲染「还没有已装插件」假话
     await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.loadFailed"]));
     expect(container.textContent).not.toContain("还没有已装插件");
-    // 下一轮轮询成功 → 错误行自愈消失（轮询周期 2s——waitFor 缺省 1s 等不到，显式放宽）
+  });
+
+  it("插件清单信号驱动（R176 同纪律）：空闲零请求、plugins.changed 到达单次重载、连发帧去抖", async () => {
+    const { ctx, emit } = signalFixture();
+    let calls = 0;
+    let fail = false;
+    const listPlugins = async (): Promise<{ plugins: never[]; fingerprint: string }> => {
+      calls += 1;
+      if (fail) throw new Error("server down");
+      return { plugins: [], fingerprint: "abc123456789" };
+    };
+    const { container, unmount } = render(
+      <SettingsModal
+        ctx={{ ...ctx, client: { ...ctx.client, listPlugins } }}
+        section="plugins"
+        onClose={() => {}}
+      />,
+    );
+    await waitFor(() => expect(calls).toBe(1)); // 进页装载一次
+    // 空闲零请求：旧形状（2s 轮询）在 2.5s 窗口内会再拉一次以上
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(calls).toBe(1);
+    // 信号到 → 去抖后恰一次重载
+    emit({ kind: "plugins.changed" });
+    await waitFor(() => expect(calls).toBe(2));
+    // 连发多帧 → 去抖合并（在飞只标脏、落定恰补一枪）：上限两次，不会每帧一拉
+    for (let i = 0; i < 5; i += 1) emit({ kind: "plugins.changed" });
+    await waitFor(() => expect(calls).toBeGreaterThanOrEqual(3), { timeout: 2000 });
+    await new Promise((r) => setTimeout(r, 600));
+    expect(calls).toBeLessThanOrEqual(4);
+    // 失败保旧不自动重试（下个信号再来）
+    const before = calls;
+    fail = true;
+    emit({ kind: "plugins.changed" });
+    await waitFor(() => expect(calls).toBe(before + 1));
+    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.loadFailed"]));
+    const failedAt = calls;
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(calls).toBe(failedAt); // 失败后无自动重试
+    // 下个信号成功 → 错误行自愈
     fail = false;
+    emit({ kind: "plugins.changed" });
     await waitFor(
       () => expect(container.textContent).not.toContain(zh["settings.plugins.loadFailed"]),
-      { timeout: 4000 },
+      { timeout: 2000 },
     );
+    unmount();
+    // 卸载后帧不再触发请求（订阅已退）
+    const atUnmount = calls;
+    emit({ kind: "plugins.changed" });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(calls).toBe(atUnmount);
   });
 
   it("更新徽章与单件更新（D-112 批 4）：可更新徽章上列表、段头检查/恢复钮、详情更新钮按收据说话", async () => {

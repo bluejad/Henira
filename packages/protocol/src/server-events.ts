@@ -321,7 +321,12 @@ export type ServerFrame =
   /** 会话/目录**列表**事实变了（新建 / 删除 / fork / 懒挂载 / 目录登记增删 / 挂起交互
    *  出现或收口）——全局帧，无 sessionId、无 seq：不是行投影增量，消费者（侧栏列表）
    *  自行去抖重载。流式 token 增量绝不发此帧（R176 五家铁律：列表管道与高频增量彻底分家）。 */
-  | { kind: "sessions.changed" };
+  | { kind: "sessions.changed" }
+  /** 插件**图**事实变了（安装 / 卸载 / 启停 / 换版 / 选项写入）——全局信号帧，形状与
+   *  sessions.changed 同纪律：无载荷、消费者自行重拉清单。服务端在全部管理动作的共用
+   *  汇点发（registry 重挂挂起点），REST 与会话内 plugin_manager 工具两条路径都覆盖；
+   *  消费者（设置-插件页、第三方 UI 件热重装）不再轮询清单。 */
+  | { kind: "plugins.changed" };
 
 /** 左侧会话列表「等待确认」徽标数据源：approval/question 挂起。count = 当前挂起总数，
  *  kind = 最早一条的类型（徽标文案两 kind 同文；计数供多张卡时显示）。无挂起时字段缺省。 */

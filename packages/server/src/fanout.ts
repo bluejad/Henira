@@ -12,9 +12,25 @@ export class Fanout {
   readonly #seq = new Map<string, number>();
   readonly #startedAt = Date.now();
   readonly #version: string;
+  /** 订阅者 0→1 / 1→0 的边沿回调（组合层据此启停只在有观众时才需要的服务——如
+   *  插件盘上哨兵：无人在看时不 stat 文件系统）；onPluginsChanged = 宿主自己改了盘
+   *  （哨兵据此重记基线，不把这次改动当成外部改盘重复发帧） */
+  readonly #onFirstSubscriber: (() => void) | undefined;
+  readonly #onLastSubscriber: (() => void) | undefined;
+  readonly #onPluginsChanged: (() => void) | undefined;
 
-  constructor(version: string) {
+  constructor(
+    version: string,
+    hooks?: {
+      onFirstSubscriber?: () => void;
+      onLastSubscriber?: () => void;
+      onPluginsChanged?: () => void;
+    },
+  ) {
     this.#version = version;
+    this.#onFirstSubscriber = hooks?.onFirstSubscriber;
+    this.#onLastSubscriber = hooks?.onLastSubscriber;
+    this.#onPluginsChanged = hooks?.onPluginsChanged;
   }
 
   connectedFrame(): ServerFrame {
@@ -51,12 +67,28 @@ export class Fanout {
     this.#deliver({ kind: "sessions.changed" });
   }
 
-  /** 订阅；返回退订函数。同一 push 的重复订阅以同一 key 去重 */
+  /** 插件图事实变了（安装 / 卸载 / 启停 / 换版 / 选项写入）——全局信号帧，纪律与
+   *  sessionsChanged 相同：无载荷、专用方法，插件清单读面不在这里推内容本体，消费者
+   *  （设置-插件页 / 第三方 UI 件热重装）按「装载一次 + 信号驱动重载」自拉。 */
+  pluginsChanged(): void {
+    this.#onPluginsChanged?.();
+    this.#deliver({ kind: "plugins.changed" });
+  }
+
+  /** 订阅；返回退订函数。同一 push 的重复订阅以同一 key 去重。首个订阅者到 / 末个
+   *  走时触发边沿回调（溢出断开导致的 #deliver 内摘除同样计入末个） */
   subscribe(key: object, sink: FrameSink): () => void {
+    const wasEmpty = this.#subscribers.size === 0;
     this.#subscribers.set(key, sink);
+    if (wasEmpty) this.#onFirstSubscriber?.();
     return () => {
-      this.#subscribers.delete(key);
+      this.#remove(key);
     };
+  }
+
+  #remove(key: object): void {
+    if (!this.#subscribers.delete(key)) return;
+    if (this.#subscribers.size === 0) this.#onLastSubscriber?.();
   }
 
   #deliver(frame: ServerFrame): void {
@@ -64,7 +96,7 @@ export class Fanout {
       try {
         sink(frame);
       } catch {
-        this.#subscribers.delete(key); // 溢出 / 失效 = 断开（volatile）
+        this.#remove(key); // 溢出 / 失效 = 断开（volatile）
       }
     }
   }

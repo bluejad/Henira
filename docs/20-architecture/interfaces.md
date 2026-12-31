@@ -1208,7 +1208,7 @@ GET  /api/ui-assets                                     → UiAssets        // �
 GET  /api/ui-assets/:id/:version/:kind/:file → 资产文件伺服            // kind = locale | theme；SAFE_SEG + startsWith 双防线（D-059）
 GET  /api/ui-assets/:id/:version/file/*path → 插件文件伺服              // 批 C：ui 入口 + 同目录相对依赖；逐段 SAFE_SEG + startsWith；MIME 表白名单；html/svg 带 CSP sandbox（§4 安全规则）
 GET  /api/ui-shims/:file                                 → ESM shim        // 批 C：react / jsx-runtime / react-dom-client 三个 shim（从 window.__HENIRA_UI__ 表 re-export 宿主唯一实例；import map 指到这里）
-GET  /api/plugins                                        → { plugins: PluginState[]; fingerprint: string }  // 批 C：插件清单（官方五件 + 目录件；状态模型见 plugins.md §5；指纹供 UI 2s 轮询重装）；无密钥（D-030）
+GET  /api/plugins                                        → { plugins: PluginState[]; fingerprint: string }  // 批 C：插件清单（官方五件 + 目录件；状态模型见 plugins.md §5；指纹供 UI 件重同步比对，plugins.changed 帧驱动不轮询）；无密钥（D-030）
 POST /api/plugins/:id/confirm               { version }  → { ok: true }    // 确认卡放行（engine 件首次生效/版本升级；写 settings.plugins.<id>.confirmedVersion；未确认 = 不装载）
 PUT  /api/plugins/:id/enabled               { enabled }  → { ok: true }    // 启停（settings.plugins.<id>.enabled；缺 key = 启用；官方五件拒绝 404）
 PUT  /api/plugins/:id/version               { version }  → { ok: true }    // 版本钉（盘上须存在；官方件拒绝；新会话生效）
@@ -1569,7 +1569,11 @@ type ServerFrame =
   // 列表信号（R176）：会话/目录列表事实变了（新建 / 删除 / fork / 懒挂载 / 目录增删 /
   // 挂起审批或提问出现与收口）——全局帧，无 sessionId、无 seq；消费者自行去抖重载。
   // 流式 token 增量绝不发此帧。
-  | { kind: "sessions.changed" };
+  | { kind: "sessions.changed" }
+  // 插件信号（2026-12-31 轮询修复批）：插件图事实变了（安装 / 卸载 / 启停 / 换版 / 选项写入）——
+  // 全局帧，纪律与 sessions.changed 相同；REST 与会话内 plugin_manager 工具两路径同汇
+  // （registry 各管理动作成功处发），失败路不发。
+  | { kind: "plugins.changed" };
 ```
 
 **客户端纪律（断档不猜）**：每会话记 `lastSeq`；增量帧仅当 `seq === lastSeq + 1` 时应用，否则调 snapshot 端点整体替换并重置水位——客户端永不猜中间态。
@@ -1591,6 +1595,7 @@ type ServerFrame =
 
 - 单端点 `GET /api/events`；首帧 `connected`，随后**逐会话快照帧**，之后增量帧按会话混排；
 - **列表信号帧**（R176；D-089 扩触发）：`sessions.changed` 是全局帧（无 sessionId / 无 seq），只在列表事实变化时发（建 / 删 / fork / 懒挂载 / 目录增删 / **挂起审批或提问出现与收口**）——**流式增量绝不发**；消费者（侧栏列表）按「装载一次 + 信号驱动重载」消费，服务端不推送列表内容本体；
+- **插件信号帧**（2026-12-31 轮询修复批，取代 2s 清单轮询）：`plugins.changed` 全局帧，只在插件图事实变化时发（装 / 卸 / 启停 / 换版 / 选项写入 / 放行——registry 各管理动作成功处；首启拉件在订阅者出现前发，帧空发无害）——**失败路不发、流式增量绝不发**；盘上直写（丢包 / 手改 settings.json，绕过 REST）由服务端盘上哨兵兜底（有订阅者时每 2s 本地 stat 根目录 + 各 id package.json + settings.json 元数据，变了发同一帧；REST 路径已发过帧时重记基线不重发）；消费者两处：设置-插件页清单（去抖 250ms + 单飞，失败保旧不自动重试）与宿主第三方 UI 件重同步（同纪律；connected 帧也触发一次——重连补齐断线期间错过的信号，volatile 不补发）。服务端不推送清单内容本体，消费者按 fingerprint 比对后决定重装；
 - 心跳：15s 注释帧（传输层）；每订阅者有界队列，溢出断开（客户端重连 = 重拉快照）；
 - **客户端链路看门狗（R193）**：心跳注释也算字节；`createClient` 默认 30s（2×心跳）无任何字节 →
   判定半开连接，abort 本次连接并退避重连（`linkIdleTimeoutMs` 可调，建立连接阶段未收到响应头时
@@ -1713,7 +1718,7 @@ interface HeniraFacade {
   putUiState(doc: GlobalUiState): Promise<void>;
   getSessionUiState(sessionId: string): Promise<SessionUiState>; // 选中会话时拉取回填
   putSessionUiState(sessionId: string, doc: SessionUiState): Promise<void>; // 整份原子重写，后写者赢
-  events(): AsyncIterable<ServerFrame>; // 全局帧流（connected / 快照 / 增量 / sessions.changed），
+  events(): AsyncIterable<ServerFrame>; // 全局帧流（connected / 快照 / 增量 / sessions.changed / plugins.changed），
   //   内置断档不猜纪律与重连
 }
 

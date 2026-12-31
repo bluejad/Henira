@@ -782,6 +782,7 @@ export class SessionRegistry {
     await setPluginSetting(this.#opts.globalDir, id, patch);
     this.#prepared = undefined; // 放行后状态要重算（snapshot/下一会话读到 loaded）
     this.#markRemountPending(); // ⑦ 装了就生效（D-105）：回合边界重建装配
+    this.#opts.fanout.pluginsChanged(); // 图事实变（R176 同纪律：全局帧，消费者自拉）
     return "released";
   }
 
@@ -794,12 +795,14 @@ export class SessionRegistry {
       // 外圈官方件：开关直接写 settings（无盘上目录可查，快照侧 defaultPreset 映射已反映）
       await setPluginSetting(this.#opts.globalDir, id, { enabled });
       this.#markRemountPending(); // ⑦ 装了就生效（D-105）：外圈官方件启停回合边界生效
+      this.#opts.fanout.pluginsChanged();
       return true;
     }
     const prepared = await this.#prepare();
     if (!prepared.states.some((p) => p.id === id)) return false;
     await setPluginSetting(this.#opts.globalDir, id, { enabled });
     this.#markRemountPending(); // ⑦ 装了就生效（D-105）：目录件启停回合边界生效
+    this.#opts.fanout.pluginsChanged();
     return true;
   }
 
@@ -815,6 +818,7 @@ export class SessionRegistry {
     }
     await setPluginSetting(this.#opts.globalDir, id, { options });
     this.#markRemountPending(); // 选项随回合边界重挂生效（与其他五个管理动作齐平）
+    this.#opts.fanout.pluginsChanged();
     return true;
   }
 
@@ -857,6 +861,7 @@ export class SessionRegistry {
     this.#prepared = undefined;
     this.#markRemountPending(); // ⑦ 装了就生效（D-105）：卸载回合边界重建（外圈件卸后
     // 不再回落出厂——D-112 起出厂不带外圈代码，缺件由分派层降级告警点名，恢复默认装回）
+    this.#opts.fanout.pluginsChanged();
     return "ok";
   }
 
@@ -1092,6 +1097,9 @@ export class SessionRegistry {
           this.#markRemountPending();
         }
       }
+      // 图事实变信号放全部落盘之后（来源章 / 槽名表 / 内容槽都定了）：消费者收到帧即拉
+      // 清单，读到的必须是终态——与重挂分开，重挂是装配层的事（只有带 hooks/mcp 的包要）
+      this.#opts.fanout.pluginsChanged();
     }
     return receipt;
   }

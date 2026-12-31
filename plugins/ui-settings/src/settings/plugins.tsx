@@ -6,7 +6,7 @@
 
 import type { PluginDataUsage, WebPartContext } from "@henira/ui-foundation";
 import { ConfirmDialog, HeniraSelect, slotPart } from "@henira/ui-foundation";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 // ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 卸载 / 数据区 + 装载告警 ──
 // （2026-12-02 补数据区展示/删除，D-029；D-112 版本下拉退役为只读；批 4 放行确认口全部
@@ -295,7 +295,6 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [webSources, setWebSources] = useState<WebSources | null>(null);
   // 行内填 key 表单展开中的源 id（null = 收起；D-096 续：点缺 key 项打开）
   const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<PluginConfirmTarget | null>(null);
@@ -340,60 +339,93 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     text: string;
   } | null>(null);
   // 清单拉取失败（D-112 审查批 P3：失败路不再置空 rows 说「还没有已装插件」假话——
-  // 错误行点名 + 2s 轮询自动重试；布尔态存这儿，文案渲染层翻译，effect 不碰 ctx）
+  // 错误行点名；布尔态存这儿，文案渲染层翻译，effect 不碰 ctx）
   const [listError, setListError] = useState(false);
   const listPlugins = ctx.client.listPlugins;
   const canManage = listPlugins !== undefined;
 
-  // 弹窗打开期间 2s 跟手（与宿主轮询同频：AI 改插件后本页也跟手；hooks 在 early return 前）
-  useEffect(() => {
-    const list = listPlugins;
-    if (list === undefined) return;
-    const device = { alive: true };
-    const load = (): void => {
-      void list()
-        .then((snapshot) => {
-          if (device.alive) {
-            setRows(snapshot.plugins);
-            setWarnings(snapshot.warnings ?? []);
-            setListError(false);
-          }
-        })
-        .catch(() => {
-          // 失败不清 rows（三组永不为空——核心行恒在；置空 = 「还没有已装插件」假话）：
-          // 出错误行，rows 保持旧值，下轮轮询成功即自愈
-          if (device.alive) setListError(true);
-        });
-    };
-    load();
-    const timer = setInterval(load, 2000);
-    return () => {
-      device.alive = false;
-      clearInterval(timer);
-    };
+  // 插件清单「装载一次 + 信号驱动重载」（R176 同纪律，取代 2s 轮询）：服务端在全部
+  // 管理动作（装 / 卸 / 启停 / 换版 / 选项）成功处发 `plugins.changed` 全局帧——REST 与
+  // 会话内 plugin_manager 工具两条路径同汇；AI 改插件后本页跟手。去抖合并连发帧（恢复
+  // 默认逐件装回），单飞（在飞只标脏、落定恰补一枪），失败保旧 rows 出错误行不自动
+  // 重试（下个信号再来）。hooks 在 early return 前。
+  const listInFlightRef = useRef(false);
+  const listDirtyRef = useRef(false);
+  const mountedRef = useRef(false);
+  const listTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // 单飞落定后的补枪入口（侧栏 session-list 同款 refreshRef 形状：loadList 与去抖调度
+  // 互调，用 ref 打破声明环）
+  const scheduleListReloadRef = useRef<() => void>(() => {});
+  const loadList = useCallback((): void => {
+    if (listPlugins === undefined) return;
+    if (listInFlightRef.current) {
+      listDirtyRef.current = true;
+      return;
+    }
+    listInFlightRef.current = true;
+    void listPlugins()
+      .then((snapshot) => {
+        if (!mountedRef.current) return;
+        setRows(snapshot.plugins);
+        setWarnings(snapshot.warnings ?? []);
+        setListError(false);
+      })
+      .catch(() => {
+        // 失败不清 rows（三组永不为空——核心行恒在；置空 = 「还没有已装插件」假话）：
+        // 出错误行，rows 保持旧值，下次重载成功即自愈
+        if (mountedRef.current) setListError(true);
+      })
+      .finally(() => {
+        listInFlightRef.current = false;
+        if (listDirtyRef.current) {
+          listDirtyRef.current = false;
+          scheduleListReloadRef.current();
+        }
+      });
   }, [listPlugins]);
+  const scheduleListReload = useCallback((): void => {
+    if (listTimerRef.current !== undefined) return;
+    listTimerRef.current = setTimeout(() => {
+      listTimerRef.current = undefined;
+      loadList();
+    }, 250);
+  }, [loadList]);
+  scheduleListReloadRef.current = scheduleListReload;
 
-  // web 源清单（D-096）：与插件列表同频跟手（凭据添加/移除改变可用性——模型管理页连 key 即变）
   useEffect(() => {
-    const get = ctx.client.getWebSources;
-    if (get === undefined) return;
-    const device = { alive: true };
-    const load = (): void => {
-      void get()
-        .then((snapshot) => {
-          if (device.alive) setWebSources(snapshot);
-        })
-        .catch(() => {
-          if (device.alive) setWebSources(null);
-        });
-    };
-    load();
-    const timer = setInterval(load, 2000);
+    mountedRef.current = true;
+    // 先订阅再首载：装载窗口内的变化不丢
+    const off = ctx.host.subscribe({}, (frame) => {
+      if (frame.kind === "plugins.changed") scheduleListReload();
+    });
+    loadList();
     return () => {
-      device.alive = false;
-      clearInterval(timer);
+      mountedRef.current = false;
+      off();
+      if (listTimerRef.current !== undefined) {
+        clearTimeout(listTimerRef.current);
+        listTimerRef.current = undefined;
+      }
     };
-  }, [ctx.client]);
+  }, [loadList, scheduleListReload, ctx.host]);
+
+  // web 源清单（D-096）：进页拉一次；可用性只随凭据变——凭据在本页填（WebKeyForm 保存
+  // 即重拉）或选项写入（挂 plugins.changed），不轮询
+  const [webSources, setWebSources] = useState<WebSources | null>(null);
+  const getWebSources = ctx.client.getWebSources;
+  const loadWebSources = useCallback((): void => {
+    if (getWebSources === undefined) return;
+    void getWebSources()
+      .then((snapshot) => {
+        if (mountedRef.current) setWebSources(snapshot);
+      })
+      .catch(() => {
+        if (mountedRef.current) setWebSources(null);
+      });
+  }, [getWebSources]);
+  useEffect(() => {
+    loadWebSources();
+  }, [loadWebSources]);
 
   // 数据区占用（D-029）：只在 managed 行集合变化时拉一次——2s 列表轮询不重拉（占用统计要
   // 遍历目录，别跟轮询同频）；删除数据后由 deleteData 单独刷新该行
@@ -458,26 +490,9 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      // 不在这里直拉清单：成功路服务端发 plugins.changed 帧（去抖重载，与宿主共享同一次
+      // 信号）；失败路图没变，rows 本就正确，原因由 error 行点名
       setBusy(null);
-      if (listPlugins !== undefined) {
-        try {
-          const snapshot = await listPlugins();
-          setRows(snapshot.plugins);
-          setWarnings(snapshot.warnings ?? []);
-        } catch {
-          // 刷新失败保留旧列表（操作本身已由错误分支提示）
-        }
-      }
-    }
-  };
-
-  // web 源清单手动重拉（选择/填 key 落盘后立即跟手；2s 轮询是兜底）
-  const refetchSources = (): void => {
-    const get = ctx.client.getWebSources;
-    if (get !== undefined) {
-      void get()
-        .then((snapshot) => setWebSources(snapshot))
-        .catch(() => {});
     }
   };
 
@@ -580,14 +595,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           );
         }
         setGroupNotice({ kind: r.failed.length > 0 ? "warn" : "ok", text: parts.join(" · ") });
-        if (listPlugins !== undefined) {
-          void listPlugins()
-            .then((snapshot) => {
-              setRows(snapshot.plugins);
-              setWarnings(snapshot.warnings ?? []);
-            })
-            .catch(() => {});
-        }
+        // 清单不在这里直拉：装回的每件都走安装口 → 每件发 plugins.changed 帧（去抖合并
+        // 成一次重载）；全 skipped / 全 failed 时图没变，rows 本就正确
       })
       .catch((err: unknown) =>
         setGroupNotice({
@@ -1326,7 +1335,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                   sources={webSources}
                   ctx={ctx}
                   onError={setError}
-                  onSaved={refetchSources}
+                  onSaved={loadWebSources}
                   onFillKey={setKeyFormFor}
                 />
                 <WebSourceSelect
@@ -1334,7 +1343,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                   sources={webSources}
                   ctx={ctx}
                   onError={setError}
-                  onSaved={refetchSources}
+                  onSaved={loadWebSources}
                   onFillKey={setKeyFormFor}
                 />
                 {keyFormFor !== null ? (
@@ -1343,7 +1352,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                     ctx={ctx}
                     onError={setError}
                     onClose={() => setKeyFormFor(null)}
-                    onSaved={refetchSources}
+                    onSaved={loadWebSources}
                   />
                 ) : null}
                 <span className="henira-field-hint">{ctx.t("settings.plugins.webSourceHint")}</span>

@@ -763,7 +763,7 @@
   7. **落码随批 C**：第三方 UI 装载通道（server 伺服 ui entry + 宿主动态 import + import map 注入 react / `@henira/kernel` / `@henira/protocol` / 官方件唯一实例）＋ Shell 拆解为占 `layout` 槽的官方框架件 ＋ 右栏 tab 框架 ＋ 宿主词表对齐（REGION_SLOTS 扩为词表十名）＋ 插件管理面（D-029 / D-030 / D-048 确认卡）同批闭环。**先行落码（2026-11-18 三栏骨架批）**：上列 UI 侧三项（Shell 拆解 / 右栏 tab 框架 / 宿主词表对齐）已落地，批 C 收敛为装载通道与管理面闭环。
 - **理由**："AI 写插件替换内置"的物理前置是装载通道——没有它 registerSlot / replaceSlot 全是纸上谈兵（机制层 API 齐、外部代码拿不到 ctx）；词表名统一是零设计量的还账，越晚还不越多的插件死在静默忽略上；layout 槽与 tab 框架是 dsh 已验证的形状（行为层参照、实现自家写法）；整页替换给风险标注 + 安全模式回落双护栏，与"可换"核心承诺（P8）一致不缩窄。
 - **备注**：plugins.md（依据行 / §3 ui.slots / §4 挂载点词表块 / §7.2 词表定稿块）、interfaces.md（web 段词表块 + WebPartContext slots 注释）、10-decisions.md（本条 + D-033 后续修订）、roadmap M4 内容行（批 C 闭环项）、INDEX plugins 行。批 C 验收判据随批出计划：第三方 UI 插件真装载 + `replaceSlot("layout")` 整页重排演示 + 右栏插件 tab 面板真渲染 + 安全模式全回落官方。
-- **后续修订（2026-11-19 批 C 落码）**：第三方 UI 装载通道上线——window 模块表（宿主 React family）+ server 伺服的 ESM shim + import map（:227 同一口子）、版本化 URL（`?v=<version>`）装载、清单指纹 2s 轮询**免刷新重装**（停用/启用/切版本 dispose+重装，不等整页刷新）、槽件 ErrorBoundary 崩溃隔离（该件退出，不白屏）、`registerSlot` 的 `order` 落码、词表外槽告警；`replaceSlot("layout")` 整页重排与右栏插件 tab 渲染由通道自然支持（e2e 覆盖 turn.tail 实证；整页重排演示待首个真实替换件）。
+- **后续修订（2026-11-19 批 C 落码）**：第三方 UI 装载通道上线——window 模块表（宿主 React family）+ server 伺服的 ESM shim + import map（:227 同一口子）、版本化 URL（`?v=<version>`）装载、清单指纹 2s 轮询**免刷新重装**（停用/启用/切版本 dispose+重装，不等整页刷新；**2026-12-31 修订：轮询退役，改 `plugins.changed` 全局信号帧驱动重同步——服务端在各管理动作成功处发，宿主去抖+单飞比对指纹；设置-插件页清单与 web 源清单的两个 2s 轮询同批退役，用户定性「十年前实习生的写法」，dsh 同场景为服务端事件订阅 + 推送流零浏览器轮询**）、槽件 ErrorBoundary 崩溃隔离（该件退出，不白屏）、`registerSlot` 的 `order` 落码、词表外槽告警；`replaceSlot("layout")` 整页重排与右栏插件 tab 渲染由通道自然支持（e2e 覆盖 turn.tail 实证；整页重排演示待首个真实替换件）。
 
 ## D-063 会话绑定界面状态持久化：每会话 ui-state.json + 全局 state/ui.json
 

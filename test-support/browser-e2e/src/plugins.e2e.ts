@@ -1,5 +1,5 @@
 // 插件 UI 装载 e2e（批 C 真浏览器闭环）：目录发现 → 动态 import + import map 共享 React →
-// apply(ctx) 渲染 → 新版本目录经指纹轮询自动重装（不刷新页面）→ 停用消失 →
+// apply(ctx) 渲染 → 盘上新版本目录经服务端哨兵 + plugins.changed 帧自动重装（不刷新页面）→ 停用消失 →
 // 安全模式不装载 → 崩溃件隔离。断言走 data 属性；轮询等待 timeout 放宽。
 
 import { spawn } from "node:child_process";
@@ -106,7 +106,9 @@ async function startServer(): Promise<{
   };
 }
 
-test("UI 插件：目录装载渲染 → 新版本轮询自动重装（不刷新）→ 停用消失", async ({ page }) => {
+test("UI 插件：目录装载渲染 → 盘上直写新版本经哨兵自动重装（不刷新）→ settings 直写停用消失", async ({
+  page,
+}) => {
   const { server, dataDir, globalDir, stop } = await startServer();
   try {
     await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
@@ -115,7 +117,9 @@ test("UI 插件：目录装载渲染 → 新版本轮询自动重装（不刷新
     await expect(v1).toBeVisible({ timeout: 12000 }); // 首次拉清单 + import map 装载
     await shot(page, "01-hello-v1.png");
 
-    // 写新版本目录（版本级不可变）→ 2s 指纹轮询 → dispose + 新 URL import，页面不刷新
+    // 盘上直写新版本目录（绕过 REST——git pull / 文件管理器丢包的真实路径；版本级不可变）
+    // → 服务端盘上哨兵 stat 到 plugins/ 根 mtime 变 → plugins.changed 帧 → 宿主重同步
+    // → dispose + 新 URL import，页面不刷新（旧形状 = 浏览器 2s 指纹轮询，已退役）
     await writeUiPlugin(dataDir, "hello-pack", "2.0.0", "HELLO-V2");
     await expect(page.locator('[data-ui-plugin="hello-pack"][data-version="2.0.0"]')).toBeVisible({
       timeout: 12000,
@@ -123,7 +127,7 @@ test("UI 插件：目录装载渲染 → 新版本轮询自动重装（不刷新
     await expect(v1).toHaveCount(0);
     await shot(page, "02-hello-v2-no-reload.png");
 
-    // 停用（settings.plugins.enabled=false）→ 轮询后消失；官方界面照常在
+    // settings.json 直写停用（同样绕过 REST）→ 哨兵 → 消失；官方界面照常在
     await fs.writeFile(
       path.join(globalDir, "settings.json"),
       JSON.stringify({
@@ -185,10 +189,52 @@ test("管理面：设置 → 插件页 → 停用 → 插件从界面消失", as
     const row = page.locator('[data-plugin-id="hello-pack"]');
     await expect(row).toBeVisible({ timeout: 8000 });
     await shot(page, "06-admin-plugins.png");
-    // 停用开关 → 宿主轮询后插件从 turn.tail 消失
+    // 停用开关 → REST → plugins.changed 帧 → 宿主重同步，插件从 turn.tail 消失
     await row.locator('button[role="switch"]').click();
     await expect(page.locator('[data-ui-plugin="hello-pack"]')).toHaveCount(0, { timeout: 12000 });
     await shot(page, "07-admin-disabled.png");
+  } finally {
+    await stop();
+  }
+});
+
+test("插件清单零轮询（2026-12-31 轮询修复批）：空闲窗口零 plugins/sources 请求；启停动作恰一次清单重拉", async ({
+  page,
+}) => {
+  const { server, dataDir, stop } = await startServer();
+  try {
+    await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
+    // 网络面板计数：只记插件清单与 web 源两类 GET（旧形状每 2s 各一条）
+    const pluginListGets: number[] = [];
+    const sourceGets: number[] = [];
+    page.on("request", (req) => {
+      const u = new URL(req.url());
+      if (req.method() !== "GET") return;
+      if (u.pathname === "/api/plugins") pluginListGets.push(Date.now());
+      if (u.pathname === "/api/web/sources") sourceGets.push(Date.now());
+    });
+    await page.goto(server.url);
+    await expect(page.locator('[data-ui-plugin="hello-pack"]')).toBeVisible({ timeout: 12000 });
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    const row = page.locator('[data-plugin-id="hello-pack"]');
+    await expect(row).toBeVisible({ timeout: 8000 });
+    // 空闲 6s：设置页开着、宿主在线——旧形状此窗口各 ≥3 条；新形状零条
+    const idleStart = pluginListGets.length + sourceGets.length;
+    await page.waitForTimeout(6000);
+    expect(pluginListGets.length + sourceGets.length).toBe(idleStart);
+    // 启停动作（REST）→ plugins.changed 帧 → 去抖后恰一次重拉（页面 + 宿主共享同一次帧，
+    // 两处各拉一次；不会按帧数成倍）
+    await row.locator('button[role="switch"]').click();
+    await expect(page.locator('[data-ui-plugin="hello-pack"]')).toHaveCount(0, { timeout: 12000 });
+    await page.waitForTimeout(1500); // 去抖落定 + 在飞单飞收口
+    const afterAction = pluginListGets.length + sourceGets.length;
+    expect(afterAction - idleStart).toBeGreaterThanOrEqual(1);
+    expect(afterAction - idleStart).toBeLessThanOrEqual(4);
+    // 动作后再空闲 5s：不回落轮询
+    await page.waitForTimeout(5000);
+    expect(pluginListGets.length + sourceGets.length).toBe(afterAction);
+    await shot(page, "14-zero-polling.png");
   } finally {
     await stop();
   }

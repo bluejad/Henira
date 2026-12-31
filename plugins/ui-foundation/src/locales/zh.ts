@@ -561,7 +561,7 @@ export const zh = {
   "settings.models.errKey": "请输入 API 密钥",
   "settings.models.errBaseUrl": "基础 URL 必填",
   "settings.models.errModels": "至少添加一个模型（model-id）",
-  "settings.plugins.loadFailed": "插件清单暂时读不到——正在自动重试（每 2 秒）。",
+  "settings.plugins.loadFailed": "插件清单暂时读不到——列表保持上次的；插件有变动时会自动刷新。",
   "settings.plugins.unsupported": "当前宿主不支持插件管理",
   "settings.plugins.pageTitle": "插件",
   "settings.plugins.pageHint":

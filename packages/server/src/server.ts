@@ -14,6 +14,7 @@ import type { LlmService } from "@henira/protocol";
 import { serve } from "@hono/node-server";
 import { createApp, type ModelDictionary } from "./app.js";
 import { Fanout } from "./fanout.js";
+import { createPluginDiskSentinel, settingsJsonPath } from "./plugin-disk-sentinel.js";
 import { SessionRegistry, serverVersion } from "./session-registry.js";
 
 export interface ServerOptions {
@@ -57,20 +58,34 @@ export async function createServer(opts: ServerOptions = {}): Promise<HeniraServ
   const version = serverVersion();
   const startedAt = Date.now();
 
-  const fanout = new Fanout(version);
+  // 插件盘上哨兵：REST 动作走事件即时发帧；直接改盘（丢包 / 手改 settings.json）靠本地
+  // stat 兜底。只在有 SSE 订阅者时跑——无人看时不碰文件系统（fanout 订阅边沿启停）。
+  // 宿主自己改盘（registry 各管理动作 → pluginsChanged）时哨兵重记基线：否则 2s 后 stat 到
+  // settings.json / 插件目录变了会再发一帧，消费者白拉一次清单（哨兵自己触发的那次
+  // 已在 poll 里记过基线，acknowledge 幂等）
+  const fanout = new Fanout(version, {
+    onFirstSubscriber: () => diskSentinel.start(),
+    onLastSubscriber: () => diskSentinel.stop(),
+    onPluginsChanged: () => diskSentinel.acknowledge(),
+  });
+  const diskSentinel = createPluginDiskSentinel({
+    pluginRoot: path.join(dataDir, "plugins"),
+    settingsPath: settingsJsonPath(globalDir),
+    onChange: () => fanout.pluginsChanged(),
+  });
   const registry = new SessionRegistry({
     dataDir,
     globalDir,
     llm: opts.llm,
     plugins: opts.plugins,
     defaultModel: opts.defaultModel,
-    fanout,
+    fanout: fanout,
   });
   const dirs = new DirRegistry({ dataDir });
   const app = createApp({
     registry,
     dirs,
-    fanout,
+    fanout: fanout,
     dataDir,
     globalDir,
     pluginRoot: path.join(dataDir, "plugins"),
@@ -129,6 +144,7 @@ export async function createServer(opts: ServerOptions = {}): Promise<HeniraServ
     async stop(): Promise<void> {
       // SSE 长连接不空转，close() 会等它们——先全断（volatile 契约：客户端重连重拉快照）
       (server as http.Server & { closeAllConnections?: () => void }).closeAllConnections?.();
+      diskSentinel.stop();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await registry.disposeAll();
       await fs.rm(handshake, { force: true }).catch(() => {});

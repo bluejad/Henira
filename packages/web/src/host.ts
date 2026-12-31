@@ -339,11 +339,14 @@ export function createWebApp(opts: WebAppOptions): WebApp {
     } else {
       moduleCtx = makeModuleContext("plugin-web-ui");
       moduleDispose = webUiModule(moduleCtx);
-      void syncThirdPartyUi();
+      // 官方件就位 → 第三方件重同步：首连时 connected 帧也会调度（去抖合并成一次）；
+      // 安全模式退出走这里而 connected 帧不会再来——此处是「官方件重建完毕」的唯一汇点
+      scheduleUiSync();
     }
   }
 
-  // ── 第三方 UI 件装载（批 C）：清单 → 动态 import → apply(ctx)；指纹轮询免刷新重装
+  // ── 第三方 UI 件装载（批 C）：清单 → 动态 import → apply(ctx)；`plugins.changed` 帧驱动
+  // 重同步（免刷新重装；进页一次 + 信号驱动，不轮询清单）
   //（plugins.md §4 :206 升级口径：版本化 URL，停用/启用/切版本 = dispose + 重装，不刷新页面）
   interface ThirdPartyEntry {
     version: string;
@@ -351,7 +354,20 @@ export function createWebApp(opts: WebAppOptions): WebApp {
   }
   const thirdParty = new Map<string, ThirdPartyEntry>();
   let lastFingerprint = "";
-  let uiPollTimer: ReturnType<typeof setInterval> | undefined;
+  /** 第三方 UI 件重同步调度（`plugins.changed` 帧驱动，R176 同纪律）：去抖合并连发帧
+   *  （恢复默认逐件装回会连发二十来帧）；在飞只标脏、落定恰补一枪；失败保旧不自动
+   *  重试（下个信号再来）。 */
+  let uiSyncTimer: ReturnType<typeof setTimeout> | undefined;
+  let uiSyncInFlight = false;
+  let uiSyncDirty = false;
+
+  function scheduleUiSync(): void {
+    if (uiSyncTimer !== undefined) return;
+    uiSyncTimer = setTimeout(() => {
+      uiSyncTimer = undefined;
+      void syncThirdPartyUi();
+    }, 250);
+  }
 
   function disposeThirdPartyUi(): void {
     for (const [id, entry] of [...thirdParty]) {
@@ -364,10 +380,12 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       registry.releaseOwner(id);
       thirdParty.delete(id);
     }
-    if (uiPollTimer !== undefined) {
-      clearInterval(uiPollTimer);
-      uiPollTimer = undefined;
+    if (uiSyncTimer !== undefined) {
+      clearTimeout(uiSyncTimer);
+      uiSyncTimer = undefined;
     }
+    uiSyncInFlight = false;
+    uiSyncDirty = false;
     lastFingerprint = "";
     // 数据泵随件退订清场（重装后由新件的 effect 重新首拉）
     resourcePump.clearAll();
@@ -376,20 +394,35 @@ export function createWebApp(opts: WebAppOptions): WebApp {
   async function syncThirdPartyUi(): Promise<void> {
     if (safeMode || moduleCtx === undefined) return;
     if (typeof opts.client.listPlugins !== "function") return; // 旧 facade / 假 client
-    let snapshot: Awaited<ReturnType<HeniraFacade["listPlugins"]>>;
+    if (uiSyncInFlight) {
+      uiSyncDirty = true; // 在飞只标脏——落定后恰补一枪
+      return;
+    }
+    uiSyncInFlight = true;
     try {
-      snapshot = await opts.client.listPlugins();
-    } catch {
-      return; // 目录拉不到不挡官方界面
+      let snapshot: Awaited<ReturnType<HeniraFacade["listPlugins"]>>;
+      try {
+        snapshot = await opts.client.listPlugins();
+      } catch {
+        return; // 目录拉不到不挡官方界面
+      }
+      if (safeMode) return; // 拉取期间切了安全模式
+      if (snapshot.fingerprint !== lastFingerprint) {
+        lastFingerprint = snapshot.fingerprint;
+        await applyThirdPartySnapshot(snapshot);
+      }
+    } finally {
+      uiSyncInFlight = false;
+      if (uiSyncDirty) {
+        uiSyncDirty = false;
+        scheduleUiSync();
+      }
     }
-    if (uiPollTimer === undefined) {
-      uiPollTimer = setInterval(() => {
-        void syncThirdPartyUi();
-      }, 2000); // 指纹轮询：新版本目录 / 开关变化 → 免刷新重装
-    }
-    if (safeMode) return; // 轮询期间切了安全模式
-    if (snapshot.fingerprint === lastFingerprint) return;
-    lastFingerprint = snapshot.fingerprint;
+  }
+
+  async function applyThirdPartySnapshot(
+    snapshot: Awaited<ReturnType<HeniraFacade["listPlugins"]>>,
+  ): Promise<void> {
     for (const [id, entry] of [...thirdParty]) {
       try {
         entry.dispose?.();
@@ -735,12 +768,16 @@ export function createWebApp(opts: WebAppOptions): WebApp {
   async function consumeFrames(signal: AbortSignal): Promise<void> {
     for await (const frame of opts.client.events()) {
       if (signal.aborted) break;
-      if (frame.kind !== "connected" && frame.kind !== "sessions.changed") {
-        lastFrameAt.set(frame.sessionId, Date.now());
+      if (frame.kind === "plugins.changed") {
+        scheduleUiSync(); // 插件图事实变 → 第三方 UI 件重同步（去抖合并在飞单飞）
+      } else if (frame.kind === "snapshot" || frame.kind === "delta") {
+        lastFrameAt.set(frame.sessionId, Date.now()); // 数据保险丝只认带会话的帧
       }
       if (frame.kind === "connected") {
-        // 重连（或首连）：断线期间的 busy 沿不可知——信用与起点一律出清，随后快照重建
+        // 重连（或首连）：断线期间的 busy 沿不可知——信用与起点一律出清，随后快照重建；
+        // 断线期间错过的 plugins.changed 不补发（volatile）——连上即重同步一次补齐
         turnLedger.reset();
+        scheduleUiSync();
       } else if (frame.kind === "snapshot") {
         store.applySnapshot(frame);
         // 快照对账（D-086）：busy=true 补起点（重连后仍在途的排队回合靠它结算）；

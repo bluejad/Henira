@@ -1,5 +1,5 @@
 // UI 门面订阅队列（D-042 / D-085）：行帧过滤 + 每订阅者一条有界队列。
-// - types = Row.kind 白名单（只看行帧；snapshot 行同滤；state.updated / sessions.changed 不受影响）
+// - types = Row.kind 白名单（只看行帧；snapshot 行同滤；state.updated 与全局信号帧不受影响）
 // - turnId = 行帧按 row.turn；state.updated 仅在 lastTurnId 匹配时投递
 // - 队列 cap 256，满则先同步冲刷；16ms 攒批；连续 row.delta 同 rowId+field 合并（增量可并）
 // - 结构 / 状态 / 快照帧必达（不丢）；回调抛错只记日志，不拖死帧消费循环
@@ -31,6 +31,14 @@ export interface FrameQueueOptions {
 const DEFAULT_CAP = 256;
 const DEFAULT_FLUSH_MS = 16;
 
+type GlobalSignalFrame = Extract<ServerFrame, { kind: "sessions.changed" | "plugins.changed" }>;
+
+/** 全局信号帧（无 sessionId / 无 seq）：sessions.changed（列表事实变）、plugins.changed
+ *  （插件图事实变）——不受 sessionId / turnId 过滤，所有订阅者都收；connected 不投递 */
+function isGlobalSignal(frame: ServerFrame): frame is GlobalSignalFrame {
+  return frame.kind === "sessions.changed" || frame.kind === "plugins.changed";
+}
+
 /** 过滤一帧；undefined = 该订阅者不收 */
 export function filterFrame(
   frame: ServerFrame,
@@ -38,11 +46,9 @@ export function filterFrame(
   lookupRow?: (sessionId: string, rowId: string) => Row | undefined,
 ): ServerFrame | undefined {
   if (frame.kind === "connected") return undefined;
-  if (filter.sessionId !== undefined) {
-    if (frame.kind === "sessions.changed") return undefined;
-    if (frame.sessionId !== filter.sessionId) return undefined;
-  }
-  if (filter.turnId !== undefined && frame.kind === "sessions.changed") return undefined;
+  if (isGlobalSignal(frame)) return frame;
+
+  if (filter.sessionId !== undefined && frame.sessionId !== filter.sessionId) return undefined;
 
   if (frame.kind === "snapshot") {
     const rows = filterSnapshotRows(frame.snapshot.rows, filter);
@@ -58,8 +64,6 @@ export function filterFrame(
           },
         };
   }
-
-  if (frame.kind === "sessions.changed") return frame;
 
   const delta = frame.delta;
   if (delta.op === "state.updated") {

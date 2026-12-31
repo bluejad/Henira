@@ -317,6 +317,71 @@ describe("回合全链（mock LLM + 真 HTTP）", () => {
     }
   });
 
+  it("plugins.changed 随插件管理动作发（启停/选项/卸载），失败路不发", async () => {
+    const { base, cleanup } = await makeServer([[mockText("回复"), mockFinish("stop")]]);
+    const sink: ServerFrame[] = [];
+    const controller = new AbortController();
+    try {
+      subscribe(base, sink, controller.signal);
+      await waitFor(() => (sink.some((f) => f.kind === "connected") ? true : undefined));
+      const pluginsSignal = (): boolean => sink.some((f) => f.kind === "plugins.changed");
+      // 外圈官方件启停 → 信号（两条臂各一发：先停再启）
+      sink.length = 0;
+      const off = await fetch(`${base}/api/plugins/plugin-fs/enabled`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: false }),
+      });
+      expect(off.status).toBe(200);
+      await waitFor(() => (pluginsSignal() ? true : undefined));
+      sink.length = 0;
+      const on = await fetch(`${base}/api/plugins/plugin-fs/enabled`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(on.status).toBe(200);
+      await waitFor(() => (pluginsSignal() ? true : undefined));
+      // 选项写入 → 信号
+      sink.length = 0;
+      const opt = await fetch(`${base}/api/plugins/plugin-web/options`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ options: { searchProvider: "none" } }),
+      });
+      expect(opt.status).toBe(200);
+      await waitFor(() => (pluginsSignal() ? true : undefined));
+      // 失败路不发：未知 id 启停（404 级）与官方件卸载拒绝都不产生图事实变
+      sink.length = 0;
+      const ghost = await fetch(`${base}/api/plugins/no-such-plugin/enabled`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled: false }),
+      });
+      expect(ghost.status).toBe(404);
+      const guarded = await fetch(`${base}/api/plugins/plugin-fs`, { method: "DELETE" });
+      expect([403, 404]).toContain(guarded.status);
+      // 流式回合也不发（与 sessions.changed 同纪律：行投影增量绝不带插件信号）
+      const id = await createSession(base);
+      await fetch(`${base}/api/sessions/${id}/prompt`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "问一句" }),
+      });
+      await waitFor(() => {
+        const ended = framesFor(sink, id).some(
+          (f) =>
+            f.kind === "delta" && f.delta.op === "state.updated" && f.delta.state.busy === false,
+        );
+        return ended ? true : undefined;
+      });
+      expect(pluginsSignal()).toBe(false);
+    } finally {
+      controller.abort();
+      await cleanup();
+    }
+  });
+
   it("R206 审查：自动放行只落 decided（无 asked）——不发 sessions.changed", async () => {
     const { server, base, cleanup } = await makeServer([
       [mockToolCall("c1", "demo-write", "{}"), mockFinish("tool-calls")],
