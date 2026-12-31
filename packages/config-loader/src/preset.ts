@@ -112,7 +112,8 @@ export const INTERFACE_PRESET_IDS: ReadonlySet<string> = new Set([
 /** 壳核心保留字全集（D-112 批 2 缩壳后的安装口 officialIds）：内圈 6 + 界面件 9。
  *  外圈官方 id **不再保留**——npm 装 @henira/<外圈 id> = 换装（一盘一份），装卸自由。
  *  宿主安装口（server / sdk）统一传本集合；工具盖等仍需官方全集的消费者用
- *  ALL_PRESET_IDS（外圈退役随批 3 替换机器退役再议）。 */
+ *  ALL_PRESET_IDS（批 3 复审定案：保留全集——外圈 npm 化后官方工具仍是工具盖可盖
+ *  目标，M8 槽级补丁不受替换机器退役影响）。 */
 export const CORE_RESERVED_IDS: ReadonlySet<string> = new Set([
   ...INNER_PRESET_IDS,
   ...INTERFACE_PRESET_IDS,

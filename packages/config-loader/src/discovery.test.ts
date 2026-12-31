@@ -35,6 +35,7 @@ async function writePlugin(
 ): Promise<string> {
   const dir = path.join(root, id);
   await fs.mkdir(dir, { recursive: true });
+  // replaces 键已退役（D-112 批 3）——helper 保留直写能力，专供退役锁证明解析器不再认它
   const { engines, engine, ui, patches, replaces, ...rest } = manifest;
   const pkg: Record<string, unknown> = {
     ...rest,
@@ -1358,7 +1359,7 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
   });
 });
 
-// ── 全量可替换（D-109）：事件盖 / 跨包盖 / replaces 整包替换 / 心脏过闸 ───────────────
+// ── 全量可替换（D-109）：事件盖 / 跨包盖 / 心脏过闸（replaces 整包替换已随 D-112 批 3 退役）──
 
 describe("全量可替换（D-109）", () => {
   it("事件盖：具名定义 pending 计划带 owner；匿名定义 failed；争盖第二家整包拒装", async () => {
@@ -1413,8 +1414,18 @@ describe("全量可替换（D-109）", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("replaces：官方 id + 声明 = 装载并记账；无声明同 id 照旧拒装；管理件目标非法", async () => {
+  it("replaces 退役锁（D-112 批 3）：henira.replaces 不再解析——内圈同 id 一律拒装、外圈同 id 换装放行、声明零读面零计划", async () => {
     const root = await makeRoot();
+    // 内圈管理件同 id + 带 replaces 声明：声明不读（解析器不再认 henira.replaces），
+    // 撞内圈保留字一律拒装（退役前 = 声明放行 + 整包替换记账——D-109 决定 4 连根拆除）
+    await writePlugin(
+      root,
+      "plugin-manager",
+      "9.9.9",
+      { name: "plugin-manager", engine: {}, replaces: ["plugin-manager"] },
+      { "engine/main.js": `export default { name: "mgr", start() { return {}; } };\n` },
+    );
+    // 外圈 goal 同 id + replaces 声明：换装语义放行（外圈 id 不保留字），声明零读面
     await writePlugin(
       root,
       "plugin-goal",
@@ -1428,13 +1439,6 @@ describe("全量可替换（D-109）", () => {
       "9.9.9",
       { name: "plugin-todo", engine: {} },
       { "engine/main.js": `export default { name: "todo", start() { return {}; } };\n` },
-    );
-    await writePlugin(
-      root,
-      "plugin-manager",
-      "9.9.9",
-      { name: "plugin-manager", engine: {}, replaces: ["plugin-manager"] },
-      { "engine/main.js": `export default { name: "mgr", start() { return {}; } };\n` },
     );
     const out = await preparePlugins({
       pluginRoot: root,
@@ -1450,36 +1454,22 @@ describe("全量可替换（D-109）", () => {
       hostVersion: "0.0.0",
     });
     const byId = new Map(out.states.map((s) => [s.id, s]));
-    // 外圈 goal（D-112 批 2 缩壳）：不在官方保留字集 → replaces 机器不再消费（换装语义
-    // 取代整包替换——装同 id 就是官方件本体），装载照常、声明读面不出现、计划不记账
-    expect(byId.get("plugin-goal")?.state).toBe("loaded");
-    expect(byId.get("plugin-goal")?.replaces).toBeUndefined();
-    // 外圈 todo 无声明同 id：缩壳放行（外圈官方 id 不再保留——影子拒装只对内圈）
-    expect(byId.get("plugin-todo")?.state).toBe("loaded");
-    // 管理件不可被替（唯一绝对拒盖保留——replaces 机器对内圈存续到批 3 退役）
+    // 内圈：拒装回归原话术（无 replaces 逃生口）
     expect(byId.get("plugin-manager")?.state).toBe("failed");
-    expect(byId.get("plugin-manager")?.reason).toContain("不可被替");
+    expect(byId.get("plugin-manager")?.reason).toContain("同 id 撞官方插件——拒装");
+    // 外圈：换装放行（装同 id = 官方件本体换装，npm 第二来源同一语义），读面无 replaces
+    // （键已从类型与投影删除——退役锁用松形状证明连键都不出现）、计划无 replaces 段
+    expect(byId.get("plugin-goal")?.state).toBe("loaded");
+    expect(
+      (byId.get("plugin-goal") as unknown as Record<string, unknown> | undefined)?.replaces,
+    ).toBeUndefined();
+    expect(byId.get("plugin-todo")?.state).toBe("loaded");
+    expect(out.patches).toBeUndefined();
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("replaces 心脏标记 + 官方槽并入 inject 提供者（2026-12-26 审查 P1/P2.3）", async () => {
+  it("官方槽全集并入 inject 提供者（跨包盖同一把尺；replaces 心脏标记判据随批 3 退役撤销）", async () => {
     const root = await makeRoot();
-    // 替换 plugin-llm（槽名 llm ∈ CORE_SLOTS）→ replacesCore 强化点名
-    await writePlugin(
-      root,
-      "plugin-llm",
-      "9.9.9",
-      { name: "plugin-llm", engine: {}, replaces: ["plugin-llm"] },
-      { "engine/main.js": `export default { name: "llm", start() { return {}; } };\n` },
-    );
-    // 替换 plugin-goal（槽名 goal ∉ CORE_SLOTS）→ 不标 core（同一把尺：CORE_SLOTS）
-    await writePlugin(
-      root,
-      "plugin-goal",
-      "9.9.9",
-      { name: "plugin-goal", engine: {}, replaces: ["plugin-goal"] },
-      { "engine/main.js": `export default { name: "goal", start() { return {}; } };\n` },
-    );
     // 注入官方槽 skills（非核心、仅 officialSlots 供货）→ 预检放行（原先「无提供者」fail）
     await writePlugin(
       root,
@@ -1493,26 +1483,13 @@ describe("全量可替换（D-109）", () => {
     const out = await preparePlugins({
       pluginRoot: root,
       settings: {
-        plugins: Object.fromEntries([
-          ["plugin-llm", { confirmedVersion: "9.9.9" }],
-          ["plugin-goal", { confirmedVersion: "9.9.9" }],
-          ["injector", { confirmedVersion: "1.0.0" }],
-        ]),
+        plugins: Object.fromEntries([["injector", { confirmedVersion: "1.0.0" }]]),
       },
       engineAlias: {},
       hostVersion: "0.0.0",
       officialSlots: new Set(["llm", "goal", "skills"]),
-      officialSlotsByEntry: new Map([
-        ["plugin-llm", "llm"],
-        ["plugin-goal", "goal"],
-        ["plugin-skills", "skills"],
-      ]),
     });
     const byId = new Map(out.states.map((s) => [s.id, s]));
-    expect(byId.get("plugin-llm")?.state).toBe("loaded");
-    expect(byId.get("plugin-llm")?.replacesCore).toBe(true);
-    expect(byId.get("plugin-goal")?.state).toBe("loaded");
-    expect(byId.get("plugin-goal")?.replacesCore).toBeUndefined();
     // providers 并入官方槽全集：注入官方供货槽不再误杀（mount 层仍 fail-closed 兜底）
     expect(byId.get("injector")?.state).toBe("loaded");
     expect(byId.get("injector")?.reason).toBeUndefined();

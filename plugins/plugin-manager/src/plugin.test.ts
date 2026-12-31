@@ -309,7 +309,7 @@ describe("plugin_manager 放行卡（D-111）", () => {
   const PREVIEW = {
     id: "pack-x",
     version: "2.0.0",
-    engine: { path: "plugins/pack-x/2.0.0", replaces: ["tool:web_fetch"] },
+    engine: { path: "plugins/pack-x/2.0.0" },
     hooks: [{ event: "UserPromptSubmit", command: "node guard.js" }],
   };
   const gateAdmin = (overrides: Partial<PluginAdminService> = {}): PluginAdminService => ({

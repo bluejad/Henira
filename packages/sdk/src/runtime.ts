@@ -284,7 +284,9 @@ async function builtinDefinition(
                   toolPatch: {
                     plan: ctx.patches.toolPatches,
                     // 工具盖 owner 全集（≠ 安装保留字）：官方件挂起不落表的判据——缩内圈
-                    // 会让外圈工具走第三方撞名抛错（server 同修，批 3 重审）
+                    // 会让外圈工具走第三方撞名抛错。批 3 复审结论：外圈 npm 化后本集合
+                    // 仍须全集（外圈官方工具仍是可盖目标——M8 槽级补丁不受替换机器
+                    // 退役影响）；保留字判据另住 CORE_RESERVED_IDS（server 同注释）
                     officialIds: ALL_PRESET_IDS,
                     protectedOwners: PATCH_PROTECTED_PLUGIN_IDS,
                   },
@@ -611,8 +613,6 @@ async function prepareRuntimePlugins(dataDir: string, globalDir: string): Promis
     engineAlias: engineAlias(),
     hostVersion: sdkVersion(),
     officialSlots: await officialSlotNames(),
-    // 官方 id→槽名映射（D-109 决定 5；server 同构）：replaces 目标心脏槽判定
-    officialSlotsByEntry: officialSlotByEntry,
   });
   // 宿主耦合 4 件确认门 + 读面 forms（D-112 批 2；server #prepare 同构）：盘上形状是
   // content 件（npm 包不带 henira.engine），confirmedVersion 未放行 = awaiting-confirm
@@ -715,9 +715,6 @@ function applyEngineFallback(prepared: PrepareResult, pluginId: string, reason: 
     );
     prepared.patches.eventPatches = prepared.patches.eventPatches.filter(
       (p) => p.patcherId !== pluginId,
-    );
-    prepared.patches.replacesTargets = prepared.patches.replacesTargets.filter(
-      (r) => r.patcherId !== pluginId,
     );
     for (const info of state?.patches ?? []) {
       info.status = "inert";
@@ -910,9 +907,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     /** 行级覆盖计划（M8 / D-106）：服务盖 = 被盖官方件整件退位（跳过装载）；工具盖 =
      *  双挂起计划喂 toolsPlugin */
     patches?: PreparePatches;
-    /** 整包替换已兑现的官方件 id 集（D-109 决定 4；startRuntimeHarness 槽名校验通过后传入）
-     *  ——命中条目整件退位，其槽名计入提供者（补丁包供货） */
-    replacedOfficialIds?: ReadonlySet<string>;
     /** 官方 preset 条目是否启用（settings.plugins.<id>.enabled；内圈五件受保护不受影响） */
     isPresetEntryEnabled: (id: string) => boolean;
     /** 盘上已装载件 id 集（D-112 批 2 盘上优先）：内置分派对这些 id 让位（防 dev 双达撞名） */
@@ -983,10 +977,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       if (ctx.patches?.serviceSubstitutions.some((s) => s.slot === built.name) === true) {
         continue;
       }
-      // 整包替换退位（D-109 决定 4）：replaces 槽名兑现通过的官方条目整件退场
-      if (ctx.replacedOfficialIds?.has(entry.id) === true) {
-        continue;
-      }
       // 工具注册归属（M8 / D-106 决定 2）：经 ctx 取 tools 槽的 register 自带 owner=件 id
       out.push({
         id: entry.id,
@@ -1000,11 +990,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     ); // createSession 随后挂载的宿主槽
     // 服务盖换位槽计入提供者（官方退位后由补丁包供货，注入方不得被误杀）
     for (const sub of ctx.patches?.serviceSubstitutions ?? []) provided.add(sub.slot);
-    // 整包替换退位槽同理（D-109：补丁包定义 name = 官方件槽名，宿主已校验兑现）
-    for (const officialId of ctx.replacedOfficialIds ?? []) {
-      const slot = officialSlotByEntry.get(officialId);
-      if (slot !== undefined) provided.add(slot);
-    }
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
     }
@@ -1075,33 +1060,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const { id, cwd, directory, onAppend, child, prepared, excluded } = args;
     const mcpServers = await prepareMcpSpecs(prepared, cwd, globalDir);
     const settingsNow = await readSettings(globalDir);
-    // 整包替换槽名兑现校验（D-109 决定 4，fail-closed；与 server #startHarness 同构）：
-    // 补丁包定义 name 必须 = 被替官方件槽名；失配 = 官方照供、补丁包剔出本轮装配
-    const replacedOfficialIds = new Set<string>();
-    const invalidReplacers = new Set<string>();
-    for (const target of prepared.patches?.replacesTargets ?? []) {
-      const officialSlot = officialSlotByEntry.get(target.officialId);
-      const patcher = args.engines.find((e) => e.id === target.patcherId);
-      const patcherName = (patcher?.definition as { name?: string } | undefined)?.name;
-      if (officialSlot === undefined || patcher === undefined || patcherName !== officialSlot) {
-        invalidReplacers.add(target.patcherId);
-        // 话术分型（2026-12-26 审查 P1③；server 同构）：patcher 缺席（预检剔除/引擎回落）
-        // ≠ 槽名张冠李戴——前者包明明具名，报「(匿名)」会把排障带进沟里
-        const reason =
-          patcher === undefined
-            ? `replaces 声明未兑现：本包未进入本轮装配（预检剔除或引擎回落）——官方照供`
-            : `replaces 声明未兑现：本包定义 name（${patcherName ?? "(匿名)"}）≠ 官方件 "${target.officialId}" 的槽名（${officialSlot ?? "(无)"}）——官方照供`;
-        const state = prepared.states.find((s) => s.id === target.patcherId);
-        if (state !== undefined) {
-          state.state = "failed";
-          state.reason = reason;
-        }
-        console.warn(`[sdk] 插件：${reason}`);
-        continue;
-      }
-      replacedOfficialIds.add(target.officialId);
-    }
-    const engines = args.engines.filter((e) => !invalidReplacers.has(e.id));
     // 事件盖计划喂 kernel（D-109 决定 2；与 server 同构）：claims owner = 运行时槽名
     const eventPlan =
       prepared.patches !== undefined && prepared.patches.eventPatches.length > 0
@@ -1135,7 +1093,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       mcpServers,
       hookFeeds: prepared.hooks,
       ...(prepared.patches !== undefined ? { patches: prepared.patches } : {}),
-      ...(replacedOfficialIds.size > 0 ? { replacedOfficialIds } : {}),
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settingsNow, entryId),
       // 外圈官方件确认门（D-112 批 2）：preparedNow 的全部 awaiting 行（prepare 层已标）
       awaitingPluginIds: new Set(
@@ -1198,7 +1155,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           ...(opts.defaultModel !== undefined ? { defaultModel: opts.defaultModel } : {}),
         }),
     });
-    for (const item of engines) {
+    for (const item of args.engines) {
       if (excluded.has(item.id)) continue;
       harness.use(tagEngineStart(item));
     }
@@ -1296,10 +1253,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     await outerBootstrap; // 拉件屏障（D-112 批 2）：首装配前外圈件已就位（或降级点名）
     const preparedNow = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
     // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）。
-    // 心脏过闸豁免（D-109 决定 5；server 同构）：服务盖换位表 / 整包替换在案 = 确认卡
-    // 放行的合法接管——预检不再拒（官方件由换位表/整包退位；预检照拒会两头落空砖化
-    // 注入方；2026-12-26 审查 P1：replaces 原先不豁免——瞄准核心槽官方件的整包替换必死）。
-    // 替换方槽名张冠李戴由宿主装配点校验兜底（fail-closed：官方照供 + 本包 failed）
+    // 心脏过闸豁免（D-109 决定 5；server 同构）：服务盖换位表在案 = 确认卡放行的合法
+    // 接管——预检不再拒（官方件由换位表退位；预检照拒会两头落空砖化注入方）。
+    // D-112 批 3：旧整包替换豁免随 replaces 通道退役而移除——槽级接管只剩服务盖一条
+    // 声明路（盖槽不换包），预检判据与之一对一
     const engines = preparedNow.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
@@ -1311,8 +1268,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         CORE_SLOT_NAMES.has(definition.name) &&
         preparedNow.patches?.serviceSubstitutions.some(
           (s) => s.patcherId === item.id && s.slot === definition.name,
-        ) !== true &&
-        preparedNow.patches?.replacesTargets.some((r) => r.patcherId === item.id) !== true
+        ) !== true
       ) {
         console.warn(
           `[sdk] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞内圈不装载）`,
@@ -1711,10 +1667,6 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       preview.engine = {
         path: versionDir,
         ...(dependencies !== undefined ? { dependencies } : {}),
-        ...(target.replaces !== undefined && target.replaces.length > 0
-          ? { replaces: target.replaces }
-          : {}),
-        ...(target.replacesCore === true ? { replacesCore: true } : {}),
       };
     }
     const pendingHooks = (target.hooks ?? []).filter((h) => !h.confirmed);

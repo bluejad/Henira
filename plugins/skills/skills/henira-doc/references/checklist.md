@@ -21,10 +21,10 @@ delivery report (skipping silently = not a delivery):
       implementation in `start()` — a `service` claim needs a definition whose `name`
       equals the target slot; an `event` claim needs a listener registered with
       `{ name }` equal to the declared listener name (anonymous listeners cannot be
-      claimed); a `tool` claim needs the same-named registration.
-- [ ] Replacement packs (`henira.replaces`): the list names real official pack ids only.
-      A UI replacement (shared part / region slot) uses `henira.ui.slots` +
-      `ctx.replaceSlot` instead — never `patches` / `replaces`
+      claimed); a `tool` claim needs the same-named registration. Patches claim slots,
+      never whole packs — swapping an entire official pack is uninstall +
+      install again (npm second source), and a UI replacement (shared part / region slot) uses
+      `henira.ui.slots` + `ctx.replaceSlot`, never `patches`
       (`references/pack-format.md`).
 - [ ] Reply-fence packs (`ui.reply-fence.<语言>`, D-110): the slot suffix is the fence
       language word you teach the model to write; the pack ships a skill teaching that

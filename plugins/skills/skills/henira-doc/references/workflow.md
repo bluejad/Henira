@@ -10,10 +10,12 @@ exists on disk is not a delivery.
    Replacement signals ("swap the official dropdown / right column / a tool / the LLM
    adapter") pick the replacement path: shared UI parts and region slots = ui-pack +
    `ctx.replaceSlot` (`references/ui-slots.md`); engine-face targets (named tools /
-   services / event listeners / whole official packs) = engine pack + `henira.patches`
-   / `henira.replaces` (`references/pack-format.md`). State plainly what is being
-   replaced — a UI swap goes live the moment it installs, and an engine swap passes a
-   confirmation card (a core-slot target gets a hardened warning).
+   services / event listeners) = engine pack + `henira.patches`
+   (`references/pack-format.md`) — claim the slot, not the pack: a patch never removes
+   the official pack. Swapping a whole official pack is not a declaration — it is
+   uninstall + install again (npm second source, settings page). State plainly what is
+   being replaced — a UI swap goes live the moment it installs, and an engine swap
+   passes a confirmation card (a core-slot target gets a hardened warning).
 2. **Plan the slots.** Pick the smallest set of slot directories that delivers the result
    (`references/pack-format.md` is the catalog). For anything that shows up in the UI,
    pick the mount point from `references/ui-slots.md` and copy `templates/ui-pack/`.

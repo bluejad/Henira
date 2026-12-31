@@ -628,7 +628,6 @@ export const zh = {
   "settings.plugins.patchTool": "工具",
   "settings.plugins.patchService": "服务",
   "settings.plugins.patchEvent": "事件监听",
-  "settings.plugins.patchPackage": "整包替换",
   "settings.plugins.patchCore": "系统核心件",
   "settings.plugins.patch_pending": "待生效",
   "settings.plugins.patch_applied": "已生效",

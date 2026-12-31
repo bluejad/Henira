@@ -23,12 +23,12 @@ export interface PluginChangeReceipt {
   /** 静态映射下一步（缺省 applied 内容包 = 「当前会话已可用」一句） */
   nextStep?: string;
   /** 盖谁清单（M8 / D-106 决定 5）：形如 "tool:web_fetch" / "service:goal" /
-   *  "event:loop/pre-step#gate" / "package:plugin-goal"（D-109），安装口从 patches/replaces
-   *  声明现读——模型与确认卡同源，码表不添新键 */
+   *  "event:loop/pre-step#gate"（D-109），安装口从 patches 声明现读——模型与确认卡
+   *  同源，码表不添新键 */
   overrides?: string[];
 }
 
-/** 行级覆盖读面行（M8 / D-106 + D-109 扩 event/replaces）：补丁声明与状态（补丁包侧）+
+/** 行级覆盖读面行（M8 / D-106 + D-109 扩 event）：补丁声明与状态（补丁包侧）+
  *  被覆盖投影（官方件侧，管理面「被覆盖（来源+版本）」判据②）。协议是底层不 import
  *  config-loader，形状镜像。 */
 export interface PluginPatchRow {
@@ -45,7 +45,8 @@ export interface PluginPatchRow {
 export interface PluginOverrideRow {
   /** 盖的来源（补丁包 id） */
   byId: string;
-  kind: "tool" | "service" | "event" | "package";
+  /** 整包替换投影（"package"）已随 D-112 批 3 退役——kind 只剩槽级三类 */
+  kind: "tool" | "service" | "event";
   name: string;
 }
 
@@ -71,8 +72,9 @@ export interface PluginAdminRow {
 }
 
 /** 放行卡预览载荷（D-111 §5.1）：装配扫描可读字段的人话清单。引擎段只列**清单可读
- *  字段**（代码路径 / 依赖 / 盖谁声明）——不预列工具名：枚举注册面须先执行引擎代码，
- *  「未放行先执行」违背门义（工具名放行后管理面可见）。 */
+ *  字段**（代码路径 / 依赖）——不预列工具名：枚举注册面须先执行引擎代码，
+ *  「未放行先执行」违背门义（工具名放行后管理面可见）。盖谁声明走 patches 段
+ *  （旧引擎段 replaces 整包替换声明已随 D-112 批 3 退役）。 */
 export interface ReleasePreview {
   id: string;
   /** 待放行版本 */
@@ -85,10 +87,6 @@ export interface ReleasePreview {
     /** 版本目录（用户级插件根下） */
     path: string;
     dependencies?: string[];
-    /** 盖谁声明（D-048 卡点名） */
-    replaces?: string[];
-    /** 盖的含心脏槽官方件（D-109 决定 5，卡上强化点名「系统核心件」） */
-    replacesCore?: boolean;
   };
   /** 待放行的钩子（文件可读全文；UI 预览窄化） */
   hooks?: Array<{ event: string; command: string }>;

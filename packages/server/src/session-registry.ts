@@ -345,8 +345,6 @@ export class SessionRegistry {
       officialOwner?: string;
     }
   >();
-  /** 整包替换兑现台账（D-109）：officialId → patcherId（槽名兑现通过才入账；投影数据源） */
-  readonly #replacesLedger = new Map<string, string>();
   /** 子代理子会话（M5 批 1）：runId → 在订子会话。不进 #entries（子代理不进顶层会话列表，
    *  subagent.md §12.2）；子投影增量经 fanout 按 runId 编发（SSE 帧自带 sessionId，客户端
    *  子会话视图按 id 过滤——§19 #2 拍板：复用既有 SSE，不加新传输事件） */
@@ -372,8 +370,6 @@ export class SessionRegistry {
       engineAlias: engineAlias(),
       hostVersion: serverVersion(),
       officialSlots: await this.#officialSlots(),
-      // 官方 id→槽名映射（D-109 决定 5）：replaces 目标心脏槽判定（state.replacesCore）
-      officialSlotsByEntry: this.#officialSlotByEntry,
     });
     // 宿主耦合 4 件确认门（D-111 同构，决定⑨）+ 读面 forms（D-112 批 2）：盘上形状是
     // content 件（npm 包不带 henira.engine——无参直构会失参），引擎实现由分派层带参构建
@@ -461,14 +457,8 @@ export class SessionRegistry {
       prepared.patches.eventPatches = prepared.patches.eventPatches.filter(
         (p) => p.patcherId !== pluginId,
       );
-      prepared.patches.replacesTargets = prepared.patches.replacesTargets.filter(
-        (r) => r.patcherId !== pluginId,
-      );
       for (const [key, entry] of this.#eventPatchLedger) {
         if (entry.patcherId === pluginId) this.#eventPatchLedger.delete(key);
-      }
-      for (const [officialId, patcherId] of this.#replacesLedger) {
-        if (patcherId === pluginId) this.#replacesLedger.delete(officialId);
       }
       for (const info of state?.patches ?? []) {
         info.status = "inert";
@@ -526,13 +516,7 @@ export class SessionRegistry {
         if (outcome.reason !== undefined) info.reason = outcome.reason;
       }
     }
-    // 整包替换台账 stale 清理（D-109 决定 4）
-    for (const [officialId, patcherId] of this.#replacesLedger) {
-      const stillDeclared = prepared.patches?.replacesTargets.some(
-        (r) => r.officialId === officialId && r.patcherId === patcherId,
-      );
-      if (stillDeclared !== true) this.#replacesLedger.delete(officialId);
-    }
+    // 行级覆盖投影合并目标（M8 / D-106；整包替换 "package" 投影已随 D-112 批 3 退役）
     const overridesByEntry = new Map<string, PluginOverrideInfo[]>();
     for (const sub of prepared.patches?.serviceSubstitutions ?? []) {
       for (const [entryId, slotName] of this.#officialSlotByEntry) {
@@ -557,12 +541,6 @@ export class SessionRegistry {
         list.push({ byId: entry.patcherId, kind: "event", name: `${entry.type}/${entry.name}` });
         overridesByEntry.set(entryId, list);
       }
-    }
-    for (const [officialId, patcherId] of this.#replacesLedger) {
-      const slot = this.#officialSlotByEntry.get(officialId);
-      const list = overridesByEntry.get(officialId) ?? [];
-      list.push({ byId: patcherId, kind: "package", name: slot ?? officialId });
-      overridesByEntry.set(officialId, list);
     }
     // 现场工具清单 + 服务槽（2026-12-22 插件详情页引擎段）：工具 = 装配会话注册表现场按
     // 归属归并（ToolsService.inventory，M8 withToolOwner 归因；多会话并集——同装配同表，
@@ -593,14 +571,6 @@ export class SessionRegistry {
       const list = servicesByOwner.get(sub.patcherId) ?? [];
       list.push(sub.slot);
       servicesByOwner.set(sub.patcherId, list);
-    }
-    // 整包替换：补丁包接管被替官方件的槽（D-109；详情页「服务槽」行）
-    for (const [officialId, patcherId] of this.#replacesLedger) {
-      const slot = this.#officialSlotByEntry.get(officialId);
-      if (slot === undefined) continue;
-      const list = servicesByOwner.get(patcherId) ?? [];
-      list.push(slot);
-      servicesByOwner.set(patcherId, list);
     }
     // 内圈件 = 壳核心快照行（D-112 批 2 缩壳）。外圈行三来源：①盘上 npm 件（prepared.states，
     // 下方合并循环改 official）②dev 态内置可达行（workspace 链接在、盘上无——内置分派在装，
@@ -698,10 +668,6 @@ export class SessionRegistry {
       preview.engine = {
         path: versionDir,
         ...(dependencies !== undefined ? { dependencies } : {}),
-        ...(target.replaces !== undefined && target.replaces.length > 0
-          ? { replaces: target.replaces }
-          : {}),
-        ...(target.replacesCore === true ? { replacesCore: true } : {}),
       };
     }
     const pendingHooks = (target.hooks ?? []).filter((h) => !h.confirmed);
@@ -1045,9 +1011,6 @@ export class SessionRegistry {
     /** 行级覆盖计划（M8 / D-106）：服务盖 = 被盖官方件整件退位（跳过装载）；工具盖 =
      *  双挂起计划喂 toolsPlugin */
     patches?: PreparePatches;
-    /** 整包替换已兑现的官方件 id 集（D-109 决定 4；#startHarness 槽名校验通过后传入）——
-     *  命中条目整件退位，其槽名计入提供者（补丁包供货） */
-    replacedOfficialIds?: ReadonlySet<string>;
     /** 子会话身份三字段（ctx 顶层，sdk runtime 同形；plugin-session 开档写进账本抬头） */
     parentSession?: string;
     parentToolCallId?: string;
@@ -1120,10 +1083,6 @@ export class SessionRegistry {
       if (ctx.patches?.serviceSubstitutions.some((s) => s.slot === built.name) === true) {
         continue;
       }
-      // 整包替换退位（D-109 决定 4）：replaces 槽名兑现通过的官方条目整件退场
-      if (ctx.replacedOfficialIds?.has(entry.id) === true) {
-        continue;
-      }
       // 工具注册归属（M8 / D-106 决定 2）：经 ctx 取 tools 槽的 register 自带 owner=件 id
       out.push({
         id: entry.id,
@@ -1137,11 +1096,6 @@ export class SessionRegistry {
     ); // #mount 随后挂载的宿主槽
     // 服务盖换位槽计入提供者（官方退位后由补丁包供货，注入方不得被误杀）
     for (const sub of ctx.patches?.serviceSubstitutions ?? []) provided.add(sub.slot);
-    // 整包替换退位槽同理（D-109：补丁包定义 name = 官方件槽名，宿主已校验兑现）
-    for (const officialId of ctx.replacedOfficialIds ?? []) {
-      const slot = this.#officialSlotByEntry.get(officialId);
-      if (slot !== undefined) provided.add(slot);
-    }
     for (const item of out) {
       if (item.def.name !== undefined) provided.add(item.def.name);
     }
@@ -1190,34 +1144,6 @@ export class SessionRegistry {
     const { id, cwd, directory, onAppend, prepared, settings, interaction, child, excluded } =
       input;
     const mcpServers = await this.#mcpSpecs(prepared, cwd);
-    // 整包替换槽名兑现校验（D-109 决定 4，fail-closed）：补丁包定义 name 必须 = 被替官方件
-    // 槽名；失配 = 官方照供、补丁包剔出本轮装配（state failed 带原因）；兑现入台账（投影）
-    const replacedOfficialIds = new Set<string>();
-    const invalidReplacers = new Set<string>();
-    for (const target of prepared.patches?.replacesTargets ?? []) {
-      const officialSlot = this.#officialSlotByEntry.get(target.officialId);
-      const patcher = input.engines.find((e) => e.id === target.patcherId);
-      const patcherName = (patcher?.definition as { name?: string } | undefined)?.name;
-      if (officialSlot === undefined || patcher === undefined || patcherName !== officialSlot) {
-        invalidReplacers.add(target.patcherId);
-        // 话术分型（2026-12-26 审查 P1③）：patcher 缺席（预检剔除/引擎回落）≠ 槽名张冠
-        // 李戴——前者包明明具名，报「(匿名)」会把排障带进沟里
-        const reason =
-          patcher === undefined
-            ? `replaces 声明未兑现：本包未进入本轮装配（预检剔除或引擎回落）——官方照供`
-            : `replaces 声明未兑现：本包定义 name（${patcherName ?? "(匿名)"}）≠ 官方件 "${target.officialId}" 的槽名（${officialSlot ?? "(无)"}）——官方照供`;
-        const state = prepared.states.find((s) => s.id === target.patcherId);
-        if (state !== undefined) {
-          state.state = "failed";
-          state.reason = reason;
-        }
-        prepared.warnings.push(`${target.patcherId}: ${reason}`);
-        continue;
-      }
-      replacedOfficialIds.add(target.officialId);
-      this.#replacesLedger.set(target.officialId, target.patcherId);
-    }
-    const engines = input.engines.filter((e) => !invalidReplacers.has(e.id));
     // 事件盖计划喂 kernel（D-109 决定 2）：claims owner = 运行时槽名（loader 已强制补丁包
     // 定义具名）；officialIds = 官方件运行时槽名全集（内核按它判「官方侧同名静默压制」）
     const eventPlan =
@@ -1245,7 +1171,6 @@ export class SessionRegistry {
       mcpServers,
       hookFeeds: prepared.hooks,
       ...(prepared.patches !== undefined ? { patches: prepared.patches } : {}),
-      ...(replacedOfficialIds.size > 0 ? { replacedOfficialIds } : {}),
       isPresetEntryEnabled: (entryId) => isPluginEnabled(settings, entryId),
       ...(child !== undefined
         ? {
@@ -1288,7 +1213,7 @@ export class SessionRegistry {
       // 与本行同口径）
       harness.use(this.#pluginAdminDefinition());
     }
-    for (const item of engines) {
+    for (const item of input.engines) {
       if (excluded.has(item.id)) continue;
       harness.use(tagEngineStart(item));
     }
@@ -1996,10 +1921,10 @@ export class SessionRegistry {
     const prepared = await this.#prepare();
     const settings = await readSettings(this.#opts.globalDir);
     // 目录件形状预检（一次性；重试轮只重建 harness 不重复告警）。
-    // 心脏过闸豁免（D-109 决定 5）：服务盖换位表 / 整包替换在案 = 确认卡放行的合法接管——
-    // 预检不再拒（官方件由换位表/整包退位；预检照拒会造成官方退位+补丁缺席两头落空砖化
-    // 注入方；2026-12-26 审查 P1：replaces 原先不豁免——瞄准核心槽官方件的整包替换必死）。
-    // 替换方槽名张冠李戴由宿主装配点校验兜底（fail-closed：官方照供 + 本包 failed）
+    // 心脏过闸豁免（D-109 决定 5）：服务盖换位表在案 = 确认卡放行的合法接管——预检不再拒
+    // （官方件由换位表退位；预检照拒会造成官方退位+补丁缺席两头落空砖化注入方）。
+    // D-112 批 3：旧整包替换豁免随 replaces 通道退役而移除——槽级接管只剩服务盖一条
+    // 声明路（盖槽不换包），预检判据与之一对一
     const engines = prepared.definitions.filter((item) => {
       const definition = item.definition as { name?: string; start?: unknown };
       if (typeof definition.start !== "function") {
@@ -2011,8 +1936,7 @@ export class SessionRegistry {
         CORE_SLOT_NAMES.has(definition.name) &&
         prepared.patches?.serviceSubstitutions.some(
           (s) => s.patcherId === item.id && s.slot === definition.name,
-        ) !== true &&
-        prepared.patches?.replacesTargets.some((r) => r.patcherId === item.id) !== true
+        ) !== true
       ) {
         console.warn(
           `[server] 插件：${item.id} 占用内圈槽位 "${definition.name}"——跳过（§7.1 撞官方不装载）`,

@@ -12,9 +12,10 @@ Minimal engine **replacement** pack: claims one named event listener on a seam v
   second fails wholesale.
 - Seams with named official listeners: `loop/pre-step`, `loop/user-prompt-gate`,
   `loop/turn-stopping`, `tools/pre-execute`, `tools/post-execute`.
-- Other engine-face replacement shapes: a named service = `patches: [{ "service":
-  "<slot>" }]` plus a definition whose `name` equals the slot; a whole official pack =
-  `"henira".replaces: ["<official-id>"]`. See `../../references/pack-format.md`.
+- Other engine-face replacement shape: a named service = `patches: [{ "service":
+  "<slot>" }]` plus a definition whose `name` equals the slot. There is no whole-pack
+  replacement declaration — swapping an entire official pack is uninstall + install
+  again (npm second source). See `../../references/pack-format.md`.
 - Engine packs wait behind the release card in the conversation before taking
   effect; a core-slot target gets a hardened warning on that card, and a failed
   replacement falls back to the official implementation automatically.

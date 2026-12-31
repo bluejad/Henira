@@ -39,15 +39,21 @@ equal the install directory id; `version` must match the version directory name;
 
 All of `engines`, `henira.engine`, `henira.ui` are optional. A pure content pack needs
 only `name` / `version` / `description`. What the pack ships is expressed by which slot
-directories exist — there is no slot registry in the manifest. **Official ids are
-reserved**: a pack whose `name` matches an official plugin id is rejected at install
-(`[official-collision]`) and at load.
+directories exist — there is no slot registry in the manifest. **Shell-core ids are
+reserved**: a pack whose `name` matches a shell-core plugin id (the six inner hosts +
+the nine UI interface packs) is rejected at install (`[official-collision]`) and at
+load. Outer official ids are not reserved — installing a pack with an outer official
+id is the supported way to swap that official pack (same id on disk = the pack
+replaces it wholesale, gated by the release card; uninstall restores the npm
+original).
 
-## Replacement declarations: `"henira".patches` and `"henira".replaces`
+## Replacement declarations: `"henira".patches`
 
-Beyond adding capabilities, a pack may **replace** existing implementations. The
-engine face has two declaration channels; both live under the `"henira"` key and both
-take effect only after the engine confirmation card (see `references/checklist.md`).
+Beyond adding capabilities, a pack may **replace** existing implementations — one
+named thing at a time. Claims live under the `"henira"` key and take effect only
+after the engine confirmation card (see `references/checklist.md`). There is no
+whole-pack replacement declaration: patches claim slots, never packs — swapping an
+entire official pack is uninstall + install again (npm second source, settings page).
 
 ### `"henira".patches` — claim one named thing
 
@@ -88,22 +94,10 @@ hardened confirmation card that names the core component you are about to replac
 the user sees the warning before confirming, and if the replacement fails to start the
 official implementation falls back automatically.
 
-### `"henira".replaces` — replace a whole official pack
+### UI replacement does not use this channel
 
-```json
-"henira": { "engine": { "entry": "engine/main.js" }, "replaces": ["plugin-goal"] }
-```
-
-The official pack named in the list **stands down entirely** and yours takes over its
-contribution points; uninstalling yours restores the official pack. Constraints: a
-pack that collides with an official id **without** declaring `replaces` is rejected;
-two packs claiming the same official pack = first installed wins; the plugin-manager
-(pack management) component can never be replaced.
-
-### UI replacement does not use these channels
-
-`patches` / `replaces` are **engine-face** declarations — a `ui.*` name (or any UI
-slot key) written into them is rejected. Replacing a shared UI part goes through the
+`patches` is an **engine-face** declaration — a `ui.*` name (or any UI
+slot key) written into it is rejected. Replacing a shared UI part goes through the
 UI face instead: declare the slot under `henira.ui.slots` and call `ctx.replaceSlot`
 in `ui/main.js` (see `references/ui-slots.md`, "Replacing" — and
 `templates/ui-swap-pack/` for a runnable copy).

@@ -2857,11 +2857,12 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
-  it("replaces 心脏过闸（D-109 审查 P1）：整包替换核心槽官方件走得通——预检豁免 + 官方退位 + 补丁供货 + replacesCore 强化点名", async () => {
+  it("replaces 退役锁（D-112 批 3）：henira.replaces 声明不再给逃生口——内圈同 id 一律拒装，官方 llm 照供", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
-      // 与活体 llm-patch（patches:[{service:"llm"}]）同一意图的 replaces 写法：
-      // 包 id 同官方、定义名 = 官方槽名（宿主装配点兑现校验的兑现形状）
+      // 退役前：同 id + replaces 声明 = 整包替换放行 + replacesCore 强化点名（D-109 决定 4）
+      // 退役后：解析器不认 henira.replaces，撞内圈保留字一律拒装（D-112 决定 6——换官方件
+      // = npm 第二来源卸旧装新）
       const v = path.join(dataDir, "plugins", "plugin-llm");
       await fs.mkdir(path.join(v, "engine"), { recursive: true });
       await fs.writeFile(
@@ -2878,10 +2879,7 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
         'export default { name: "llm", start() { return { heartPatch: true }; } };\n',
         "utf8",
       );
-      expect(await server.registry.releasePlugin("plugin-llm")).toBe("released");
 
-      // 修复前：mount 预检按「占用内圈槽位 llm」拒收替换方 → 官方退位 + 补丁缺席两头落空
-      // 修复后：replaces 在案豁免预检，官方件整件退位、补丁包接管心脏槽
       const res = await fetch(`${base}/api/sessions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -2891,25 +2889,104 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
       const created = (await res.json()) as { id: string };
       const mounted = server.registry.get(created.id);
       expect(mounted).toBeDefined();
+      // 官方实现继续供货（影子包整件拒装——heartPatch 不在场）
       const llm = (mounted?.ctx as unknown as { get(name: string): unknown } | undefined)?.get(
         "llm",
       );
-      expect(llm).toEqual({ heartPatch: true });
+      expect(llm).not.toEqual({ heartPatch: true });
 
-      // 读面：声明方行 loaded + replaces 声明可见 + 心脏强化点名（确认卡/详情页判据）
+      // 读面：声明方行 failed 带拒装话术；replaces/replacesCore 字段不存在（读面零残留）；
+      // 放行门无 pending 可放（failed 不进确认流）
       const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: Array<{
           id: string;
           state: string;
+          reason?: string;
           source?: string;
           replaces?: string[];
           replacesCore?: boolean;
         }>;
       };
       const pack = snap.plugins.find((p) => p.id === "plugin-llm" && p.source === "managed");
-      expect(pack?.state).toBe("loaded");
-      expect(pack?.replaces).toEqual(["plugin-llm"]);
-      expect(pack?.replacesCore).toBe(true);
+      expect(pack?.state).toBe("failed");
+      expect(pack?.reason).toContain("同 id 撞官方插件——拒装");
+      expect(pack?.replaces).toBeUndefined();
+      expect(pack?.replacesCore).toBeUndefined();
+      expect(await server.registry.releasePlugin("plugin-llm")).toBe("nothing-pending");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("心脏槽级补丁照旧（D-112 批 3 回归锁，M8 六幕复验）：patches 服务盖 llm 槽走得通——预检豁免 + 官方退位 + 补丁供货 + core 强化点名", async () => {
+    const { server, base, dataDir, cleanup } = await makeServer([]);
+    try {
+      // 换引擎盖 llm 槽的唯一正路（D-109 修订后）：盖槽不换包——patches 声明 + 同名定义，
+      // plugin-llm 原包原封不动。此前心脏槽级路零自动化覆盖（唯一覆盖是上测的 replaces
+      // 路，已退役）——本锁补位，证明槽级过闸不随替换机器退役受损
+      const v = path.join(dataDir, "plugins", "llm-heart-patch");
+      await fs.mkdir(path.join(v, "engine"), { recursive: true });
+      await fs.writeFile(
+        path.join(v, "package.json"),
+        JSON.stringify({
+          name: "llm-heart-patch",
+          version: "1.0.0",
+          henira: { engine: {}, patches: [{ service: "llm" }] },
+        }),
+        "utf8",
+      );
+      await fs.writeFile(
+        path.join(v, "engine", "main.js"),
+        'export default { name: "llm", start() { return { heartPatch: true }; } };\n',
+        "utf8",
+      );
+
+      // 首会话：未放行不装载——官方 llm 照供
+      const res1 = await fetch(`${base}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd: dataDir }),
+      });
+      expect(res1.status).toBe(200);
+      const first = (await res1.json()) as { id: string };
+      const mountedFirst = server.registry.get(first.id);
+      const llmBefore = (
+        mountedFirst?.ctx as unknown as { get(name: string): unknown } | undefined
+      )?.get("llm");
+      expect(llmBefore).not.toEqual({ heartPatch: true });
+
+      // 放行 → 新会话：补丁包接管心脏槽（预检豁免 + 官方退位 + 补丁供货）
+      expect(await server.registry.releasePlugin("llm-heart-patch")).toBe("released");
+      const res2 = await fetch(`${base}/api/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd: dataDir }),
+      });
+      expect(res2.status).toBe(200);
+      const second = (await res2.json()) as { id: string };
+      const mountedSecond = server.registry.get(second.id);
+      const llmAfter = (
+        mountedSecond?.ctx as unknown as { get(name: string): unknown } | undefined
+      )?.get("llm");
+      expect(llmAfter).toEqual({ heartPatch: true });
+
+      // 读面：补丁包行 patches applied + core 强化点名；官方 plugin-llm 行「被覆盖」投影
+      const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{
+          id: string;
+          source?: string;
+          patches?: Array<{ kind: string; name: string; core?: boolean; status: string }>;
+          overridden?: Array<{ byId: string; kind: string; name: string }>;
+        }>;
+      };
+      const pack = snap.plugins.find((p) => p.id === "llm-heart-patch");
+      expect(pack?.patches).toEqual([
+        { kind: "service", name: "llm", core: true, status: "applied" },
+      ]);
+      const official = snap.plugins.find((p) => p.id === "plugin-llm" && p.source === "official");
+      expect(official?.overridden).toEqual([
+        { byId: "llm-heart-patch", kind: "service", name: "llm" },
+      ]);
     } finally {
       await cleanup();
     }
