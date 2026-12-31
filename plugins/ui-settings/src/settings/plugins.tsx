@@ -1,5 +1,6 @@
-// 插件页（R177 拆分；R188 视觉收口）：页头 + 内置/可管理两段；行内去重复 id / 「官方」胶囊，
-// 统一 switch；卸载 hover 浮现（系统内确认弹窗——ConfirmDialog，不用浏览器原生 confirm）。
+// 插件页（R177 拆分；R188 视觉收口）：页头 + 三组（D-112 批 4：壳核心灰锁 / 官方功能件 /
+// 用户安装件）；行内去重复 id / 「官方」胶囊，统一 switch；卸载 hover 浮现（系统内确认
+// 弹窗——ConfirmDialog，不用浏览器原生 confirm）。
 // D-096：plugin-web 行内搜索源 / 抓取源下拉——只列真实源（「自动」非真实模式，R218 退场），
 // 显示值走 resolved 解析面；缺 key 项灰样式可点，点击展开行内填 key 表单（putCredential）。
 
@@ -7,11 +8,12 @@ import type { PluginDataUsage, WebPartContext } from "@henira/ui-foundation";
 import { ConfirmDialog, HeniraSelect, slotPart } from "@henira/ui-foundation";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 
-// ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 确认 / 卸载 / 数据区 +
-// 装载告警 ──（2026-12-02 补数据区展示/删除，D-029；D-112 版本下拉退役为只读）
+// ── 插件页（批 C，plugins.md §6.4）：列表 / 状态 / 启停 / 卸载 / 数据区 + 装载告警 ──
+// （2026-12-02 补数据区展示/删除，D-029；D-112 版本下拉退役为只读；批 4 放行确认口全部
+// 收对话放行卡——设置页只读展示状态）
 // 状态模型见 §5（enabled 只是选择；loaded/failed/awaiting-confirm 才是装载结果）。
-// 官方五件只读展示（不给关、不给版本钉、不可卸载——§5 :222）；分段与卸载可见性按
-// 服务端 source 判定（R188 审查 P2：外圈官方件曾被误分到「可管理」并给出必 404 的卸载）。
+// 三组分组（D-112 批 4）：壳核心 = locked 行（内圈 6 + 界面件 9，灰锁只读）；官方功能件 =
+// 其余 source official（外圈 21，可停用可卸载可更新）；用户安装件 = 其余（来源小标）。
 
 type PluginRow = Awaited<
   ReturnType<NonNullable<WebPartContext["client"]["listPlugins"]>>
@@ -22,16 +24,23 @@ type PluginConfirmTarget =
   | { kind: "remove"; id: string; usage?: PluginDataUsage; deleteData: boolean }
   | { kind: "deleteData"; id: string; usage: PluginDataUsage };
 
-/** 内核五件（不可停用；外圈官方件可停用但不可卸载）——这是内圈槽位事实，不随 source 变化 */
+/** 壳核心回落集（旧服务器无 locked 字段）：内圈 6 按 id 回落；界面件 9 行只有新服务器
+ *  才发（发即带 locked），回落面收不到即整组缺席——零误判面 */
 const CORE_PLUGIN_IDS = new Set([
   "plugin-session",
   "plugin-tools",
   "plugin-llm",
   "plugin-approval",
   "plugin-loop",
+  "plugin-manager",
 ]);
 
-/** 官方件判定：新服务器读 source；旧服务器按五件 + plugin-mcp 回落（兼容面） */
+/** 壳核心判定（D-112 批 4 三组分组判定源）：新服务器 locked 随行走；旧服务器按内圈 id 回落 */
+function isCoreRow(row: PluginRow): boolean {
+  return row.locked === true || CORE_PLUGIN_IDS.has(row.id);
+}
+
+/** 官方件判定：新服务器读 source；旧服务器按内核件 + plugin-mcp 回落（兼容面） */
 function isOfficialRow(row: PluginRow): boolean {
   if (row.source !== undefined) return row.source === "official";
   return CORE_PLUGIN_IDS.has(row.id) || row.id === "plugin-mcp";
@@ -64,6 +73,45 @@ function localeDisplayName(lang: string): string {
   } catch {
     return lang;
   }
+}
+
+/** 更新报告 → 徽章表 + 失败计数（D-112 批 4；进页首查与手动重查共用的纯数据装配——
+ *  effect 不碰组件闭包与 ctx，文案翻译在渲染层做） */
+function updateReportToState(
+  report: Awaited<ReturnType<NonNullable<WebPartContext["client"]["listPluginUpdates"]>>>,
+): {
+  map: Record<string, { latest: string; updateAvailable: boolean }>;
+  failCount: number | null;
+} {
+  const map: Record<string, { latest: string; updateAvailable: boolean }> = {};
+  for (const item of report.updates) {
+    map[item.id] = { latest: item.latest, updateAvailable: item.updateAvailable };
+  }
+  return { map, failCount: report.failures.length > 0 ? report.failures.length : null };
+}
+
+/** 安装/更新回执 → 人话通知（详情页单件更新钮用；表单分支自带 addPack* 措辞不同源）：
+ *  awaiting-confirm 说真话指路对话放行卡——D-111 起设置页无确认口 */
+function receiptNotice(
+  receipt: { application: string; version?: string; reason?: string },
+  ctx: WebPartContext,
+): { kind: "ok" | "warn" | "error"; text: string } {
+  if (receipt.application === "failed") {
+    return {
+      kind: "error",
+      text: `${ctx.t("settings.plugins.updateFailed")}${receipt.reason !== undefined ? `：${receipt.reason}` : ""}`,
+    };
+  }
+  if (receipt.application === "awaiting-confirm") {
+    return { kind: "warn", text: ctx.t("settings.plugins.updateConfirm") };
+  }
+  if (receipt.application === "already-installed") {
+    return { kind: "warn", text: ctx.t("settings.plugins.updateAlready") };
+  }
+  return {
+    kind: "ok",
+    text: `${ctx.t("settings.plugins.updateOk")}${receipt.version !== undefined ? ` v${receipt.version}` : ""}`,
+  };
 }
 
 // ── web 源设置（D-096）：搜索源 / 抓取源下拉（plugin-web 行内）────────────
@@ -270,6 +318,27 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     kind: "ok" | "warn" | "error";
     text: string;
   } | null>(null);
+  // engines 版本门失败的豁免入口（D-112 批 1 挂账 UI 兑现）：在场 = 表单下方出豁免钮
+  const [waiveOffer, setWaiveOffer] = useState<{ id: string } | null>(null);
+  // 更新检查（D-112 批 4）：官方功能件行内「可更新」徽章数据源——id → latest/有无更新
+  const [updateRows, setUpdateRows] = useState<
+    Record<string, { latest: string; updateAvailable: boolean }>
+  >({});
+  const [updatesBusy, setUpdatesBusy] = useState(false);
+  // 单件查询失败计数（registry 不可达等——徽章缺席不说假话，失败点名；文案渲染层翻译，
+  // effect 里不碰 ctx）
+  const [updatesFailCount, setUpdatesFailCount] = useState<number | null>(null);
+  // 恢复默认的段级回执（官方功能件组段头下方一行）
+  const [groupNotice, setGroupNotice] = useState<{
+    kind: "ok" | "warn" | "error";
+    text: string;
+  } | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  // 详情页单件更新回执（换选中即清）
+  const [updateNotice, setUpdateNotice] = useState<{
+    kind: "ok" | "warn" | "error";
+    text: string;
+  } | null>(null);
   const listPlugins = ctx.client.listPlugins;
   const canManage = listPlugins !== undefined;
 
@@ -353,7 +422,27 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     if (selectedId === null) return;
     setHookOpen({});
     setMcpOpen({});
+    setUpdateNotice(null);
   }, [selectedId]);
+
+  // 更新检查（D-112 批 4）：进页查一次（服务端 TTL 缓存兜底，多窗口/轮询共享一次批查）；
+  // 徽章异步补齐不挡列表。装配走模块级纯函数（effect 不碰组件闭包与 ctx——biome 依赖闸）
+  const listPluginUpdates = ctx.client.listPluginUpdates;
+  useEffect(() => {
+    if (listPluginUpdates === undefined) return;
+    const device = { alive: true };
+    void listPluginUpdates()
+      .then((report) => {
+        if (!device.alive) return;
+        const { map, failCount } = updateReportToState(report);
+        setUpdateRows(map);
+        setUpdatesFailCount(failCount);
+      })
+      .catch(() => {});
+    return () => {
+      device.alive = false;
+    };
+  }, [listPluginUpdates]);
 
   const act = async (id: string, fn: () => Promise<void>): Promise<void> => {
     setBusy(id);
@@ -441,6 +530,152 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
       .catch(() => show(undefined));
   };
 
+  // 更新检查报告 → 徽章表 + 失败计数（进页首查与手动重查共用；翻译在渲染层）
+  const applyUpdateReport = (
+    report: Awaited<ReturnType<NonNullable<WebPartContext["client"]["listPluginUpdates"]>>>,
+  ): void => {
+    const { map, failCount } = updateReportToState(report);
+    setUpdateRows(map);
+    setUpdatesFailCount(failCount);
+  };
+
+  // 「检查更新」（D-112 批 4）：refresh 穿透服务端 TTL 缓存强制重查
+  const runCheckUpdates = (): void => {
+    const check = ctx.client.listPluginUpdates;
+    if (check === undefined || updatesBusy) return;
+    setUpdatesBusy(true);
+    setGroupNotice(null);
+    check({ refresh: true })
+      .then(applyUpdateReport)
+      .catch((err: unknown) =>
+        setGroupNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : String(err),
+        }),
+      )
+      .finally(() => setUpdatesBusy(false));
+  };
+
+  // 恢复默认（D-112 决定 4）：外圈缺件 npm 装回——在盘不动（尊重已装版本），无破坏面免卡
+  const runRestoreDefaults = (): void => {
+    const restore = ctx.client.restoreDefaultPlugins;
+    if (restore === undefined || restoreBusy) return;
+    setRestoreBusy(true);
+    setGroupNotice(null);
+    restore()
+      .then((r) => {
+        const parts = [
+          `${ctx.t("settings.plugins.restoreOk")} ${r.installed.length}`,
+          `${ctx.t("settings.plugins.restoreSkip")} ${r.skipped.length}`,
+        ];
+        if (r.failed.length > 0) {
+          parts.push(
+            `${ctx.t("settings.plugins.restoreFail")} ${r.failed.map((f) => f.id).join(", ")}`,
+          );
+        }
+        setGroupNotice({ kind: r.failed.length > 0 ? "warn" : "ok", text: parts.join(" · ") });
+        if (listPlugins !== undefined) {
+          void listPlugins()
+            .then((snapshot) => {
+              setRows(snapshot.plugins);
+              setWarnings(snapshot.warnings ?? []);
+            })
+            .catch(() => {});
+        }
+      })
+      .catch((err: unknown) =>
+        setGroupNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : String(err),
+        }),
+      )
+      .finally(() => setRestoreBusy(false));
+  };
+
+  // 单件更新（D-112 批 4 更新流）：手点免卡——npm 换装落新删旧一盘一份；engine 件新版本
+  // 落 awaiting-confirm（confirmedVersion 失配），收据说真话指路对话放行卡
+  const runUpdate = (row: PluginRow): void => {
+    const install = ctx.client.installPluginFromNpm;
+    if (install === undefined) return;
+    setUpdateNotice(null);
+    void act(row.id, async () => {
+      const receipt = await install(`@henira/${row.id}`);
+      setUpdateNotice(receiptNotice(receipt, ctx));
+    });
+  };
+
+  // 添加插件提交（M7 ⑤ / D-112 批 2 表单收 npm 包名）——onSubmit 与豁免重试共用
+  const submitInstall = (): void => {
+    const install = ctx.client.installPluginFromNpm;
+    const source = installSource.trim();
+    if (install === undefined || source === "" || installBusy) return;
+    setInstallBusy(true);
+    setInstallNotice(null);
+    setWaiveOffer(null);
+    install(source)
+      .then((receipt) => {
+        if (receipt.application === "failed") {
+          setInstallNotice({
+            kind: "error",
+            text: `${ctx.t("settings.plugins.addPackFailed")}${receipt.reason !== undefined ? `：${receipt.reason}` : ""}`,
+          });
+          // engines 版本门失败（failureCode 静态码分支，不解析人话串）：出豁免入口——
+          // 用户主动豁免该 id 后原表单重试（AI 撞门照旧报用户，门不退）
+          if (
+            receipt.failureCode === "incompatible-version" &&
+            receipt.id !== undefined &&
+            ctx.client.setEngineWaiver !== undefined
+          ) {
+            setWaiveOffer({ id: receipt.id });
+          }
+          return;
+        }
+        const target =
+          receipt.id !== undefined
+            ? `${receipt.id}${receipt.version !== undefined ? `@${receipt.version}` : ""}`
+            : "";
+        setInstallNotice({
+          kind:
+            receipt.application === "awaiting-confirm"
+              ? "warn"
+              : receipt.application === "already-installed"
+                ? "warn"
+                : "ok",
+          text:
+            receipt.application === "awaiting-confirm"
+              ? ctx.t("settings.plugins.addPackConfirm")
+              : receipt.application === "already-installed"
+                ? ctx.t("settings.plugins.addPackAlready")
+                : `${ctx.t("settings.plugins.addPackOk")}${target !== "" ? ` ${target}` : ""}`,
+        });
+        setInstallSource("");
+      })
+      .catch((err: unknown) => {
+        setInstallNotice({
+          kind: "error",
+          text: `${ctx.t("settings.plugins.addPackFailed")}：${err instanceof Error ? err.message : String(err)}`,
+        });
+      })
+      .finally(() => setInstallBusy(false));
+  };
+
+  // 豁免并重试（D-112 批 4）：写 settings.engineWaiver 后原表单重提——豁免是持久决定
+  const waiveAndRetry = (): void => {
+    const waive = ctx.client.setEngineWaiver;
+    if (waive === undefined || waiveOffer === null || installBusy) return;
+    waive(waiveOffer.id, true)
+      .then(() => {
+        setWaiveOffer(null);
+        submitInstall();
+      })
+      .catch((err: unknown) =>
+        setInstallNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : String(err),
+        }),
+      );
+  };
+
   if (!canManage) {
     return <div className="henira-field-hint">{ctx.t("settings.plugins.unsupported")}</div>;
   }
@@ -512,19 +747,27 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     );
 
   const renderRow = (row: PluginRow): ReactNode => {
-    const officialCore = CORE_PLUGIN_IDS.has(row.id);
+    const core = isCoreRow(row);
+    const official = isOfficialRow(row);
     const stateKey = pluginStateKey(row.state);
     const summary = rowCounts(row);
+    const update = updateRows[row.id];
     return (
       <div
         key={row.id}
-        className="henira-plugin-row is-drillable"
+        className={`henira-plugin-row is-drillable${core ? " is-locked" : ""}`}
         data-plugin-id={row.id}
         data-state={row.state}
       >
         <div className="henira-plugin-main">
           <div className="henira-plugin-title">
             <strong>{row.name}</strong>
+            {/* 壳核心锁章（D-112 批 4：灰锁只读——不可停用/卸载，一眼与可动件分开） */}
+            {core ? (
+              <span className="henira-plugin-badge" data-state="core">
+                {ctx.t("settings.plugins.coreBadge")}
+              </span>
+            ) : null}
             {stateKey !== "loaded" ? (
               <span className="henira-plugin-badge" data-state={stateKey}>
                 {ctx.t(`settings.plugins.state.${stateKey}`)}
@@ -536,11 +779,28 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 {ctx.t("settings.plugins.overriddenBadge")}
               </span>
             ) : null}
+            {/* 单件更新徽章（D-112 批 4：官方功能件组——盘上版本落后 npm latest 时在场） */}
+            {official && !core && update?.updateAvailable === true ? (
+              <span className="henira-plugin-badge" data-state="confirm">
+                {`${ctx.t("settings.plugins.updateBadge")} ${update.latest}`}
+              </span>
+            ) : null}
           </div>
           <div className="henira-plugin-meta">
             {/* 版本只读展示（D-112：版本钉退役——换版本 = 卸载重装一 id 一份，
                 旧形状存量的多版本下拉随之退役） */}
             <span>v{row.version}</span>
+            {/* 来源小标（D-112 批 4 用户安装件组）：npm 章 = npm 通道，ai 章 = AI 创建，
+                无章 = 手工放目录 */}
+            {!core && !official ? (
+              <span className="henira-plugin-origin">
+                {row.origin === "npm"
+                  ? ctx.t("settings.plugins.originNpm")
+                  : row.origin === "ai"
+                    ? ctx.t("settings.plugins.originAi")
+                    : ctx.t("settings.plugins.originLocal")}
+              </span>
+            ) : null}
             {row.forms.map((form) => (
               <span key={form} className="henira-plugin-form">
                 {form}
@@ -557,7 +817,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           ) : null}
         </div>
         <div className="henira-plugin-actions">
-          {!officialCore ? (
+          {!core ? (
             <button
               type="button"
               role="switch"
@@ -597,7 +857,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
    *  服务两小节）→ 覆盖 → 网络源（plugin-web）→ 数据区 → 告警；没有的段整段不出现——
    *  分段即包的真实目录结构（用户拍板口径），页头 = 身份 + 开关 + 卸载 */
   const renderDetail = (row: PluginRow): ReactNode => {
-    const officialCore = CORE_PLUGIN_IDS.has(row.id);
+    const core = isCoreRow(row);
     const builtin = isOfficialRow(row);
     const stateKey = pluginStateKey(row.state);
     const data = builtin ? undefined : dataUsage[row.id];
@@ -637,7 +897,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             ) : null}
           </div>
           <div className="henira-plugin-actions">
-            {!officialCore ? (
+            {!core ? (
               <button
                 type="button"
                 role="switch"
@@ -654,6 +914,18 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 }}
               >
                 <span className="henira-switch-knob" />
+              </button>
+            ) : null}
+            {/* 单件更新（D-112 批 4 更新流）：官方功能件盘上件可见——dev 内置可达行无盘上
+                目录（versionDir 缺席），更新是 git/pnpm 的事不出此钮 */}
+            {core === false && builtin && row.versionDir !== undefined ? (
+              <button
+                type="button"
+                className="henira-ghost henira-plugin-update"
+                disabled={busy === row.id}
+                onClick={() => runUpdate(row)}
+              >
+                {ctx.t("settings.plugins.updateBtn")}
               </button>
             ) : null}
             {!builtin && ctx.client.removePlugin !== undefined ? (
@@ -676,6 +948,14 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           <p className="henira-plugin-detail-desc">{row.description}</p>
         ) : null}
         {row.reason !== undefined ? <span className="henira-form-error">{row.reason}</span> : null}
+        {updateNotice !== null ? (
+          <div
+            className={updateNotice.kind === "error" ? "henira-form-error" : "henira-field-hint"}
+            role="status"
+          >
+            {updateNotice.text}
+          </div>
+        ) : null}
         {(row.skills?.length ?? 0) > 0
           ? detailSection(
               ctx.t("settings.plugins.sectionSkills"),
@@ -1095,8 +1375,11 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     );
   };
 
-  const builtinRows = (rows ?? []).filter(isOfficialRow);
-  const managedRows = (rows ?? []).filter((row) => !isOfficialRow(row));
+  // 三组分组（D-112 批 4）：壳核心（灰锁只读）/ 官方功能件（可停用可卸载可更新）/
+  // 用户安装件（来源小标）——判定源 = locked + source，客户端不持 id 集
+  const coreRows = (rows ?? []).filter(isCoreRow);
+  const officialOuterRows = (rows ?? []).filter((row) => !isCoreRow(row) && isOfficialRow(row));
+  const managedRows = (rows ?? []).filter((row) => !isCoreRow(row) && !isOfficialRow(row));
 
   // 两级下转（2026-12-22）：选中即详情页接管本页；返回 / 包被卸载回落列表
   const selected =
@@ -1144,7 +1427,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 {ctx.t("settings.plugins.installed")} {rows.length}
               </span>
               <span>
-                {ctx.t("settings.plugins.builtin")} {builtinRows.length}
+                {ctx.t("settings.plugins.builtin")} {coreRows.length + officialOuterRows.length}
               </span>
             </div>
           ) : null}
@@ -1154,48 +1437,9 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             className="henira-plugins-install"
             onSubmit={(event) => {
               event.preventDefault();
-              // D-112 批 2：表单收 npm 包名（@henira/* 或第三方名；原本地目录表单退役）
-              const install = ctx.client.installPluginFromNpm;
-              const source = installSource.trim();
-              if (install === undefined || source === "" || installBusy) return;
-              setInstallBusy(true);
-              setInstallNotice(null);
-              install(source)
-                .then((receipt) => {
-                  if (receipt.application === "failed") {
-                    setInstallNotice({
-                      kind: "error",
-                      text: `${ctx.t("settings.plugins.addPackFailed")}${receipt.reason !== undefined ? `：${receipt.reason}` : ""}`,
-                    });
-                    return;
-                  }
-                  const target =
-                    receipt.id !== undefined
-                      ? `${receipt.id}${receipt.version !== undefined ? `@${receipt.version}` : ""}`
-                      : "";
-                  setInstallNotice({
-                    kind:
-                      receipt.application === "awaiting-confirm"
-                        ? "warn"
-                        : receipt.application === "already-installed"
-                          ? "warn"
-                          : "ok",
-                    text:
-                      receipt.application === "awaiting-confirm"
-                        ? ctx.t("settings.plugins.addPackConfirm")
-                        : receipt.application === "already-installed"
-                          ? ctx.t("settings.plugins.addPackAlready")
-                          : `${ctx.t("settings.plugins.addPackOk")}${target !== "" ? ` ${target}` : ""}`,
-                  });
-                  setInstallSource("");
-                })
-                .catch((err: unknown) => {
-                  setInstallNotice({
-                    kind: "error",
-                    text: `${ctx.t("settings.plugins.addPackFailed")}：${err instanceof Error ? err.message : String(err)}`,
-                  });
-                })
-                .finally(() => setInstallBusy(false));
+              // D-112 批 2：表单收 npm 包名（@henira/* 或第三方名；原本地目录表单退役）；
+              // 提交逻辑抽 submitInstall——豁免入口重试共用同一条路
+              submitInstall();
             }}
           >
             <input
@@ -1236,6 +1480,19 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             {installNotice.text}
           </div>
         ) : null}
+        {waiveOffer !== null ? (
+          <div className="henira-plugins-waive">
+            <button
+              type="button"
+              className="henira-ghost"
+              disabled={installBusy}
+              onClick={waiveAndRetry}
+            >
+              {ctx.t("settings.plugins.waiveBtn")}
+            </button>
+            <span className="henira-field-hint">{ctx.t("settings.plugins.waiveHint")}</span>
+          </div>
+        ) : null}
         {error !== null ? <div className="henira-form-error">{error}</div> : null}
         {warnings.length > 0 ? (
           <div className="henira-plugin-warnings" role="status">
@@ -1253,17 +1510,63 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
         {rows !== null && rows.length === 0 ? (
           <div className="henira-field-empty">{ctx.t("settings.plugins.empty")}</div>
         ) : null}
-        {builtinRows.length > 0 ? (
-          <section className="henira-plugin-section">
+        {coreRows.length > 0 ? (
+          <section className="henira-plugin-section" data-plugin-group="core">
             <div className="henira-plugin-section-head">
-              {ctx.t("settings.plugins.builtinSection")}
-              <span className="henira-plugin-section-count">{builtinRows.length}</span>
+              {ctx.t("settings.plugins.coreSection")}
+              <span className="henira-plugin-section-count">{coreRows.length}</span>
             </div>
-            {builtinRows.map(renderRow)}
+            {coreRows.map(renderRow)}
+          </section>
+        ) : null}
+        {officialOuterRows.length > 0 ? (
+          <section className="henira-plugin-section" data-plugin-group="official">
+            <div className="henira-plugin-section-head">
+              {ctx.t("settings.plugins.officialSection")}
+              <span className="henira-plugin-section-count">{officialOuterRows.length}</span>
+              <span className="henira-plugin-section-actions">
+                {ctx.client.listPluginUpdates !== undefined ? (
+                  <button
+                    type="button"
+                    className="henira-ghost"
+                    disabled={updatesBusy}
+                    onClick={runCheckUpdates}
+                  >
+                    {updatesBusy
+                      ? ctx.t("settings.plugins.checkingUpdates")
+                      : ctx.t("settings.plugins.checkUpdates")}
+                  </button>
+                ) : null}
+                {ctx.client.restoreDefaultPlugins !== undefined ? (
+                  <button
+                    type="button"
+                    className="henira-ghost"
+                    disabled={restoreBusy}
+                    onClick={runRestoreDefaults}
+                  >
+                    {ctx.t("settings.plugins.restoreDefaults")}
+                  </button>
+                ) : null}
+              </span>
+            </div>
+            {updatesFailCount !== null ? (
+              <div className="henira-field-hint">
+                {`${ctx.t("settings.plugins.updatesFailPrefix")}${updatesFailCount}`}
+              </div>
+            ) : null}
+            {groupNotice !== null ? (
+              <div
+                className={groupNotice.kind === "error" ? "henira-form-error" : "henira-field-hint"}
+                role="status"
+              >
+                {groupNotice.text}
+              </div>
+            ) : null}
+            {officialOuterRows.map(renderRow)}
           </section>
         ) : null}
         {managedRows.length > 0 ? (
-          <section className="henira-plugin-section">
+          <section className="henira-plugin-section" data-plugin-group="managed">
             <div className="henira-plugin-section-head">
               {ctx.t("settings.plugins.managedSection")}
               <span className="henira-plugin-section-count">{managedRows.length}</span>

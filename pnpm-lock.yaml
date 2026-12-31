@@ -271,6 +271,18 @@ importers:
       '@henira/plugin-todo':
         specifier: workspace:*
         version: link:../../plugins/todo
+      '@henira/plugin-web':
+        specifier: workspace:*
+        version: link:../../plugins/web
+      '@henira/plugin-web-search-deepseek':
+        specifier: workspace:*
+        version: link:../../plugins/web-search-deepseek
+      '@henira/plugin-web-search-tavily':
+        specifier: workspace:*
+        version: link:../../plugins/web-search-tavily
+      '@henira/plugin-web-tools':
+        specifier: workspace:*
+        version: link:../../plugins/web-tools
       '@henira/server':
         specifier: workspace:*
         version: link:../server

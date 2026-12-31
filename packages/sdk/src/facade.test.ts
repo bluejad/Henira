@@ -632,17 +632,51 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
     ]) {
       expect(ids.has(id)).toBe(true);
     }
-    // D-112 批 2 真话：sdk 形态无 web 族包（sdk 依赖面本就不含）——缺件行如实 failed
-    // + reason 点名（不再假绿 loaded）；其余行 loaded 且 enabled
+    // D-112 批 2 真话：缺件行如实 failed + reason 点名（不再假绿 loaded）；其余行 loaded 且 enabled
     const missing = snapshot.plugins.filter((p) => p.state === "failed");
     for (const m of missing) {
       expect(m.reason).toContain("缺件");
       expect(m.source).toBe("official");
     }
+    // D-112 批 4：web 族 4 件 devDeps 补声明——sdk dev checkout 外圈件全集可达，
+    // 此前「sdk 形态无 web 族包恒降级」的缺件行随声明兑现消失
+    for (const id of [
+      "plugin-web",
+      "plugin-web-tools",
+      "plugin-web-search-deepseek",
+      "plugin-web-search-tavily",
+    ]) {
+      const row = snapshot.plugins.find((p) => p.id === id);
+      expect(row, id).toBeDefined();
+      expect(row?.state, id).toBe("loaded");
+    }
     expect(snapshot.plugins.every((p) => (p.state === "loaded" ? p.enabled : true))).toBe(true);
     // 来源标记（R189）：官方件全部 official（管理面据此分段/隐藏卸载）
     expect(snapshot.plugins.every((p) => p.source === "official")).toBe(true);
     expect(snapshot.fingerprint).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it("更新检查与豁免开关（D-112 批 4）：dev 无盘上官方件 = 空报告零出网；进程内 TTL 缓存同对象；豁免写 settings 可撤销", async () => {
+    const { facade, dataDir } = await form.make([]);
+    // dev checkout 无盘上官方件（versionDir 缺席）→ 空报告且不触 npm（零出网）
+    const report = await facade.listPluginUpdates();
+    expect(report.updates).toEqual([]);
+    expect(Array.isArray(report.failures)).toBe(true);
+    if (!form.usesHttp) {
+      // 进程内形态：TTL 缓存命中 = 同一报告对象（轮询/多窗口共享批查的实锚）；
+      // HTTP 形态两次响应是新对象，只验形状
+      const again = await facade.listPluginUpdates();
+      expect(again).toBe(report);
+    }
+    // 豁免开关：写 + 读回 + 撤销（settings.json 直查）
+    await facade.setEngineWaiver("some-pack", true);
+    const read = async (): Promise<{ plugins?: Record<string, { engineWaiver?: boolean }> }> =>
+      JSON.parse(await fs.readFile(path.join(dataDir, "config", "settings.json"), "utf8")) as {
+        plugins?: Record<string, { engineWaiver?: boolean }>;
+      };
+    expect((await read()).plugins?.["some-pack"]?.engineWaiver).toBe(true);
+    await facade.setEngineWaiver("some-pack", false);
+    expect((await read()).plugins?.["some-pack"]?.engineWaiver).toBe(false);
   });
 
   it("插件数据区（双形态）：占用递归计数 / 显式删除 / 无数据 exists=false", async () => {

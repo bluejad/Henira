@@ -41,10 +41,16 @@ interface RunResult {
 
 /** spawn 一个命令收全量 stdout（shell 走系统壳——Windows 上 npm 是 .cmd shim 必须
  *  cmd；Unix 拼接串 + shell:false 会把整条命令当单个文件名找，两端都必须 shell）；
- *  超时杀进程不留孤儿。参数拼进命令串（args 数组 + shell:true 的组合是 Node ≥22
+ *  超时杀进程不留孤儿（缺省 COMMAND_TIMEOUT_MS，npm view 等轻查询可另配短帽）。
+ *  参数拼进命令串（args 数组 + shell:true 的组合是 Node ≥22
  *  DEP0190 弃用形状）；注入面 = 参数内容本身，调用方（npmIdOf）已用字符集白名单
  *  封死——白名单字符不含 shell 元字符，拼接无歧义。 */
-function runCommand(command: string, args: string[], opts?: { cwd?: string }): Promise<RunResult> {
+function runCommand(
+  command: string,
+  args: string[],
+  opts?: { cwd?: string; timeoutMs?: number },
+): Promise<RunResult> {
+  const timeoutMs = opts?.timeoutMs ?? COMMAND_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
     const child = spawn([command, ...args].join(" "), {
       shell: true,
@@ -54,10 +60,8 @@ function runCommand(command: string, args: string[], opts?: { cwd?: string }): P
     let stderr = "";
     const timer = setTimeout(() => {
       child.kill();
-      reject(
-        new NpmFetchError("registry-failed", `${command} timed out after ${COMMAND_TIMEOUT_MS}ms`),
-      );
-    }, COMMAND_TIMEOUT_MS);
+      reject(new NpmFetchError("registry-failed", `${command} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString("utf8");
     });
@@ -163,6 +167,39 @@ function parsePackFilename(stdout: string): string | undefined {
   if (!Array.isArray(parsed) || parsed.length === 0) return undefined;
   const first = parsed[0] as { filename?: unknown } | undefined;
   return typeof first?.filename === "string" && first.filename !== "" ? first.filename : undefined;
+}
+
+/** 查一个 npm 包的 registry latest 版本（D-112 批 4 更新徽章数据源）：spawn npm view。
+ *  轻查询用 20s 短帽（与 pack 的 300s 下载帽分开量裁——挂死的 view 不拖更新检查）；
+ *  并发与缓存归调用方（宿主 registry 端点），本函数只做单次查询。
+ *  @throws NpmFetchError（not-found / registry-failed） */
+export async function npmLatestVersion(name: string): Promise<string> {
+  const viewed = await runCommand("npm", ["view", name, "version", "--json"], {
+    timeoutMs: 20_000,
+  });
+  if (viewed.exitCode !== 0) {
+    const noise = `${viewed.stderr}\n${viewed.stdout}`.trim();
+    if (/\bE404\b|Not found|not in the registry/i.test(noise)) {
+      throw new NpmFetchError("not-found", `Package ${name} does not exist on the registry.`);
+    }
+    throw new NpmFetchError(
+      "registry-failed",
+      `npm view failed for ${name} (exit ${viewed.exitCode}): ${noise.slice(-300)}`,
+    );
+  }
+  // --json = 版本号以 JSON 字符串吐出；容忍旧 npm / 镜像的裸文本输出（semver 形状直收）
+  const trimmed = viewed.stdout.trim();
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (typeof parsed === "string" && parsed !== "") return parsed;
+  } catch {
+    // 裸文本回落（下方形状闸把关）
+  }
+  if (/^[0-9][0-9A-Za-z.\-+]*$/.test(trimmed)) return trimmed;
+  throw new NpmFetchError(
+    "registry-failed",
+    `npm view printed no version for ${name}: ${trimmed.slice(-200)}`,
+  );
 }
 
 /** 暂存目录名前缀（install.ts 的 .staging-* 与 npm 取包暂存共用一层命名约定） */

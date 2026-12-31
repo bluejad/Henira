@@ -27,6 +27,7 @@ import type {
 import { QUESTION_CUSTOM_MAX, WORKSPACE_FILE_MAX_BYTES } from "@henira/protocol";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type HeniraServer, type ServerOptions } from "./server.js";
+import { serverVersion } from "./session-registry.js";
 
 interface Ctx {
   server: HeniraServer;
@@ -2672,6 +2673,130 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     }
   });
 
+  it("三组分组读面（D-112 批 4）：壳核心 locked（内圈 6 + 界面件 9 静态行）+ 安装盖来源章 + 更新检查（假 latest 注入）+ 豁免开关端点", async () => {
+    const { server, base, dataDir, globalDir, cleanup } = await makeServer([]);
+    try {
+      // ── 壳核心 locked：内圈行 + 界面件 9 静态行（首秀显示、forms ui、壳同号）──
+      const snap = (await (await fetch(`${base}/api/plugins`)).json()) as {
+        plugins: Array<{
+          id: string;
+          locked?: boolean;
+          forms: string[];
+          version: string;
+          source: string;
+          state: string;
+        }>;
+      };
+      for (const id of ["plugin-session", "plugin-manager"]) {
+        const row = snap.plugins.find((p) => p.id === id);
+        expect(row?.locked, id).toBe(true);
+        expect(row?.state, id).toBe("loaded");
+      }
+      for (const id of [
+        "web-ui",
+        "ui-foundation",
+        "ui-settings",
+        "ui-shell",
+        "ui-sidebar",
+        "ui-composer",
+        "ui-conversation",
+        "ui-approval",
+        "ui-attachment",
+      ]) {
+        const row = snap.plugins.find((p) => p.id === id);
+        expect(row, id).toBeDefined();
+        expect(row?.locked, id).toBe(true);
+        expect(row?.forms, id).toEqual(["ui"]);
+        expect(row?.version, id).toBe(serverVersion());
+        expect(row?.state, id).toBe("loaded");
+      }
+      // 外圈官方 dev 可达行：official 但不锁（可停用可卸载——三组判定源不误伤）
+      const fsRow = snap.plugins.find((p) => p.id === "plugin-fs");
+      expect(fsRow?.source).toBe("official");
+      expect(fsRow?.locked).toBeUndefined();
+
+      // ── REST 更新检查（先查：本 server 无盘上官方件 → 空报告零出网；随后命中 TTL 缓存）──
+      const updatesBefore = (await (await fetch(`${base}/api/plugins/updates`)).json()) as {
+        updates: unknown[];
+        failures: unknown[];
+        checkedAt: string;
+      };
+      expect(updatesBefore.updates).toEqual([]);
+      expect(updatesBefore.failures).toEqual([]);
+
+      // ── 安装盖来源章：目录安装（工具路同缝）= "ai" 落 settings；卸载全键清带走 ──
+      const packDir = path.join(dataDir, "staged", "todo-pack");
+      await fs.mkdir(packDir, { recursive: true });
+      await fs.writeFile(
+        path.join(packDir, "package.json"),
+        JSON.stringify({ name: "todo-pack", version: "0.0.1" }),
+        "utf8",
+      );
+      const receipt = await server.registry.installPluginFromDirectory(packDir);
+      expect(receipt.application).toBe("applied");
+      const settingsAfter = JSON.parse(
+        await fs.readFile(path.join(globalDir, "settings.json"), "utf8"),
+      ) as { plugins?: Record<string, { origin?: string }> };
+      expect(settingsAfter.plugins?.["todo-pack"]?.origin).toBe("ai");
+
+      // 官方外圈 id 盘上件（source official + versionDir 在场）= 更新检查对象；
+      // fetchLatest 注入假 latest（不真出网），managed 件不进检查
+      const todoDir = path.join(dataDir, "staged", "plugin-todo");
+      await fs.mkdir(todoDir, { recursive: true });
+      await fs.writeFile(
+        path.join(todoDir, "package.json"),
+        JSON.stringify({ name: "plugin-todo", version: "0.0.1" }),
+        "utf8",
+      );
+      await server.registry.installPluginFromDirectory(todoDir);
+      const report = await server.registry.pluginUpdates({
+        refresh: true,
+        fetchLatest: async (name) => (name === "@henira/plugin-todo" ? "9.9.9" : "0.0.1"),
+      });
+      const todoRow = report.updates.find((u) => u.id === "plugin-todo");
+      expect(todoRow).toEqual({
+        id: "plugin-todo",
+        version: "0.0.1",
+        latest: "9.9.9",
+        updateAvailable: true,
+      });
+      expect(report.updates.some((u) => u.id === "todo-pack")).toBe(false);
+
+      // REST 端点吃 TTL 缓存（缓存来自上一次注入调用——端点本身不触发 npm）
+      const updatesAfter = (await (await fetch(`${base}/api/plugins/updates`)).json()) as {
+        updates: Array<{ id: string }>;
+      };
+      expect(updatesAfter.updates.some((u) => u.id === "plugin-todo")).toBe(true);
+
+      // ── 豁免开关端点：写 settings.engineWaiver（D-112 批 1 挂账 UI 兑现）；坏 id 400 ──
+      const waived = await fetch(`${base}/api/plugins/plugin-todo/engine-waiver`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ waived: true }),
+      });
+      expect(waived.status).toBe(200);
+      const settingsWaived = JSON.parse(
+        await fs.readFile(path.join(globalDir, "settings.json"), "utf8"),
+      ) as { plugins?: Record<string, { engineWaiver?: boolean }> };
+      expect(settingsWaived.plugins?.["plugin-todo"]?.engineWaiver).toBe(true);
+      const badId = await fetch(`${base}/api/plugins/bad%20id/engine-waiver`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ waived: true }),
+      });
+      expect(badId.status).toBe(400);
+
+      // 卸载全键清：origin 章随包一起失效（来源是安装事件不是包内容）
+      expect(await server.registry.removePlugin("todo-pack")).toBe("ok");
+      const settingsClean = JSON.parse(
+        await fs.readFile(path.join(globalDir, "settings.json"), "utf8"),
+      ) as { plugins?: Record<string, unknown> };
+      expect(settingsClean.plugins?.["todo-pack"]).toBeUndefined();
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("外圈官方件确认门与官方槽名表（批 2 审查 P1/P2 回归锁）：官方 id 盘上件 awaiting 不走官方分派 → releasePlugin 放行；槽名表随装卸清表重建（services 投影跟手）", async () => {
     const { server, base, dataDir, cleanup } = await makeServer([]);
     try {
@@ -4436,7 +4561,7 @@ describe("能力件（D-065 批 B：fs / shell 服务 + 工具件 + breaker 默�
       const list = (await (await fetch(`${base}/api/plugins`)).json()) as {
         plugins: { id: string; enabled: boolean; state: string }[];
       };
-      expect(list.plugins).toHaveLength(27); // defaultPreset：引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks（M6）+ plugin-manager（M7 / D-105）+ plugin-attachments（D-108）
+      expect(list.plugins).toHaveLength(36); // defaultPreset 27（引擎 5 + fs 族 3 + shell 族 2 + web 族 4 + breaker + ask-user + compaction + mcp + 子代理族 2（M5 批 1）+ todo / goal（D-099）+ skills / commands / hooks（M6）+ plugin-manager（M7 / D-105）+ plugin-attachments（D-108））+ 界面件 9 静态行（D-112 批 4 壳核心组首秀）
       const ids = list.plugins.map((p) => p.id);
       for (const id of [
         "plugin-fs",

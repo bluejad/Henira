@@ -19,6 +19,7 @@ import type {
   PermissionRulesView,
   PermissionSnapshot,
   PluginChangeReceipt,
+  PluginUpdateReport,
   PreviewOpenSettings,
   PromptOptions,
   PromptReceipt,
@@ -307,6 +308,12 @@ export interface HeniraFacade {
     skipped: string[];
     failed: { id: string; reason: string }[];
   }>;
+  /** 更新检查（D-112 批 4 更新徽章数据源）：盘上外圈官方件 vs registry latest——
+   *  TTL 缓存内回缓存，refresh 穿透；failures = 单件查询失败明细（徽章缺席不说假话） */
+  listPluginUpdates(opts?: { refresh?: boolean }): Promise<PluginUpdateReport>;
+  /** engines.henira 豁免开关（D-112 批 4 UI 入口）：安装失败路「忽略版本检查仍要安装」
+   *  写这里——用户主动豁免，门不退；写 false = 撤销豁免 */
+  setEngineWaiver(id: string, waived: boolean): Promise<void>;
   /** 插件启停（settings.plugins.<id>.enabled；官方件拒绝——§5 :222） */
   setPluginEnabled(id: string, enabled: boolean): Promise<void>;
   /** 插件 options 写入（D-096：整对象替换 settings.plugins.<id>.options；新会话生效） */

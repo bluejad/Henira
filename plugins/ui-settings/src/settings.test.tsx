@@ -591,12 +591,12 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     await waitFor(() => expect(container.textContent).toContain("bad-pack"));
     expect(container.textContent).toContain(zh["settings.plugins.state.failed"]);
     expect(container.textContent).toContain(zh["settings.plugins.state.confirm"]);
-    expect(container.textContent).toContain(zh["settings.plugins.builtinSection"]);
+    expect(container.textContent).toContain(zh["settings.plugins.coreSection"]);
     // 内置件只读：switch 只有两个第三方件
     expect(container.querySelectorAll('button[role="switch"]').length).toBe(2);
     // D-111：确认入口 = 对话放行卡——设置页不再有确认按钮
     const confirmButton = [...container.querySelectorAll("button")].find(
-      (b) => b.textContent === zh["settings.plugins.confirm"],
+      (b) => b.textContent === "确认并启用",
     );
     expect(confirmButton).toBeUndefined();
     expect(calls.every((c) => !c.startsWith("confirm:"))).toBe(true);
@@ -935,7 +935,7 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     );
   });
 
-  it("source 驱动分段（R189）：外圈官方件进内置段、可停用不可卸载", async () => {
+  it("三组分组（D-112 批 4，R189 判定源演进）：壳核心 locked 灰锁、外圈官方件可停用、用户安装件来源小标", async () => {
     const base = fixtureCtx();
     const ctx: WebPartContext = {
       ...base,
@@ -968,6 +968,7 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
               version: "1.0.0",
               name: "user-pack",
               source: "managed" as const,
+              origin: "ai" as const,
               forms: ["ui"] as const,
               enabled: true,
               state: "loaded" as const,
@@ -983,16 +984,212 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
     await waitFor(() => expect(container.textContent).toContain("user-pack"));
     const sections = [...container.querySelectorAll(".henira-plugin-section")];
-    expect(sections.length).toBe(2);
-    // 内置段 = 官方件全部（含外圈 fs）；内核件无开关、外圈官方件有开关、都无卸载
+    // 三组分组（D-112 批 4）：壳核心 / 官方功能件 / 用户安装件——判定源 = locked+source
+    expect(sections.length).toBe(3);
+    // 壳核心段 = plugin-session（内圈回落集）：灰锁只读（核心章 + 无开关 + 无卸载）
     expect(sections[0]?.textContent).toContain("plugin-session");
-    expect(sections[0]?.textContent).toContain("plugin-fs");
-    expect(sections[0]?.querySelectorAll('button[role="switch"]').length).toBe(1);
+    expect(sections[0]?.textContent).toContain(zh["settings.plugins.coreSection"]);
+    expect(sections[0]?.textContent).toContain(zh["settings.plugins.coreBadge"]);
+    expect(sections[0]?.querySelectorAll('button[role="switch"]').length).toBe(0);
     expect(sections[0]?.textContent).not.toContain(zh["settings.plugins.remove"]);
-    // 可管理段 = 目录件（可下钻进详情——卸载住详情页，2026-12-22 下沉：列表无卸载钮）
-    expect(sections[1]?.textContent).toContain("user-pack");
-    expect(sections[1]?.querySelector(".henira-plugin-drill")).not.toBeNull();
+    // 官方功能件段 = plugin-fs（外圈官方）：可停用（有开关）、列表无卸载（住详情页）
+    expect(sections[1]?.textContent).toContain("plugin-fs");
+    expect(sections[1]?.textContent).toContain(zh["settings.plugins.officialSection"]);
+    expect(sections[1]?.querySelectorAll('button[role="switch"]').length).toBe(1);
     expect(sections[1]?.textContent).not.toContain(zh["settings.plugins.remove"]);
+    // 用户安装件段 = user-pack：来源小标（ai 章 → AI 创建）+ 可下钻进详情
+    expect(sections[2]?.textContent).toContain("user-pack");
+    expect(sections[2]?.textContent).toContain(zh["settings.plugins.managedSection"]);
+    expect(sections[2]?.textContent).toContain(zh["settings.plugins.originAi"]);
+    expect(sections[2]?.querySelector(".henira-plugin-drill")).not.toBeNull();
+    expect(sections[2]?.textContent).not.toContain(zh["settings.plugins.remove"]);
+  });
+
+  it("壳核心组首秀（D-112 批 4）：界面件 9 静态行显示 locked、核心章、零开关", async () => {
+    const base = fixtureCtx();
+    const interfaceIds = [
+      "web-ui",
+      "ui-foundation",
+      "ui-settings",
+      "ui-shell",
+      "ui-sidebar",
+      "ui-composer",
+      "ui-conversation",
+      "ui-approval",
+      "ui-attachment",
+    ];
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: interfaceIds.map((id) => ({
+            id,
+            version: "0.4.0",
+            name: id,
+            source: "official" as const,
+            locked: true,
+            forms: ["ui"] as const,
+            enabled: true,
+            state: "loaded" as const,
+            warnings: [],
+          })),
+          fingerprint: "abc123456789",
+        }),
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain("ui-attachment"));
+    expect(container.textContent).toContain(zh["settings.plugins.coreSection"]);
+    // 灰锁：整组零开关 + 核心章一行一枚（9 枚——章数按段内徽章数，不数全文「核心」词）
+    expect(container.querySelectorAll('button[role="switch"]').length).toBe(0);
+    const coreSection = container.querySelector('[data-plugin-group="core"]');
+    expect(coreSection?.querySelectorAll('.henira-plugin-badge[data-state="core"]').length).toBe(9);
+  });
+
+  it("更新徽章与单件更新（D-112 批 4）：可更新徽章上列表、段头检查/恢复钮、详情更新钮按收据说话", async () => {
+    const base = fixtureCtx();
+    const calls: string[] = [];
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "plugin-fs",
+              version: "0.4.0",
+              name: "plugin-fs",
+              source: "official" as const,
+              versionDir: "C:\\henira\\plugins\\plugin-fs",
+              forms: ["engine"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        listPluginUpdates: async () => ({
+          updates: [{ id: "plugin-fs", version: "0.4.0", latest: "0.5.0", updateAvailable: true }],
+          failures: [],
+          checkedAt: "2026-12-31T00:00:00.000Z",
+        }),
+        installPluginFromNpm: async (name) => {
+          calls.push(`update:${name}`);
+          return { application: "already-installed" as const, nextStep: "x" };
+        },
+        restoreDefaultPlugins: async () => ({ installed: [], skipped: [], failed: [] }),
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    // 进页首查 → 徽章异步补齐
+    await waitFor(() =>
+      expect(container.textContent).toContain(zh["settings.plugins.updateBadge"]),
+    );
+    // 官方功能件段头动作位：检查更新 + 恢复默认
+    expect(container.textContent).toContain(zh["settings.plugins.checkUpdates"]);
+    expect(container.textContent).toContain(zh["settings.plugins.restoreDefaults"]);
+    // 下钻详情 → 更新钮 → 收据 already-installed 分支（已是最新）
+    fireEvent.click(
+      container.querySelector('[data-plugin-id="plugin-fs"] .henira-plugin-drill') as HTMLElement,
+    );
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="plugin-fs"]')).not.toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: zh["settings.plugins.updateBtn"] }));
+    await waitFor(() =>
+      expect(container.textContent).toContain(zh["settings.plugins.updateAlready"]),
+    );
+    expect(calls).toEqual(["update:@henira/plugin-fs"]);
+  });
+
+  it("更新流 awaiting-confirm 收据（D-112 批 4）：说真话指路对话放行卡——设置页不出确认钮", async () => {
+    const base = fixtureCtx();
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "plugin-fs",
+              version: "0.4.0",
+              name: "plugin-fs",
+              source: "official" as const,
+              versionDir: "C:\\henira\\plugins\\plugin-fs",
+              forms: ["engine"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        installPluginFromNpm: async () => ({
+          application: "awaiting-confirm" as const,
+          nextStep: "x",
+        }),
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain("plugin-fs"));
+    fireEvent.click(
+      container.querySelector('[data-plugin-id="plugin-fs"] .henira-plugin-drill') as HTMLElement,
+    );
+    fireEvent.click(screen.getByRole("button", { name: zh["settings.plugins.updateBtn"] }));
+    await waitFor(() =>
+      expect(container.textContent).toContain(zh["settings.plugins.updateConfirm"]),
+    );
+    // D-111 铁律：确认入口 = 对话放行卡——更新流也不在设置页出确认钮
+    expect(
+      [...container.querySelectorAll("button")].some((b) => b.textContent === "确认并启用"),
+    ).toBe(false);
+  });
+
+  it("engines 豁免入口（D-112 批 1 挂账兑现）：incompatible-version 失败出豁免钮 → 豁免写缝 + 原表单重试", async () => {
+    const base = fixtureCtx();
+    const calls: string[] = [];
+    let attempt = 0;
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({ plugins: [], fingerprint: "abc123456789" }),
+        installPluginFromNpm: async (name: string) => {
+          calls.push(`install:${name}`);
+          attempt += 1;
+          if (attempt === 1) {
+            return {
+              application: "failed" as const,
+              id: "gated-pack",
+              failureCode: "incompatible-version",
+              reason: "[incompatible-version] Pack requires Henira ^9.9",
+            };
+          }
+          return { application: "applied" as const, id: "gated-pack", version: "1.0.0" };
+        },
+        setEngineWaiver: async (id: string, waived: boolean) => {
+          calls.push(`waive:${id}:${String(waived)}`);
+        },
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.addPack"]));
+    fireEvent.click(screen.getByRole("button", { name: zh["settings.plugins.addPack"] }));
+    const input = container.querySelector(".henira-plugins-install-input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "@scope/gated-pack" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    // 失败 + 豁免入口在场（failureCode 静态码分支，非兼容格式不出钮）
+    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.waiveBtn"]));
+    fireEvent.click(screen.getByRole("button", { name: zh["settings.plugins.waiveBtn"] }));
+    // 豁免写缝 → 原表单重提 → applied 收据
+    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.addPackOk"]));
+    expect(calls).toEqual([
+      "install:@scope/gated-pack",
+      "waive:gated-pack:true",
+      "install:@scope/gated-pack",
+    ]);
   });
 
   it("创建插件入口（skills.md §5 批 2）：prefill 引导文案 + 关设置弹窗，文案走 locale", async () => {
@@ -1184,7 +1381,7 @@ describe("插件页 MCP 详情（C5，D-064）", () => {
           b.closest('[data-plugin-detail="echo-mcp"]') !== null,
       ),
     ).toBe(true);
-    expect(container.textContent).toContain(zh["settings.plugins.builtinSection"]);
+    expect(container.textContent).toContain(zh["settings.plugins.officialSection"]);
     // MCP 明细住详情页（2026-12-22 下沉）：下钻 echo-mcp
     fireEvent.click(
       container.querySelector('[data-plugin-id="echo-mcp"] .henira-plugin-drill') as HTMLElement,

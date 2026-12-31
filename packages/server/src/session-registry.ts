@@ -15,15 +15,18 @@ import {
   ALL_PRESET_IDS,
   CORE_RESERVED_IDS,
   CORE_SLOTS,
+  compareVersions,
   createConfigService,
   defaultPreset,
   detectInstalled,
   expandMcpServers,
   HOST_COUPLED_OUTER_IDS,
   INNER_PRESET_IDS,
+  INTERFACE_PRESET_IDS,
   installPlugin,
   invalidateShipModule,
   loadShipModule,
+  npmLatestVersion,
   OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginDataUsage,
@@ -67,6 +70,7 @@ import type {
   McpService,
   PluginAdminService,
   PluginChangeReceipt,
+  PluginUpdateReport,
   QueuedPrompt,
   ToolPatchOutcome,
   ToolsService,
@@ -228,6 +232,25 @@ async function importOuterModule(
  *  不给关、不可卸载；plugin-manager 管理件自保护=不可被自己停用/卸载/替换） */
 const OFFICIAL_PLUGIN_IDS = INNER_PRESET_IDS;
 
+/** 界面件 9 静态行的人话描述（D-112 批 4 壳核心组首秀）：生产安装树无界面包清单可读
+ *  （服务器 deps 不含 ui-*——它们烘焙进 web bundle），静态行是管理面唯一真源；
+ *  一句一个「这是什么」，不堆术语 */
+const INTERFACE_ROW_DESCRIPTIONS: Record<string, string> = {
+  "web-ui": "界面装配壳——官方默认界面套件",
+  "ui-foundation": "界面基础件——词表、零件与样式基座",
+  "ui-shell": "布局框架与右栏",
+  "ui-sidebar": "会话列表（左栏）",
+  "ui-conversation": "对话流与工具行",
+  "ui-composer": "输入区",
+  "ui-approval": "审批卡",
+  "ui-settings": "设置页",
+  "ui-attachment": "附件上传与预览",
+};
+
+/** 更新检查结果的缓存寿命（D-112 批 4）：设置页轮询 / 多窗口共享一次 npm view 批查——
+ *  徽章数据允许十分钟陈旧，「检查更新」按钮可强制重查 */
+const UPDATE_CHECK_TTL_MS = 10 * 60 * 1000;
+
 // 出厂清单 id（保留字）改从 config-loader 导入（M8：工具盖 officialIds 判据同源单源化）——
 // 原本地派生定义删除，defaultPreset 加件两边自动生效的语义不变
 
@@ -324,6 +347,9 @@ export class SessionRegistry {
   readonly #pluginRoot: string;
   /** 最近一次装配前置结果（管理面读面 / 指纹轮询用；每次会话装配刷新） */
   #prepared: PrepareResult | undefined;
+  /** 更新检查缓存（D-112 批 4）：设置页轮询 / 多窗口共享一次 npm view 批查，TTL 见
+   *  UPDATE_CHECK_TTL_MS；refresh 请求穿透 */
+  #updateReport: { at: number; report: PluginUpdateReport } | undefined;
   /** 会话标题缓存（首次 user/message 即成定局；磁盘列表每条只读一次有界前缀） */
   readonly #titleCache = new Map<string, string>();
   /** 引擎回落 memo（D-048 失败回落，P1-B 复审 2026-12-18）：start 抛过错的目录件
@@ -600,6 +626,7 @@ export class SessionRegistry {
         ...(services.length > 0 ? { services } : {}),
       };
       if (INNER_PRESET_IDS.has(entry.id)) {
+        row.locked = true; // 壳核心锁（D-112 批 4）：三组分组的判定源，客户端不持 id 集
         official.push(row);
         continue;
       }
@@ -630,6 +657,28 @@ export class SessionRegistry {
       const services = servicesByOwner.get(state.id) ?? (slot !== undefined ? [slot] : undefined);
       if (tools.length > 0) state.tools = tools;
       if (services !== undefined && services.length > 0) state.services = services;
+    }
+    // 界面件 9 静态行（D-112 批 4 三组分组：壳核心组首秀显示）——web 宿主壳核心随包
+    // 出厂（烘焙进 web bundle，不走 plugins/ 发现与装配），版本 = 壳同号；locked 只读。
+    // 描述一句人话住此处：生产安装树无界面包清单可读（服务器 deps 不含 ui-*），静态
+    // 行是唯一真源；sdk 无界面不发行（headless 宿主无此组）
+    for (const id of INTERFACE_PRESET_IDS) {
+      official.push({
+        id,
+        version: serverVersion(),
+        versions: [],
+        name: id,
+        source: "official",
+        forms: ["ui"],
+        enabled: true,
+        state: "loaded",
+        locked: true,
+        inject: [],
+        warnings: [],
+        ...(INTERFACE_ROW_DESCRIPTIONS[id] !== undefined
+          ? { description: INTERFACE_ROW_DESCRIPTIONS[id] }
+          : {}),
+      });
     }
     const plugins = [...official, ...prepared.states];
     const fingerprint = createHash("sha1")
@@ -916,6 +965,70 @@ export class SessionRegistry {
     return { installed, skipped, failed };
   }
 
+  /** 更新检查（D-112 批 4 更新徽章数据源）：盘上外圈官方件逐件 npm view latest 对比。
+   *  只查盘上件（versionDir 在场——dev 内置可达行没有盘上目录，dev 更新是 git/pnpm 的
+   *  事）；第三方包不查（manifest name ≠ npm 名，无可靠映射——判据范围是官方功能件）。
+   *  TTL 缓存：设置页轮询 / 多窗口共享一次批查（并发 5，单查 20s 短帽）；refresh 穿透。
+   *  fetchLatest 注入口 = 测试假 latest（不真出网）。 */
+  async pluginUpdates(opts?: {
+    refresh?: boolean;
+    fetchLatest?: (name: string) => Promise<string>;
+  }): Promise<PluginUpdateReport> {
+    const cached = this.#updateReport;
+    if (
+      opts?.refresh !== true &&
+      cached !== undefined &&
+      Date.now() - cached.at < UPDATE_CHECK_TTL_MS
+    ) {
+      return cached.report;
+    }
+    const snapshot = await this.pluginSnapshot();
+    const rows = snapshot.plugins.filter(
+      (p) => p.source === "official" && p.locked !== true && p.versionDir !== undefined,
+    );
+    const fetchLatest = opts?.fetchLatest ?? ((name: string) => npmLatestVersion(name));
+    const updates: PluginUpdateReport["updates"] = [];
+    const failures: PluginUpdateReport["failures"] = [];
+    const POOL = 5; // 并发池：21 件 × ~1s 串行太慢；5 路已把 npm 打满又不撞限流
+    for (let i = 0; i < rows.length; i += POOL) {
+      await Promise.all(
+        rows.slice(i, i + POOL).map(async (row) => {
+          try {
+            const latest = await fetchLatest(`@henira/${row.id}`);
+            updates.push({
+              id: row.id,
+              version: row.version,
+              latest,
+              updateAvailable: compareVersions(latest, row.version) > 0,
+            });
+          } catch (err) {
+            failures.push({
+              id: row.id,
+              reason: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }),
+      );
+    }
+    const report: PluginUpdateReport = {
+      updates,
+      failures,
+      checkedAt: new Date().toISOString(),
+    };
+    this.#updateReport = { at: Date.now(), report };
+    return report;
+  }
+
+  /** engines.henira 豁免开关写缝（D-112 批 4 UI 入口）：设置页安装失败路
+   *  （failureCode incompatible-version）出「忽略版本检查仍要安装」钮——用户主动豁免
+   *  该 id 的引擎版本门（安装口与装载门同读 settings，门本身不退；写 false = 撤销豁免）。 */
+  async setEngineWaiver(id: string, waived: boolean): Promise<void> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
+      throw new Error("invalid plugin id");
+    }
+    await setPluginSetting(this.#opts.globalDir, id, { engineWaiver: waived });
+  }
+
   /** engines 豁免集（settings.plugins.<id>.engineWaiver === true 的 id）——安装口装前
    *  预检的放行名册（D-112 批 1：豁免是用户设置层主动决定，工具面无豁免参数）。 */
   async #engineWaivedIds(): Promise<Set<string>> {
@@ -942,6 +1055,14 @@ export class SessionRegistry {
       this.#prepared = undefined; // 快照重算（新包进管理面）
       // 外圈模块缓存失效（D-112 批 2）：换装后新版本模块重载（同 entryPath 内容已变）
       if (receipt.id !== undefined) {
+        // 安装来源章（D-112 批 4 来源小标）：成功即盖印——npm 通道 = "npm"，目录安装 =
+        // "ai"（当前唯一消费者是会话内 AI 工具，设置页表单只收 npm）。already-installed
+        // 也盖（provenance = 最近一次安装事件）。章住 settings 不进包 manifest——盖
+        // manifest 会让「同版本同内容」树比较在重装时误判异内容（version-conflict）；
+        // 卸载全键清自动带走
+        await setPluginSetting(this.#opts.globalDir, receipt.id, {
+          origin: source.kind === "npm-package" ? "npm" : "ai",
+        });
         this.#outerModules.delete(receipt.id);
         invalidateShipModule(path.join(this.#pluginRoot, receipt.id, "dist", "index.js"));
         // 官方槽名表随装卸失效（批 2 审查 P2）：缺件期冻结的 undefined 不得残留——

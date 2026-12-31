@@ -45,7 +45,9 @@ export type InstallFailureCode =
   | "copy-failed";
 
 function failed(code: InstallFailureCode, reason: string): PluginChangeReceipt {
-  return { application: "failed", reason: `[${code}] ${reason}` };
+  // failureCode 与 reason 前缀同文（D-112 批 4）：UI 据静态码分支（incompatible-version
+  // → 出 engineWaiver 豁免入口），不解析人话串
+  return { application: "failed", reason: `[${code}] ${reason}`, failureCode: code };
 }
 
 /** 源树符号链接预扫（2026-12-22 整体审查 P1，fail-closed）：拷贝语义 = 纯文件包——

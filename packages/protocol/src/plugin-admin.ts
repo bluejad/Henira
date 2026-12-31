@@ -20,6 +20,9 @@ export interface PluginChangeReceipt {
   version?: string;
   /** failed 类因（人类可读；同文进装配告警面） */
   reason?: string;
+  /** failed 类因静态码（D-112 批 4）：与 reason 的 `[code]` 前缀同文——UI 据此分支
+   *  （如 incompatible-version → 出「豁免版本门仍要安装」入口），不解析人话串 */
+  failureCode?: string;
   /** 静态映射下一步（缺省 applied 内容包 = 「当前会话已可用」一句） */
   nextStep?: string;
   /** 盖谁清单（M8 / D-106 决定 5）：形如 "tool:web_fetch" / "service:goal" /
@@ -142,6 +145,23 @@ export const PLUGIN_ACTION_FAILURE: Readonly<Record<"protected" | "notFound", st
     "Core shell plugins cannot be disabled or removed (the plugin manager protects itself the same way).",
   notFound: "No such plugin is installed on disk.",
 };
+
+/** 单件更新检查行（D-112 批 4 更新徽章数据源）：盘上外圈官方件 vs registry latest——
+ *  version = 盘上装着的样子，latest = npm view 现查；updateAvailable = latest 更新 */
+export interface PluginUpdateRow {
+  id: string;
+  version: string;
+  latest: string;
+  updateAvailable: boolean;
+}
+
+/** 更新检查报告（GET /api/plugins/updates 同源）：failures = 单件查询失败明细
+ *  （registry 不可达 / 超时——徽章缺席不说假话，失败逐件点名不整体炸） */
+export interface PluginUpdateReport {
+  updates: PluginUpdateRow[];
+  failures: Array<{ id: string; reason: string }>;
+  checkedAt: string;
+}
 
 /** 宿主管理缝（M7）：操作逻辑一份住宿主，REST 与会话内工具两调用方共用（user-actions
  *  方法论「一操作两调用者」）。自保护由宿主 OFFICIAL 集承担（回执 [protected]）。 */

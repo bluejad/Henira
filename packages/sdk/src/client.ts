@@ -547,6 +547,20 @@ export function createClient(opts: ClientOptions): HeniraFacade {
       }>("/api/plugins/restore-defaults", { method: "POST" });
     },
 
+    async listPluginUpdates(opts?: { refresh?: boolean }) {
+      // 更新检查（D-112 批 4 更新徽章数据源）：?refresh=1 穿透服务端 TTL 缓存
+      const query = opts?.refresh === true ? "?refresh=1" : "";
+      return requestJson(`/api/plugins/updates${query}`);
+    },
+
+    async setEngineWaiver(id: string, waived: boolean) {
+      // engines.henira 豁免开关（D-112 批 4 UI 入口）：安装失败路「仍要安装」写这里
+      await requestJson(`/api/plugins/${encodeURIComponent(id)}/engine-waiver`, {
+        method: "PUT",
+        body: JSON.stringify({ waived }),
+      });
+    },
+
     async setPluginEnabled(id, enabled) {
       await requestJson(`/api/plugins/${encodeURIComponent(id)}/enabled`, {
         method: "PUT",

@@ -20,6 +20,8 @@ export interface SettingsFile {
       version?: string;
       /** engines.henira 装前预检豁免（D-112 批 1：用户设置层主动决定） */
       engineWaiver?: boolean;
+      /** 安装来源章（D-112 批 4 来源小标；形状镜像 config-loader PluginOrigin，缺省 = 手工放目录） */
+      origin?: "npm" | "ai";
       /** 确认卡记录（批 C：engine 件首次生效 / 版本升级需用户确认，未确认 = 不装载） */
       confirmedVersion?: string;
       /** MCP 变更确认记录（D-030/D-064：mcp/*.json 内容指纹，不符 = 不 spawn） */
@@ -75,6 +77,10 @@ export async function setPluginSetting(
   patch: {
     enabled?: boolean;
     version?: string;
+    /** 安装来源章（D-112 批 4：安装缝成功后盖印） */
+    origin?: "npm" | "ai";
+    /** engines.henira 豁免开关（D-112 批 4：豁免写缝 setEngineWaiver 落这里） */
+    engineWaiver?: boolean;
     confirmedVersion?: string;
     mcpFingerprint?: string;
     hooksFingerprint?: string;

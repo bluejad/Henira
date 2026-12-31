@@ -641,6 +641,13 @@ export const CORE_SLOTS = [
   "mcp",
 ] as const;
 
+/** 安装来源章（D-112 批 4 来源小标）：安装缝在成功后写 settings.plugins.<id>.origin
+ *  （npm 通道 = "npm"，目录安装 = "ai"——当前唯一消费者是会话内 AI 工具；手工放目录
+ *  不走安装缝 = 无章）。住在 settings 而不是包 manifest——盖印进 manifest 会让
+ *  「同版本同内容」树比较在重装时误判异内容（version-conflict），来源是安装事件
+ *  不是包内容。卸载全键清自动带走。 */
+export type PluginOrigin = "npm" | "ai";
+
 /** settings.plugins.<id> 形状（data-directory §2.3；confirmedVersion = 引擎确认卡记录，批 C；
  *  mcpFingerprint = MCP 变更确认记录，D-030/D-064——指纹不符 = 不 spawn；
  *  hooksFingerprint = hooks 变更确认记录，2026-12-22 审查批——指纹不符 = 不馈送，同口径） */
@@ -652,6 +659,8 @@ export interface PluginSettingsEntry {
   /** engines.henira 装前预检豁免（D-112 批 1）：true = 该 id 安装口与装载门跳过引擎
    *  兼容判——用户在设置层的主动决定（工具面无豁免参数，AI 撞门报给用户，门不退） */
   engineWaiver?: boolean;
+  /** 安装来源章（D-112 批 4 来源小标；缺省 = 手工放目录，读面显示「本地」） */
+  origin?: PluginOrigin;
   confirmedVersion?: string;
   mcpFingerprint?: string;
   hooksFingerprint?: string;
@@ -725,6 +734,13 @@ export interface PluginState {
   /** 来源（R188 审查 P2）：official = defaultPreset 官方件（含外圈 fs/shell/breaker/ask-user/mcp），
    *  managed = 用户目录件。管理面分段/卸载可见性用它，不再硬编码 id 表 */
   source: "official" | "managed";
+  /** 壳核心锁（D-112 批 4 三组分组）：true = 内圈/界面件，不可停用/卸载——宿主构建官方行时
+   *  标（内圈 6 行 + server 界面件 9 静态行）；盘上行（外圈官方/第三方）恒不可达此标记
+   *  （同 id 撞内圈拒装，外圈官方盘上件不在锁定集）。管理面三组分组的判定源，客户端不持集 */
+  locked?: boolean;
+  /** 安装来源章（D-112 批 4 来源小标；preparePlugins 从 settings.plugins.<id>.origin 合并；
+   *  缺省 = 手工放目录，读面显示「本地」） */
+  origin?: PluginOrigin;
   forms: Array<"engine" | "ui" | "content">;
   enabled: boolean;
   state: "loaded" | "disabled" | "failed" | "awaiting-confirm";
@@ -1427,6 +1443,8 @@ export async function preparePlugins(opts: {
     };
     if (manifest.description !== undefined) state.description = manifest.description;
     if (manifest.ui !== undefined) state.ui = manifest.ui;
+    // 安装来源章（D-112 批 4 来源小标）：settings 章随行上读面（两宿主同得，UI 分组渲染用）
+    if (pref?.origin !== undefined) state.origin = pref.origin;
     warnings.push(...manifest.warnings.map((w) => `${manifest.id}@${manifest.version}: ${w}`));
     // mcp 槽（读面与声明；D-064）：声明只在「启用且引擎语义通过」时收集——插件整体
     // disabled / awaiting-confirm / failed 时 MCP 一并不连接（fail-closed）

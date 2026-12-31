@@ -215,13 +215,6 @@
   align-items: center;
   gap: var(--henira-space-2);
 }
-.henira-app button.henira-plugin-confirm {
-  padding: 3px 12px;
-  border-radius: var(--henira-radius);
-  font: inherit;
-  font-size: var(--henira-fs-sm);
-  cursor: pointer;
-}
 /* 引擎段两小节（工具 / 服务）：小节签比段头轻一档 */
 .henira-plugin-subgroup {
   display: flex;
@@ -463,6 +456,32 @@
   color: var(--henira-info-text);
   background: var(--henira-info-bg);
   border-color: transparent;
+}
+/* 壳核心锁章（D-112 批 4）：灰调——「核心」是身份不是状态，与 loaded/failed 区分 */
+.henira-plugin-badge[data-state="core"] {
+  color: var(--henira-text-muted);
+  background: var(--henira-surface-hover);
+  border-color: transparent;
+}
+/* 壳核心行（D-112 批 4 灰锁只读）：整行降一档强调——标题仍可读，视觉上与可动件分层 */
+.henira-plugin-row.is-locked .henira-plugin-title strong {
+  color: var(--henira-text-muted);
+}
+/* 来源小标（D-112 批 4 用户安装件组）：弱色窄章——一眼「从哪来的」，不抢状态徽章 */
+.henira-plugin-origin {
+  padding: 0 6px;
+  border: 1px solid var(--henira-border);
+  border-radius: 999px;
+  color: var(--henira-text-subtlest);
+  white-space: nowrap;
+}
+/* engines 版本门豁免入口（D-112 批 4）：安装失败下方的钮 + 一句代价说明 */
+.henira-plugins-waive {
+  display: flex;
+  align-items: center;
+  gap: var(--henira-space-3);
+  margin: 4px 0 0;
+  flex-wrap: wrap;
 }
 .henira-plugin-toggle {
   display: flex;

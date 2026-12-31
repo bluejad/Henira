@@ -286,6 +286,14 @@ export interface HeniraClientLike {
       name: string;
       /** 来源（R188 起；旧服务器缺省 = 按内核五件 id 表回落判定） */
       source?: "official" | "managed";
+      /** 壳核心锁（D-112 批 4 三组分组）：true = 内圈/界面件，不可停用/卸载——分组判定
+       *  源随行走（客户端不持 id 集）；旧服务器缺省 = 按 id 回落（见 settings 页 CORE 回落集） */
+      locked?: boolean;
+      /** 安装来源章（D-112 批 4 来源小标；缺省 = 手工放目录，读面显示「本地」） */
+      origin?: "npm" | "ai";
+      /** 包根目录（一盘一份 D-112 批 C；更新钮可见性判据——盘上件才可 npm 换装更新，
+       *  dev 内置可达行没有盘上目录；旧服务器缺省 = 无更新钮） */
+      versionDir?: string;
       description?: string;
       forms: Array<"engine" | "ui" | "content">;
       enabled: boolean;
@@ -374,10 +382,28 @@ export interface HeniraClientLike {
     id?: string;
     version?: string;
     reason?: string;
+    /** failed 类因静态码（D-112 批 4；与 reason 的 `[code]` 前缀同文；旧服务器缺省 = 无） */
+    failureCode?: string;
     nextStep?: string;
     /** 盖谁清单（M8 / D-106：形如 "tool:web_fetch"；旧服务器缺省 = 无） */
     overrides?: string[];
   }>;
+  /** 恢复默认（可选——D-112 决定 4：外圈 21 件 npm 装缺件，在盘不动；旧宿主无此能力） */
+  restoreDefaultPlugins?(): Promise<{
+    installed: string[];
+    skipped: string[];
+    failed: { id: string; reason: string }[];
+  }>;
+  /** 更新检查（可选——D-112 批 4 更新徽章数据源：盘上外圈官方件 vs registry latest；
+   *  TTL 缓存内回缓存，refresh 穿透；旧宿主无此能力 = 徽章与更新钮缺席） */
+  listPluginUpdates?(opts?: { refresh?: boolean }): Promise<{
+    updates: Array<{ id: string; version: string; latest: string; updateAvailable: boolean }>;
+    failures: Array<{ id: string; reason: string }>;
+    checkedAt: string;
+  }>;
+  /** engines.henira 豁免开关（可选——D-112 批 4 UI 入口：安装失败路「忽略版本检查仍要
+   *  安装」写这里；旧宿主无此能力 = 豁免入口缺席） */
+  setEngineWaiver?(id: string, waived: boolean): Promise<void>;
   /** 插件数据区占用（可选——D-029：plugins-data/<id>/ 文件数/字节数；旧服务器无此能力） */
   getPluginData?(id: string): Promise<PluginDataUsage>;
   /** 显式删除插件数据区（可选——卸载默认保留，只有这个动作才清；D-029） */

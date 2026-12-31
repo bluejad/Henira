@@ -1812,6 +1812,24 @@ export function createApp(deps: AppDeps): Hono {
     return c.json(await deps.registry.restoreDefaultPlugins());
   });
 
+  // ── 更新检查（D-112 批 4 更新徽章数据源）：盘上外圈官方件 vs registry latest——
+  //    TTL 缓存内直接回缓存，?refresh=1 强制重查（设置页「检查更新」钮）──
+  app.get("/api/plugins/updates", async (c) => {
+    return c.json(await deps.registry.pluginUpdates({ refresh: c.req.query("refresh") === "1" }));
+  });
+
+  // ── engines.henira 豁免开关（D-112 批 4 UI 入口）：设置页安装失败路「忽略版本检查
+  //    仍要安装」写这里——用户主动豁免，门本身不退（AI 撞门照旧报用户）──
+  app.put("/api/plugins/:id/engine-waiver", async (c) => {
+    const id = c.req.param("id");
+    const body = (await c.req.json().catch(() => ({}))) as { waived?: unknown };
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id) || typeof body.waived !== "boolean") {
+      return c.json({ error: "invalid plugin id or waived" }, 400);
+    }
+    await deps.registry.setEngineWaiver(id, body.waived);
+    return c.json({ ok: true });
+  });
+
   // ── 插件管理面（批 C，plugins.md §6.4）：启停 / 卸载（壳核心一律拒绝）。
   //    版本切换端点已退役（D-112：换版本 = 卸载重装一 id 一份，版本钉收敛）──
   app.put("/api/plugins/:id/enabled", async (c) => {

@@ -28,6 +28,7 @@ export {
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginDiscovery,
   type PluginManifest,
+  type PluginOrigin,
   type PluginOverrideInfo,
   type PluginPatchDecl,
   type PluginPatchInfo,
@@ -56,7 +57,12 @@ export {
   parseResourceAddress,
   scrubSpawnEnv,
 } from "./mcp-expand.js";
-export { fetchNpmPackage, NpmFetchError, type NpmFetchFailureCode } from "./npm-fetch.js";
+export {
+  fetchNpmPackage,
+  NpmFetchError,
+  type NpmFetchFailureCode,
+  npmLatestVersion,
+} from "./npm-fetch.js";
 export {
   addPermissionRule,
   globalPermissionsPath,

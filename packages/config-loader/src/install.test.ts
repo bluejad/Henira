@@ -291,6 +291,8 @@ describe("installPlugin（安装口 · D-112 一盘一份）", () => {
     const rejected = await install({ kind: "local-directory", path: gated }, pluginRoot);
     expect(rejected.application).toBe("failed");
     expect(rejected.reason).toContain("[incompatible-version]");
+    // failureCode 静态码随回执（D-112 批 4）：UI 据此出豁免入口，不解析人话串
+    expect(rejected.failureCode).toBe("incompatible-version");
     // 拒装不入盘
     await expect(fs.access(path.join(pluginRoot, "gated"))).rejects.toThrow();
     // 豁免集内 = 用户设置层主动豁免 → 放行落位

@@ -565,7 +565,8 @@ export const zh = {
     "还没有已装插件——插件由 AI 创建在 ~/.henira/plugins/<id>/（格式见 plugins.md）",
   "settings.plugins.unsupported": "当前宿主不支持插件管理",
   "settings.plugins.pageTitle": "插件",
-  "settings.plugins.pageHint": "启停与卸载；数据区可单独清理。内置核心件由引擎护住，不在此停用。",
+  "settings.plugins.pageHint":
+    "三组管理：系统核心随应用出厂不可动；官方功能件可停用、可卸载（npm 可装回）；其余为你安装的插件。数据区可单独清理。",
   "settings.plugins.createPlugin": "创建插件",
   "settings.plugins.createPluginHint":
     "告诉 AI 你想要的插件，它会把插件包写进 ~/.henira/plugins/<id>/（一盘一份），新会话生效；带引擎代码的包会先弹确认卡。",
@@ -578,15 +579,41 @@ export const zh = {
   "settings.plugins.addPackCancel": "取消",
   "settings.plugins.addPackBusy": "安装中…",
   "settings.plugins.addPackOk": "已安装",
-  "settings.plugins.addPackConfirm": "已安装，待确认：到插件列表里确认放行引擎代码后生效。",
+  "settings.plugins.addPackConfirm": "已安装，待确认：到对话里说一声，放行卡出来后批准即生效。",
   "settings.plugins.addPackAlready": "该版本已在盘上，未做任何变更。",
   "settings.plugins.addPackFailed": "安装失败",
+  // engines 版本门豁免入口（D-112 批 4：批 1 挂账 UI 兑现——失败路给「仍要安装」）
+  "settings.plugins.waiveBtn": "忽略版本检查，仍要安装",
+  "settings.plugins.waiveHint":
+    "该包要求的宿主版本与当前不符。豁免后强装可能启动失败（失败会自动回落官方，可重装兼容版本）。",
+  // 三组分组（D-112 批 4）
+  "settings.plugins.coreSection": "系统核心",
+  "settings.plugins.coreBadge": "核心",
+  "settings.plugins.officialSection": "官方功能件",
+  "settings.plugins.managedSection": "已安装插件",
+  // 来源小标（D-112 批 4 用户安装件组）
+  "settings.plugins.originNpm": "npm",
+  "settings.plugins.originAi": "AI 创建",
+  "settings.plugins.originLocal": "本地",
+  // 单件更新（D-112 批 4 官方功能件组：徽章 + 更新流）
+  "settings.plugins.updateBadge": "可更新",
+  "settings.plugins.checkUpdates": "检查更新",
+  "settings.plugins.checkingUpdates": "检查中…",
+  "settings.plugins.updatesFailPrefix": "有查询失败的件（已跳过）",
+  "settings.plugins.updateBtn": "更新到最新",
+  "settings.plugins.updateOk": "已更新",
+  "settings.plugins.updateConfirm":
+    "新版本已就位，待确认：到对话里说一声，放行卡出来后批准即生效。",
+  "settings.plugins.updateAlready": "已是最新版本。",
+  "settings.plugins.updateFailed": "更新失败",
+  // 恢复默认（D-112 决定 4：外圈缺件 npm 装回）
+  "settings.plugins.restoreDefaults": "恢复默认",
+  "settings.plugins.restoreOk": "装回",
+  "settings.plugins.restoreSkip": "已在盘上",
+  "settings.plugins.restoreFail": "装回失败：",
   "settings.plugins.installed": "已安装",
-  "settings.plugins.builtin": "内置",
-  "settings.plugins.builtinSection": "内置插件",
-  "settings.plugins.managedSection": "可管理插件",
+  "settings.plugins.builtin": "官方",
   "settings.plugins.warningsTitle": "装配告警",
-  "settings.plugins.official": "官方",
   "settings.plugins.state.loaded": "已装载",
   "settings.plugins.state.disabled": "已停用",
   "settings.plugins.state.failed": "装载失败",
@@ -605,7 +632,6 @@ export const zh = {
   "settings.plugins.webKeyHintShared": "与模型管理共用 DeepSeek key——保存后模型管理页同步可用。",
   "settings.plugins.webKeySignupTavily": "没有 key？注册获取（免费档）：",
   "settings.plugins.enabled": "启用",
-  "settings.plugins.version": "版本",
   "settings.plugins.dataLabel": "数据区",
   "settings.plugins.dataFiles": "个文件",
   "settings.plugins.dataTruncated": "（已达统计上限）",
@@ -613,7 +639,6 @@ export const zh = {
   "settings.plugins.dataDeleteTitle": "删除数据？",
   "settings.plugins.dataDeleteConfirm":
     "确认删除该插件的数据区？此操作不可撤销（卸载插件本身不会删数据）。",
-  "settings.plugins.confirm": "确认并启用",
   "settings.plugins.remove": "卸载",
   "settings.plugins.removeTitle": "卸载插件？",
   "settings.plugins.removeConfirm": "卸载该插件？版本目录将被删除，相关设置一并清除。",

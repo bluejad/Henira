@@ -53,8 +53,6 @@
   },
   "devDependencies": {
     "@henira/llm-mock": "workspace:*",
-    "@henira/server": "workspace:*",
-    "@types/node": "^24.0.0",
     "@henira/plugin-ask-user": "workspace:*",
     "@henira/plugin-attachments": "workspace:*",
     "@henira/plugin-breaker": "workspace:*",
@@ -71,6 +69,12 @@
     "@henira/plugin-skills": "workspace:*",
     "@henira/plugin-subagent": "workspace:*",
     "@henira/plugin-subagent-tools": "workspace:*",
-    "@henira/plugin-todo": "workspace:*"
+    "@henira/plugin-todo": "workspace:*",
+    "@henira/plugin-web": "workspace:*",
+    "@henira/plugin-web-search-deepseek": "workspace:*",
+    "@henira/plugin-web-search-tavily": "workspace:*",
+    "@henira/plugin-web-tools": "workspace:*",
+    "@henira/server": "workspace:*",
+    "@types/node": "^24.0.0"
   }
 }

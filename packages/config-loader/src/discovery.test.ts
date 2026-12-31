@@ -1292,6 +1292,28 @@ describe("内容槽清单（技能/命令 display-grade 投影，2026-12-22 插�
     await fs.rm(root, { recursive: true, force: true });
   });
 
+  it("安装来源章随 settings 进读面（D-112 批 4 来源小标）；缺章 = 手工放目录", async () => {
+    const root = await makeRoot();
+    await writePlugin(root, "stamped-pack", "1.0.0", { name: "stamped-pack" });
+    await writePlugin(root, "bare-pack", "1.0.0", { name: "bare-pack" });
+    const out = await preparePlugins({
+      pluginRoot: root,
+      settings: {
+        plugins: {
+          "stamped-pack": { origin: "npm" },
+          "bare-pack": {},
+        },
+      },
+      engineAlias: {},
+      hostVersion: "0.1.0",
+    });
+    const stamped = out.states.find((p) => p.id === "stamped-pack");
+    expect(stamped?.origin).toBe("npm");
+    // 缺章 = undefined（读面不造「本地」——显示层翻译缺席为本地，协议不添第三值）
+    expect(out.states.find((p) => p.id === "bare-pack")?.origin).toBeUndefined();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
   it("界面资产清单（2026-12-23 详情页分段）：主题带首注释描述、无注释单行、语言=文件名 stem", async () => {
     const root = await makeRoot();
     await writePlugin(

@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
   ALL_PRESET_IDS,
   CORE_RESERVED_IDS,
+  compareVersions,
   createConfigService,
   Dictionary,
   defaultPreset,
@@ -21,6 +22,7 @@ import {
   installPlugin,
   invalidateShipModule,
   loadShipModule,
+  npmLatestVersion,
   OUTER_PRESET_IDS,
   PATCH_PROTECTED_PLUGIN_IDS,
   type PluginEntry,
@@ -92,6 +94,7 @@ import {
   PLUGIN_NEXT_STEP,
   type PluginAdminService,
   type PluginChangeReceipt,
+  type PluginUpdateReport,
   Projection,
   type QueuedPrompt,
   type ReleasePreview,
@@ -1491,6 +1494,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         warnings: [],
       };
       if (OFFICIAL_PLUGIN_IDS.has(entry.id)) {
+        row.locked = true; // 壳核心锁（D-112 批 4）：三组分组的判定源，客户端不持 id 集
         official.push(row);
         continue;
       }
@@ -1536,6 +1540,12 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     });
     if (receipt.application !== "failed") {
       if (receipt.id !== undefined) {
+        // 安装来源章（D-112 批 4 来源小标，server #install 同构）：npm 通道 = "npm"，
+        // 目录安装 = "ai"（当前唯一消费者是会话内 AI 工具）。章住 settings 不进包
+        // manifest——盖 manifest 会让「同版本同内容」树比较在重装时误判异内容
+        await setPluginSetting(globalDir, receipt.id, {
+          origin: source.kind === "npm-package" ? "npm" : "ai",
+        });
         outerModuleCache.delete(`${path.join(dataDir, "plugins")}::${receipt.id}`);
         invalidateShipModule(path.join(dataDir, "plugins", receipt.id, "dist", "index.js"));
         // 官方槽名表随装卸失效（批 2 审查 P2，server 同构）：缺件期冻结的 undefined 不残留
@@ -1587,6 +1597,72 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       }
     }
     return { installed, skipped, failed };
+  };
+
+  /** 更新检查 TTL 缓存（D-112 批 4；server #updateReport 同构——嵌入方 UI 轮询共享批查） */
+  let updateReportCache: { at: number; report: PluginUpdateReport } | undefined;
+  const UPDATE_CHECK_TTL_MS = 10 * 60 * 1000;
+
+  /** 更新检查（D-112 批 4 更新徽章数据源；server pluginUpdates 同构）：盘上外圈官方件
+   *  逐件 npm view latest 对比。只查盘上件（versionDir 在场——dev 内置可达行的更新是
+   *  git/pnpm 的事）；第三方包不查（manifest name ≠ npm 名）。fetchLatest 注入口 =
+   *  测试假 latest（不真出网）。 */
+  const pluginUpdates = async (opts?: {
+    refresh?: boolean;
+    fetchLatest?: (name: string) => Promise<string>;
+  }): Promise<PluginUpdateReport> => {
+    const cached = updateReportCache;
+    if (
+      opts?.refresh !== true &&
+      cached !== undefined &&
+      Date.now() - cached.at < UPDATE_CHECK_TTL_MS
+    ) {
+      return cached.report;
+    }
+    const snapshot = await pluginSnapshot();
+    const rows = snapshot.plugins.filter(
+      (p) => p.source === "official" && p.locked !== true && p.versionDir !== undefined,
+    );
+    const fetchLatest = opts?.fetchLatest ?? ((name: string) => npmLatestVersion(name));
+    const updates: PluginUpdateReport["updates"] = [];
+    const failures: PluginUpdateReport["failures"] = [];
+    const POOL = 5; // 并发池：与 server 同参（21 件 × ~1s 串行太慢；5 路不撞限流）
+    for (let i = 0; i < rows.length; i += POOL) {
+      await Promise.all(
+        rows.slice(i, i + POOL).map(async (row) => {
+          try {
+            const latest = await fetchLatest(`@henira/${row.id}`);
+            updates.push({
+              id: row.id,
+              version: row.version,
+              latest,
+              updateAvailable: compareVersions(latest, row.version) > 0,
+            });
+          } catch (err) {
+            failures.push({
+              id: row.id,
+              reason: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }),
+      );
+    }
+    const report: PluginUpdateReport = {
+      updates,
+      failures,
+      checkedAt: new Date().toISOString(),
+    };
+    updateReportCache = { at: Date.now(), report };
+    return report;
+  };
+
+  /** engines.henira 豁免开关写缝（D-112 批 4 UI 入口；server setEngineWaiver 同构）：
+   *  安装失败路「忽略版本检查仍要安装」——用户主动豁免，门不退；写 false = 撤销豁免。 */
+  const setEngineWaiver = async (id: string, waived: boolean): Promise<void> => {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)) {
+      throw new Error("invalid plugin id");
+    }
+    await setPluginSetting(globalDir, id, { engineWaiver: waived });
   };
 
   /** ⑦ 内容槽即时刷（D-105 决定 7 轻档）：遍历在订顶层会话刷 skills / commands 读者件
@@ -2503,6 +2579,16 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     async restoreDefaultPlugins() {
       // 恢复默认（D-112 决定 4）：与 pluginAdmin 缝共用实现（一操作两调用者）
       return restoreDefaultPlugins();
+    },
+
+    async listPluginUpdates(opts) {
+      // 更新检查（D-112 批 4 更新徽章数据源）：与 pluginSnapshot 同源过滤（一操作两调用者）
+      return pluginUpdates(opts);
+    },
+
+    async setEngineWaiver(id, waived) {
+      // engines.henira 豁免开关（D-112 批 4 UI 入口）：settings 直写，门不退
+      return setEngineWaiver(id, waived);
     },
 
     async executeResource(sessionId, pluginId, address): Promise<ResourceReply> {
