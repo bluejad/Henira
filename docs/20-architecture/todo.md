@@ -135,7 +135,7 @@ Current todo state (authoritative; rewrite via todo_write when the mainline chan
   3. `plugins/todo`（新包）：`todo_write` 工具 + pre-step 重注入 / 催更；
   4. `plugins/web-ui`：`tool.call.view.todo_write` keyed 卡（清单卡：状态分色 + 完成计数；走 E5 既有缝，**零新行词表**）+ **TodoDock 常驻进度条**（`composer.dock` 第二官方条目，2026-12-13 用户拍板方案 A；见 §9）+ zh 词条 + composer 样式分文件；
   5. `packages/config-loader`：defaultPreset 追加 plugin-todo（官方件 19 → 20，目标 25 不变）。
-- **官方件计数**：目标 25 个不变（D-099 已裁），已落码 19 → 20。
+- **官方件计数**：目标 25 个不变（D-099 已裁），已落码 19 → 20。**后注（2026-12-31，D-112）**：现行口径官方件 27（内圈 6 + 外圈 21）+ 界面件 9（web-ui + ui-*），defaultPreset 27 条——「目标 25」是 2026-12-13 的设计快照。
 
 ## 9. UI 呈现
 

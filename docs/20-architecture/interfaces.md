@@ -542,10 +542,10 @@ interface PluginEntry {
   definition?: ServiceDefinition;    // 引擎插件装配物；纯内容包省略（不占槽位，由读者扫目录）
   options?: Record<string, unknown>; // 插件参数（settings 与项目 options 合并后由 config-loader 填入）
 }
-// defaultPreset 共 25 条：当前官方 25 个插件包中除 web-ui 外的全部（web-ui 由 web 宿主装载
-//   界面件，D-043，不在 preset）；全部 id-only（definition 由宿主 / examples 装配时注入运行参数，D-016①）；
+// defaultPreset 共 27 条：当前官方 27 个引擎插件包（内圈 6 + 外圈 21）的全部；界面件 9（web-ui + ui-*）
+//   由 web 宿主装载（D-043），不进 preset；全部 id-only（definition 由宿主 / examples 装配时注入运行参数，D-016①）；
 //   已装内容包只以 id + options 出现在装配结果里，供读者按开关过滤。
-export const defaultPreset: PluginEntry[];   // 官方插件目标 25 个（✅ 全部落码——skills / commands / hooks 已随 M6 hooks 批落码，2026-12-17）；想基于默认改 = import 后 spread,
+export const defaultPreset: PluginEntry[];   // 官方插件目标 27 个（✅ 全部落码——skills / commands / hooks 已随 M6 hooks 批落码，2026-12-17；D-112 起分内圈 6 + 外圈 21 两层）；想基于默认改 = import 后 spread,
                                              // 不设 add/remove 补丁语法（TS 代码即补丁机制）
 export const bundledSkillDirs: string[];     // 官方随包技能目录清单（D-026，读者按清单扫）
 
@@ -561,19 +561,24 @@ interface HeniraConfig {
 }
 
 // ── 全局 ~/.henira/config/settings.json（界面上点、程序写、不进 git，见 data-directory.md §2.3）──
-//   { version, model?, permissionMode?: "ask"|"full", plugins?: { <id>: { enabled?, version?, options? } },
+//   { version, model?, permissionMode?: "ask"|"full",
+//     plugins?: { <id>: { enabled?, options?, origin?: "npm"|"ai", engineWaiver?, confirmedVersion?, mcpFingerprint?, hooksFingerprint? } },
 //     ui?: { theme?, locale?, preview?: { file?: "panel"|"modal", image?: "panel"|"modal" } } }
+//   plugins.<id> 字段见 data-directory.md §2.3：enabled 缺 key = 启用；options 经 ConfigService 下发；
+//   origin = 安装来源章（D-112 批 4）；engineWaiver = engines.henira 豁免（D-112 批 1）；三类指纹 = 放行记录（D-111）；
+//   旧 version 字段读侧忽略（版本钉已随 D-112 批 1 退役）。
 //   permissionMode = 新会话默认权限档（D-080；会话显式记忆优先——ui-state）
 //   ui.preview = 预览打开方式（R188）：缺省 file=panel（右侧）、image=modal（弹窗）；
 //   按内容类型各自可设，深合并（只改 image 不丢 file）——设置 → 外观页两行分段控件。
 //
-// 装配三步（每个新会话执行，D-016）：
+// 装配三步（每次装配执行，D-016）：
 //   ① 基础清单 = cfg.plugins ?? defaultPreset
 //   ② 加已装目录里的插件（~/.henira/plugins/ 与项目 .henira/plugins/；同 id 不重复算，同名项目盖用户级；
-//     用户包 id 撞官方且带 engine/ → 经确认卡替换官方，D-048）
-//   ③ 去掉 settings.json 里 enabled: false 的（内圈 5 槽位不给关）
-// 对新会话立即生效；官方替换两条路：开发者 = 显式写清单（cfg.plugins 不列官方、列自己的）；
-//   用户 / AI = 同 id + engine/ 经确认卡（D-048）。
+//     壳核心 15 个 id（内圈 6 + 界面件 9）保留拒装，外圈官方 id 不保留——盘上同 id = 换装，D-112；v1 只扫用户级）
+//   ③ 去掉 settings.json 里 enabled: false 的（壳核心 15 不可停用 / 卸载，D-112）
+// 装了就生效（D-105 决定 7）：内容槽装完即时可见；放行卡放行 / 启停 / 卸载 / 选项写入后运行中会话回合边界重挂
+//   （软重启，账本 / 投影零接触）。换官方件现行路：外圈 = 卸旧装新（npm 第二来源，D-112）；开发者
+//   henira.config.ts 显式写清单与槽级覆盖（plugins.md §7.3/§7.4）保留；同 id + engine/ 经确认卡替换的旧路已退役（D-112 批 3）。
 // 服务件与工具件同为清单条目；工具件声明注入的服务不在装配结果里 → 该件不装载 + 告警（D-049 装配层预检）。
 //
 // ── 常见改法（D-022：不设补丁语法，TS 表达式就是补丁）──
@@ -609,7 +614,7 @@ applyConfig(harness: Harness, cfg: HeniraConfig): void;   // 翻译成 .use() �
 - **官方插件对外能力一律服务**（单消费者亦然，无第二种写法）；跨包共享必经服务；第三方插件同权提供与消费；
 - 注入声明在引擎模块导出：`export const inject = ['fs', …]`；manifest 不复写（单一事实源）；
 - **装载语义两级**：装配层预检——声明注入的服务无提供者 → 该引擎件不装载 + 告警（不挡其他插件）；进到 kernel 的 inject 静态检查是最后防线（`start()` 一次报全）；
-- 替换两级粒度：换工具件或换服务件（全体工具件跟着换实现），同一套 D-048 确认卡与回落；
+- 替换两级粒度：换工具件（工具盖）或换服务件（服务盖，全体工具件跟着换实现）——D-112 批 3 起整包替换通道退役，外圈换装 = 卸旧装新（plugins.md §6.5），槽级覆盖见 plugins.md §7.4；装载失败自动回落官方、确认门（D-111 放行卡）照旧；
 - `SlotMap` 随各服务契约定稿扩项；服务清单开放不封顶。
 
 | 服务                                                                                                    | 提供者                                                                                                                                                   | 契约定稿时点                                                                                                                                                     |
