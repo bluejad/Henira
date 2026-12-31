@@ -256,6 +256,7 @@
 - 开关只能**关**，不能**换**：换官方插件 = `henira.config.ts` 显式写清单。
 - **替换粒度 = 整份清单**（D-022）：想改默认清单用 TS 表达式（`defaultPreset.filter / map / [...spread]`，范例见 [interfaces.md](./interfaces.md) §config-loader）；不设按 id 的补丁语法；同一槽位两个插件 = 内核报错，不静默后者赢。
 - **用户包替换官方插件（D-048）**：**确认卡范围 = 任何带 `engine/` 的包首次生效（及版本升级）都弹卡**（2026-11-19 统一，见 §4 安全规则）；本段描述同 id 替换官方的**额外**语义——包 id 与官方插件相同且带 `engine/` → 卡上写明替换谁（**版本升级重弹**、同版本只一次，确认记录存 `settings.json plugins.<id>.confirmedVersion`）；确认才装载，拒绝则官方照常；生效后管理面显示"已被用户插件替换（来源 + 版本）"（显示随替换小批落码，见状态模型注）。优先级 = 项目插件 > 用户插件 > 官方 npm。装载失败 / 运行崩溃 → 标损坏 + 告警 + **自动回落官方实现**；关掉 / 删掉用户包，官方自动回来。官方插件包（含内圈 6 件，D-105）同一套规则，无特例——一般情况下没人去换，但要能换（同 id 整包替换的行级覆盖承接见 §7.1 注）。同 id 纯内容包（无 `engine/`）不构成替换（D-032 照旧）；不同 id 注册与已启用插件同名工具 → 报错不装载、提示先关官方。**替换粒度两级（D-049）**：换工具件（只换一盒工具）或换服务件（整个换能力实现、注入它的工具件全体跟着换），同一套确认卡与回落；
+  > **D-112 修订（2026-12-31 批 3，翻案留痕）**：同 id 整包替换通道已连根退役——内圈 6 同 id 一律拒装、外圈 id 换装 = npm 卸旧装新走确认卡（§6.5）；本段为 D-048 历史设计记录，现行生效部分 = 确认卡范围 / 装载失败回落 / 优先级与同名工具拒装语义。
 - **服务件的开关与失效（D-049）**：关掉 / 换掉一个服务件，注入它的工具件自动不装载并告警（如关掉 fs 服务 → fs-tools / fs-search 全体缺席，模型少一组工具，系统照跑）；同 id 服务件替换走 D-048 确认卡，实现全体跟着换；
 - **引擎代码依赖（D-048）**：`engine/` = 标准 Node 包目录，零依赖单文件，或有依赖 `package.json` + `node_modules` 皆合法；安装 = AI 经 shell 工具跑 `pnpm install`（走既有审批链，用户看得见命令），装载器零安装机器；`pnpm-lock.yaml` 随 `engine/` 走。**分发 / 备份不带 node_modules**——它是可再生的运行件而非数据（package.json + lockfile 照单重建），且原生二进制跨平台拷贝会坏；到场由 AI 照 lockfile 重装一次即复原，缺依赖装载失败 = 标损坏 + 告警 + 同 id 替换场景自动回落官方（四闸既有规则），AI 即安装器。**硬规矩：`@henira/kernel` / `@henira/protocol` 不进依赖表**——一个 harness 只能有一个内核实例，自带副本必炸；宿主经 import map 注入唯一实例（与 `ui/` 的 react、D-043 官方界面件出口同一口子）。
 
@@ -285,7 +286,7 @@
 
 **决定**：
 
-1. **一张放行卡承载三闸**。卡上人话清单：引擎段=**清单可读字段**（代码路径 / 依赖 / 盖谁声明 `replaces`——**不预列工具名**：枚举注册面须先执行引擎代码，「未放行先执行」违背门义；工具名放行后管理面可见）、钩子几条（事件 + 命令摘要，文件可读）、MCP 几个 server（名 + 工具数，文件可读）、来源（workspace AI 自建 / 本地目录）；升级场景加 from→to 变化对照。一次确认同时写三份放行记录（`confirmedVersion` + `hooksFingerprint` + `mcpFingerprint`，存储形状不动，读取逻辑不动）。装载期任一指纹不符 → 整包 `awaiting-confirm`（现状 fail-closed 语义不变：引擎不装载、钩子不馈、MCP 不连、内容件可见）。**批旧放新防线**（2026-12-30 审查批）：放行落账前现扫重算预览与卡上所见比对（`release(id, expected)`），不符 = fail-closed 不写放行记录、decided 按 `unavailable` 落账——卡挂起期间包被升级时「批的是卡上旧内容、放行的是盘上新代码」的跨时刻漂移不可达，新版本下一回合按新 id@version 重弹新内容卡。
+1. **一张放行卡承载三闸**。卡上人话清单：引擎段=**清单可读字段**（代码路径 / 依赖 / 盖谁声明 `patches`——tool/service/event 三类、core 点名心脏槽；原 `replaces` 声明已随 D-112 批 3 退役。**不预列工具名**：枚举注册面须先执行引擎代码，「未放行先执行」违背门义；工具名放行后管理面可见）、钩子几条（事件 + 命令摘要，文件可读）、MCP 几个 server（名 + 工具数，文件可读）、来源（workspace AI 自建 / 本地目录）；升级场景加 from→to 变化对照。一次确认同时写三份放行记录（`confirmedVersion` + `hooksFingerprint` + `mcpFingerprint`，存储形状不动，读取逻辑不动）。装载期任一指纹不符 → 整包 `awaiting-confirm`（现状 fail-closed 语义不变：引擎不装载、钩子不馈、MCP 不连、内容件可见）。**批旧放新防线**（2026-12-30 审查批）：放行落账前现扫重算预览与卡上所见比对（`release(id, expected)`），不符 = fail-closed 不写放行记录、decided 按 `unavailable` 落账——卡挂起期间包被升级时「批的是卡上旧内容、放行的是盘上新代码」的跨时刻漂移不可达，新版本下一回合按新 id@version 重弹新内容卡。
 2. **卡的实现 = 骑 approval 交互，协议零新面**（2026-12-29 对码定稿）：工具内 `interaction.ask({kind:"approval", toolName:"plugin_manager", args:{action:"release", pack:<预览载荷>}})` + 先落 `approval/asked` 账本行（ask_user 的 append→ask→settled 同款 pattern）——交互 union / 账本行 / 徽标计数 / 键盘 Enter-Esc / 断线恢复 / 审计**全部现成**；UI 仍是审批卡，批 2 给 approval-preview 加 `action:"release"` 专用渲染（E6「args 完整透传、预览窄化归 UI」的既有扩展点）。键盘 Enter=确认放行、Esc=拒绝保持待确认。触发器两种：**安装/升级拷贝完成后工具内自动弹**（`installFromDirectory` 成功 → 放行预览非空 → 卡挂起等答案，install 工具的结果在答案后返回）；**awaiting 包上模型 `action:"confirm"` 弹**（见 4）。**与权限模式无关**——full 模式也弹（它是唯一的门；对 dsh 的一处有意偏离：dsh 全自动模式下 plugin_manager 静默，理由=我们砍掉了设置页按钮后此卡是唯一人类放行点）。
 3. **安装动作免薄审批 = `approval/request` 缝监听器**：`plugin_manager` 工具分类与动作面**零改动**（`isConcurrencySafe` 是全工具粒度，动它会连坐 enable/disable/remove 的逐次审批）——由官方缝监听器对 `action:"install"` 返回 allow（政策位声明：拷贝无执行无副作用面，真门=放行卡），判定链 seam allow → 免答卡直接执行。ask 模式下用户全程只见一张卡，点击数=dsh。
 4. **模型 `action:"confirm"`（新）**：对盘上 awaiting 包发起放行。**模型无权静默放行**——confirm 动作同样经缝监听器免薄审批、工具内必弹放行卡（一次点击）。「用户明说启用」的落地形态=用户在对话里说「启用 X」→ 模型调 confirm → 卡弹出 → 用户点一下。防注入：任何模型发起的放行都必须经过这张卡，无一例外。
@@ -486,9 +487,11 @@
 
 **跨包盖**：补丁目标从官方件放宽到已知槽集合（官方 + 已装载用户件）；争盖、整包回收、投影、回执全复用 §7.3 机器。
 
+> **已退役（D-112 批 3 落码 2026-12-31）**：下段为历史设计记录——现行语义 = 同 id 撞内圈一律拒装（声明不再是逃生口）、撞外圈 = npm 换装走确认卡（§6.5）。
+
 **replaces 整包替换**：清单 `"henira".replaces: ["<官方id>"]` → 官方 preset 对应条目整件退位、声明件顶上；未声明件撞官方 id 照旧拒装；两家争替同一官方 = 先到赢。次序 = **先验新后卸旧**（确认卡门 + 装载失败 failed 官方照供；dsh hmr 同款次序的同构实现）。
 
-**心脏过闸**：CORE_SLOTS 八槽可盖，但**强制强化确认卡**（点名警示系统核心件）；启动失败自动回落官方 + 坏包 failed 带原因。plugin-manager 管理件工具仍绝对拒盖（管理面自保护，唯一保留）。**同一把尺两种写法**（2026-12-26 审查 P1）：service 盖（`patches:[{service}]`）与整包替换（`replaces`）瞄同一颗心脏时走同一道强化闸——replaces 目标槽 ∈ CORE_SLOTS 时声明行带 `replacesCore` 点名（确认卡/详情页同一徽章）；mount 层内圈槽预检对服务盖换位表与 replaces 在案双双豁免（预检照拒 = 官方退位+替换方缺席两头落空），替换方槽名张冠李戴由宿主装配点校验兜底（fail-closed：官方照供 + 本包 failed）。
+**心脏过闸**：CORE_SLOTS 八槽可盖，但**强制强化确认卡**（点名警示系统核心件）；启动失败自动回落官方 + 坏包 failed 带原因。plugin-manager 管理件工具仍绝对拒盖（管理面自保护，唯一保留）。**同一把尺**（2026-12-26 审查 P1；replaces 写法已随 D-112 批 3 退役，槽级只剩声明路）：service 盖（`patches:[{service}]`）瞄心脏槽走强化闸——目标 ∈ CORE_SLOTS 时声明行带 `core` 点名（确认卡/详情页同一徽章）；mount 层内圈槽预检对服务盖换位表在案豁免（预检照拒 = 官方退位+补丁缺席两头落空），盖者槽名由装配点校验兜底（fail-closed：官方照供 + 本包 failed）。
 
 **落码状态（2026-12-26，批 1）**：事件盖（kernel 四注册器加 `opts.name`、同 `(type, name)` 后来者压制先到者并登记 previous 回落、claims 四格核验 applied / inert / failed）、跨包盖（`officialSlots` 门槛退役——官方或他件供货即可盖、自供排除）、`replaces` 整包替换（声明装载记账 / 无声明撞官方 id 拒装保形 / 管理件不可被替 / 宿主槽名兑现校验 fail-closed）、心脏过闸（CORE_SLOTS 强化确认卡点名 `core:true`、启动失败自动回落官方＋坏包 failed 带原因、plugin-manager 管理件仍绝对拒盖）、八官方包缝监听器起名、宿主投影/回执/设置页 event/package/core 三类行——kernel 45 + loader 131 锁测全绿；活体三幕真包（事件盖行为级标记经模型复述、心脏过闸 applied＋停用回位、replaces 停用官方回位）＋定向审查修复批（replaces 瞄核心槽三层断裂全修：mount 预检豁免扩 `replacesTargets` / discovery `state.replacesCore` 心脏标记 / 宿主校验错报分型）。批 1 提交链 07552c2 → 1f10341 → 039be38 全 CI 绿。
 

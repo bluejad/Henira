@@ -323,15 +323,12 @@ export interface HeniraClientLike {
         status: "pending" | "applied" | "inert" | "refused" | "failed";
         reason?: string;
       }>;
-      /** 整包替换声明（D-109 决定 4；旧服务器缺省 = 无） */
-      replaces?: string[];
-      /** 替换目标含心脏槽官方件（D-109 决定 5；2026-12-26 审查 P1）——确认卡/详情页
-       *  「系统核心件」强化点名判据 */
-      replacesCore?: boolean;
-      /** 本件被覆盖的贡献点（M8 / D-106 官方件侧 + D-109 event/package；旧服务器缺省 = 未被覆盖） */
+      /** 本件被覆盖的贡献点（M8 / D-106 官方件侧；旧服务器缺省 = 未被覆盖）。
+       *  旧 replaces/replacesCore 字段与 "package" kind（D-109 整包替换）已随 D-112
+       *  批 3 退役——镜像形状与协议同步缩 */
       overridden?: Array<{
         byId: string;
-        kind: "tool" | "service" | "event" | "package";
+        kind: "tool" | "service" | "event";
         name: string;
       }>;
       /** 内容槽清单（2026-12-22 详情页；旧服务器缺省 = 无技能 / 命令段） */

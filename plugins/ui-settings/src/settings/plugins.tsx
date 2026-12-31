@@ -238,9 +238,9 @@ function WebKeyForm(props: {
 
 function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
   const { ctx } = props;
-  // D-109 零件槽：选择件与卸载/删数据确认弹窗走槽上解析（第三方 replaceSlot
-  // 顶替、卸载回落官方默认件；D-112 版本切换下拉退役，选择件余详情页等消费）
-  const Select = slotPart(ctx, "ui.select", HeniraSelect);
+  // D-109 零件槽：卸载/删数据确认弹窗走槽上解析（第三方 replaceSlot 顶替、卸载回落
+  // 官方默认件；选择件 ui.select 的解析在 WebSourceSelect 组件内部——版本切换下拉
+  // 已随 D-112 批 1 退役，组件级解析随之零消费删除，2026-12-31 审查批）
   const Confirm = slotPart(ctx, "ui.confirm-dialog", ConfirmDialog);
   const [rows, setRows] = useState<PluginRow[] | null>(null);
   // 装配告警（2026-12-21）：坏包跳过/撞官方/装载失败——此前只进 serve 日志，管理面看不见
@@ -513,8 +513,6 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
 
   const renderRow = (row: PluginRow): ReactNode => {
     const officialCore = CORE_PLUGIN_IDS.has(row.id);
-    // 外圈官方件（fs / shell / breaker / ask-user / mcp）：可停用，不给卸载
-    const builtin = isOfficialRow(row);
     const stateKey = pluginStateKey(row.state);
     const summary = rowCounts(row);
     return (
@@ -1016,9 +1014,7 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                             ? ctx.t("settings.plugins.patchTool")
                             : item.kind === "event"
                               ? ctx.t("settings.plugins.patchEvent")
-                              : item.kind === "package"
-                                ? ctx.t("settings.plugins.patchPackage")
-                                : ctx.t("settings.plugins.patchService")
+                              : ctx.t("settings.plugins.patchService")
                         }`}
                       </span>
                     </div>

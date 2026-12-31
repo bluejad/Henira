@@ -58,7 +58,7 @@ _已定稿归档区（勾掉的问题在这里留一行结论 + 指向）_
 - ✅ **v0.1.0 发布链（2026-12-01，D-098）**——fixed 全仓一号 + changesets（config 修正 + 首个 0.1.0 changeset）；26 包元数据 / LICENSE / publishConfig（npmjs registry）；web 产物构建期复制进 server 包（修 npm 安装形态无界面）；`release.yml`（手动 dispatch，0.1.1 起用）；演练 = `changeset version` + 26 包 pack + 干净目录安装 `henira serve --mock` + `npm publish --dry-run` 全过；**真 publish 已完成（2026-12-01：26 包 0.1.0 上架、GitHub Release v0.1.0 Latest、`npx` 真装冒烟通过）；2026-12-02 26 包 trusted publishing 配好，`release.yml` 改 OIDC（无 NPM_TOKEN）**。
 
 - ✅ 文档结构粒度——docs/ 16 份文件（2026-11-11，D-009；2026-11-12 增 plugins.md、2026-11-13 增 hosts.md 后为 17；2026-11-14 调研存档定为两份、总数 16，D-047）
-- ✅ 架构形态——机制内核 + 一切皆插件，官方语义包可整包替换（2026-11-11，D-010）；放弃"语义内核 + 只增不改"方案
+- ✅ 架构形态——机制内核 + 一切皆插件，官方语义包可整包替换（2026-11-11，D-010；**整包替换通道 2026-12-31 D-112 批 3 退役**——可换语义由 npm 第二来源换装 + 槽级补丁承接）；放弃"语义内核 + 只增不改"方案
 - ✅ 守护方式——**不做 conformance 套件**（YAGNI，开源用户自主组装责任自负；生态成熟后再评估）；官方默认 = 安全默认 + 文档责任声明（D-010 配套）
 - ✅ 装配机制——TS API（开发者）+ `henira.config.ts`（开发者手写），**无 YAML patch**（2026-11-11，D-011；后由 D-015 收窄：最终用户面 = 界面 + settings.json）；重开后门：跨语言 SDK / 多 profile / 热改需求出现时从上往下加翻译层
 - ✅ 事件模式——定为 4 种：emit / serial / waterfall / **bail**（否决）（D-012①）

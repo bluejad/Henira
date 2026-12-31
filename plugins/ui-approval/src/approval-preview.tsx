@@ -70,7 +70,9 @@ function JsonPreview({ args }: { args: unknown }): ReactNode {
   );
 }
 
-/** 放行卡预览载荷窄化（D-111 §5.1）：pack 形状不过 = null 回落通用 JSON 预览（宁缺毋滥） */
+/** 放行卡预览载荷窄化（D-111 §5.1）：pack 形状不过 = null 回落通用 JSON 预览（宁缺毋滥）。
+ *  旧 engine.replaces/replacesCore（D-109 整包替换声明）已随 D-112 批 3 退役——宿主
+ *  ReleasePreview.engine 只剩 path+dependencies */
 interface ReleasePack {
   id: string;
   version: string;
@@ -78,8 +80,6 @@ interface ReleasePack {
   engine?: {
     path: string;
     dependencies?: string[];
-    replaces?: string[];
-    replacesCore?: boolean;
   };
   hooks?: Array<{ event: string; command: string }>;
   mcp?: Array<{ name: string; target: string }>;
@@ -102,10 +102,6 @@ function releasePackOf(args: Record<string, unknown>): ReleasePack | null {
         ...(Array.isArray(e.dependencies) && e.dependencies.every((d) => typeof d === "string")
           ? { dependencies: e.dependencies as string[] }
           : {}),
-        ...(Array.isArray(e.replaces) && e.replaces.every((r) => typeof r === "string")
-          ? { replaces: e.replaces as string[] }
-          : {}),
-        ...(e.replacesCore === true ? { replacesCore: true } : {}),
       };
     }
   }
@@ -169,8 +165,9 @@ function ReleaseRow({ label, children }: { label: string; children: ReactNode })
 }
 
 /** 放行卡内容体（D-111 §5.1 决定 1）：装配扫描可读字段的人话清单——这个包要加什么、
- *  碰不碰官方件、代码在哪。引擎段不列工具名（枚举注册面须先执行代码，未放行先执行
- *  违背门义）；心脏槽盖写强化点名。拒绝 = 包保持不可用。 */
+ *  代码在哪。引擎段不列工具名（枚举注册面须先执行代码，未放行先执行违背门义）。
+ *  旧「碰不碰官方件」分支（replaces/replacesCore 点名）已随 D-112 批 3 替换机器退役
+ *  ——盖官方件只剩槽级补丁路（patches 段照列，core 点名保留）。拒绝 = 包保持不可用。 */
 function ReleasePackPreview({ pack, ctx }: { pack: ReleasePack; ctx: WebPartContext }): ReactNode {
   const head = `${pack.id}@${pack.version}`;
   return (
@@ -180,11 +177,7 @@ function ReleasePackPreview({ pack, ctx }: { pack: ReleasePack; ctx: WebPartCont
       ) : null}
       {pack.engine !== undefined ? (
         <ReleaseRow label={ctx.t("approval.release.engine")}>
-          {pack.engine.replacesCore === true
-            ? ctx.t("approval.release.replacesCore")
-            : pack.engine.replaces !== undefined && pack.engine.replaces.length > 0
-              ? ctx.t("approval.release.replaces").replace("$LIST", pack.engine.replaces.join(", "))
-              : ctx.t("approval.release.enginePlain")}
+          {ctx.t("approval.release.enginePlain")}
         </ReleaseRow>
       ) : null}
       {pack.hooks !== undefined ? (
