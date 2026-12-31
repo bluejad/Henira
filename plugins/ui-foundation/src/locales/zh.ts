@@ -633,7 +633,7 @@ export const zh = {
   "settings.plugins.patch_refused": "拒盖",
   "settings.plugins.patch_failed": "未兑现",
   "settings.plugins.patchesHint":
-    "行级覆盖：本包按名字盖贡献点——工具、服务、事件监听都行，也能整包替换官方件；官方实现退位，卸载本包自动回落官方。盖系统核心件会先弹强化确认卡，启动失败也会自动回落。服务盖随确认卡回合边界生效，工具盖与事件盖随下次装配核验生效。",
+    "行级覆盖：本包按名字盖贡献点——工具、服务、事件监听都行（盖的是槽，不卸官方件；换整个官方件在列表里卸载重装）。盖系统核心件会先弹强化确认卡，启动失败也会自动回落官方。服务盖随确认卡回合边界生效，工具盖与事件盖随下次装配核验生效。",
   "settings.plugins.overriddenBadge": "被覆盖",
   "settings.plugins.overriddenItem": "被覆盖：",
   // 插件详情页（2026-12-22 两级下转：列表一行一包，点行进详情，← 返回）
