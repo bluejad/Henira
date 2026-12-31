@@ -27,6 +27,14 @@ for await (const frame of client.events()) consume(frame); // 同一词表
 
 远端 client 内置：SSE 解析 + 重连退避（500ms→5s）+ **断档不猜**（每会话记 lastSeq，跳号即回拉快照换发——消费端永不猜中间态）。
 
+## 外圈官方件与嵌入者（D-112）
+
+出厂不带外圈 21 件（fs/shell/web 族/skills/mcp…，见 plugins.md §6.5 两层版图）：
+
+- **dev checkout**：外圈件全在 sdk devDependencies（workspace 链接）——开发态直接可达，不走 npm；
+- **生产嵌入**：runtime 首次装配前按预设清单自动从 npm 拉件（`@henira/<id>`，吃 .npmrc 镜像；无网 = 逐件降级告警、能开不崩）；缺件（误删 / 拉取失败）用 `facade.restoreDefaultPlugins()` 装回（缺件才装、在盘不动），或 `facade.installPluginFromNpm("@henira/<id>")` 单件装；
+- **更新检查**：`facade.listPluginUpdates()`（盘上外圈官方件 vs registry latest，TTL 缓存）+ `installPluginFromNpm` 换装（落新删旧一盘一份；engine 件新版本走放行卡）；engines.henira 版本门不满足时 `setEngineWaiver(id, true)` 是用户设置层的主动豁免口（门不退）。
+
 ## 文件 ↔ 设计
 
 | 文件        | 职责                                                                                                                                                                                                                                                                                                                                   | 设计出处                                           |
