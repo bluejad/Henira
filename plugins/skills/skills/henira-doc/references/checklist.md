@@ -5,7 +5,7 @@
 Verify every line before installing; each item you skip needs a one-line reason in the
 delivery report (skipping silently = not a delivery):
 
-- [ ] `package.json` parses; `name` is kebab-safe and equals the intended pack id; `version` matches the intended version directory.
+- [ ] `package.json` parses; `name` is kebab-safe and equals the intended pack id; `version` is present (one version per pack on disk — bump it whenever the content changes).
 - [ ] Every skill frontmatter: `name` equals its directory name, `description` present.
 - [ ] Every command: `description` present, `$ARGUMENTS` spelled exactly, stem kebab-case.
 - [ ] Hook files: events on the whitelist, matchers compile, commands non-empty.
@@ -47,8 +47,8 @@ You cannot and must not try to bypass this gate.
 | Symptom                                                 | Cause                                                                           | Fix                                                                                                                |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `[invalid-manifest]`                                    | package.json missing/unreadable at the source root, or missing `name`/`version` | restore the npm shape; version is required at install time                                                         |
-| `[official-collision]`                                  | pack id matches an official plugin id                                           | pick another id — official ids are reserved, there is no override                                                  |
-| `[version-conflict]`                                    | same `<id>/<version>` already installed with different content                  | version directories are immutable — bump `version` and install again                                               |
+| `[official-collision]`                                  | pack id matches a **shell-core** plugin id (inner 6 + UI 9)                     | pick another id — shell-core ids are reserved; outer official ids are not (same id = swap)                         |
+| `[version-conflict]`                                    | same id + version already installed with different content                      | same-version content is immutable — bump `version` and install again                                               |
 | row `failed`: name ≠ directory id                       | manifest `name` disagrees with the pack directory id                            | make them equal                                                                                                    |
 | row `failed`: 引擎版本不兼容                            | `engines.henira` rejects the running host version                               | read the running version, fix the range (widen it; never ask for an exemption)                                     |
 | row `failed`: 注入的服务无提供者                        | `inject` names a slot nobody provides                                           | drop the slot or provide it; optional services should not be injected                                              |

@@ -1,7 +1,7 @@
 // 命令发现（commands.md §1–§2）：用户级插件包 `commands/<名>.md` 扫描 + 校验 + 消解。
 // 与 plugin-skills discovery 同族同口径（五级来源的命令版 v1 只有级 4；格式校验/消解/容错
 // 一致）——两包各自私有实现不互相 import（P8 读者可换，共享工具函数会造耦合；
-// frontmatter 切分与版本目录挑选为 skills 同款复制的注释指认，非双源漂移面：格式定稿
+// frontmatter 切分为 skills 同款复制的注释指认，非双源漂移面：格式定稿
 // 分住 plugins.md §4 两行）。
 
 import { promises as fs } from "node:fs";
@@ -73,8 +73,8 @@ function scalarHint(value: unknown): string | undefined {
   return undefined;
 }
 
-/** 用户级插件包命令根（commands.md §2；D-112 双形状：flat = `plugins/<id>/commands/`
- *  优先——一盘一份包根直下即槽；旧形状存量 = `plugins/<id>/<最高版本>/commands/`）；
+/** 用户级插件包命令根（commands.md §2；D-112 一盘一份：`plugins/<id>/commands/`
+ *  包根直下即槽；旧两层形状已退役不认领）；
  *  目录不存在 = 无来源（静默）；读失败（权限等）≠ 没有——告警按空处理（skills 同款） */
 export async function resolveCommandRoots(
   heniraHome: string,
@@ -96,7 +96,7 @@ export async function resolveCommandRoots(
   const roots: CommandRootSpec[] = [];
   for (const packId of packIds) {
     const packDir = path.join(packsDir, packId);
-    // flat 优先（D-112）：包根直下 commands/ 在 = 一盘一份形状
+    // flat 一盘一份（D-112）：包根直下 commands/ 在 = 该包的命令根
     const flatSlot = path.join(packDir, "commands");
     const flatIsDir = await fs
       .stat(flatSlot)

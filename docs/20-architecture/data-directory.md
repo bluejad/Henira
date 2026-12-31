@@ -4,7 +4,7 @@
 > 回答一个问题：Henira 跑起来以后，数据放哪、谁写、能不能删。
 > 设计输入：公开实现的存储层对照——Claude Code 的 per-cwd 项目目录、dsh 会话存储、OpenCode 全局 + 项目分家（D-004 / D-047）。
 >
-> **落码现状（2026-12-02 反向核对；2026-12-24 附件批更新）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / **`attachments/`（D-108 附件批——plugin-attachments 为写者）** / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/<version>/`、`plugins-data/<id>/`（管理面占用展示 / 显式删除；仍无生产写者）。**计划未落码** = `meta.json`（预留）、`subagents/`、`sidechats/`、`memory/`、`checkpoints/`（只读删不写）、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读。**D-099 修订（2026-12-13）**：原计划的 `plans/` `tasks/` 目录**取消**——任务清单改落会话账本 `todo/*` 事件（§2.2）。
+> **落码现状（2026-12-02 反向核对；2026-12-24 附件批更新）**：已落码 = `projects.json`、`config/*`（settings / models / model-presets / credentials / permissions）、`projects/<key>/permissions.json`、会话目录的 `session.v1.jsonl` / `queue.json` / `ui-state.json` / `artifacts/` / **`attachments/`（D-108 附件批——plugin-attachments 为写者）** / `session.lock`、`state/ui.json`、`state/server.json`、`plugins/<id>/`（flat 一盘一份，D-112 批 2）、`plugins-data/<id>/`（管理面占用展示 / 显式删除；仍无生产写者）。**计划未落码** = `meta.json`（预留）、`subagents/`、`sidechats/`、`memory/`、`checkpoints/`（只读删不写）、`agents/`、`logs/`、`cache/`、项目内 `.henira/`——树中保留为设计目标，§5 写者表按「计划件」口径读。**D-099 修订（2026-12-13）**：原计划的 `plans/` `tasks/` 目录**取消**——任务清单改落会话账本 `todo/*` 事件（§2.2）。
 
 ---
 
@@ -58,8 +58,8 @@
 │       ├─ objects/<2hex>/<sha256>    # 内容寻址 blob
 │       ├─ sessions/<sessionId>/<stepId>.json
 │       └─ scan-cache.json
-├─ plugins/<id>/<version>/          # 插件（安装口拷贝落位 / 手动放目录；版本级不可变；不得存凭据，D-030；
-│                                   #   engine/ 槽可带 package.json + node_modules + lockfile，D-048）
+├─ plugins/<id>/                    # 插件（npm 第二来源 / 安装口拷贝落位 / 手动放目录——flat 一盘一份，D-112；
+│                                   #   同版本内容不可变；不得存凭据，D-030；engine/ 槽可带 package.json + node_modules + lockfile，D-048）
 ├─ plugins-data/<id>/               # 插件可变数据（D-029；管理面展示/显式删除已落码，
 │                                   #   卸载默认保留；仍无生产写者）
 ├─ agents/<name>.md                   # 用户级子智能体定义（计划）
@@ -114,9 +114,10 @@
   "plugins": {
     "plugin-shell": { "enabled": false },                  // 关掉一个官方插件
     "番茄钟":        { "enabled": false },                  // 关掉一个 AI 创建的插件
-    "office-tools": { "version": "1.2.0",                  // 钉住版本
-                      "confirmedVersion": "1.2.0",         // engine 件确认卡放行（D-048）
-                      "mcpFingerprint": "…" },             // MCP 声明确认指纹（D-064）
+    "office-tools": { "origin": "npm",                     // 安装来源章（D-112 批 4：npm | ai；缺省=手工放目录）
+                      "confirmedVersion": "1.2.0",         // engine 件放行记录（D-111 放行卡）
+                      "mcpFingerprint": "…",               // MCP 声明确认指纹（D-064）
+                      "hooksFingerprint": "…" },           // hooks 声明确认指纹（D-104）
     "plugin-fetch": { "options": { "timeoutMs": 30000 } }  // 插件参数
   },
   "ui": { "theme": "sea", "locale": "ja",                  // 界面偏好（官方 light/dark/zh 或已装资产包 id，D-059）
@@ -126,18 +127,18 @@
 
 - `model`：默认模型（`models.json` 里注册的 id）；缺省取 `models.json` 第一个；
 - `permissionMode`：新会话默认权限档（D-080）；已切换过的会话各自记住自己的选择（ui-state `permissionMode` 压过此默认）；
-- `plugins.<id>`：`enabled`（**缺 key = 启用**，显式 `false` 才停用）、`version`（钉住生效版本，缺省最高）、`options`（插件参数，经 `ConfigService.get` 下发）；
+- `plugins.<id>`：`enabled`（**缺 key = 启用**，显式 `false` 才停用）、`options`（插件参数，经 `ConfigService.get` 下发）、`origin`（安装来源章，D-112 批 4）、`engineWaiver`（engines.henira 豁免，D-112）、`confirmedVersion` / `mcpFingerprint` / `hooksFingerprint`（放行记录，D-111）；旧 `version` 字段读侧忽略（版本钉已随 D-112 批 1 退役）；
 - `ui`：界面偏好，宿主消费——`theme` / `locale` 为字符串 id：官方 `light` / `dark` / `zh` 或已装语言包/主题包 id（D-059；安全模式回落官方默认）；
 - 同一项若项目 `henira.config.ts` 也写了，**听项目的**。
 
-**装配三步**（每次装配执行，D-016）：① 基础清单 = 项目 `henira.config.ts` 写了 `plugins` 听它的，否则官方出厂清单（config-loader 导出）；② 加上已装目录里的插件（`~/.henira/plugins/` 与项目 `.henira/plugins/`，同 id 不重复算，同名项目盖用户级；同 id 撞官方 = 整件拒装（保留字，d72ddb5——真替换随 M8 行级覆盖，D-105）；**v1 只扫用户级，项目级随装配②**）；③ 去掉 `enabled: false` 的。**装了就生效**（D-105 决定 7）：内容槽装完即时可见；引擎件确认卡放行 / 启停 / 换版 / 卸载后运行中会话回合边界重挂（软重启，账本 / 投影零接触）；内圈 6 件不给关（含 plugin-manager）。插件目录格式与槽位见 [plugins.md](./plugins.md)。
+**装配三步**（每次装配执行，D-016）：① 基础清单 = 项目 `henira.config.ts` 写了 `plugins` 听它的，否则官方出厂清单（config-loader 导出）；② 加上已装目录里的插件（`~/.henira/plugins/` 与项目 `.henira/plugins/`，同 id 不重复算，同名项目盖用户级；**壳核心 15 个 id（内圈 6 + 界面件 9）保留拒装，外圈官方 id 不保留——盘上同 id = 换装**（D-112）；**v1 只扫用户级，项目级随装配②**）；③ 去掉 `enabled: false` 的。**装了就生效**（D-105 决定 7）：内容槽装完即时可见；放行卡放行 / 启停 / 卸载 / 选项写入后运行中会话回合边界重挂（软重启，账本 / 投影零接触）；壳核心（内圈 6 含 plugin-manager + 界面件 9）不可停用 / 卸载（D-112）。插件目录格式与槽位见 [plugins.md](./plugins.md)。
 
 ## 3. 项目内树
 
 ```
 <repo>/.henira/
 ├─ agents/<name>.md                   # 项目级子智能体；同名覆盖用户级
-├─ plugins/<id>/<version>/          # 项目级插件；与用户级同构（v1 后置：v1 只做用户级，项目级随装配②）
+├─ plugins/<id>/                    # 项目级插件；与用户级同构（flat 一盘一份；v1 后置：v1 只做用户级，项目级随装配②）
 └─ plugins-data/<id>/               # 项目级插件数据
 ```
 
@@ -182,24 +183,24 @@
 
 > **落码状态**：`meta.json` / `subagents/` / `sidechats/` / `memory/` / `checkpoints/` / `logs/` / `cache/` 当前无生产写者（计划件，随 M5/M6 或发布后落地；`plans/` `tasks/` 已随 D-099 取消——任务清单落账本事件）；`attachments/` 已落码（D-108 附件批 2026-12-24——写者 = plugin-attachments）；`plugins-data/` 管理面读面/删除已落码、仍无生产写者；已落码行见 §1 顶部注。
 
-| 数据               | 写者                                                                        | 变不变                      | 删除影响                                      |
-| ------------------ | --------------------------------------------------------------------------- | --------------------------- | --------------------------------------------- |
-| `session.v1.jsonl` | session 插件                                                                | **只追加**                  | 丢该会话                                      |
-| `meta.json`        | session 插件                                                                | 偶尔改（原子重写）          | 丢标题 / 标签，会话还在                       |
-| `attachments/`     | attachments 插件（✓ 已落码 D-108；草稿 discard 删、发送后归消息永不自动删） | 新增 / 草稿期删             | 丢附件引用                                    |
-| `subagents/`       | subagent 插件                                                               | 只追加                      | 丢子智能体过程记录，主会话还在                |
-| `sidechats/`       | session 插件（侧问即小会话）                                                | 同会话目录                  | 丢该侧问，主会话还在                          |
-| `todo/*` 事件      | todo 插件（经账本 append，D-099）                                           | 只追加（账本内）            | 清单状态随账本保留（重放重建，无独立文件）    |
-| `queue.json`       | loop 插件（忙时排队，D-045）                                                | 增删（tmp+rename 原子重写） | 丢排队条目（未发送的用户消息）                |
-| `ui-state.json`    | web 宿主（经 server REST 整份收写，D-063）                                  | 常改（整份原子重写）        | 丢界面态（草稿 / tab / 宽度），会话还在       |
-| `memory/`          | memory 插件                                                                 | 偶尔改                      | 丢项目记忆                                    |
-| `checkpoints/`     | 检查点插件                                                                  | 增删（GC）                  | 丢回滚能力，不影响会话                        |
-| `config/`          | 用户 / 宿主                                                                 | 偶尔改                      | 丢配置                                        |
-| `plugins/`         | AI 创建（素材 + 可选 `engine/` 引擎模块，D-048）                            | 版本级不可变                | 丢插件（卸载默认保留 `plugins-data/`，D-029） |
-| `plugins-data/`    | 各插件                                                                      | 各自决定                    | 丢插件数据（卸载默认保留，显式删除，D-029）   |
-| `state/`           | 宿主                                                                        | 常变                        | 丢运行时状态（重启重建）                      |
-| `logs/`            | 宿主                                                                        | 追加                        | 丢日志                                        |
-| `cache/`           | 宿主 / 插件                                                                 | 常变                        | **可随时删，不影响任何数据**                  |
+| 数据               | 写者                                                                                     | 变不变                      | 删除影响                                      |
+| ------------------ | ---------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------- |
+| `session.v1.jsonl` | session 插件                                                                             | **只追加**                  | 丢该会话                                      |
+| `meta.json`        | session 插件                                                                             | 偶尔改（原子重写）          | 丢标题 / 标签，会话还在                       |
+| `attachments/`     | attachments 插件（✓ 已落码 D-108；草稿 discard 删、发送后归消息永不自动删）              | 新增 / 草稿期删             | 丢附件引用                                    |
+| `subagents/`       | subagent 插件                                                                            | 只追加                      | 丢子智能体过程记录，主会话还在                |
+| `sidechats/`       | session 插件（侧问即小会话）                                                             | 同会话目录                  | 丢该侧问，主会话还在                          |
+| `todo/*` 事件      | todo 插件（经账本 append，D-099）                                                        | 只追加（账本内）            | 清单状态随账本保留（重放重建，无独立文件）    |
+| `queue.json`       | loop 插件（忙时排队，D-045）                                                             | 增删（tmp+rename 原子重写） | 丢排队条目（未发送的用户消息）                |
+| `ui-state.json`    | web 宿主（经 server REST 整份收写，D-063）                                               | 常改（整份原子重写）        | 丢界面态（草稿 / tab / 宽度），会话还在       |
+| `memory/`          | memory 插件                                                                              | 偶尔改                      | 丢项目记忆                                    |
+| `checkpoints/`     | 检查点插件                                                                               | 增删（GC）                  | 丢回滚能力，不影响会话                        |
+| `config/`          | 用户 / 宿主                                                                              | 偶尔改                      | 丢配置                                        |
+| `plugins/`         | 安装口（npm 第二来源 / AI 创建 / 手工放置；素材 + 可选 `engine/` 引擎模块，D-048/D-112） | 同版本内容不可变            | 丢插件（卸载默认保留 `plugins-data/`，D-029） |
+| `plugins-data/`    | 各插件                                                                                   | 各自决定                    | 丢插件数据（卸载默认保留，显式删除，D-029）   |
+| `state/`           | 宿主                                                                                     | 常变                        | 丢运行时状态（重启重建）                      |
+| `logs/`            | 宿主                                                                                     | 追加                        | 丢日志                                        |
+| `cache/`           | 宿主 / 插件                                                                              | 常变                        | **可随时删，不影响任何数据**                  |
 
 ## 6. 检查点为什么是平行树
 
@@ -229,7 +230,7 @@
 - 密钥只放 `config/credentials.json`，文件权限 **0600**（实现为 `chmod(0o600)` 尽力而为；Windows 用户目录 ACL 未落码）；
 - 密钥只经 `ConfigService` 读取；**不进事件、meta、日志、模型上下文、导出物**；
 - `models.json` 只放 provider / model 定义与能力字段，**不放 `apiKey`**（明文 key 是要避开的做法）；能力字段可由 models.dev 字典同步预填，手写覆盖字典（D-040）；模型管理面（✓ 2026-11-19）写同文件四样：厂商 `label` 显示名、模型 `hidden` 显隐清单（开关关=加入，选择器过滤）、自定义 OpenAI 兼容厂商的显式 `models` 记录（`user-` 前缀 id，无 key 也算连接态）、已知厂商缺 `baseUrl` 时连接自动从目录快照 `endpoint` 种（收敛批 2026-11-19——baseUrl 承重配置，断开永不碰）；连接/断开写 `credentials.json`（0600，只进明文 key，管理面响应永不回读——D-030）；
-- **插件目录不是凭据存储**：`plugins/<id>/<version>/` 与 `plugins-data/<id>/` 的任何文件都不得写 API key / token / 密码；`mcp/*.json` 只写引用名，密钥由宿主从 `credentials.json` 注入（D-030）；
+- **插件目录不是凭据存储**：`plugins/<id>/` 与 `plugins-data/<id>/` 的任何文件都不得写 API key / token / 密码；`mcp/*.json` 只写引用名，密钥由宿主从 `credentials.json` 注入（D-030）；
 - 权限规则**三层**：会话级事件（`approval/decided{scope:'session',rule?}` + `approval/revoked` 存在会话日志里，**不是独立文件**）、项目级 `projects/<key>/permissions.json`（R198，随项目删除）、全局 `config/permissions.json`（跨项目；后两者同形、可手改）；详见 [tools-approval.md](./tools-approval.md) §3.1；
 - **权限管理面（R199）**：设置 › 权限列出 `projects.json` 登记目录并逐项目读 `projects/<key>/permissions.json`；逐条删除直接改这些文件（不写会话账本事件）。坏文件只显示警示、绝不覆盖。项目身份 = `projects.json` 的 `id/key/cwd`（不新增项目元数据文件）；孤儿项目（只有 permissions.json、无目录条）不进选择器，规则仍生效、可手改；
 

@@ -2,10 +2,11 @@
 
 ## Where packs live
 
-- Installed packs: `~/.henira/plugins/<id>/<version>/` — one directory per version,
-  **versions are immutable** (fix forward: write a new version directory; the highest
-  version wins). You never write here directly — the install tool copies your workspace
-  pack into place.
+- Installed packs: `~/.henira/plugins/<id>/` — one flat directory per pack, **one version
+  on disk** (D-112): the manifest at the pack root holds the version, same-version content
+  is immutable, and upgrading = install the new version (the install tool swaps the old
+  directory out: verify the new pack first, then remove the old one). You never write here
+  directly — the install tool copies your workspace pack into place.
 - Pack data area (`plugins-data/<id>/`) survives uninstall by default — never store
   runtime state inside the pack directory.
 - Project-level packs are not scanned in v1; do not create them.
@@ -13,7 +14,7 @@
 ## package.json (the only manifest)
 
 Standard npm fields carry the identity — `name` doubles as the pack **id** and must
-equal the install directory id; `version` must match the version directory name;
+equal the install directory id (`name` required, `version` required at install time);
 `description` is the human-readable line shown in the manager. Henira-specific fields:
 
 - Engine compatibility gate: `engines.henira` inside the standard npm `engines` object
@@ -43,9 +44,9 @@ directories exist — there is no slot registry in the manifest. **Shell-core id
 reserved**: a pack whose `name` matches a shell-core plugin id (the six inner hosts +
 the nine UI interface packs) is rejected at install (`[official-collision]`) and at
 load. Outer official ids are not reserved — installing a pack with an outer official
-id is the supported way to swap that official pack (same id on disk = the pack
-replaces it wholesale, gated by the release card; uninstall restores the npm
-original).
+id is the supported way to swap that official pack (one version per id on disk; the
+install tool swaps it in place. To get the official pack back, install it again from npm —
+`@henira/<id>` — or use restore-defaults in Settings > Plugins).
 
 ## Replacement declarations: `"henira".patches`
 
@@ -141,7 +142,7 @@ in `ui/main.js` (see `references/ui-slots.md`, "Replacing" — and
   `hooks` → event name → array of matcher groups, each holding a `hooks` array.
 - **Bare per-event table** — the same groups without the outer `hooks` key.
 - **One flat hook per file** — `{ "event": "Stop", "type": "shell", "command": … }`.
-- `${HENIRA_PLUGIN_ROOT}` inside `command` / `args` expands to the installed version
+- `${HENIRA_PLUGIN_ROOT}` inside `command` / `args` expands to the installed pack
   directory at load time.
 
 - Events (whitelist): `SessionStart` `UserPromptSubmit` `PreToolUse` `PostToolUse` `Stop` `SubagentStart` `SubagentStop`
@@ -171,7 +172,7 @@ and nobody can tell what they carry.
 }
 ```
 
-- `dir` is the directory name under the version root (must not collide with a slot
+- `dir` is the directory name under the pack root (must not collide with a slot
   directory — declaring `skills` is rejected with a warning).
 - `title` is the row heading in Settings > Plugins; `description` is the one-line
   explanation under it. That title + description **is the whole view** — the row is

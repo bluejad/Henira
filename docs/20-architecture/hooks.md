@@ -69,7 +69,7 @@
   - matcher 在三态判别下为非法正则 → **整份文件拒绝 + 告警**（dsh CC-c:112-113 SyntaxError 拒整配置同构；我们是单文件粒度，更细——**与 plugins.md:106「坏了怎么办 = 跳过该钩子」的定稿冲突随批改写，登记 §9②**）；
   - `async` 字段：忽略 + 告警（dsh CC 桥无 async 分支同构；CC 真后台行为不进口，§9⑪）。
 - **装载通路（config-loader 扫描——mcp 同款先例，B 路盲审 P2-4 拍板）**：config-loader 扫 `hooks/` 槽并解析校验（先例 = `readMcpSlots`，discovery.ts:404-408），结果进 `PluginState`（hooks 摘要：event/matcher/command/statusMessage/装载诊断——**详情明示区的数据源**，§7；mcp 的「连接目标明示」同需求同解法）；读者件经 **inject 馈送**拿装载结果（plugin-mcp `mcpServers` 馈送同款，具体馈送形状随 §13.12 取证定）。选 config-loader 而非读者件自扫（skills/commands 先例）的理由：D-030 明示需要**装载期**就解析出 event+命令进管理面——skills/commands 的内容物（提示词模板）无此需求，mcp 的连接目标有，hooks 的命令同 mcp。诊断进状态模型（failed{原因}），坏文件不挡启动。
-- **来源**：用户级插件包 `~/.henira/plugins/<id>/<版本>/hooks/`（commands/skills 同款；官方随包 hooks 不扫 v1——官方包无内容物，重开 = 第一个官方包带 hooks/）；多来源同名同事件不去重（各跑各——[zcode] 去重为 digest 信任服务，我们无信任层不涉）。
+- **来源**：用户级插件包 `~/.henira/plugins/<id>/hooks/`（flat 一盘一份，D-112；commands/skills 同款；官方随包 hooks 不扫 v1——官方包无内容物，重开 = 第一个官方包带 hooks/）；多来源同名同事件不去重（各跑各——[zcode] 去重为 digest 信任服务，我们无信任层不涉）。
 
 ## §3 执行协议（dsh runner / codec 逐条同构）
 

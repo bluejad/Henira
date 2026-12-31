@@ -649,7 +649,7 @@ interface McpCallResult {
 - **连接语义**：会话装配时异步连接（不阻塞开屏）；连上 → `tools/list` → 注册进注册表；`list_changed` → 重列、**整代原子换注册**（失败保旧代；sync 单队列串行防交错）；有界退避（1s × 2，3 次）耗尽 → 注销该 server 全部工具 + 告警，新会话重来；stdio 死亡不自动 respawn（新会话重连，同生态惯例）；
 - **工具命名**：模型可见名 `mcp__<server>__<tool>`；非法字符 → `_`、超 64 截断并追加短哈希防塌缩；server 名跨插件按 D-032 链去重（同层 id 字典序赢 + 告警）；同 server 内规范化后撞名 → 后者跳过 + 告警；
 - **审批**：MCP 工具 `isConcurrencySafe` 缺省 false → 无规则命中走 `approval/request` 弹卡（外部 server 默认过目；D-039 判定链不变，无 MCP 特例）；
-- **凭据与展开（D-030）**：`mcp/*.json` 的 env / headers 值支持 `${credential:名}` 引用——宿主从 `config/credentials.json` 展开后**内存传递**；缺失 → 该 server 跳过 + 告警、**不 spawn**（fail-closed）；`${HENIRA_PLUGIN_ROOT}` / `${HENIRA_PROJECT_DIR}` 与生态别名（plugins.md §4 模板变量）在 command / args / env / url / headers 展开；command 为含路径分隔符的相对路径时相对插件版本目录解析，裸命令名走 PATH；
+- **凭据与展开（D-030）**：`mcp/*.json` 的 env / headers 值支持 `${credential:名}` 引用——宿主从 `config/credentials.json` 展开后**内存传递**；缺失 → 该 server 跳过 + 告警、**不 spawn**（fail-closed）；`${HENIRA_PLUGIN_ROOT}` / `${HENIRA_PROJECT_DIR}` 与生态别名（plugins.md §4 模板变量）在 command / args / env / url / headers 展开；command 为含路径分隔符的相对路径时相对插件包目录解析，裸命令名走 PATH；
 - **stdio 环境**：父环境清洗（剔名称匹配 `KEY|PASSWORD|SECRET|TOKEN` 与 `HENIRA_*` 的变量）后合并声明 env（防环境侧信道，声明 env 显式项总赢）；
 - **密钥不出服务**：plugin-mcp 不接触 credentials.json，不回显任何密钥；`type: "sse"` 声明 → 跳过 + 告警（挂账）。
 
@@ -882,7 +882,7 @@ interface ShellService {
 | `POST /api/sessions/:id/subagents/:runId/permission {permissionMode}`       | 会话级改选权限模式：下一 activation 的放行快照宽严（审批永不问语义不变）；`SubagentInfo` 增 `effort?` / `permissionMode?` 投影                             |
 | `POST /api/sessions/:id/subagents/:runId/compact {instructions?}`           | 手动压缩子会话上下文：子会话不是独立挂载条目——注册表 `childEntry(runId)` 取子 harness 自带的 compaction 件，四态响应与主会话同形                           |
 
-// 36. 插件管理工具词表（2026-12-22，M7 / D-105 决定 2+3）：会话内 `plugin_manager` 工具（官方件 `@henira/plugin-manager`，占无名槽 inject [tools, pluginAdmin]）——动作面六动作 `list` / `install` / `enable` / `disable` / `remove` / `set_version`；**非只读逐次审批**（未标 isConcurrencySafe——dsh 同形：无 Full access 含 list 每动作弹卡，只在结果决定下一步时才调）；能力住宿主 **pluginAdmin 缝**（protocol `PluginAdminService`：snapshot / installFromDirectory / setEnabled / removePlugin / setVersion——server registry 与 sdk runtime 同一实现伺候 REST `/api/plugins*` 与本工具两调用面，user-actions「一操作两调用者」）；回执 = `application`（applied / awaiting-confirm / already-installed / failed）+ `nextStep` **静态码表**（protocol `PLUGIN_NEXT_STEP` 五句：appliedContent 当前会话可用 / appliedChange 回合边界重建 / removed 回落官方 / awaitingConfirm 设置页确认 / alreadyInstalled 无变更；失败 reason 带 `[protected]` / `[not-found]` / `[invalid-manifest]` / `[official-collision]` / `[version-conflict]` / `[unsupported-source]` / `[copy-failed]` 类因码）——查表拼装不是生成句（dsh tools.ts 形状）；内圈六件（含管理件自身）拒动回执 [protected]；子 harness 不装配本工具；输出有界（行 100 / 告警 10 封顶 + 截断注记）。安装语义见 plugins.md §2.1（拷贝非 link；AI 只写 workspace）。
+// 36. 插件管理工具词表（2026-12-22 M7 / D-105 决定 2+3；D-111 放行卡；D-112 批 1/批 4 扩面）：会话内 `plugin_manager` 工具（官方件 `@henira/plugin-manager`，占无名槽 inject [tools, pluginAdmin]）——动作面七动作 `list` / `install` / `confirm` / `enable` / `disable` / `remove` / `restore-defaults`（install 二路来源 `name` = npm 包名 / `source` = 本地包目录恰一，`version` 取 npm 版本缺省 latest；D-112 批 1 起 set_version 随版本钉退役）；**enable / disable / remove 逐次审批**（未标 isConcurrencySafe——dsh 同形），**install / confirm / restore-defaults 经 `approval/request` 缝监听器免薄审批**（拷贝无执行，真门 = 工具内对话放行卡 D-111 §5.1：install 成功后 releasePreview 非空自动弹卡、confirm 为 awaiting 包主动弹卡，模型无权静默放行；纯内容包 / 已全放行零卡）；能力住宿主 **pluginAdmin 缝**（protocol `PluginAdminService`：snapshot / installFromDirectory / installFromNpm / restoreDefaults / setEnabled / removePlugin / releasePreview / release——server registry 与 sdk runtime 同一实现伺候 REST `/api/plugins*` 与本工具两调用面，user-actions「一操作两调用者」）；回执 = `application`（applied / awaiting-confirm / already-installed / failed）+ `nextStep` **静态码表**（protocol `PLUGIN_NEXT_STEP` 八键：appliedContent / appliedContentRestart / appliedChange / appliedChangeRestart / removed / removedRestart（`*Restart` = SDK 无回合边界重挂机的真话变体）/ awaitingConfirm / alreadyInstalled）+ failed 带 `failureCode` 静态码（与 reason `[code]` 前缀同文，D-112 批 4 起 UI 按码分支不解析人话串；类因码 `[protected]` / `[not-found]` / `[invalid-manifest]` / `[official-collision]` / `[version-conflict]` / `[unsupported-source]` / `[copy-failed]` / `[incompatible-version]` 等）——查表拼装不是生成句（dsh tools.ts 形状）；内圈六件（含管理件自身）拒动回执 [protected]（界面件 9 为锁定静态行，不进可管理面）；restore-defaults 回执 = installed / skipped / failed 汇总（外圈 21 缺件才装、在盘不动）；子 harness 不装配本工具；输出有界（行 100 / 告警 10 封顶 + 截断注记）。安装语义见 plugins.md §2.1（拷贝非 link，一盘一份；AI 只写 workspace）。
 
 ## goal（官方插件；对外形状 = GoalService，D-099；定稿 2026-12-14，goal.md v1.1 同批）
 
@@ -1195,7 +1195,7 @@ GET  /api/models                                        → 选择器清单（�
 PUT  /api/credentials/:provider             { key }     → 写 credentials.json（0600）；GET 无对应端点（D-030）
 GET  /api/web/sources                                   → web 源清单（D-096：configured 已配置值 + resolved 解析显示值（sole-available 规则，R218）+
                                                         search/fetch provider id+available；任一已挂载会话的 web 槽 describeProviders，无挂载 = 空清单）
-PUT  /api/plugins/:id/options               { options } → 插件 options 整对象替换（D-096 web 源选择写链；新会话生效；未知 id 404）
+PUT  /api/plugins/:id/options               { options } → 插件 options 整对象替换（D-096 web 源选择写链；回合边界重挂生效；未知 id 404）
 // ── 模型管理面（✓ 模型管理批 2026-11-19）──
 GET  /api/providers                                     → 管理分组（连接态/显示名/模型条目含开关+上下文窗；无密钥——D-030；数据全量含未连接，**主列表 UI 只渲染已连接组**——未连接不进组列表、连接态只在「＋ 连接提供商」挑选页显示，2026-11-19）
 GET  /api/models.presets                                → 厂商选择页预设全表（config-loader 字典：快照+缓存；无密钥）
@@ -1208,12 +1208,15 @@ GET  /api/ui-assets                                     → UiAssets        // �
 GET  /api/ui-assets/:id/:version/:kind/:file → 资产文件伺服            // kind = locale | theme；SAFE_SEG + startsWith 双防线（D-059）
 GET  /api/ui-assets/:id/:version/file/*path → 插件文件伺服              // 批 C：ui 入口 + 同目录相对依赖；逐段 SAFE_SEG + startsWith；MIME 表白名单；html/svg 带 CSP sandbox（§4 安全规则）
 GET  /api/ui-shims/:file                                 → ESM shim        // 批 C：react / jsx-runtime / react-dom-client 三个 shim（从 window.__HENIRA_UI__ 表 re-export 宿主唯一实例；import map 指到这里）
-GET  /api/plugins                                        → { plugins: PluginState[]; fingerprint: string }  // 批 C：插件清单（官方五件 + 目录件；状态模型见 plugins.md §5；指纹供 UI 件重同步比对，plugins.changed 帧驱动不轮询）；无密钥（D-030）
-POST /api/plugins/:id/confirm               { version }  → { ok: true }    // 确认卡放行（engine 件首次生效/版本升级；写 settings.plugins.<id>.confirmedVersion；未确认 = 不装载）
-PUT  /api/plugins/:id/enabled               { enabled }  → { ok: true }    // 启停（settings.plugins.<id>.enabled；缺 key = 启用；官方五件拒绝 404）
-PUT  /api/plugins/:id/version               { version }  → { ok: true }    // 版本钉（盘上须存在；官方件拒绝；新会话生效）
-DELETE /api/plugins/:id                                  → { ok: true }    // 卸载（删 plugins/<id> 整目录；plugins-data 保留；官方件 403；不存在 404）
-POST /api/plugins/:id/confirm-mcp                        → { ok: true }    // C5：MCP 变更确认放行（D-030：首次连接或 mcp/*.json 变更后须确认；写 settings.plugins.<id>.mcpFingerprint；未确认 = 不 spawn、工具不进注册表）
+GET  /api/plugins                                        → { plugins: PluginState[]; fingerprint: string; warnings: string[] }  // 插件清单（壳核心静态行 + 盘上外圈官方/用户件；状态模型见 plugins.md §5；指纹供 UI 件重同步比对，plugins.changed 帧驱动不轮询）；无密钥（D-030）
+POST /api/plugins/install                   { kind?, source?, name?, version? } → PluginChangeReceipt // 安装口（M7 / D-105；D-112 批 1）：kind 缺省 / "local-directory" = 本地包目录 source；kind:"npm-package" = npm 包名 name（@henira/* 或第三方；version 缺省 latest）；拷贝进 plugins/<id>/（非 link，一盘一份）；回执权威 application + nextStep 静态码表（失败也 200 带回执——读 application 分支不猜 HTTP 码；engines.henira 不满足 = failureCode incompatible-version）
+POST /api/plugins/restore-defaults                       → { installed: string[]; skipped: string[]; failed: { id, reason }[] }  // 恢复默认（D-112 批 1）：外圈 21 件逐件按 @henira/<id>@latest 装缺件——在盘不覆盖
+GET  /api/plugins/updates?refresh=1                      → PluginUpdateReport  // 更新检查（D-112 批 4）：盘上外圈官方件 versionDir 行 vs registry latest（TTL 缓存，refresh=1 穿透；failures 逐件点名）
+PUT  /api/plugins/:id/engine-waiver         { waived }  → { ok: true }    // engines.henira 豁免开关（D-112 批 4 UI 入口：settings.plugins.<id>.engineWaiver；门本身不退）
+PUT  /api/plugins/:id/enabled               { enabled }  → { ok: true }    // 启停（settings.plugins.<id>.enabled；缺 key = 启用；内圈 6 件拒绝 404）
+DELETE /api/plugins/:id                                  → { ok: true }    // 卸载（删 plugins/<id> 整目录；plugins-data 保留；内圈 6 件 403；不存在 404）
+GET  /api/plugins/:id/data                               → PluginDataUsage // 数据区占用（plugins-data/<id>/：文件数/字节数；不跟 symlink，超上限 truncated）
+DELETE /api/plugins/:id/data                             → { ok: true }    // 显式删除数据区（卸载默认保留，只有这个动作才清；D-029）
 POST /api/sessions/:id/resource             { pluginId, address } → ResourceReply // C5：useResource 数据泵单跳（address = henira-data://<pluginId>/<server>/<tool>?args=<URL 编码 JSON>；所有权闸：pluginId 与声明双校验，越权 403；30s 超时、200 × 1024 字符截断；失败保上次数据由宿主泵负责——plugins.md §4）
 GET  /api/ui-state                                       → GlobalUiState   // 全局"上次选中"（backing state/ui.json；启动还原：在列表则选中，否则回落最新更新 / 新建；D-063，✓ 界面持久化批）
 PUT  /api/ui-state                           { doc }     → { ok: true }    // 选中变化时写（D-063）
@@ -1691,21 +1694,28 @@ interface HeniraFacade {
   setModelEnabled(providerId: string, model: string, enabled: boolean): Promise<void>; // 开关显隐（models.json hidden 清单——开 = 移出，关 = 加入）
   putCustomProvider(input: CustomProviderInput): Promise<{ id: string }>; // 自定义 OpenAI 兼容厂商（显式清单；返回生成的 user- 前缀 id）
   listUiAssets(): Promise<UiAssets>; // 界面资产清单（D-059 语言包/主题包）
-  // ── 插件体系六方法（批 C：装载/确认/启停/版本/卸载；REST 同名端点同语义，双形态同测锁）──
-  listPlugins(): Promise<{ plugins: PluginState[]; fingerprint: string }>; // 插件清单（enabled≠loaded + 指纹；UI 宿主轮询重装）
-  confirmPlugin(id: string, version: string): Promise<void>; // 确认卡放行（engine 件首次生效 / 版本升级；写 confirmedVersion）
-  setPluginEnabled(id: string, enabled: boolean): Promise<void>; // 启停（settings.plugins.<id>.enabled；官方件拒绝）
-  setPluginVersion(id: string, version: string): Promise<void>; // 版本钉（新会话生效；官方件拒绝）
-  removePlugin(id: string): Promise<void>; // 卸载（删 plugins/<id> 整目录；plugins-data 保留；官方件拒绝）
-  confirmPluginMcp(id: string): Promise<void>; // MCP 变更确认放行（写 mcpFingerprint，新会话 spawn）
-  confirmPluginHooks(id: string): Promise<void>; // hooks 变更确认放行（2026-12-22 审查批：写 hooksFingerprint，server 回合边界重挂生效 / SDK 新会话生效）
-  setPluginOptions(id: string, options: Record<string, unknown>): Promise<void>; // 插件 options 整对象替换（D-096 web 源选择写链；2026-12-22 审查批起回合边界重挂生效——与确认/启停/换版/卸载/装包五动作齐平）
+  // ── 插件体系（批 C + M7/D-105 + D-111 放行卡 + D-112 批 1/批 4；REST 同名端点同语义，双形态同测锁）──
+  listPlugins(): Promise<{ plugins: PluginState[]; fingerprint: string; warnings: string[] }>; // 插件清单（壳核心静态行 + 盘上目录件；enabled≠loaded + 指纹 + 告警；信号驱动重同步，非轮询）
+  installPlugin(sourceDir: string): Promise<PluginChangeReceipt>; // 安装本地目录包（POST /api/plugins/install 本地路同源；拷贝进 plugins/<id>/；回执权威 application + nextStep 静态码表，失败也是回执不抛）
+  installPluginFromNpm(name: string, version?: string): Promise<PluginChangeReceipt>; // 安装 npm 包（D-112 批 1 第二来源；@henira/<id> 剥 scope 落位；version 缺省 latest；engines.henira 装前预检，不满足 = incompatible-version 拒装回执，豁免住设置层）
+  restoreDefaultPlugins(): Promise<{
+    installed: string[];
+    skipped: string[];
+    failed: { id: string; reason: string }[];
+  }>; // 恢复默认（D-112 决定 4）：外圈 21 件逐件 npm 装缺件（在盘不动）
+  listPluginUpdates(opts?: { refresh?: boolean }): Promise<PluginUpdateReport>; // 更新检查（D-112 批 4）：盘上外圈官方件 vs registry latest——TTL 缓存，refresh 穿透；failures 逐件点名
+  setEngineWaiver(id: string, waived: boolean): Promise<void>; // engines.henira 豁免开关（D-112 批 4）：写 settings.plugins.<id>.engineWaiver——用户主动豁免，门不退
+  setPluginEnabled(id: string, enabled: boolean): Promise<void>; // 启停（settings.plugins.<id>.enabled；内圈 6 件拒绝）
+  setPluginOptions(id: string, options: Record<string, unknown>): Promise<void>; // 插件 options 整对象替换（D-096 web 源选择写链；回合边界重挂生效——2026-12-22 审查批起与其他管理动作齐平）
   getWebSources(): Promise<{
     configured: { searchProvider: string | null; fetchProvider: string | null };
     resolved: { searchProvider: string | null; fetchProvider: string | null };
     search: { id: string; available: boolean }[];
     fetch: { id: string; available: boolean }[];
   }>; // web 源清单（D-096；resolved = sole-available 显示解析——R218）
+  removePlugin(id: string): Promise<void>; // 卸载（删 plugins/<id> 整目录；plugins-data 默认保留；内圈 6 件拒绝）
+  getPluginData(id: string): Promise<PluginDataUsage>; // 插件数据区占用（plugins-data/<id>/：文件数/字节数；不跟 symlink，超上限 truncated）
+  deletePluginData(id: string): Promise<void>; // 显式删除插件数据区（卸载默认保留，只有这个动作才清；D-029）
   executeResource(sessionId: string, pluginId: string, address: string): Promise<ResourceReply>; // useResource 数据泵单跳（henira-data:// 地址；所有权闸 403 / 30s 超时 / 200×1024 截断）
   listDir(sessionId: string, dirPath?: string): Promise<DirEntry[]>; // 会话工作区文件列表（只限会话 cwd；隐藏项不返）
   readWorkspaceFile(sessionId: string, path: string): Promise<WorkspaceFileContent>; // 工作区文件读取（R190；cwd 围栏 + realpath；文本 1 MiB 截断 / 二进制 base64；双形态同语义）
@@ -1970,11 +1980,13 @@ interface PluginInfo {
   enabled: boolean;
 }
 
-// 管理面数据源 = GET /api/plugins → { plugins: PluginState[], fingerprint }
+// 管理面数据源 = GET /api/plugins → { plugins: PluginState[], fingerprint, warnings }
 //   （PluginState 形状见 packages/config-loader/src/discovery.ts 与 plugins.md §5：
-//    source / forms / enabled / state / reason / warnings / mcp…）。
-//   PluginDetail（versions / activeVersion / dataSize / hooks / mcp 详情）尚未落码——mcp 详情已随 C5 落码；
-//   hooks 摘要（event/matcher/type/command/statusMessage/诊断 → 详情明示区，D-030）随 hooks 批落码（2026-12-17）。
+//    id / version / versionDir? / name / description? / source / locked? / origin? / forms / enabled /
+//    state / reason? / ui? / mcp? / mcpFingerprint? / hooks? / hooksFingerprint? / skills? / commands? /
+//    themes? / locales? / sections? / patches? / overridden? / tools? / services? / inject / warnings）。
+//   详情读面已落码：hooks 摘要（event/matcher/type/command/statusMessage/诊断，D-030）、mcp 详情（C5）、
+//   界面段与数据区占用/删除（D-112 批 4）。多版本清单与版本钉已随 D-112 退役（一盘一份，versionDir 单一真源）。
 
 interface DirEntry {
   name: string;

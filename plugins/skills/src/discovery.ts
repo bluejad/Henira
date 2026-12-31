@@ -45,8 +45,7 @@ export interface RootInputs {
 }
 
 /** 五级来源根落位（skills.md §2 表；级 2 项目插件包随项目级插件装配后置，v1 不挂）。
- *  级 4 每包取最高版本目录（数值段比较；多版本共存不告警——版本级不可变即多版本常态；
- *  钉版跟随挂账，skills.md §2）。 */
+ *  级 4 每个插件包根直下 `skills/`（flat 一盘一份，D-112；旧两层版本层已退役）。 */
 export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]> {
   const roots: SkillRootSpec[] = [
     {
@@ -62,7 +61,7 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
       allowFlat: false,
     },
   ];
-  // 级 4：用户插件包——~/.henira/plugins/<id>/<version>/skills/
+  // 级 4：用户插件包——~/.henira/plugins/<id>/skills/（flat 一盘一份，D-112）
   const packsDir = path.join(inputs.heniraHome, "plugins");
   let packIds: string[] = [];
   try {
@@ -81,7 +80,7 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
   }
   for (const packId of packIds) {
     const packDir = path.join(packsDir, packId);
-    // flat 优先（D-112 一盘一份）：包根直下 skills/ 在 = 平铺形状；否则旧形状版本层取最高
+    // flat 一盘一份（D-112）：包根直下 skills/ 在 = 该包的技能根
     const flatSlot = path.join(packDir, "skills");
     const flatIsDir = await fs
       .stat(flatSlot)
@@ -109,7 +108,6 @@ export async function resolveRoots(inputs: RootInputs): Promise<SkillRootSpec[]>
   return roots;
 }
 
-/** 包目录下的版本目录取最高版本（数值段逐段比较；无版本目录 / 全非法 → undefined） */
 /** 目录包 / 扁平共用的一个已装载技能（含正文——扫描即读，清单按需从 winners 投影） */
 export interface LoadedSkill extends SkillSummary {
   content: string;

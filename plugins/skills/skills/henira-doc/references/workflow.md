@@ -25,9 +25,10 @@ exists on disk is not a delivery.
    workspace directory, or write `package.json` and the slot files fresh. Complete the
    manifest checklist in `references/pack-format.md` before installing.
 4. **Install with the tool.** `plugin_manager` `action: "install"`, `source` = the
-   absolute workspace directory. Read the receipt:
+   absolute workspace directory (or `name` = an npm package name for a pack published to
+   npm — exactly one of the two). Read the receipt:
    - `applied` — content slots are usable in this session right away; the skills catalog
-     refreshes at the next turn, slash commands appear on the next composer poll.
+     refreshes at the next turn, and the command menu refetches the next time you type `/`.
    - `awaiting-confirm` — engine code; tell the user the release card is up in the
      conversation (`references/checklist.md` explains what the card shows). You cannot
      confirm it yourself — that gate belongs to the user; saying the word again raises
