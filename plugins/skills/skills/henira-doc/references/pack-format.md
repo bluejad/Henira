@@ -25,7 +25,7 @@ equal the install directory id; `version` must match the version directory name;
   "name": "my-pack",
   "version": "1.0.0",
   "description": "one line, shown in Settings > Plugins",
-  "engines": { "henira": "^0.2" },
+  "engines": { "henira": "^0.4" },
   "henira": {
     "engine": { "entry": "engine/main.js" },
     "ui": {

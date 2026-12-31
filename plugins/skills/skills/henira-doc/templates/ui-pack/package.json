@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "one line, shown in Settings > Plugins",
   "engines": {
-    "henira": "^0.2"
+    "henira": "^0.4"
   },
   "henira": {
     "ui": {

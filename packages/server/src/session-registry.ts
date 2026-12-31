@@ -44,6 +44,7 @@ import {
   scrubSpawnEnv,
   removePluginData as wipePluginData,
   withToolOwner,
+  workspacePackageVersion,
 } from "@henira/config-loader";
 import type { ServiceDefinition } from "@henira/kernel";
 import { createHarness } from "@henira/kernel";
@@ -635,6 +636,13 @@ export class SessionRegistry {
       if (mod === undefined) {
         row.state = enabled ? "failed" : "disabled";
         row.reason = "缺件——npm 第二来源未拉到（恢复默认装回）";
+      } else {
+        // dev 内置可达行报自己包的版本（D-112 批 5，独立版本制配套——批 2 审查 P3②）：
+        // 生产安装树外圈不随宿主装，此分支只有 workspace 链接在的 dev 态可达；解析
+        // 失败回落宿主号（嵌入者把外圈包装成依赖的边角）。内圈/界面件行不走这里——
+        // 它们是壳核心，宿主号就是真身
+        row.version =
+          workspacePackageVersion(`@henira/${entry.id}`, import.meta.url) ?? row.version;
       }
       official.push(row);
     }

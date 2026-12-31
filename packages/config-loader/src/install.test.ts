@@ -452,7 +452,9 @@ describe("npm 来源全链（本地 registry fixture——真 npm pack / 真 tar
     registryUrl = `http://127.0.0.1:${addr.port}`;
     // npm spawn 经环境变量吃 registry（npm_config_* 是 npm 官方环境配置通道）
     process.env.npm_config_registry = registryUrl;
-  });
+    // 两次真 npm pack spawn（Windows .cmd shell 起跳就数秒）——满套并发负载下缺省
+    // 20s 钩子帽不够（2026-12-31 九闸实锚），放宽到 60s
+  }, 60_000);
 
   afterAll(async () => {
     if (oldRegistry === undefined) delete process.env.npm_config_registry;

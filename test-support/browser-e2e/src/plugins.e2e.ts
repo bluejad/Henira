@@ -2,7 +2,9 @@
 // apply(ctx) 渲染 → 新版本目录经指纹轮询自动重装（不刷新页面）→ 停用消失 →
 // 安全模式不装载 → 崩溃件隔离。断言走 data 属性；轮询等待 timeout 放宽。
 
+import { spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
+import { createServer as createHttpServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -522,5 +524,148 @@ test("管理面详情：界面件行=ui.title 人话先行 + 主题/语言段（
     await expect(sectionRow.locator(".henira-plugin-click-row")).toHaveCount(0);
   } finally {
     await stop();
+  }
+});
+
+/** npm pack 对本地目录打包（真 tarball 产出——npm fixture 的包体来源；install.test 同款）。
+ *  Windows 上 .cmd shim 必须走 shell（Node ≥18.20 对 .cmd 直接 spawn 抛 EINVAL） */
+async function npmPack(dir: string, dest: string): Promise<string> {
+  await fs.mkdir(dest, { recursive: true });
+  const out = await new Promise<string>((resolve, reject) => {
+    const child = spawn("npm", ["pack", dir, "--pack-destination", dest, "--json"], {
+      shell: process.platform === "win32",
+    });
+    let stdout = "";
+    child.stdout.on("data", (c: Buffer) => {
+      stdout += c.toString("utf8");
+    });
+    child.on("error", reject);
+    child.on("close", (code) =>
+      code === 0 ? resolve(stdout) : reject(new Error(`npm pack exit ${code}`)),
+    );
+  });
+  const parsed = JSON.parse(out.slice(out.indexOf("["))) as { filename: string }[];
+  return path.join(dest, parsed[0]!.filename);
+}
+
+test("npm 通道全链（D-112 批 5）：本地 registry fixture 真装 @henira 包 → 行 npm 来源 + 盘上落位 → 卸载真删", async ({
+  page,
+}) => {
+  // 两次真 npm spawn（打 fixture 包 + 表单安装）——Windows .cmd shell 起跳就数秒，
+  // 缺省 30s 全局超时不够
+  test.setTimeout(120_000);
+  // fixture registry：真 npm pack / 真 tar，零出网（install.test 同款形状，浏览器面全链）；
+  // npm spawn 经 npm_config_registry 环境变量吃 registry（npm 官方环境配置通道）
+  const oldRegistry = process.env.npm_config_registry;
+  let registry: Server | undefined;
+  let registryUrl = "";
+  let fixtureDir = "";
+  try {
+    fixtureDir = await fs.mkdtemp(path.join(tmpdir(), "henira-e2e-registry-"));
+    const packSrc = path.join(fixtureDir, "pack-src");
+    await fs.mkdir(path.join(packSrc, "skills", "greet"), { recursive: true });
+    await fs.writeFile(
+      path.join(packSrc, "package.json"),
+      JSON.stringify({
+        name: "@henira/plugin-e2e-fixture",
+        version: "1.0.0",
+        description: "e2e fixture pack",
+        engines: { henira: "^0.4" },
+      }),
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(packSrc, "skills", "greet", "SKILL.md"),
+      "---\nname: greet\ndescription: Greet\n---\n\nHi from npm\n",
+      "utf8",
+    );
+    const tarball = await fs.readFile(await npmPack(packSrc, path.join(fixtureDir, "tarball")));
+    const registryServer = createHttpServer((req, res) => {
+      const bare = ((req.url ?? "").split("?")[0] as string).replace(/^\/@henira%2f/, "/@henira/");
+      if (bare === "/@henira/plugin-e2e-fixture") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            name: "@henira/plugin-e2e-fixture",
+            "dist-tags": { latest: "1.0.0" },
+            versions: {
+              "1.0.0": {
+                name: "@henira/plugin-e2e-fixture",
+                version: "1.0.0",
+                dist: { tarball: `${registryUrl}/e2e-fixture-1.0.0.tgz` },
+              },
+            },
+          }),
+        );
+        return;
+      }
+      if (bare === "/e2e-fixture-1.0.0.tgz") {
+        res.writeHead(200, { "content-type": "application/x-tar" });
+        res.end(tarball);
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "Not found", code: "E404" }));
+    });
+    await new Promise<void>((resolve) => registryServer.listen(0, "127.0.0.1", resolve));
+    const addr = registryServer.address();
+    if (addr === null || typeof addr === "string") throw new Error("no port");
+    registryUrl = `http://127.0.0.1:${addr.port}`;
+    process.env.npm_config_registry = registryUrl;
+
+    const { server, dataDir, stop } = await startServer();
+    try {
+      await page.goto(server.url);
+      await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+      await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+      // 表单收 npm 包名（D-112 批 2 形状）→ 安装走真 spawn npm（fixture registry）
+      await page.getByRole("button", { name: zh["settings.plugins.addPack"] }).click();
+      const input = page.locator(".henira-plugins-install-input");
+      await expect(input).toBeVisible();
+      await input.fill("@henira/plugin-e2e-fixture");
+      await page.getByRole("button", { name: zh["settings.plugins.addPackGo"] }).click();
+      await expect(
+        page.getByRole("status").filter({ hasText: zh["settings.plugins.addPackOk"] }),
+      ).toBeVisible({ timeout: 30000 });
+      const row = page.locator('[data-plugin-id="plugin-e2e-fixture"]');
+      await expect(row).toBeVisible({ timeout: 8000 });
+      await expect(row.locator(".henira-plugin-origin")).toHaveText("npm");
+      await expect(row.getByText("v1.0.0")).toBeVisible();
+      await shot(page, "12-npm-install-row.png");
+      // 盘上真值：flat 落位 plugins/<id>/，skills/ 随包走
+      expect(
+        await fs.readFile(
+          path.join(dataDir, "plugins", "plugin-e2e-fixture", "skills", "greet", "SKILL.md"),
+          "utf8",
+        ),
+      ).toContain("Hi from npm");
+      // 卸载全链：详情 → 确认弹窗 → 盘上真删（回落缺件，行消失）
+      await row.click({ position: { x: 24, y: 24 } });
+      const detail = page.locator('[data-plugin-detail="plugin-e2e-fixture"]');
+      await expect(detail).toBeVisible();
+      await detail.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+      const removeConfirm = page.getByRole("dialog", { name: zh["settings.plugins.removeTitle"] });
+      await expect(removeConfirm).toBeVisible();
+      await removeConfirm.getByRole("button", { name: zh["settings.plugins.remove"] }).click();
+      await expect(row).toHaveCount(0, { timeout: 8000 });
+      await expect
+        .poll(async () => {
+          try {
+            await fs.stat(path.join(dataDir, "plugins", "plugin-e2e-fixture"));
+            return true;
+          } catch {
+            return false;
+          }
+        })
+        .toBe(false);
+      await shot(page, "13-npm-uninstalled.png");
+    } finally {
+      await stop();
+    }
+  } finally {
+    if (oldRegistry === undefined) delete process.env.npm_config_registry;
+    else process.env.npm_config_registry = oldRegistry;
+    registry?.close();
+    await fs.rm(fixtureDir, { recursive: true, force: true }).catch(() => {});
   }
 });

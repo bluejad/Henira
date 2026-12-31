@@ -6,6 +6,19 @@ on:
   pull_request:
 
 jobs:
+  # D-112 决定 10：独立版本制下「动了包没挂 changeset」= 那个包这次真不发
+  # （0.4.0 漏挂两包实锚）——PR 动公开发布包必须挂 changeset；docs/CI/脚本不拦
+  changesets:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 动包必须挂 changeset
+        run: node scripts/check-changesets.mjs "origin/${{ github.event.pull_request.base.ref }}"
+
   verify:
     runs-on: ubuntu-latest
     steps:

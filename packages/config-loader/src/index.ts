@@ -97,3 +97,4 @@ export {
   type UiAssets,
   type UiAssetTheme,
 } from "./ui-assets.js";
+export { workspacePackageVersion } from "./workspace-version.js";

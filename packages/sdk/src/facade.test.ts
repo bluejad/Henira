@@ -652,6 +652,13 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
       expect(row?.state, id).toBe("loaded");
     }
     expect(snapshot.plugins.every((p) => (p.state === "loaded" ? p.enabled : true))).toBe(true);
+    // D-112 批 5：dev 可达行报自己包的版本（独立版本制配套——不再借宿主号；绑定
+    // 插件包自身 package.json 的 version，外圈版本漂移日起承重）
+    const todoRow = snapshot.plugins.find((p) => p.id === "plugin-todo");
+    const todoManifest = JSON.parse(
+      await fs.readFile(new URL("../../../plugins/todo/package.json", import.meta.url), "utf8"),
+    ) as { version: string };
+    expect(todoRow?.version).toBe(todoManifest.version);
     // 来源标记（R189）：官方件全部 official（管理面据此分段/隐藏卸载）
     expect(snapshot.plugins.every((p) => p.source === "official")).toBe(true);
     // D-112 审查批 P2 单源锁：壳核心锁随 INNER_PRESET_IDS/INTERFACE_PRESET_IDS 行走——

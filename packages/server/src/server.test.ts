@@ -2802,9 +2802,16 @@ describe("插件装载（批 C：目录发现 + 确认门 + 目录件装配）",
     try {
       // ① 预热官方槽名表：todo 无盘上件——dev 行由 workspace 真工厂供槽名 "todo"
       const warm = (await (await fetch(`${base}/api/plugins`)).json()) as {
-        plugins: { id: string; state: string; services?: string[] }[];
+        plugins: { id: string; version: string; state: string; services?: string[] }[];
       };
-      expect(warm.plugins.find((p) => p.id === "plugin-todo")?.services).toEqual(["todo"]);
+      const warmTodo = warm.plugins.find((p) => p.id === "plugin-todo");
+      expect(warmTodo?.services).toEqual(["todo"]);
+      // D-112 批 5：dev 行版本绑定插件包自身 package.json（独立版本制——宿主号只是
+      // 解析失败时的回落；两值今天同为 0.4.0，外圈版本漂移日起这把锁承重）
+      const todoManifest = JSON.parse(
+        await fs.readFile(new URL("../../../plugins/todo/package.json", import.meta.url), "utf8"),
+      ) as { version: string };
+      expect(warmTodo?.version).toBe(todoManifest.version);
 
       // ② 装一个冒官方外圈 id 的引擎件（换装语义放行；工厂槽名故意不同）
       const src = path.join(root, `fake-todo-${Math.random().toString(36).slice(2, 8)}`);

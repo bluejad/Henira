@@ -12,7 +12,8 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=20.3"
+    "node": ">=20.3",
+    "henira": "^0.4"
   },
   "publishConfig": {
     "access": "public",
