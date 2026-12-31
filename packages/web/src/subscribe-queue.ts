@@ -34,7 +34,9 @@ const DEFAULT_FLUSH_MS = 16;
 type GlobalSignalFrame = Extract<ServerFrame, { kind: "sessions.changed" | "plugins.changed" }>;
 
 /** 全局信号帧（无 sessionId / 无 seq）：sessions.changed（列表事实变）、plugins.changed
- *  （插件图事实变）——不受 sessionId / turnId 过滤，所有订阅者都收；connected 不投递 */
+ *  （插件图事实变）——不受 sessionId / turnId 过滤，所有订阅者都收。connected 不投递：
+ *  重连由宿主自己消费（补拉当前会话 + 向订阅者补发一帧全局信号——volatile 帧断线不补，
+ *  见 host.ts replayGlobalSignals），订阅者不必各自处理重连 */
 function isGlobalSignal(frame: ServerFrame): frame is GlobalSignalFrame {
   return frame.kind === "sessions.changed" || frame.kind === "plugins.changed";
 }

@@ -1563,6 +1563,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
           ? { ...receipt, nextStep: PLUGIN_NEXT_STEP.appliedContentRestart }
           : receipt;
       await refreshContentReaders();
+      deliver({ kind: "plugins.changed" }); // 图事实变（与 server 同形：全部落盘后发，消费者自拉）
       return receiptNow;
     }
     return receipt;
@@ -1694,16 +1695,19 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   };
 
   /** 启停 / 卸载 / 版本钉（M7 ④ 抽出：facade 方法与 pluginAdmin 缝共用实现——一操作
-   *  两调用者；内圈官方件抛错由本缝转 [protected] 回执，facade 侧保持既有抛错形状） */
+   *  两调用者；内圈官方件抛错由本缝转 [protected] 回执，facade 侧保持既有抛错形状）。
+   *  成功路发 plugins.changed 全局信号帧（server registry 同形：失败路 / 抛错路不发） */
   const changePluginEnabled = async (id: string, enabled: boolean): Promise<void> => {
     if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not toggleable");
     if (defaultPreset.some((entry) => entry.id === id)) {
       // 外圈官方件可停用（D-064 plugin-mcp / D-065 fs 族 / shell 族 / breaker，与 server 同语义）
       await setPluginSetting(globalDir, id, { enabled });
+      deliver({ kind: "plugins.changed" });
       return;
     }
     if (!existsSync(path.join(dataDir, "plugins", id))) throw new Error("plugin not found");
     await setPluginSetting(globalDir, id, { enabled });
+    deliver({ kind: "plugins.changed" });
   };
   const removePluginDir = async (id: string): Promise<void> => {
     if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not removable");
@@ -1719,6 +1723,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       delete plugins[id];
       await writeSettings(globalDir, { plugins });
     }
+    deliver({ kind: "plugins.changed" });
   };
   // 版本钉退役（D-112 批 1：换版本 = 卸载重装一 id 一份）——pinPluginVersion 删除
 
@@ -1802,6 +1807,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       patch.hooksFingerprint = target.hooksFingerprint;
     }
     await setPluginSetting(globalDir, id, patch);
+    deliver({ kind: "plugins.changed" });
     return "released";
   };
 
@@ -2642,6 +2648,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         throw new Error("plugin not found");
       }
       await setPluginSetting(globalDir, id, { options });
+      deliver({ kind: "plugins.changed" }); // 图事实变（server setPluginOptions 同形）
     },
 
     async getWebSources() {

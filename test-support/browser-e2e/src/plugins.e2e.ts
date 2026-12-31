@@ -240,6 +240,66 @@ test("插件清单零轮询（2026-12-31 轮询修复批）：空闲窗口零 pl
   }
 });
 
+test("插件清单断线自愈（2027-01-01 审查批）：设置页开着断线 → 断线期间盘上丢包 → 重连后清单自动补齐（不刷新）", async ({
+  page,
+  context,
+}) => {
+  const { server, dataDir, stop } = await startServer();
+  // 页内给 /api/events 的 fetch 套一层，攥住每条事件连接的 AbortController——测试从页面内掐断
+  // 当前 SSE（= 连接被重置，休眠唤醒 / serve 重启的真实形状：旧连接必死）。只用
+  // context.setOffline 不够：Chrome 的离线仿真对已建立的流是黑洞悬挂不报错，客户端要等
+  // 30s 字节看门狗才发现（探针实锚：离线 10s 零次重连请求）
+  await page.addInitScript(() => {
+    const orig = window.fetch.bind(window);
+    const controllers: AbortController[] = [];
+    (window as unknown as { __eventsControllers: AbortController[] }).__eventsControllers =
+      controllers;
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      const target =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const signal = init?.signal;
+      if (target.includes("/api/events") && signal != null) {
+        const ctl = new AbortController();
+        signal.addEventListener("abort", () => ctl.abort(signal.reason), { once: true });
+        controllers.push(ctl);
+        return orig(input, { ...init, signal: ctl.signal });
+      }
+      return orig(input, init);
+    };
+  });
+  try {
+    await writeUiPlugin(dataDir, "hello-pack", "1.0.0", "HELLO-V1");
+    await page.goto(server.url);
+    await expect(page.locator('[data-ui-plugin="hello-pack"]')).toBeVisible({ timeout: 12000 });
+    await page.getByRole("button", { name: zh["settings.open"] }).first().click();
+    await page.getByRole("button", { name: zh["settings.section.plugins"] }).click();
+    await expect(page.locator('[data-plugin-id="hello-pack"]')).toBeVisible({ timeout: 8000 });
+    // 断线：离线拦住重连 + 掐断当前 SSE——客户端报错退避重连；服务端订阅者归零、哨兵随之停
+    await context.setOffline(true);
+    await page.evaluate(() => {
+      (window as unknown as { __eventsControllers: AbortController[] }).__eventsControllers
+        .at(-1)
+        ?.abort();
+    });
+    // 断线期间往盘上丢一个新包（git pull / 文件管理器的真实路径）：此刻既无 REST 帧（没走
+    // REST）也无哨兵帧（没人订阅）——这一帧谁都不会发，全局信号帧又是 volatile 不补发。
+    // 审查批前的形状：设置页就此停在旧清单直到下一次插件变化；现在靠宿主重连补发那一帧
+    await writeUiPlugin(dataDir, "late-pack", "1.0.0", "LATE-V1");
+    await page.waitForTimeout(2600); // 越过一个哨兵周期：断线窗口里清单确实停在旧状态
+    await expect(page.locator('[data-plugin-id="late-pack"]')).toHaveCount(0);
+    await context.setOffline(false);
+    // 重连 → connected → 宿主向本地订阅者补发 plugins.changed → 设置页去抖重载 → 新包上列表
+    await expect(page.locator('[data-plugin-id="late-pack"]')).toBeVisible({ timeout: 20000 });
+    // 宿主自己那条消费路同样在重连后重同步：新 UI 件装载（页面没刷新——hello-pack 旧件还在）
+    await expect(page.locator('[data-ui-plugin="late-pack"]')).toBeVisible({ timeout: 12000 });
+    await expect(page.locator('[data-ui-plugin="hello-pack"]')).toHaveCount(1);
+    await shot(page, "15-reconnect-resync.png");
+  } finally {
+    await context.setOffline(false);
+    await stop();
+  }
+});
+
 test("管理面：点行空白处下钻 + 点开关留列表（整行命中面回归锁，2026-12-23）", async ({ page }) => {
   const { server, dataDir, stop } = await startServer();
   try {

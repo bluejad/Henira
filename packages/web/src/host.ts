@@ -384,7 +384,8 @@ export function createWebApp(opts: WebAppOptions): WebApp {
       clearTimeout(uiSyncTimer);
       uiSyncTimer = undefined;
     }
-    uiSyncInFlight = false;
+    // 在飞旗不动：有一次同步真在飞就是真在飞，强行清零 = 放第二个同步并发进来双装。
+    // 它落定时 finally 自会收口（安全模式下落定 → 直接返回；已退出安全模式 → 补一枪）
     uiSyncDirty = false;
     lastFingerprint = "";
     // 数据泵随件退订清场（重装后由新件的 effect 重新首拉）
@@ -765,6 +766,20 @@ export function createWebApp(opts: WebAppOptions): WebApp {
     turnLedger.sent(sid);
   }
 
+  /** 重连补发（审查批，2027-01-01）：全局信号帧 volatile——断线期间发的 sessions.changed /
+   *  plugins.changed 服务端不补发，永久丢了。信号驱动的消费者（侧栏列表 / 设置-插件页 /
+   *  第三方 UI 件）靠「装载一次 + 信号重载」，漏一帧就停在旧状态直到下次变化（旧轮询
+   *  形态 2s 自愈，没有这个洞）。connected 帧按 subscribe-queue 既定规矩不投递给订阅者，
+   *  所以由宿主在重连那一刻替每种信号补一帧，所有订阅者一律重拉——消费者不必各自记得
+   *  处理重连。首连不补：订阅者挂载时自己首载。 */
+  function replayGlobalSignals(): void {
+    for (const sub of subscriptions) {
+      sub.push({ kind: "sessions.changed" });
+      sub.push({ kind: "plugins.changed" });
+    }
+  }
+  let connectedOnce = false;
+
   async function consumeFrames(signal: AbortSignal): Promise<void> {
     for await (const frame of opts.client.events()) {
       if (signal.aborted) break;
@@ -778,6 +793,8 @@ export function createWebApp(opts: WebAppOptions): WebApp {
         // 断线期间错过的 plugins.changed 不补发（volatile）——连上即重同步一次补齐
         turnLedger.reset();
         scheduleUiSync();
+        if (connectedOnce) replayGlobalSignals();
+        connectedOnce = true;
       } else if (frame.kind === "snapshot") {
         store.applySnapshot(frame);
         // 快照对账（D-086）：busy=true 补起点（重连后仍在途的排队回合靠它结算）；

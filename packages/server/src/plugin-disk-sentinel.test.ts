@@ -51,8 +51,9 @@ it("装 / 卸 / 换版本 / 手改 settings 都触发；不变零帧；停后不
   await settle();
   expect(changes).toHaveLength(0); // 基线期 + 空闲：零帧
 
-  // 一次「装」= mkdir + writeFile 两次盘上变化，短周期下可能各抓到一次——消费端（宿主 /
-  // 设置页）有 250ms 去抖合并，这里锁的是「触发了且有限」不是「恰一帧」
+  // 一次「装」只算一次变化：mkdir 不算（没有 package.json 不是插件位，与读面同判据），
+  // package.json 落地才算——writeFile 非原子，短周期下可能采到中间态多报一帧，消费端
+  // （宿主 / 设置页）250ms 去抖会合并；这里锁的是「触发了且有限」不是「恰一帧」
   await writePack("a", "1.0.0");
   await settle();
   expect(changes.length).toBeGreaterThanOrEqual(1);
@@ -132,24 +133,75 @@ it("启动后首个周期内改盘也抓得到（基线在 start 那一刻同步
   expect(changes.length).toBeGreaterThanOrEqual(1);
 });
 
-it("根目录不存在 → 存在算变化；多目录顺序无关不误报；空闲零帧", async () => {
+it("采样面 = 读面：空壳目录与点开头目录（安装暂存）的增删不算变化；多目录顺序无关不误报；空闲零帧", async () => {
   const changes: string[] = [];
   const sentinel = makeSentinel(changes);
   sentinel.start();
   await settle();
   expect(changes).toHaveLength(0); // 根不存在是稳定态
 
-  await writePack("zeta", "1.0.0"); // 根出现（mkdir + writeFile 可能各抓一次）
+  // 安装暂存（.staging-*）+ 普通文件 + 空壳目录出现：读面一个都不认，哨兵一帧不发
+  //（审查批前的形状记根目录 mtime——这一步会报，每次安装至少白拉两轮清单）
+  await fs.mkdir(path.join(pluginRoot, ".staging-abc"), { recursive: true });
+  await fs.writeFile(
+    path.join(pluginRoot, ".staging-abc", "package.json"),
+    JSON.stringify({ name: "x", version: "1.0.0" }),
+    "utf8",
+  );
+  await fs.writeFile(path.join(pluginRoot, "README.txt"), "notes", "utf8");
+  await fs.mkdir(path.join(pluginRoot, "empty-shell"), { recursive: true });
+  await settle();
+  expect(changes).toHaveLength(0);
+
+  await writePack("zeta", "1.0.0"); // 首个真插件包出现才算变化（包位出现 = 装）
   await settle();
   const afterFirst = changes.length;
   expect(afterFirst).toBeGreaterThanOrEqual(1);
-  expect(afterFirst).toBeLessThanOrEqual(2);
 
-  await writePack("alpha", "1.0.0"); // 再装一个：目录集合变了必触发
+  // 暂存与空壳撤走：仍不算变化
+  await fs.rm(path.join(pluginRoot, ".staging-abc"), { recursive: true, force: true });
+  await fs.rm(path.join(pluginRoot, "README.txt"), { force: true });
+  await fs.rm(path.join(pluginRoot, "empty-shell"), { recursive: true, force: true });
+  await settle();
+  expect(changes).toHaveLength(afterFirst);
+
+  await writePack("alpha", "1.0.0"); // 再装一个：包位集合变了必触发
   await settle();
   expect(changes.length).toBeGreaterThan(afterFirst);
 
   const afterSecond = changes.length;
   await settle(); // 目录序列化顺序抖动不得被当成变化：空闲不再发
   expect(changes).toHaveLength(afterSecond);
+});
+
+it("链接进来的插件目录盯得到（读面顺着链接读 package.json，哨兵同判据）：装 / 换版本 / 撤链接都触发", async () => {
+  // 真包住插件根之外（开发目录），插件根里只有一条链接——pnpm link / 手动 mklink 的开发
+  // 形态。Dirent.isDirectory() 对链接为 false（不跟），statSync 跟——所以按名字 stat 不按
+  // 目录项类型筛
+  const sourceDir = path.join(root, "dev", "linked-pack");
+  await fs.mkdir(sourceDir, { recursive: true });
+  const manifest = (version: string): string => JSON.stringify({ name: "linked-pack", version });
+  await fs.writeFile(path.join(sourceDir, "package.json"), manifest("1.0.0"), "utf8");
+  await fs.mkdir(pluginRoot, { recursive: true });
+  const changes: string[] = [];
+  const sentinel = makeSentinel(changes);
+  sentinel.start();
+  await settle();
+  expect(changes).toHaveLength(0);
+
+  await fs.symlink(sourceDir, path.join(pluginRoot, "linked-pack"), "junction"); // 装（链接）
+  await settle();
+  const afterLink = changes.length;
+  expect(afterLink).toBeGreaterThanOrEqual(1);
+
+  // 换版本：改的是链接目标里的文件，插件根目录自身一个字节没动
+  await fs.writeFile(path.join(sourceDir, "package.json"), manifest("2.0.0"), "utf8");
+  await settle();
+  expect(changes.length).toBeGreaterThan(afterLink);
+
+  const afterSwap = changes.length;
+  await fs.rm(path.join(pluginRoot, "linked-pack"), { recursive: true, force: true }); // 撤链接 = 卸
+  await settle();
+  expect(changes.length).toBeGreaterThan(afterSwap);
+  sentinel.stop();
 });

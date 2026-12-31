@@ -79,13 +79,13 @@ export async function createServer(opts: ServerOptions = {}): Promise<HeniraServ
     llm: opts.llm,
     plugins: opts.plugins,
     defaultModel: opts.defaultModel,
-    fanout: fanout,
+    fanout,
   });
   const dirs = new DirRegistry({ dataDir });
   const app = createApp({
     registry,
     dirs,
-    fanout: fanout,
+    fanout,
     dataDir,
     globalDir,
     pluginRoot: path.join(dataDir, "plugins"),

@@ -56,6 +56,21 @@ describe("filterFrame", () => {
     expect(filterFrame(append("s2", 1, userRow("u:2", "t1", "other")), filter)).toBeUndefined();
   });
 
+  it("全局信号帧（sessions.changed / plugins.changed）不受 sessionId / turnId / types 过滤；connected 不投递", () => {
+    // 正向谓词 isGlobalSignal：窄到会话 / 回合 / 行类型的订阅者照收——信号驱动的重载不挑订阅面
+    const narrow = { sessionId: "s1", turnId: "t1", types: ["user" as const] };
+    expect(filterFrame({ kind: "sessions.changed" }, narrow)).toEqual({
+      kind: "sessions.changed",
+    });
+    expect(filterFrame({ kind: "plugins.changed" }, narrow)).toEqual({
+      kind: "plugins.changed",
+    });
+    // connected 由宿主自己消费（重连补拉 / 重同步 + 向订阅者补发全局信号），不进订阅者队列
+    expect(
+      filterFrame({ kind: "connected", server: { version: "x", startedAt: 1 } }, narrow),
+    ).toBeUndefined();
+  });
+
   it("turnId 过滤行帧；state.updated 只在 lastTurnId 匹配时投递", () => {
     const filter = { sessionId: "s1", turnId: "t1" };
     expect(filterFrame(append("s1", 1, userRow("u:1", "t1", "hi")), filter)).toBeDefined();

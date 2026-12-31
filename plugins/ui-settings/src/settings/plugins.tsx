@@ -409,8 +409,9 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     };
   }, [loadList, scheduleListReload, ctx.host]);
 
-  // web 源清单（D-096）：进页拉一次；可用性只随凭据变——凭据在本页填（WebKeyForm 保存
-  // 即重拉）或选项写入（挂 plugins.changed），不轮询
+  // web 源清单（D-096）：进页拉一次；可用性只随凭据 / 搜索源选项变，而本页内每条写路都在
+  // 写完那刻定点重拉（WebSourceSelect 选源、WebKeyForm 保存都走 onSaved）；模型页填的 key
+  // 切回本页即重挂重拉。不轮询。重连补齐不归这里管——宿主重连时向订阅者补发 plugins.changed
   const [webSources, setWebSources] = useState<WebSources | null>(null);
   const getWebSources = ctx.client.getWebSources;
   const loadWebSources = useCallback((): void => {

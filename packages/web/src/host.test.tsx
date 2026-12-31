@@ -1080,6 +1080,52 @@ describe("createWebApp", () => {
     }
   });
 
+  it("重连补发（2027-01-01 审查批）：首连不补；再连时订阅者各收 sessions.changed + plugins.changed", async () => {
+    // 全局信号帧 volatile：断线期间服务端发的帧永久丢了。设置-插件页 / 侧栏 / 第三方 UI 件
+    // 都靠「装载一次 + 信号重载」，connected 又按规矩不投递给订阅者——宿主在重连那一刻替
+    // 每种信号补一帧，消费者不必各自记得处理重连
+    const gates: Array<() => void> = [];
+    const nextGate = (): Promise<void> => new Promise((resolve) => gates.push(resolve));
+    const connected = { kind: "connected", server: { version: "test", startedAt: 1 } } as const;
+    const client = fakeClient({
+      events: async function* () {
+        yield connected;
+        await nextGate();
+        yield connected; // 重连（断线期间错过的信号不补发，靠宿主这一帧补齐）
+        await nextGate();
+      },
+    });
+    const el = document.createElement("div");
+    document.body.append(el);
+    const app = createWebApp({ client });
+    // 先订阅再挂载：首连那帧到达时订阅者已在场——首连若补发，这里就会收到
+    const got: string[] = [];
+    const off = app.host.subscribe({}, (frame) => {
+      got.push(frame.kind);
+    });
+    app.mount(el);
+    const release = (): void => gates.shift()?.();
+    try {
+      await vi.waitFor(() => {
+        if (gates.length === 0) throw new Error("first connected not consumed");
+      });
+      await new Promise((resolve) => setTimeout(resolve, 60)); // 过订阅队列 16ms 攒批窗口
+      expect(got).toEqual([]); // 首连不补：订阅者挂载时自己首载
+      release(); // 重连
+      await vi.waitFor(
+        () => {
+          if (got.length !== 2) throw new Error(`replay missing; got ${JSON.stringify(got)}`);
+        },
+        { timeout: 3000 },
+      );
+      expect(got).toEqual(["sessions.changed", "plugins.changed"]);
+    } finally {
+      off();
+      await app.dispose();
+      el.remove();
+    }
+  });
+
   it("R193 重连补拉：reconnecting → connected 时补拉当前会话（服务重启后 busy 不再卡死）", async () => {
     let listener: ((state: "connected" | "reconnecting") => void) | undefined;
     let snapshotCalls = 0;

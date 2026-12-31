@@ -323,9 +323,9 @@ export type ServerFrame =
    *  自行去抖重载。流式 token 增量绝不发此帧（R176 五家铁律：列表管道与高频增量彻底分家）。 */
   | { kind: "sessions.changed" }
   /** 插件**图**事实变了（安装 / 卸载 / 启停 / 换版 / 选项写入）——全局信号帧，形状与
-   *  sessions.changed 同纪律：无载荷、消费者自行重拉清单。服务端在全部管理动作的共用
-   *  汇点发（registry 重挂挂起点），REST 与会话内 plugin_manager 工具两条路径都覆盖；
-   *  消费者（设置-插件页、第三方 UI 件热重装）不再轮询清单。 */
+   *  sessions.changed 同纪律：无载荷、消费者自行重拉清单。两个宿主（server registry /
+   *  SDK runtime）在各管理动作成功处发，REST 与会话内 plugin_manager 工具两条路径都
+   *  覆盖，失败路不发；消费者（设置-插件页、第三方 UI 件热重装）不再轮询清单。 */
   | { kind: "plugins.changed" };
 
 /** 左侧会话列表「等待确认」徽标数据源：approval/question 挂起。count = 当前挂起总数，

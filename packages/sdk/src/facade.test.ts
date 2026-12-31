@@ -262,6 +262,46 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
     await waitFor(() => (sink.some((f) => f.kind === "sessions.changed") ? true : undefined));
   });
 
+  it("plugins.changed 随插件管理动作发（与 server 同形；抛错路不发；流式增量不发）", async () => {
+    const { facade } = await form.make([[mockText("回复"), mockFinish("stop")]]);
+    const sink: ServerFrame[] = [];
+    void (async () => {
+      try {
+        for await (const frame of facade.events()) sink.push(frame);
+      } catch {
+        // stop 时流自然结束
+      }
+    })();
+    await waitFor(() => (sink.some((f) => f.kind === "connected") ? true : undefined));
+    const signaled = (): boolean => sink.some((f) => f.kind === "plugins.changed");
+    // 外圈官方件启停 → 信号（两臂各一发：先停再启）
+    sink.length = 0;
+    await facade.setPluginEnabled("plugin-fs", false);
+    await waitFor(() => (signaled() ? true : undefined));
+    sink.length = 0;
+    await facade.setPluginEnabled("plugin-fs", true);
+    await waitFor(() => (signaled() ? true : undefined));
+    // 选项写入 → 信号
+    sink.length = 0;
+    await facade.setPluginOptions("plugin-web", { searchProvider: "none" });
+    await waitFor(() => (signaled() ? true : undefined));
+    // 抛错路不发：内圈官方件不可启停——图事实没变
+    sink.length = 0;
+    await expect(facade.setPluginEnabled("plugin-llm", false)).rejects.toThrow();
+    expect(signaled()).toBe(false);
+    // 流式回合期间不得发（与 sessions.changed 同纪律：行投影增量绝不带插件信号）
+    const session = await facade.createSession();
+    sink.length = 0;
+    await facade.prompt(session.id, "问一句");
+    await waitFor(() => {
+      const ended = framesOf(sink, session.id).some(
+        (f) => f.kind === "delta" && f.delta.op === "state.updated" && f.delta.state.busy === false,
+      );
+      return ended ? true : undefined;
+    });
+    expect(signaled()).toBe(false);
+  });
+
   it("settleApproval：未知 requestId → 分型（R175）；挂起审批 → 收答放行", async () => {
     const { facade, registerTool } = await form.make([
       [mockToolCall("c1", "demo-write", "{}"), mockFinish("tool-calls")],

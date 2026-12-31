@@ -1,29 +1,29 @@
 // 插件盘上哨兵（2026-12-31 轮询修复批）：REST 管理动作走 pluginsChanged 事件即时发帧，
 // 但「变化发生的地方」不止 REST 咽喉——用户 / AI 直接往 ~/.henira/plugins/ 丢包、手改
 // settings.json（git pull / 文件管理器 / 脚本）服务端不知道。dsh client-hmr 同形兜底：
-// 服务端本地 stat 清单读面真正读的文件（plugins/ 根目录 + 每个插件 id 目录的 package.json
-// + settings.json），变了才发帧——零网络、不读内容、不变时零帧。只在有 SSE 订阅者时跑
-// （组合层按 fanout 订阅边沿启停）。
+// 服务端本地 stat 清单读面真正读的文件，变了才发帧——零网络、不读内容、不变时零帧。
+// 只在有 SSE 订阅者时跑（组合层按 fanout 订阅边沿启停）。
 //
 // 为什么是服务端 stat 而不是浏览器轮询：stat 是微秒级本地文件属性比对，旧形状是浏览器
 // 每 2s 拉全量清单（16kB×N 窗口）。浏览器侧一律「装载一次 + 信号驱动」。
 // 为什么不用 fs.watch：网络挂载盘收不到 inotify 事件（dsh 同注），且 Windows 上
 // recursive watch 对目录增删的事件不可靠；2s stat 兜底覆盖一切文件系统。
-// 签名面为什么是这三个：根目录 mtime 抓「装 / 卸」（子目录增删改父目录）；每个 id 目录的
-// package.json 抓「换版本」（一盘一份，同 id 目录内改内容不动父目录）；settings.json 抓
-// 「手改开关 / 选项」。再深（dist/index.js 等）不盯——内容改写不改版本号不是支持的路径。
+//
+// 采样面 = 清单读面（config-loader scanPlugins）的同判据，不多不少：
+// - 点开头目录不算插件（安装暂存 .staging-* / 换装旧包 .trash-*，读面静默跳过）——
+//   不记根目录自身 mtime 就是为了这个：根 mtime 会把每次安装必经的暂存增删当成变化，
+//   一次安装多发好几帧（消费端幂等，但白拉清单）；
+// - 可见目录里有 package.json 的才算一个插件位：出现 = 装、消失 = 卸、元数据变 = 换版本；
+// - package.json 顺着链接读（读面 readJsonFile 同样跟链接）——链接进来的插件目录装得上
+//   就盯得到；
+// - settings.json 抓「手改开关 / 选项」。
+// 再深（dist/index.js 等）不盯——内容改写不改版本号不是支持的路径。
 
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
-/** 元数据指纹：mtime+ctime 抓内容改写，目录的 mtime 抓子项增删 */
-interface StatSignature {
-  mtimeMs: number;
-  ctimeMs: number;
-  size: number;
-}
-
-/** 一次采样：根目录 + 各 id 目录 package.json + settings.json 的签名拼成一个可比较的串 */
+/** 一次采样：各插件位的 package.json 元数据（按目录名排序——readdir 顺序跨平台不保证
+ *  稳定，顺序抖动不得被当成「变了」）+ settings.json，拼成一个可比较的串 */
 function sample(pluginRoot: string, settingsPath: string): string {
   const parts: string[] = [];
   const push = (label: string, target: string): void => {
@@ -31,19 +31,17 @@ function sample(pluginRoot: string, settingsPath: string): string {
       const s = statSync(target);
       parts.push(`${label}:${s.mtimeMs}/${s.ctimeMs}/${s.size}`);
     } catch {
-      parts.push(`${label}:-`); // 不存在也是一种稳定态（哨兵只关心「变了没有」）
+      // 没有 / 读不了 = 不在采样面（根不存在是稳定态：出现首个插件包时才算变化）
     }
   };
-  push("root", pluginRoot);
   try {
-    // 排序：readdir 顺序跨平台不保证稳定——顺序抖动不得被当成「变了」
-    const names = readdirSync(pluginRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-    for (const name of names) push(name, path.join(pluginRoot, name, "package.json"));
+    const names = readdirSync(pluginRoot).sort();
+    for (const name of names) {
+      if (name.startsWith(".")) continue;
+      push(name, path.join(pluginRoot, name, "package.json"));
+    }
   } catch {
-    // 根不存在：root 已记 "-"，无需列子项
+    // 根不存在：无插件位
   }
   push("settings", settingsPath);
   return parts.join("|");
