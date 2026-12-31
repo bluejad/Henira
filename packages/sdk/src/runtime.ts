@@ -19,6 +19,7 @@ import {
   expandMcpServers,
   globalPermissionsPath,
   HOST_COUPLED_OUTER_IDS,
+  INNER_PRESET_IDS,
   installPlugin,
   invalidateShipModule,
   loadShipModule,
@@ -170,16 +171,12 @@ export interface RuntimeOptions {
   defaultModel?: string;
 }
 
-/** 官方六件 id：不给关/不给版本钉/不可卸载（§5 :222 / §6.4；plugin-manager 随 M7 / D-105
- *  加入——管理件自保护=不可被自己停用/卸载/换版） */
-const OFFICIAL_PLUGIN_IDS = new Set([
-  "plugin-session",
-  "plugin-tools",
-  "plugin-llm",
-  "plugin-approval",
-  "plugin-loop",
-  "plugin-manager",
-]);
+/** 壳核心六件（D-112 审查批 P2 单源化）：原手写 6 件字面集——server 侧批 1 起单源
+ *  INNER_PRESET_IDS，sdk 三组判定源（locked）/停用/卸载守卫骑在这份集合上，字面集会在
+ *  内圈名单演化时静默漂移。config-loader 是既有依赖，直接 import 同一份。
+ *  待遇：不给关/不可卸载（换版本 = 卸载重装一盘一份，版本钉已退役；plugin-manager
+ *  自保护 = 不可被自己停用/卸载）。 */
+const OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = INNER_PRESET_IDS;
 
 const CORE_SLOT_NAMES = new Set([
   "session",
@@ -1477,7 +1474,10 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     const current = await prepareRuntimeWithFallbacks(dataDir, globalDir, engineFallbacks);
     const settings = await readSettings(globalDir);
     // 内圈壳核心行 + 外圈三来源（D-112 批 2，server 同构）：①盘上件行（prepared.states）
-    // ②dev 内置可达行 ③缺件降级行（failed + 告警点名）
+    // ②dev 内置可达行 ③缺件降级行（failed + 告警点名）。
+    // 界面件 9 静态行**有意不发**（D-112 批 4，server 快照注释同款决定）：SDK 宿主没有
+    // web bundle，界面件不在本进程跑——报了就是假话；嵌入者自建的 UI 不在壳核心清单里。
+    // server 侧才发（它的 web bundle 真带界面件），两形态快照行数因此有意不同构。
     const official: PluginState[] = [];
     for (const entry of defaultPreset) {
       const enabled = isPluginEnabled(settings, entry.id);

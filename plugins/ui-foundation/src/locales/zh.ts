@@ -561,15 +561,14 @@ export const zh = {
   "settings.models.errKey": "请输入 API 密钥",
   "settings.models.errBaseUrl": "基础 URL 必填",
   "settings.models.errModels": "至少添加一个模型（model-id）",
-  "settings.plugins.empty":
-    "还没有已装插件——插件由 AI 创建在 ~/.henira/plugins/<id>/（格式见 plugins.md）",
+  "settings.plugins.loadFailed": "插件清单暂时读不到——正在自动重试（每 2 秒）。",
   "settings.plugins.unsupported": "当前宿主不支持插件管理",
   "settings.plugins.pageTitle": "插件",
   "settings.plugins.pageHint":
     "三组管理：系统核心随应用出厂不可动；官方功能件可停用、可卸载（npm 可装回）；其余为你安装的插件。数据区可单独清理。",
   "settings.plugins.createPlugin": "创建插件",
   "settings.plugins.createPluginHint":
-    "告诉 AI 你想要的插件，它会把插件包写进 ~/.henira/plugins/<id>/（一盘一份），新会话生效；带引擎代码的包会先弹确认卡。",
+    "告诉 AI 你想要的插件，它会把插件包装进 ~/.henira/plugins/<id>/（一盘一份），新会话生效；带引擎代码的包会先弹放行卡，对话里批准后才生效。",
   "settings.plugins.createPluginDraft": "帮我创建一个插件，需求是：",
   "settings.plugins.addPack": "添加插件",
   "settings.plugins.addPackHint":
@@ -658,7 +657,7 @@ export const zh = {
   "settings.plugins.patch_refused": "拒盖",
   "settings.plugins.patch_failed": "未兑现",
   "settings.plugins.patchesHint":
-    "行级覆盖：本包按名字盖贡献点——工具、服务、事件监听都行（盖的是槽，不卸官方件；换整个官方件在列表里卸载重装）。盖系统核心件会先弹强化确认卡，启动失败也会自动回落官方。服务盖随确认卡回合边界生效，工具盖与事件盖随下次装配核验生效。",
+    "行级覆盖：本包按名字盖贡献点——工具、服务、事件监听都行（盖的是槽，不卸官方件；换整个官方件在列表里卸载重装）。盖系统核心件会先弹强化放行卡，启动失败也会自动回落官方。服务盖随放行卡回合边界生效，工具盖与事件盖随下次装配核验生效。",
   "settings.plugins.overriddenBadge": "被覆盖",
   "settings.plugins.overriddenItem": "被覆盖：",
   // 插件详情页（2026-12-22 两级下转：列表一行一包，点行进详情，← 返回）

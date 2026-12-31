@@ -1047,6 +1047,111 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
     expect(coreSection?.querySelectorAll('.henira-plugin-badge[data-state="core"]').length).toBe(9);
   });
 
+  it("卸载钮门控（D-112 审查批 P1）：官方外圈盘上件详情页有卸载钮，dev 可达行与壳核心行无", async () => {
+    const base = fixtureCtx();
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => ({
+          plugins: [
+            {
+              id: "plugin-session",
+              version: "0.0.0",
+              name: "plugin-session",
+              source: "official" as const,
+              forms: ["engine"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+            {
+              id: "plugin-fs",
+              version: "0.0.0",
+              name: "plugin-fs",
+              source: "official" as const,
+              versionDir: "C:\\henira\\plugins\\plugin-fs",
+              forms: ["engine"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+            {
+              id: "plugin-web",
+              version: "0.0.0",
+              name: "plugin-web",
+              source: "official" as const,
+              forms: ["engine"] as const,
+              enabled: true,
+              state: "loaded" as const,
+              warnings: [],
+            },
+          ],
+          fingerprint: "abc123456789",
+        }),
+        setPluginEnabled: async () => {},
+        removePlugin: async () => {},
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    await waitFor(() => expect(container.textContent).toContain("plugin-fs"));
+    const drill = (id: string): void => {
+      fireEvent.click(
+        container.querySelector(`[data-plugin-id="${id}"] .henira-plugin-drill`) as HTMLElement,
+      );
+    };
+    const detailRemove = (): Element | null =>
+      container.querySelector(".henira-plugin-detail .henira-plugin-remove");
+    // 官方外圈盘上件（versionDir 在场）→ 卸载钮在场（D-112「可卸载」判据的 UI 兑现——
+    // 审查抓出旧门控 !builtin 把外圈也挡死，页头「可卸载」话术零兑现）
+    drill("plugin-fs");
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="plugin-fs"]')).not.toBeNull(),
+    );
+    expect(detailRemove()).not.toBeNull();
+    // dev 可达行（versionDir 缺席）→ 无卸载钮：无盘上目录无可删（与更新钮同判），
+    // 出了钮也是「plugin not found」恒败钮
+    fireEvent.click(container.querySelector(".henira-plugin-back") as HTMLElement);
+    drill("plugin-web");
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="plugin-web"]')).not.toBeNull(),
+    );
+    expect(detailRemove()).toBeNull();
+    // 壳核心行 → 详情页零开关零卸载（服务端 403 双保险）
+    fireEvent.click(container.querySelector(".henira-plugin-back") as HTMLElement);
+    drill("plugin-session");
+    await waitFor(() =>
+      expect(container.querySelector('[data-plugin-detail="plugin-session"]')).not.toBeNull(),
+    );
+    expect(detailRemove()).toBeNull();
+    expect(container.querySelector('.henira-plugin-detail button[role="switch"]')).toBeNull();
+  });
+
+  it("清单拉取失败（D-112 审查批 P3）：出错误行不再置空列表说「还没有已装插件」假话", async () => {
+    const base = fixtureCtx();
+    let fail = true;
+    const ctx: WebPartContext = {
+      ...base,
+      client: {
+        ...base.client,
+        listPlugins: async () => {
+          if (fail) throw new Error("server down");
+          return { plugins: [], fingerprint: "abc123456789" };
+        },
+      },
+    };
+    const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
+    // 失败路：错误行点名 + 自动重试说明；旧形状（置空 rows）会渲染「还没有已装插件」假话
+    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.loadFailed"]));
+    expect(container.textContent).not.toContain("还没有已装插件");
+    // 下一轮轮询成功 → 错误行自愈消失（轮询周期 2s——waitFor 缺省 1s 等不到，显式放宽）
+    fail = false;
+    await waitFor(
+      () => expect(container.textContent).not.toContain(zh["settings.plugins.loadFailed"]),
+      { timeout: 4000 },
+    );
+  });
+
   it("更新徽章与单件更新（D-112 批 4）：可更新徽章上列表、段头检查/恢复钮、详情更新钮按收据说话", async () => {
     const base = fixtureCtx();
     const calls: string[] = [];
@@ -1206,7 +1311,9 @@ describe("插件页（批 C，plugins.md §6.4 管理面）", () => {
       },
     };
     const { container } = render(<SettingsModal ctx={ctx} section="plugins" onClose={() => {}} />);
-    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.empty"]));
+    // 等清单装载完成（汇总行随 rows 非空渲染；旧空态文案已随审查批 P3 删除——
+    // 核心行恒在，列表永不为空，空态分支不存在）
+    await waitFor(() => expect(container.textContent).toContain(zh["settings.plugins.installed"]));
     const button = screen.getByRole("button", { name: zh["settings.plugins.createPlugin"] });
     button.click();
     expect(prefill).toHaveBeenCalledWith({ text: zh["settings.plugins.createPluginDraft"] });

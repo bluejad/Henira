@@ -5,6 +5,7 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { INNER_PRESET_IDS, INTERFACE_PRESET_IDS } from "@henira/config-loader";
 import type { ServiceDefinition } from "@henira/kernel";
 import { type MockEntry, mockFinish, mockText, mockToolCall, mockUsage } from "@henira/llm-mock";
 import { projectKey } from "@henira/plugin-session";
@@ -653,6 +654,16 @@ describe.each(forms.map((f) => [f.name, f] as const))("行为一致：%s", (_nam
     expect(snapshot.plugins.every((p) => (p.state === "loaded" ? p.enabled : true))).toBe(true);
     // 来源标记（R189）：官方件全部 official（管理面据此分段/隐藏卸载）
     expect(snapshot.plugins.every((p) => p.source === "official")).toBe(true);
+    // D-112 审查批 P2 单源锁：壳核心锁随 INNER_PRESET_IDS/INTERFACE_PRESET_IDS 行走——
+    // 内圈 6 行恒 locked=true，locked 行不出壳核心（内圈∪界面件；client 形态的 server
+    // 快照带界面件 9 锁行也成立——成员互锁不锁死计数）
+    for (const id of INNER_PRESET_IDS) {
+      expect(snapshot.plugins.find((p) => p.id === id)?.locked, id).toBe(true);
+    }
+    const shellCore = new Set([...INNER_PRESET_IDS, ...INTERFACE_PRESET_IDS]);
+    for (const row of snapshot.plugins) {
+      if (row.locked === true) expect(shellCore.has(row.id), row.id).toBe(true);
+    }
     expect(snapshot.fingerprint).toMatch(/^[0-9a-f]{12}$/);
   });
 
@@ -1114,6 +1125,33 @@ describe("runtime 独有：管理回执 restart 真话变体（SDK 无回合边�
     expect(receipt.application).toBe("applied");
     expect(receipt.nextStep).toBe(PLUGIN_NEXT_STEP.appliedContentRestart);
     // 内容槽即时可见照旧（refreshContentReaders 与 server 同构，server.test 已锁）——此处只锁回执真话
+  });
+
+  it("快照不发界面件行（D-112 审查批 P3 锚定）：SDK 宿主无 web bundle，报了就是假话；锁行恰为内圈 6", async () => {
+    const { dataDir, globalDir } = await tempDirs();
+    const facade = await createRuntime({ dataDir, globalDir });
+    cleanups.push(async () => {
+      await facade.stop();
+      await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    });
+    const snapshot = await facade.listPlugins();
+    // 界面件 9 静态行是 server 快照专属（server.test 锁 15 锁行）——runtime 快照零 ui 行
+    expect(snapshot.plugins.some((p) => p.forms.includes("ui"))).toBe(false);
+    // 锁行恰为内圈 6（单源 INNER_PRESET_IDS——server 同一份集合，不存在手抄漂移面）
+    const locked = snapshot.plugins
+      .filter((p) => p.locked === true)
+      .map((p) => p.id)
+      .sort();
+    expect(locked).toEqual(
+      [
+        "plugin-approval",
+        "plugin-loop",
+        "plugin-llm",
+        "plugin-manager",
+        "plugin-session",
+        "plugin-tools",
+      ].sort(),
+    );
   });
 });
 

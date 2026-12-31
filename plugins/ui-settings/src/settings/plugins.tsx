@@ -339,6 +339,9 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
     kind: "ok" | "warn" | "error";
     text: string;
   } | null>(null);
+  // 清单拉取失败（D-112 审查批 P3：失败路不再置空 rows 说「还没有已装插件」假话——
+  // 错误行点名 + 2s 轮询自动重试；布尔态存这儿，文案渲染层翻译，effect 不碰 ctx）
+  const [listError, setListError] = useState(false);
   const listPlugins = ctx.client.listPlugins;
   const canManage = listPlugins !== undefined;
 
@@ -353,10 +356,13 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
           if (device.alive) {
             setRows(snapshot.plugins);
             setWarnings(snapshot.warnings ?? []);
+            setListError(false);
           }
         })
         .catch(() => {
-          if (device.alive) setRows([]);
+          // 失败不清 rows（三组永不为空——核心行恒在；置空 = 「还没有已装插件」假话）：
+          // 出错误行，rows 保持旧值，下轮轮询成功即自愈
+          if (device.alive) setListError(true);
         });
     };
     load();
@@ -928,7 +934,13 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
                 {ctx.t("settings.plugins.updateBtn")}
               </button>
             ) : null}
-            {!builtin && ctx.client.removePlugin !== undefined ? (
+            {/* 卸载（D-112 审查批 P1 修复：外圈官方件可卸可装回——门控从 !builtin 收窄到
+                !core，官方外圈与用户件同待遇；壳核心组仍无钮，服务端 403 双保险。dev 内置
+                可达行无盘上目录（versionDir 缺席）无可删目录不出钮——与更新钮同判；managed
+                行与旧服务器行（source 缺省）恒显钮，兼容面不回归 */}
+            {!core &&
+            (row.source !== "official" || row.versionDir !== undefined) &&
+            ctx.client.removePlugin !== undefined ? (
               <button
                 type="button"
                 className="henira-plugin-remove is-static"
@@ -1506,9 +1518,13 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             ))}
           </div>
         ) : null}
-        {rows === null ? <div className="henira-field-hint">{ctx.t("dirs.loading")}</div> : null}
-        {rows !== null && rows.length === 0 ? (
-          <div className="henira-field-empty">{ctx.t("settings.plugins.empty")}</div>
+        {rows === null && !listError ? (
+          <div className="henira-field-hint">{ctx.t("dirs.loading")}</div>
+        ) : null}
+        {listError ? (
+          <div className="henira-form-error" role="status">
+            {ctx.t("settings.plugins.loadFailed")}
+          </div>
         ) : null}
         {coreRows.length > 0 ? (
           <section className="henira-plugin-section" data-plugin-group="core">
