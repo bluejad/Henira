@@ -41,6 +41,8 @@
 | server-events.ts  | ServerEvent 行词表：5 行类型 / 封闭增量 4 操作 / ServerFrame 帧信封 / SessionSnapshot / SessionState（纯 DTO）                                                                                                                                                                                    | interfaces.md server 段（2026-11-17 定稿）            |
 | projection.ts     | 投影器：ingest（账本事件→行，封闭增量产出）/ applyStreamDelta（流式碎片挂当前游标行）/ snapshot（深拷贝出口）/ rebuildProjection（surfaceOp replace 与断线兜底的全账本重建）；rowId 账本事实确定性派生；步边界自愈 = 落账即整行替换；中止回合冻结仍流式行                                         | interfaces.md server 段 / loop.md §1                  |
 
+> `index.ts` 为纯 re-export barrel（出口汇总），不进逐文件映射表。
+
 ## 测试 ↔ 判据
 
 | 测试                          | 锁什么                                                                                                                                                    |
