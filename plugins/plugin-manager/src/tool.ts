@@ -253,7 +253,9 @@ export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerI
             "scope or a plain non-scoped name — or a git source: github:user/repo shorthand, " +
             "a GitHub web URL, or any npm-supported git URL. The latest published version " +
             "is installed unless version is given (npm names only; git sources install the " +
-            "default branch, pin one with #ref at the end of the spec).",
+            "default branch, pin one with #ref at the end of the spec). Installing from a " +
+            "git source runs that repository's prepare/build scripts at install time (npm " +
+            "convention) — only install from sources you trust.",
         },
         source: {
           type: "string",
