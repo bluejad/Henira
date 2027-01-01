@@ -105,9 +105,10 @@ export interface ReleasePreview {
  *  随安装的放行卡一次确认）；appliedChange = 变更生效模型 =回合边界重建插件装配（软重启）；
  *  removed = 回落官方；awaitingConfirm = 引擎件人类唯一放行点（D-111：对话放行卡，
  *  不再指设置页）；alreadyInstalled = 无变更。
- *  *Restart 三键 = 重启生效变体（2026-12-22 整体审查 P2 修正）：SDK 嵌入运行时没有回合
- *  边界重挂机——管理动作 / hooks·MCP 槽随安装只在**新开会话**生效，回执必须说真话
- *  （dsh restart-required 同语义；server 补齐 SDK 重挂机后改用无后缀键）。 */
+ *  *Restart 三键 = 重启生效变体（2026-12-22 整体审查 P2 引入）：曾用于 SDK 嵌入运行时
+ *  无回合边界重挂机时期——管理动作 / hooks·MCP 槽随安装只在**新开会话**生效时说真话
+ *  （dsh restart-required 同语义）。**2027-01 SDK 缝批退役**：SDK 回合边界重挂机补齐，
+ *  两宿主同用无后缀键；三键保留不删（协议形状零破坏，旧消费者兼容），不再有生产写入方。 */
 export const PLUGIN_NEXT_STEP: Readonly<
   Record<
     | "appliedContent"

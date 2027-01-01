@@ -384,6 +384,27 @@ describe("turn/step 状态机（loop.md §1）", () => {
     await harness.dispose();
   });
 
+  it("回合计帽（§10.5 ③ 注入预算下篇）：additionalContext 合并体超 24K 截断 + 尾注可见（loop 层防御帽——gate 是开放 waterfall，非 hooks 来源的灌值也在内）", async () => {
+    const seen: LlmRequest[] = [];
+    const { harness, loop } = await startedLoop(
+      [[mockText("a"), mockUsage(USAGE), mockFinish("stop")]],
+      undefined,
+      undefined,
+      seen,
+    );
+    const ctx = asHeniraContext(harness.context);
+    ctx.events.onWaterfall<UserPromptGateValue>("loop/user-prompt-gate", (value, next) =>
+      next({ ...value, additionalContext: ["z".repeat(30_000)] }),
+    );
+    await collect(loop.run("大注入"));
+    const tail = seen[0]?.messages.at(-1) as { role: string; content: string } | undefined;
+    expect(tail?.role).toBe("user");
+    expect(tail?.content).toBe(
+      `<system-reminder>\n${"z".repeat(24_000)}…[hook context budget exceeded]\n</system-reminder>`,
+    );
+    await harness.dispose();
+  });
+
   it("忙时投递唯一 = 排队（D-045）：run 中 send 入队并持久化 queue.json；回合末自动开新回合", async () => {
     const { harness, ctx, loop, sessionDir, session } = await startedLoop([
       // 第一回合：慢速文本流，留出 send() 窗口

@@ -124,7 +124,7 @@ absent / `''` / `'*'` = 全匹配；纯 `[A-Za-z0-9_|]+` = 竖线枚举精确匹
 > **v1.3 修订（2026-12-18 复审批）**：本缝自 `loop/pre-step`（进站步判定 + `PreStepValue.reject` 通道）前移到新缝 `loop/user-prompt-gate`（runTurnCore **一切落账之前**派发，waterfall）。动因：旧位拒绝发生在开场 `user/message` 落账**之后**——被拒消息悬在历史里，后续回合模型照常看见并作答（活体两次；dsh `agent-loop` 是「先闸后落账」，被拒 prompt 永不进账）。新语义：
 > - **每回合恰一次**、`prompt` 由 gate 载荷直给（本回合进站文本原文；旧的 `step === 1` 进站步判定与「回溯最后一条 user 行」提取规则随缝作废——D-103 的活体修正一并退役）。
 > - 折叠 `deny` → 置 `blocked` **并短路下游**（不调 `next()`）；loop 收口 = **零 `user/message`** + `error{code:"PROMPT_BLOCKED"}`（通知行：用户可见、模型不可见——derive 不收 error 事件）+ `turn/end{reason:"blocked"}`（无 turn/start 的收口是本缝合法形态；goal 解除武装 / 驱动器 in-flight 守卫 / 账本重放三处下游语义不变）。
-> - `additionalContext` → gate 携带，loop 在**进站步（step 1）请求尾注入**：`role:"user"` + `<system-reminder>` 包裹（协议公共件 `systemReminder`）、**只进本次请求不落账本**。不再走 `role:"system"`——适配器把全部 system 块并进 instructions 第 0 位，每回合改写请求前缀、打穿 provider 前缀缓存（P1-A 复审 2026-12-18，活体 hash 实锚：注入轮 2ad7a5df vs 无注入轮 bbc55b95；todo 件同坑同款先例）。
+> - `additionalContext` → gate 携带，loop 在**进站步（step 1）请求尾注入**：`role:"user"` + `<system-reminder>` 包裹（协议公共件 `systemReminder`）、**只进本次请求不落账本**。不再走 `role:"system"`——适配器把全部 system 块并进 instructions 第 0 位，每回合改写请求前缀、打穿 provider 前缀缓存（P1-A 复审 2026-12-18，活体 hash 实锚：注入轮 2ad7a5df vs 无注入轮 bbc55b95；todo 件同坑同款先例）。**注入预算双帽（2027-01 SDK 缝批，§10.5③ 销账）**：单条 10K 截断（hooks merge 层 `HOOK_CONTEXT_MAX_CHARS`，超帽尾注 `…[truncated]`）+ 回合合计 24K 截断（loop 注入点 `TURN_HOOK_CONTEXT_BUDGET`，超帽尾注 `…[hook context budget exceeded]`）——坏钩子 / 恶意灌值不再能毒爆上下文（参照 CC 单条 10K / ZCode 回合 24K 同值）。
 
 ### 4.4 PostToolUse → `tools/post-execute`
 
@@ -201,7 +201,7 @@ emit 监听总线事件（**随批补发射**：plugin-subagent 在 `session.app
 4. **40-roadmap.md**：M6 读者冒烟判据钩子角细化对齐 §11.11（现文已含「钩子拦截与放行正确」）。
 5. **50-open.md:24（serial 复评，2026-12-17 复核更正）**：钩子读者消费的是 **waterfall / bail** 缝（内部自串行），不占 serial；**但 serial 并非零消费者**——`plugins/compaction/src/index.ts:304,350` 用 `events.serial("compaction/applied", …)` 发射，`plugins/skills/src/index.ts:76,127` 与 `plugins/subagent/src/index.ts:518` 用 `onSerial("compaction/applied", …)` 消费（await 保证补写先于下一请求）。hooks 批的「仍零消费者」复评漏查了这三处，已撤销：**serial 保留，四模式不变**。
 6. **50-open 挂账更正**：:146「hooks 详情 ✓ 2026-12-02 落码」**与码不符**（web-ui 无 hooks 渲染）——随批更正为「随 hooks 批落码」。
-7. **50-open 新挂账**：①钩子信任审核流 / 内容级 digest 绑定（[zcode] 行为层）；②执行明细详情区（消费 hook/result）；③additionalContext 注入预算（单条超长保护，CC 10K 截断 / [zcode] 24K 预算警示）；④PermissionRequest 钩子（审批自动化真需求出现时）；⑤Stop 续跑上限 + `stop_hook_active` 翻转；⑥`onError:"deny"` fail-closed 开关（[zcode] 行为层，仅 PreToolUse）；⑦模型可见拒绝文案不回显命令（[zcode] 凭据警示——`reason` verbatim 与安全取舍）；⑧`updatedInput` 改写 + 权限重判整套（[zcode] 独有能力）；⑨env 清洗清单演进（v1 = mcp stdio 同款正则；更细粒度剥除 / allowlist 化挂账）。
+7. **50-open 新挂账**：①钩子信任审核流 / 内容级 digest 绑定（[zcode] 行为层）；②执行明细详情区（消费 hook/result）；~~③additionalContext 注入预算（单条超长保护，CC 10K 截断 / [zcode] 24K 预算警示）~~（✅ 2027-01 SDK 缝批落码双帽：单条 10K 截断住 hooks merge 层 `HOOK_CONTEXT_MAX_CHARS` + 回合合计 24K 截断住 loop 进站注入 `TURN_HOOK_CONTEXT_BUDGET`——gate 是开放 waterfall，非 hooks 来源的灌值也在 loop 帽内；两帽截断带尾注可见）；④PermissionRequest 钩子（审批自动化真需求出现时）；⑤Stop 续跑上限 + `stop_hook_active` 翻转；⑥`onError:"deny"` fail-closed 开关（[zcode] 行为层，仅 PreToolUse）；⑦模型可见拒绝文案不回显命令（[zcode] 凭据警示——`reason` verbatim 与安全取舍）；⑧`updatedInput` 改写 + 权限重判整套（[zcode] 独有能力）；⑨env 清洗清单演进（v1 = mcp stdio 同款正则；更细粒度剥除 / allowlist 化挂账）。
 8. **INDEX.md**：状态行随批准更新（工作稿 → 定稿）；**ADR 追加**：D-104（钩子读者件：事件集七名单主 dsh + session/created 新缝 + 多监听者语义 + prompt 提取规则 + 续跑机制（Veto.resume）+ 装载通路（config-loader）拍板记录）。
 
 ## §11 判据（验收清单——覆盖点，不写死例数）

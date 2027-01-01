@@ -23,6 +23,12 @@ import { BASE_SYSTEM_KEY, BASE_SYSTEM_PROMPT } from "./prompts.js";
 import type { PromptQueue } from "./queue.js";
 import { runStep } from "./step.js";
 
+/** 钩子上下文回合预算帽（hooks.md §10.5 ③ 下篇；2027-01 SDK 缝批落码）：UPS
+ *  additionalContext 多钩子合并体的回合合计上限——单条帽 10K 住 hooks merge 层
+ *  （HOOK_CONTEXT_MAX_CHARS），本帽管合计（参照 ZCode 每回合 24K 预算同值）。
+ *  超帽截断 + 尾注（promptInjection 处），不弃条目——条目序与可见性保真优先。 */
+const TURN_HOOK_CONTEXT_BUDGET = 24_000;
+
 /** 用量逐字段累加（回合级 usage = 各步之和；未报字段落 0——turn/end.usage 是整回合合计） */
 function addUsage(a: TokenUsage, b: TokenUsage | undefined): TokenUsage {
   if (b === undefined) return a;
@@ -122,10 +128,18 @@ export async function runTurnCore(
     // systemReminder 包裹，不落账本）——此前 role:"system" 注入被 llm 适配器并进
     // instructions 第 0 位，每回合改写前缀、打穿 provider 前缀缓存（活体 hash 实锚）。
     // 只注入进站步（step 1）；续跑/重试步不重复注入（dsh 同语义）。
-    const promptInjection =
+    // 回合计帽（hooks.md §10.5 ③ 注入预算下篇；2027-01 SDK 缝批落码）：多钩子条目合并
+    // 后零上限直进上下文 = N 条坏钩子合计毒爆回合——合并体截到预算帽 + 尾注可见。
+    // 单条帽在 hooks merge 层（HOOK_CONTEXT_MAX_CHARS=10K）；本帽=回合合计 24K，
+    // 参照 ZCode 每回合 24K 预算同值。
+    const rawInjection =
       gate.additionalContext !== undefined && gate.additionalContext.length > 0
         ? gate.additionalContext.join("\n\n")
         : undefined;
+    const promptInjection =
+      rawInjection !== undefined && rawInjection.length > TURN_HOOK_CONTEXT_BUDGET
+        ? `${rawInjection.slice(0, TURN_HOOK_CONTEXT_BUDGET)}…[hook context budget exceeded]`
+        : rawInjection;
 
     // 基底系统块（session.md §4：key 防重复，同名最新；已有即不再注）
     const hasBase = session

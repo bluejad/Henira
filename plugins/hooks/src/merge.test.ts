@@ -61,4 +61,13 @@ describe("mergeHookOutputs 折叠", () => {
     expect(merged.additionalContext).toEqual(["a", "b"]);
     expect(merged.systemMessages).toEqual(["m1"]);
   });
+
+  it("单条 additionalContext 超帽截断（§10.5 ③ 注入预算上篇）：帽内原样、超帽剪到帽长 + 尾注可见", () => {
+    const under = mergeHookOutputs([out({ additionalContext: "x".repeat(10_000) })]);
+    expect(under.additionalContext[0]).toBe("x".repeat(10_000)); // 帽内（含等长）不剪
+    const over = mergeHookOutputs([out({ additionalContext: "y".repeat(10_000 + 5) })]);
+    const overCtx = over.additionalContext[0] ?? "";
+    expect(overCtx).toBe(`${"y".repeat(10_000)}…[truncated]`);
+    expect(overCtx.length).toBe(10_000 + "…[truncated]".length);
+  });
 });

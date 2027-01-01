@@ -753,6 +753,14 @@ interface RuntimeSession {
   projection: Projection;
   /** 子代理子会话标记（M5 批 1）：父会话 id */
   childOf?: { parentSessionId: string };
+  /** ⑦ 回合边界重挂三态（D-105 决定 7 port；2027-01 SDK 缝批补齐，server SessionEntry
+   *  同名同语义）：pendingRemount = 管理动作挂起待兑现旗；remounting = 重入闸；
+   *  turnRunning = 回合活标（turn/start 置位、turn/end 复位）。onAppend = 投影/扇出
+   *  路由（重挂复用——账本是事实源，投影是派生缓存，重建只换装配不换路由，server 同形）。 */
+  pendingRemount?: boolean;
+  remounting?: boolean;
+  turnRunning?: boolean;
+  onAppend?: (event: SessionEvent) => void;
 }
 
 /** 缺省 fail-closed InteractionService：ask 即拒（嵌入方没人应答时引擎不能挂死） */
@@ -1209,7 +1217,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       }
     }
   };
-  const mountRuntimeSession = async (input: {
+  /** 挂载入参（mountRuntimeSession 与重挂共用——重挂按原入参重建装配，source 归 resume） */
+  type RuntimeSessionMountInput = {
     id: string;
     cwd: string;
     directory: string;
@@ -1224,31 +1233,26 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       /** 父会话级允许快照种子（§8；resnapshot = 续聊/fork 重快照） */
       delegation?: { rules: PermissionRule[]; tools: string[]; resnapshot?: boolean };
     };
-  }): Promise<RuntimeSession> => {
+  };
+
+  /** ⑦ 装配与接线（M7 ⑦ SDK 补齐，2027-01 SDK 缝批；初挂与回合边界重挂共用一份构建——
+   *  与 server #buildHarness 同构归一，禁两份实现漂移）：装配三步 → 目录件形状预检 →
+   *  引擎构建（含 D-048 回落循环）→ harness/ctx 接线 → tools 注册 → 事件接线（新 harness
+   *  新总线每次重挂——旧总线随 dispose 消亡，不重复）→ goal 初值 → 余量恢复。
+   *  onAppend 路由由调用方传入（初挂 = mount 完整路由含回合生命周期；重挂 = session.onAppend
+   *  原路由复用——投影/扇出跨重挂不换，server 同形）。remount=false（初挂）另做：投影重放
+   *  补账（挂载前账本重放——此时投影为空）、子代理恢复对账、session/created 发射（SessionStart
+   *  生态钩子每会话生命周期一次，软重启不重跑——server emitCreated=false 同语义）。
+   *  remount=true 三项全跳（投影对象跨重挂已是全量、重放即重复行；子会话树独立不动；
+   *  created 不重发）。 */
+  const buildRuntimeHarness = async (
+    session: RuntimeSession,
+    input: RuntimeSessionMountInput,
+    onAppend: (event: SessionEvent) => void,
+    flags: { remount: boolean },
+  ): Promise<void> => {
     const { id, cwd, directory } = input;
     const child = input.child;
-    const projection = new Projection();
-    const session: RuntimeSession = {
-      id,
-      cwd,
-      summary: { id, cwd, updatedAt: Date.now(), busy: false },
-      harness: undefined as never,
-      ctx: undefined as never,
-      projection,
-      ...(child !== undefined ? { childOf: { parentSessionId: child.parentSession } } : {}),
-    };
-    const onAppend = (event: SessionEvent): void => {
-      // 活动时间真源 = 账本追加（列表排序用；旧实现停在建会话时刻——R188 审查 P2）
-      session.summary.updatedAt = Date.now();
-      const deltas = projection
-        .ingest(event)
-        .map((d): typeof d =>
-          d.op === "state.updated"
-            ? { op: "state.updated", state: stateWithQueue(d.state, session.ctx) }
-            : d,
-        );
-      publish(id, deltas);
-    };
     // 装配三步（§5：①基础清单 ②目录件 ③enabled 由 prepare 过滤）+ 宿主两件
     // + 引擎回落 memo 落账（P1-B：start 失败过的件 upfront 剔除，版本变化重试）
     await outerBootstrap; // 拉件屏障（D-112 批 2）：首装配前外圈件已就位（或降级点名）
@@ -1314,17 +1318,20 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     for (const tool of opts.tools ?? []) {
       session.ctx.get("tools").register(tool);
     }
-    // 投影补账（server #attach 同款）：装配后的装载不走 onAppend——从账本重放补历史行
-    // （fork 子会话带前缀；新建空账本 = 零事件 no-op）
-    for (const event of session.ctx.get("session").events()) session.projection.ingest(event);
-    session.projection.finalizeHangingCompactions();
+    if (!flags.remount) {
+      // 投影补账（server #attach 同款；初挂专属——重挂路投影跨重建已全量，重放即重复行）：
+      // 装配后的装载不走 onAppend——从账本重放补历史行（fork 子会话带前缀；新建空账本 =
+      // 零事件 no-op）
+      for (const event of session.ctx.get("session").events()) session.projection.ingest(event);
+      session.projection.finalizeHangingCompactions();
+    }
     // 流式碎片（刻意不落账）经总线进投影：text / reasoning delta 挂当前游标行
     session.ctx.events.on("loop/event", (payload: unknown) => {
       const event = payload as LoopEvent;
       if (event.type !== "text-delta" && event.type !== "reasoning-delta") return;
       publish(
         id,
-        projection.applyStreamDelta({
+        session.projection.applyStreamDelta({
           field: event.type === "text-delta" ? "text" : "reasoning",
           text: event.text,
         }),
@@ -1335,7 +1342,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       publish(id, [
         {
           op: "state.updated",
-          state: stateWithQueue(projection.state, session.ctx),
+          state: stateWithQueue(session.projection.state, session.ctx),
         },
       ]);
     });
@@ -1344,45 +1351,45 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       publish(id, [
         {
           op: "state.updated",
-          state: stateWithQueue(projection.state, session.ctx),
+          state: stateWithQueue(session.projection.state, session.ctx),
         },
       ]);
     });
     // 压缩活态（与 server 同形）：进行中入口置灰；不落账本
     session.ctx.events.on("compaction/active", (payload) => {
       const active = (payload as { active?: unknown }).active === true;
-      projection.state.compacting = active || undefined;
-      if (active) projection.state.compactionNotice = undefined; // 与 server 同形
+      session.projection.state.compacting = active || undefined;
+      if (active) session.projection.state.compactionNotice = undefined; // 与 server 同形
       publish(id, [
         {
           op: "state.updated",
-          state: stateWithQueue(projection.state, session.ctx),
+          state: stateWithQueue(session.projection.state, session.ctx),
         },
       ]);
     });
     // 手动压缩被跳过的即时回执（与 server 同形，D-092）：消费时才知道的结果走活态
     session.ctx.events.on("compaction/skipped", (payload) => {
       const notice = payload as { id?: unknown };
-      projection.state.compactionNotice =
+      session.projection.state.compactionNotice =
         typeof notice.id === "string"
           ? { id: notice.id, reason: "history-insufficient" }
           : undefined;
       publish(id, [
         {
           op: "state.updated",
-          state: stateWithQueue(projection.state, session.ctx),
+          state: stateWithQueue(session.projection.state, session.ctx),
         },
       ]);
     });
     // 自动压缩熔断（F-7/F-8）→ 横幅数据源
     session.ctx.events.on("compaction/breaker", (payload) => {
       const reason = (payload as { reason?: unknown }).reason;
-      projection.state.compactionBreaker =
+      session.projection.state.compactionBreaker =
         reason === "failures" || reason === "refill" ? reason : undefined;
       publish(id, [
         {
           op: "state.updated",
-          state: stateWithQueue(projection.state, session.ctx),
+          state: stateWithQueue(session.projection.state, session.ctx),
         },
       ]);
     });
@@ -1390,11 +1397,11 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     // 插件 start 的广播早于本监听——挂载后问一次初值（goal 缺席静默跳过）
     session.ctx.events.on("goal/changed", (payload) => {
       const goal = (payload as { goal?: unknown }).goal;
-      projection.state.goal = (goal ?? undefined) as SessionState["goal"];
+      session.projection.state.goal = (goal ?? undefined) as SessionState["goal"];
       publish(id, [
         {
           op: "state.updated",
-          state: stateWithQueue(projection.state, session.ctx),
+          state: stateWithQueue(session.projection.state, session.ctx),
         },
       ]);
     });
@@ -1405,18 +1412,18 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       const view = goalService.get();
       const broken = goalService.broken();
       // M-9：损坏占位（get() undefined 且 broken() 非空）与「无目标」区分
-      projection.state.goal = broken !== null ? { broken } : undefined;
+      session.projection.state.goal = broken !== null ? { broken } : undefined;
       if (view !== undefined) {
         const goalMod = await importOuterModule("plugin-goal", path.join(dataDir, "plugins"));
-        projection.state.goal =
+        session.projection.state.goal =
           goalMod !== undefined
-            ? (goalMod.bannerOf as (v: unknown) => typeof projection.state.goal)(view)
+            ? (goalMod.bannerOf as (v: unknown) => typeof session.projection.state.goal)(view)
             : undefined;
       }
       publish(id, [
         {
           op: "state.updated",
-          state: stateWithQueue(projection.state, session.ctx),
+          state: stateWithQueue(session.projection.state, session.ctx),
         },
       ]);
     } catch {
@@ -1428,15 +1435,107 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     } catch {
       // 恢复是增强：缺 loop / 查不到模型时装载照常（余量入口保持空）
     }
-    // 子代理恢复对账（subagent.md §12.3）：与 server 同构；缺席静默跳过
-    try {
-      await session.ctx.get("subagents").reconcile();
-    } catch {
-      // 缺席 / 失败不影响挂载
+    if (!flags.remount) {
+      // 子代理恢复对账（subagent.md §12.3）：与 server 同构；缺席静默跳过（初挂专属）
+      try {
+        await session.ctx.get("subagents").reconcile();
+      } catch {
+        // 缺席 / 失败不影响挂载
+      }
+      // session/created（hooks 批 2026-12-17，interfaces hooks 段）：会话开启 emit 缝——
+      // 无扩展点等待（detached 语义归读者件）；SessionStart 生态钩子在此触发，不落 hook/* 账
+      session.ctx.events.emit("session/created", { sessionId: id, source: input.source });
     }
-    // session/created（hooks 批 2026-12-17，interfaces hooks 段）：会话开启 emit 缝——
-    // 无扩展点等待（detached 语义归读者件）；SessionStart 生态钩子在此触发，不落 hook/* 账
-    session.ctx.events.emit("session/created", { sessionId: id, source: input.source });
+  };
+
+  /** ⑦ 重挂挂起（D-105 决定 7 port，2027-01 SDK 缝批）：确认卡放行 / 启停 / 卸载 /
+   *  带 hooks·MCP 槽的安装之后调用——所有在订顶层会话在下一回合边界重建插件装配
+   *  （软重启）；子会话不标记（下轮 activation 本就新装配，server 同口径）。 */
+  const markRemountPending = (): void => {
+    for (const mounted of sessions.values()) {
+      if (mounted.childOf === undefined) mounted.pendingRemount = true;
+    }
+  };
+
+  /** ⑦ 回合边界重挂（软重启，D-105 决定 7 port，server #remountEntry 同构）：**拆后建**——
+   *  session.lock 是排他写锁（一目录一活写者），先建后建两活 harness 必撞锁；dispose
+   *  释放锁后重建（构建内含 D-048 回落循环：目录件 start 抛错件级剔除重试）。环境性失败
+   *  （锁/盘）= 本会话断装、日志如实（下一挂起边界随 markRemountPending 再试）。
+   *  启动前置三闸 = 无在飞回合（onAppend turn/end 只在收口触发 + 本函数再核 turnRunning）
+   *  + 队列空（冲完再挂）+ 不重入（remounting）。账本/投影/身份零接触。 */
+  const remountRuntimeSession = async (
+    session: RuntimeSession,
+    input: RuntimeSessionMountInput,
+  ): Promise<void> => {
+    session.remounting = true;
+    try {
+      // 两条早退（回合又开起来了 / 队列非空冲完再挂）**不清挂起旗**——重挂仍未兑现，
+      // 下一 turn/end 边界必须再来（server 同规：早退清旗 = 排队场景旗子丢失、永不重挂）
+      if (session.turnRunning) return;
+      try {
+        if (session.ctx.get("loop").pending().length > 0) return; // 队列非空——冲完再挂
+      } catch {
+        // 无 loop 槽（自定义清单）= 无队列概念，照挂
+      }
+      await session.harness.dispose(); // 释放 session.lock（重挂构建要在同目录开档）
+      const route = session.onAppend;
+      if (route === undefined) throw new Error("session has no append route to rebuild with");
+      await buildRuntimeHarness(session, { ...input, source: "resume" }, route, { remount: true });
+      session.pendingRemount = false; // 兑现成功才清旗（早退/失败路径旗子的存废见上与下）
+      console.warn(`[sdk] 插件：会话 ${session.id} 插件装配已回合边界重建（装了就生效，D-105）`);
+    } catch (err) {
+      // 环境性失败（锁/盘）= 本会话断装、日志如实；旗子清掉——下一管理动作
+      // markRemountPending 再给一次机会（避免每边界无限重试；server 既有语义保留）
+      session.pendingRemount = false;
+      console.warn(
+        `[sdk] 插件：会话 ${session.id} 重挂失败（下一挂起边界随管理动作再试）：${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    } finally {
+      session.remounting = false;
+    }
+  };
+
+  const mountRuntimeSession = async (input: RuntimeSessionMountInput): Promise<RuntimeSession> => {
+    const { id, cwd } = input; // directory 只进 buildRuntimeHarness（装配段内开档用）
+    const child = input.child;
+    const projection = new Projection();
+    const session: RuntimeSession = {
+      id,
+      cwd,
+      summary: { id, cwd, updatedAt: Date.now(), busy: false },
+      harness: undefined as never,
+      ctx: undefined as never,
+      projection,
+      ...(child !== undefined ? { childOf: { parentSessionId: child.parentSession } } : {}),
+    };
+    const onAppend = (event: SessionEvent): void => {
+      // 活动时间真源 = 账本追加（列表排序用；旧实现停在建会话时刻——R188 审查 P2）
+      session.summary.updatedAt = Date.now();
+      const deltas = projection
+        .ingest(event)
+        .map((d): typeof d =>
+          d.op === "state.updated"
+            ? { op: "state.updated", state: stateWithQueue(d.state, session.ctx) }
+            : d,
+        );
+      publish(id, deltas);
+      // ⑦ 回合生命周期标记 + 回合边界重挂触发（D-105 决定 7 port，server onAppend 同构）：
+      // turn/end = 回合收口（无在飞工具调用），挂起重挂在此刻兑现（软重启，账本/投影/身份零接触）
+      if (event.type === "turn/start") session.turnRunning = true;
+      if (event.type === "turn/end") {
+        session.turnRunning = false;
+        if (session.pendingRemount && !session.remounting) {
+          void remountRuntimeSession(session, input);
+        }
+      }
+    };
+    session.onAppend = onAppend; // 路由存会话（重挂复用——投影/扇出跨重建不换）
+    // ⑦ 装配与接线（初挂路）：与回合边界重挂共用同一份构建（buildRuntimeHarness——
+    // server #buildHarness 同构归一，禁两份实现漂移）；created 发射语义在其内
+    //（remount:false = 初挂专属段照跑）；onAppend 路由含回合生命周期（下方定义）
+    await buildRuntimeHarness(session, { ...input }, onAppend, { remount: false });
     sessions.set(id, session);
     await dirs.upsert(cwd, id); // 带目录建会话 = 自动登记（与 server 同一语义）
     const title = deriveSessionTitle(projection.rows); // R202/D-085：快照帧与 snapshot() 同源派生
@@ -1527,9 +1626,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   /** 安装口（M7 ③，与 server registry.#install 同构；D-112 批 1 两路归一）：本地目录 /
    *  npm 包名拷贝进 plugins/<id>/（config-loader 同一实现）；失败回执不抛（REST/工具读
    *  application 分支）；非失败即广播内容槽刷新并**等完才回执**（两条安装口同权，与
-   *  server 同语义）。nextStep 换 restart 真话变体（2026-12-22 整体审查 P2）：SDK 无回合
-   *  边界重挂机——hooks/MCP 声明只在**新开会话**生效，协议码表 appliedContent 的回合
-   *  边界句在此不真 */
+   *  server 同语义）。nextStep 回到 appliedContent 无后缀键（2027-01 SDK 缝批：回合边界
+   *  重挂机补齐——带 hooks/MCP 槽的包装完即挂重挂，回合边界句为真；*Restart 三键随
+   *  SDK 重挂机补齐退役留协议） */
   const installFromSource = async (source: PluginSource): Promise<PluginChangeReceipt> => {
     const settings = await readSettings(globalDir);
     const waived = new Set<string>();
@@ -1557,14 +1656,24 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
         invalidateShipModule(path.join(dataDir, "plugins", receipt.id, "dist", "index.js"));
         // 官方槽名表随装卸失效（批 2 审查 P2，server 同构）：缺件期冻结的 undefined 不残留
         officialSlotByEntry.clear();
+        // ⑦ 带 hooks/mcp 槽的包装完即挂回合边界重挂（2027-01 SDK 缝批，server #install
+        // 同构判据）：hooks 馈送 / MCP 声明只随装配重建入会话；纯内容包不重挂（零浪费，
+        // 内容槽已即时刷新）；引擎件 awaiting-confirm 由放行卡批准路重挂（releasePluginRecords）
+        const installed = path.join(dataDir, "plugins", receipt.id);
+        if (
+          receipt.application === "applied" &&
+          receipt.version !== undefined &&
+          (existsSync(path.join(installed, "hooks")) || existsSync(path.join(installed, "mcp")))
+        ) {
+          markRemountPending();
+        }
       }
-      const receiptNow =
-        receipt.application === "applied"
-          ? { ...receipt, nextStep: PLUGIN_NEXT_STEP.appliedContentRestart }
-          : receipt;
+      // 回执键：install.ts 本就回 appliedContent 无后缀键——2027-01 重挂机在场后该句
+      // 对 SDK 为真（旧代码在此换 appliedContentRestart 变体，随重挂机补齐整段退役；
+      // *Restart 三键留协议零消费，形状零破坏）。直通 receipt 不再换键。
       await refreshContentReaders();
       deliver({ kind: "plugins.changed" }); // 图事实变（与 server 同形：全部落盘后发，消费者自拉）
-      return receiptNow;
+      return receipt;
     }
     return receipt;
   };
@@ -1703,11 +1812,13 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       // 外圈官方件可停用（D-064 plugin-mcp / D-065 fs 族 / shell 族 / breaker，与 server 同语义）
       await setPluginSetting(globalDir, id, { enabled });
       deliver({ kind: "plugins.changed" });
+      markRemountPending(); // ⑦ 装了就生效（D-105）：外圈官方件启停回合边界生效（2027-01 补齐）
       return;
     }
     if (!existsSync(path.join(dataDir, "plugins", id))) throw new Error("plugin not found");
     await setPluginSetting(globalDir, id, { enabled });
     deliver({ kind: "plugins.changed" });
+    markRemountPending(); // ⑦ 装了就生效（D-105）：目录件启停回合边界生效
   };
   const removePluginDir = async (id: string): Promise<void> => {
     if (OFFICIAL_PLUGIN_IDS.has(id)) throw new Error("official plugin is not removable");
@@ -1724,6 +1835,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
       await writeSettings(globalDir, { plugins });
     }
     deliver({ kind: "plugins.changed" });
+    markRemountPending(); // ⑦ 装了就生效（D-105）：卸载回合边界重建（外圈件卸后回落官方）
   };
   // 版本钉退役（D-112 批 1：换版本 = 卸载重装一 id 一份）——pinPluginVersion 删除
 
@@ -1777,7 +1889,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
   };
 
   /** 放行（D-111 §5.1；SDK 与 server releasePlugin 同构）：一次确认写三份放行记录。
-   *  SDK 无回合边界重挂机——放行在**新开会话**生效（回执走 restart 真话变体）。
+   *  ⑦ 放行即挂回合边界重挂（2027-01 SDK 缝批补齐）——running 会话下一回合边界重建
+   *  装配，awaiting 件随重挂放行入会话。
    *  expected = 卡上所见预览（批旧放新防线，与 server 同规）：本路每次调用本就现扫，
    *  落账前重算预览与卡上比对，不符 = stale-preview fail-closed 不写放行记录 */
   const releasePluginRecords = async (
@@ -1808,6 +1921,9 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
     }
     await setPluginSetting(globalDir, id, patch);
     deliver({ kind: "plugins.changed" });
+    // ⑦ 放行卡批准 → confirmedVersion 写回 → 重挂放行（2027-01 SDK 缝批，server :917
+    // 同语义——awaiting 件重挂后守卫自然放行）
+    markRemountPending();
     return "released";
   };
 
@@ -1851,8 +1967,8 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
               };
             }
-            // restart 真话变体（整体审查 P2）：SDK 无回合边界重挂机，变更只对新会话生效
-            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart };
+            // ⑦ 回执键无后缀（2027-01 SDK 缝批：重挂机在场——「回合边界重建」句为真）
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChange };
           },
           async removePlugin(id) {
             if (OFFICIAL_PLUGIN_IDS.has(id)) {
@@ -1871,7 +1987,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 reason: `[not-found] ${PLUGIN_ACTION_FAILURE.notFound}`,
               };
             }
-            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removedRestart };
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.removed };
           },
           async releasePreview(id) {
             return releasePreviewFor(id);
@@ -1901,7 +2017,7 @@ export async function createRuntime(opts: RuntimeOptions = {}): Promise<HeniraFa
                 nextStep: PLUGIN_NEXT_STEP.awaitingConfirm,
               };
             }
-            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChangeRestart };
+            return { id, application: "applied", nextStep: PLUGIN_NEXT_STEP.appliedChange };
           },
         };
         return service;

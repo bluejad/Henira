@@ -2,7 +2,7 @@
 // 远端 client（①连真 HTTP server）。门面契约、ServerEvent 词表、审批流、终局语义必须一致。
 // 另锁 client 独有纪律：断档不猜（跳号 → 回拉快照换发）。
 
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { INNER_PRESET_IDS, INTERFACE_PRESET_IDS } from "@henira/config-loader";
@@ -21,7 +21,7 @@ import type {
   ToolRow,
 } from "@henira/protocol";
 import { PLUGIN_NEXT_STEP, WORKSPACE_FILE_MAX_BYTES } from "@henira/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { autoRejectInteraction, createClient, createRuntime } from "./index.js";
 
 const root = await fs.mkdtemp(path.join(tmpdir(), "henira-sdk-test-"));
@@ -1148,8 +1148,8 @@ describe("client 独有：链路字节看门狗（R193）", () => {
   });
 });
 
-describe("runtime 独有：管理回执 restart 真话变体（SDK 无回合边界重挂机——2026-12-22 整体审查 P2）", () => {
-  it("安装 applied → nextStep=appliedContentRestart：hooks/MCP 句说「新开会话」，不说回合边界", async () => {
+describe("runtime 独有：安装回执键（2027-01 SDK 缝批——重挂机在场，键改回无后缀）", () => {
+  it("安装 applied → nextStep=appliedContent：hooks/MCP 句说「回合边界」（重挂机在场为真话；*Restart 键退役）", async () => {
     const { dataDir, globalDir } = await tempDirs();
     const facade = await createRuntime({ dataDir, globalDir });
     cleanups.push(async () => {
@@ -1170,8 +1170,9 @@ describe("runtime 独有：管理回执 restart 真话变体（SDK 无回合边�
     );
     const receipt = await facade.installPlugin(workspace);
     expect(receipt.application).toBe("applied");
-    expect(receipt.nextStep).toBe(PLUGIN_NEXT_STEP.appliedContentRestart);
-    // 内容槽即时可见照旧（refreshContentReaders 与 server 同构，server.test 已锁）——此处只锁回执真话
+    expect(receipt.nextStep).toBe(PLUGIN_NEXT_STEP.appliedContent);
+    // 内容槽即时可见照旧（refreshContentReaders 与 server 同构，server.test 已锁）；
+    // 重挂行为本身（hooks 槽包装完即挂回合边界重建）归下方重挂机 describe 行为锁
   });
 
   it("快照不发界面件行（D-112 审查批 P3 锚定）：SDK 宿主无 web bundle，报了就是假话；锁行恰为内圈 6", async () => {
@@ -1199,6 +1200,95 @@ describe("runtime 独有：管理回执 restart 真话变体（SDK 无回合边�
         "plugin-tools",
       ].sort(),
     );
+  });
+});
+
+describe("SDK 回合边界重挂机（M7 ⑦ port 补齐，2027-01 SDK 缝批）", () => {
+  it("装 hooks 槽包 → 回合边界重建装配：放行前不馈送（proof 无副作用），放行后随重挂馈送（proof 实锚）；重挂完成有真话日志", async () => {
+    const { mockLlm } = await import("@henira/llm-mock");
+    const { setPluginSetting } = await import("./settings.js");
+    const { dataDir, globalDir } = await tempDirs();
+    const mock = mockLlm([
+      [mockText("过渡一"), mockFinish("stop")],
+      [mockText("过渡二"), mockFinish("stop")],
+      [mockText("馈送拍"), mockFinish("stop")],
+    ]);
+    const facade = await createRuntime({
+      dataDir,
+      globalDir,
+      llm: llmStub(mock.service),
+      interaction: autoRejectInteraction(),
+    });
+    cleanups.push(async () => {
+      await facade.stop();
+      await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
+    });
+    const session = await facade.createSession();
+
+    // workspace 造 hooks-only 包（无 engine 槽 → applied 无确认卡）；钩子命令带副作用写
+    // proof——馈送与否用文件存在性实锚（server.test 同款判据，行为级零内部面）
+    const pack = path.join(dataDir, "workspace", "hooked-pack");
+    const proofPath = path.join(dataDir, "hook-proof.txt");
+    await fs.mkdir(path.join(pack, "hooks"), { recursive: true });
+    await fs.writeFile(
+      path.join(pack, "package.json"),
+      JSON.stringify({ name: "hooked-pack", version: "1.0.0", description: "hooks only" }),
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(pack, "hooks", "hooks.json"),
+      JSON.stringify({
+        event: "UserPromptSubmit",
+        type: "command",
+        command: `node -e "require('fs').appendFileSync('${proofPath.replace(/\\/g, "/")}', 'x')"`,
+      }),
+      "utf8",
+    );
+    const receipt = await facade.installPlugin(pack);
+    expect(receipt.application).toBe("applied");
+
+    // 重挂完成信号 = 真实路径的真实日志（行为级——SDK 无 server registry 内部观察面）
+    const warnCalls: string[] = [];
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
+      warnCalls.push(args.map(String).join(" "));
+    });
+    cleanups.push(async () => warnSpy.mockRestore());
+
+    // 拍一（过渡拍）：装包后首拍自身跑旧装配（装配态槽位 refresh 送不到）；turn/end
+    // 兑现重挂 → 新装配含「待确认」钩子仍不馈送（确认闸 fail-closed，无副作用）
+    await facade.prompt(session.id, "过渡一");
+    await waitFor(() => (mock.requests.length >= 1 ? [1] : undefined));
+    await waitFor(() => (warnCalls.some((c) => c.includes("已回合边界重建")) ? [1] : undefined));
+    expect(warnCalls.some((c) => c.includes("重挂失败"))).toBe(false);
+    await expect(fs.access(proofPath)).rejects.toThrow();
+
+    // 放行（测试直写 settings = releasePluginRecords 同账目；宿主正路是会话内 confirm
+    // 工具——缝内 releasePluginRecords 自带 mark）+ 同值启停一次（管理动作 → markRemountPending，
+    // server「选项写入也挂重挂」同款——直写路不走缝时旗子由管理动作补）
+    const snap = await facade.listPlugins();
+    const row = snap.plugins.find((p) => p.id === "hooked-pack");
+    expect(row?.hooksFingerprint).toBeDefined();
+    await setPluginSetting(globalDir, "hooked-pack", {
+      confirmedVersion: "1.0.0",
+      hooksFingerprint: row?.hooksFingerprint,
+    });
+    await facade.setPluginEnabled("hooked-pack", true);
+
+    // 拍二（过渡拍）：该拍自身跑重建前装配——turn/end 边界才兑现第二次重挂（确认后）
+    await facade.prompt(session.id, "过渡二");
+    await waitFor(() => (mock.requests.length >= 2 ? [1] : undefined));
+    const rebuiltCount = warnCalls.filter((c) => c.includes("已回合边界重建")).length;
+    await waitFor(() =>
+      warnCalls.filter((c) => c.includes("已回合边界重建")).length >= 2 ? [1] : undefined,
+    );
+    expect(rebuiltCount).toBeLessThan(warnCalls.filter((c) => c.includes("已回合边界重建")).length);
+    await expect(fs.access(proofPath)).rejects.toThrow(); // 拍二跑在重建前，仍无副作用
+
+    // 拍三：确认钩子已随新装配并入——UPS 馈送（钩子先于模型请求，proof 先落），
+    // 回合照常跑完（requests 实锚），proof 副作用 = 装了就生效（D-105）
+    await facade.prompt(session.id, "馈送拍");
+    await waitFor(() => (mock.requests.length >= 3 ? [1] : undefined));
+    expect(existsSync(proofPath)).toBe(true);
   });
 });
 
