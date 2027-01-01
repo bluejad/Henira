@@ -940,8 +940,10 @@ export class SessionRegistry {
     return this.#install({ kind: "local-directory", path: sourceDir });
   }
 
-  /** 安装 npm 包（D-112 批 1 第二来源）：`@henira/<id>` 剥 scope 落位 plugins/<id>/，
-   *  version 缺省 = registry latest。换装语义与本地目录同一条管线（落新删旧一盘一份）。 */
+  /** 安装 npm 包（D-112 批 1 第二来源；GitHub 拉取批 name 扩收 git 形态）：npm 名
+   *  `@henira/<id>` 剥 scope 落位 plugins/<id>/，或 git 地址（github: 简写 / GitHub 网页
+   *  链接 / git URL，透传 npm pack，id 从清单 name 换算）；version 缺省 = registry
+   *  latest（git 形态不接 version）。换装语义与本地目录同一条管线（落新删旧一盘一份）。 */
   async installPluginFromNpm(name: string, version?: string): Promise<PluginChangeReceipt> {
     return this.#install({
       kind: "npm-package",
@@ -1068,9 +1070,10 @@ export class SessionRegistry {
       this.#prepared = undefined; // 快照重算（新包进管理面）
       // 外圈模块缓存失效（D-112 批 2）：换装后新版本模块重载（同 entryPath 内容已变）
       if (receipt.id !== undefined) {
-        // 安装来源章（D-112 批 4 来源小标）：成功即盖印——npm 通道 = "npm"，目录安装 =
-        // "ai"（当前唯一消费者是会话内 AI 工具，设置页表单只收 npm）。already-installed
-        // 也盖（provenance = 最近一次安装事件）。章住 settings 不进包 manifest——盖
+        // 安装来源章（D-112 批 4 来源小标）：成功即盖印——npm 通道 = "npm"（npm 名与
+        // git 地址同章：都是网络拉取的包，章枚举零扩），目录安装 = "ai"（当前唯一消费者
+        // 是会话内 AI 工具，设置页表单收 npm 名或 git 地址）。already-installed 也盖
+        //（provenance = 最近一次安装事件）。章住 settings 不进包 manifest——盖
         // manifest 会让「同版本同内容」树比较在重装时误判异内容（version-conflict）；
         // 卸载全键清自动带走
         await setPluginSetting(this.#opts.globalDir, receipt.id, {

@@ -173,10 +173,13 @@ export interface PluginAdminService {
    *  **缝契约（2026-12-22 审查批）**：装成功（非 failed）宿主须刷全部在订顶层会话的内容
    *  槽读者件（skills/commands）并**等完才回执**——工具面不自刷（双刷收口），第三方宿主同责 */
   installFromDirectory(sourceDir: string): Promise<PluginChangeReceipt>;
-  /** 安装 npm 包（D-112 决定 1 第二来源，批 1）：`@henira/<id>` 剥 scope 落位
-   *  plugins/<id>/；version 缺省 = registry latest；engines.henira 装前预检（不满足 =
-   *  incompatible-version 拒装；豁免住设置层 engineWaiver，本缝无豁免参数——AI 撞门
-   *  报给用户）。换装语义同 installFromDirectory（落新删旧一盘一份）。缝契约同上 */
+  /** 安装 npm 包（D-112 决定 1 第二来源，批 1；GitHub 拉取批 name 扩收 git 形态）：
+   *  npm 名（`@henira/<id>` 剥 scope 落位 plugins/<id>/）或 git 地址（github: 简写 /
+   *  GitHub 网页链接 / git URL，透传 npm pack，id 从清单 name 换算）；version 缺省 =
+   *  registry latest（git 形态不接 version——钉版本在 spec 里带 #ref）；engines.henira
+   *  装前预检（不满足 = incompatible-version 拒装；豁免住设置层 engineWaiver，本缝无
+   *  豁免参数——AI 撞门报给用户）。换装语义同 installFromDirectory（落新删旧一盘一份）。
+   *  缝契约同上 */
   installFromNpm(name: string, version?: string): Promise<PluginChangeReceipt>;
   /** 恢复默认（D-112 决定 4 缺件恢复路）：外圈 21 件（OUTER_PRESET_IDS）逐件按
    *  `@henira/<id>@latest` 装**缺件**——在盘不覆盖（尊重用户已装版本）。installed =

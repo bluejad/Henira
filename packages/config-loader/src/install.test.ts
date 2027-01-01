@@ -383,6 +383,66 @@ describe("installPlugin（安装口 · D-112 一盘一份）", () => {
   });
 });
 
+describe("git 形态来源（GitHub 拉取批）：判定分流 + 注入白名单（全在拉取前拒，零网络）", () => {
+  it("git 形态 + version → unsupported-source 拒（钉版本走 spec 内 #ref；判定四分支各锁一形）", async () => {
+    const root = await makeDir("henira-git-ver-");
+    try {
+      for (const spec of [
+        "github:user/repo", // github: 简写
+        "https://github.com/user/repo", // 网页链接（:// ）
+        "user/repo", // user/repo 简写（含 / 非 @ 开头）
+        "git@github.com:user/repo.git", // git@ 传输形
+      ]) {
+        const receipt = await install({ kind: "npm-package", name: spec, version: "1.2.3" }, root);
+        expect(receipt.application, spec).toBe("failed");
+        expect(receipt.reason, spec).toContain("[unsupported-source]");
+        expect(receipt.reason, spec).toContain("#main");
+      }
+      // 目录不被误落（拒绝发生在拉取之前）
+      const entries = await fs.readdir(root);
+      expect(entries.filter((n) => n.startsWith(".staging-"))).toEqual([]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("git 形态 shell 元字符注入 → unsafe-id 拒（SAFE_SPEC 白名单双闸：install 层先拒）", async () => {
+    const root = await makeDir("henira-git-inject-");
+    try {
+      for (const spec of [
+        "github:user/repo; rm -rf /", // 命令拼接
+        "github:user/repo && calc", // && 链
+        "github:$(whoami)/repo", // $() 展开
+        "github:user/repo `id`", // 反引号
+        "github:a b/repo", // 空格
+        "github:user/repo|tee x", // 管道
+      ]) {
+        const receipt = await install({ kind: "npm-package", name: spec }, root);
+        expect(receipt.application, spec).toBe("failed");
+        expect(receipt.reason, spec).toContain("[unsafe-id]");
+      }
+      // npm 名与合法 git 形态不误伤：npm 名带 version 走 npm 路不进 git 分支（同 version
+      // 参数存在）；@henira 名与含 :// 的合法 URL 字符集均过白名单——此处只锁误拒面缺席
+      //（拉包成功路径归本地 registry fixture 全链测试）
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fetchNpmPackage 入口白名单统一闸：非法字符 spawn 前即拒（unsafe-id，零 spawn）", async () => {
+    const work = await makeDir("henira-spec-gate-");
+    try {
+      await expect(fetchNpmPackage("github:user/repo; shutdown", work)).rejects.toMatchObject({
+        code: "unsafe-id",
+      });
+      // 暂存层未建（校验在 mkdir 之前——零副作用）
+      expect(await fs.readdir(work)).toEqual([]);
+    } finally {
+      await fs.rm(work, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("npm 来源全链（本地 registry fixture——真 npm pack / 真 tar，零出网）", () => {
   let server: Server | undefined;
   let registryUrl: string;

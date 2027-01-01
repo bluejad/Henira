@@ -55,7 +55,7 @@
 
 ### 2.1 安装与卸载（M7 / D-105；D-112 修订）
 
-- **安装入口三路，一份实现**（D-105 决定 2 落码；D-112 扩路）：①设置页「添加插件」（D-112 起收 **npm 包名**——官方 scope `@henira/*` / 第三方名；原「本地目录绝对路径」表单退役，与 npm 门同批切换）；②会话内受控安装工具（`plugin_manager` `action:"install"`，经 pluginAdmin 宿主缝）；③手动放目录（D-017 既有语义，见下）。三路共用同一安装管线（`packages/config-loader/src/install.ts`）：inspect（package.json 解析）→ id 安全段 / **壳核心保留字拒装**（内圈 6 + 界面件 id；外圈官方 id 不再保留——装同 id = 换装，D-112）→ **engines.henira 装前预检**（不满足 = `incompatible-version` 拒装回执，dsh 同判；豁免记录显式放行，D-112）→ **符号链接预扫拒装**（fail-closed——`fs.cp` 不 dereference，链接外指会在装载期被读者 deref 读到包外文件，2026-12-22 整体审查 P1 补闸）→ **拷贝**进 `<id>/`（一盘一份，D-112 批 2：暂存 + 同卷改名，非 link——源目录与已装件解耦；`.git` 不进包；npm 来源 = 先拉取到暂存再走同一拷贝管线，npm 只是来源不是运行时依赖挂法）→ **落新删旧**（新包就位后替换同 id 旧包——**先验新后卸旧**次序铁律：全部预检与拷贝通过才动旧目录，D-109 决定 4 次序原则延续，dsh hmr 同款；盘上永远一份一版本，D-112）→ 回执（`application` + `nextStep` 静态码表，§5）。
+- **安装入口三路，一份实现**（D-105 决定 2 落码；D-112 扩路；GitHub 拉取批 npm 通道扩收 git 形态）：①设置页「添加插件」（D-112 起收 **npm 包名**——官方 scope `@henira/*` / 第三方名；GitHub 拉取批起同框亦收 **git 地址**——`github:用户/仓库` 简写 / `gitlab:` `bitbucket:` `gist:` 简写 / GitHub 等网页链接 / `git+` 传输 URL / `user/repo` 简写，dsh install-spec 四来源同集；git 形态不接 version，钉版本在 spec 尾带 `#ref`；git 拉取会跑对方仓库的 prepare 脚本——npm 老规矩，dsh pnpm 克隆同层；原「本地目录绝对路径」表单退役，与 npm 门同批切换）；②会话内受控安装工具（`plugin_manager` `action:"install"`，经 pluginAdmin 宿主缝）；③手动放目录（D-017 既有语义，见下）。三路共用同一安装管线（`packages/config-loader/src/install.ts`）：inspect（package.json 解析）→ id 安全段（npm 名剥 scope 换算；git 来源 id 从清单 `name` 按同规则换算——`@henira/<x>` → `<x>` / 非 scoped 原样 / 其他 scoped 拒）→ **壳核心保留字拒装**（内圈 6 + 界面件 id；外圈官方 id 不再保留——装同 id = 换装，D-112）→ **engines.henira 装前预检**（不满足 = `incompatible-version` 拒装回执，dsh 同判；豁免记录显式放行，D-112）→ **符号链接预扫拒装**（fail-closed——`fs.cp` 不 dereference，链接外指会在装载期被读者 deref 读到包外文件，2026-12-22 整体审查 P1 补闸）→ **拷贝**进 `<id>/`（一盘一份，D-112 批 2：暂存 + 同卷改名，非 link——源目录与已装件解耦；`.git` 不进包；npm 来源 = 先拉取到暂存再走同一拷贝管线，npm 只是来源不是运行时依赖挂法；拉取机器对 npm 名与 git 形态统一过字符白名单——spawn 参数 shell 元字符注入面封死）→ **落新删旧**（新包就位后替换同 id 旧包——**先验新后卸旧**次序铁律：全部预检与拷贝通过才动旧目录，D-109 决定 4 次序原则延续，dsh hmr 同款；盘上永远一份一版本，D-112）→ 回执（`application` + `nextStep` 静态码表，§5）。
 - **AI 只写自己 workspace，工具搬运安装**（dsh 同款铁律）：模型不手摸 `~/.henira/`——盘外手写每次落盘都要单独审批。管理工具不在场（停用 / 嵌入形态）时：把包目录收尾好，引导用户走设置页「添加插件」。
 - **手动放目录仍合法**：用户手动把包拷到 `~/.henira/plugins/<id>/`（目录内直接是 `package.json` 与各槽位目录，一盘一份）= 同一语义（D-017）；发现层每次现场扫描，装完即进管理面读面。手工放置撞已装 id = 拒载 + 告警（人工清场，不自动盖；D-112）。
 - **没有 CLI 安装命令 / 市场 / zip 导入**（D-019 边界不变；npm 包名通道 = D-112 兑现 D-105 决定 5 来源缝，市场批立项时以分发形态再判）。
@@ -335,7 +335,7 @@
 
 ### 6.4 插件管理面（D-029）
 
-- **「添加插件」按钮（M7 / D-105 决定 2——D-029「不设安装按钮」翻案留痕；D-112 改口）**：行内表单收 **npm 包名**（原「本地目录绝对路径」表单退役，与 npm 门同批切换——先开新门再拆旧门）→ 安装管线（§2.1，含 engines 预检与装新删旧）→ 回执 `application` 分支显示；与 **plugin_manager 会话内工具**共用同一安装实现（宿主 pluginAdmin 缝 / config-loader install.ts 一份操作两个调用面——存量 plugins REST 亦同源）；市场 / zip / 外部目录导入不做（D-019 边界不变）；
+- **「添加插件」按钮（M7 / D-105 决定 2——D-029「不设安装按钮」翻案留痕；D-112 改口）**：行内表单收 **npm 包名或 GitHub 地址**（npm 名 `@henira/*` / 第三方名；GitHub 拉取批起同框亦收 `github:用户/仓库` 简写与 GitHub 网页链接——同框同通道，Git 源装默认分支、`#ref` 钉版本；原「本地目录绝对路径」表单退役，与 npm 门同批切换——先开新门再拆旧门）→ 安装管线（§2.1，含 engines 预检与装新删旧）→ 回执 `application` 分支显示；与 **plugin_manager 会话内工具**共用同一安装实现（宿主 pluginAdmin 缝 / config-loader install.ts 一份操作两个调用面——存量 plugins REST 亦同源）；市场 / zip / 外部目录导入不做（D-019 边界不变）；
 - **列表三组分组（D-112，2026-12-30 用户裁定）**：①**壳核心组**——内圈 6（session/llm/tools/approval/loop/plugin-manager）+ 界面件 9（web-ui + ui-*），卡片照画、信息照给（名称/版本/描述/贡献点），**灰锁只读**：开关锁死、无卸载钮（不可停用/卸载/删；内圈 6 现状锁的延续 + 界面件从隐身改显示=对 dsh HIDDEN 的有意偏离，理由=可见性）；②**官方自带功能件组**——外圈 21 件，可停用可卸载，带单件更新徽章（独立版本制下只亮真改了的件，D-112）；③**用户安装件组**——AI 创建 / 本地放置 / 将来市场下载，每行带来源小标，按安装时间排序；app 本体包（cli/server 等宿主件）不是插件，不在任何组显示；
 - **列表 / 详情**：id、名称、版本、启用状态、**装载状态（`loaded` / `failed{原因}` / `awaiting-confirm`，见 §5 状态模型）**、槽位/贡献点清单、失败原因；hooks 的 `event` / 命令、mcp 的连接目标必须在详情可见；坏插件不挡启动，但列表可见告警；
 - **启用 / 停用**：`settings.json plugins.<id>.enabled`（缺 key = 启用）；
@@ -360,7 +360,7 @@
 
 **生命周期**（外圈安装件，全走 §2.1 安装管线）：
 
-- **装**：npm 包名 → 拉取 → engines 预检 → 拷贝进包目录（`plugins/<id>/`）→ 放行卡（AI 发起）/ 直接生效（用户手点）；
+- **装**：npm 包名或 GitHub 地址 → 拉取 → engines 预检 → 拷贝进包目录（`plugins/<id>/`）→ 放行卡（AI 发起）/ 直接生效（用户手点）；
 - **卸**：删 `plugins/<id>/` 整目录（真删代码），`plugins-data/<id>/` 保留；**想回来 = 从 npm 重装**（官方重装路径全走 `@henira/*` scope，scope 所有权 + 账号 2FA = 现阶段防伪，签名后议）；
 - **换**：装同 id 新版本 = 先卸旧再装新（装新删旧，盘上永远一份）；换第三方实现同 id = 同一条路；
 - **恢复默认**：一条命令按预设裸名清单重装外圈件（解析当时最新兼容版，不钉版本号——dsh PROFILE_TEMPLATES 同形状）；

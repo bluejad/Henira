@@ -1460,7 +1460,8 @@ function PluginsPage(props: { ctx: WebPartContext }): ReactNode {
             onSubmit={(event) => {
               event.preventDefault();
               // D-112 批 2：表单收 npm 包名（@henira/* 或第三方名；原本地目录表单退役）；
-              // 提交逻辑抽 submitInstall——豁免入口重试共用同一条路
+              // GitHub 拉取批扩收 git 地址（github: 简写 / GitHub 网页链接）——同框同通道
+              // 透传；提交逻辑抽 submitInstall——豁免入口重试共用同一条路
               submitInstall();
             }}
           >

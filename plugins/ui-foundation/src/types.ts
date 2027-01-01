@@ -372,7 +372,8 @@ export interface HeniraClientLike {
   /** 卸载插件（可选——删 plugins/<id>；plugins-data 保留；官方件拒绝） */
   removePlugin?(id: string): Promise<void>;
   /** 安装 npm 包（可选——D-112 批 2：设置页「添加插件」表单收 npm 包名（@henira/* 或
-   *  第三方名）；原本地目录表单退役（§2.1 三路之一收紧）。回执权威 application +
+   *  第三方名）；GitHub 拉取批 name 扩收 git 地址（github: 简写 / GitHub 网页链接）。
+   *  原本地目录表单退役（§2.1 三路之一收紧）。回执权威 application +
    *  nextStep 静态码表，失败也是回执不抛） */
   installPluginFromNpm?(
     name: string,

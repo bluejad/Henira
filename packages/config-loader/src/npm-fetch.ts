@@ -7,20 +7,32 @@
 //   手写 packument fetch 排除——绕过 .npmrc 镜像配置 = 倒退。
 // tarball 解包用系统 tar（Win10+ 自带 bsdtar / mac/linux 自带）零新依赖——tar 格式变体
 // （ustar / pax / GNU）不手写。EXE 形态（无系统 npm）临近时换机器另判（D-112 备注）。
-// 安全：包名与版本先经 SAFE_SEG / scope 规则严格验证（install.ts npmIdOf）才进到这里，
-// spawn shell 元字符注入面封死；npm 等待有超时（挂死不拖宿主）。
+// 安全：spec（npm 名 / git 形态统一）在本文件入口过 SAFE_SPEC 字符白名单——白名单不含
+// 任何 shell 元字符，拼接无歧义（npm 名另经 install.ts npmIdOf 的 SAFE_SEG / scope 规则
+// 验 id 换算；git 形态字符集放得宽，防线收在 fetch 层统一承担）；npm 等待有超时（挂死不拖宿主）。
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-/** npm 拉取失败码（回执 reason 前缀 + 测试锁）：机器层三态 + 解包一层 */
+/** npm 拉取失败码（回执 reason 前缀 + 测试锁）：机器层四态 + 解包一层 */
 export type NpmFetchFailureCode =
   | "npm-not-found"
   | "not-found"
   | "registry-failed"
+  | "unsafe-id"
   | "unpack-failed";
+
+/**
+ * spec 字符白名单（npm pack 参数统一闸，shell:true 拼接前的注入防线）：npm 名
+ * （`@henira/<id>` / 裸名 / 名@version）与 git 形态（`github:u/r`、`https://...` 网页链接、
+ * `git+ssh://`、`git@host:path.git`、`user/repo` 简写、`#ref` 片段）的合法字符全集——
+ * 空格、引号、`;`、`&`、`|`、`$`、反引号、括号、通配符、反斜杠等一切 shell 元字符
+ * 与 npm/git spec 用不上的字符全拒。GitHub 来源规格校验放开（D-112 后续批）靠这道闸
+ * 维持「参数内容无 shell 歧义」的封死承诺。
+ */
+export const SAFE_SPEC = /^[A-Za-z0-9@:._~+/#-]+$/;
 
 export class NpmFetchError extends Error {
   code: NpmFetchFailureCode;
@@ -43,7 +55,7 @@ interface RunResult {
  *  cmd；Unix 拼接串 + shell:false 会把整条命令当单个文件名找，两端都必须 shell）；
  *  超时杀进程不留孤儿（缺省 COMMAND_TIMEOUT_MS，npm view 等轻查询可另配短帽）。
  *  参数拼进命令串（args 数组 + shell:true 的组合是 Node ≥22
- *  DEP0190 弃用形状）；注入面 = 参数内容本身，调用方（npmIdOf）已用字符集白名单
+ *  DEP0190 弃用形状）；注入面 = 参数内容本身，入口统一过 SAFE_SPEC 白名单
  *  封死——白名单字符不含 shell 元字符，拼接无歧义。 */
 function runCommand(
   command: string,
@@ -89,7 +101,9 @@ function runCommand(
 }
 
 /**
- * 拉一个 npm 包的最新（或指定）版本 tarball 并解到暂存目录。
+ * 拉一个 npm 包（npm 名或 git 形态 spec）的最新（或指定）版本 tarball 并解到暂存目录。
+ * git 形态（github: 简写 / 网页链接 / git URL）原样透传 npm pack——npm pack 对 git 源
+ * 会跑对方仓库的 prepare 脚本（npm 老规矩，dsh pnpm 克隆同层），产物同构 tarball。
  * @returns 解包后的实包根目录（`<unpackDir>/package/`，npm tarball 固定前缀）；
  *          调用方负责清理 download/unpack 两层暂存。
  * @throws NpmFetchError（code 见 NpmFetchFailureCode）
@@ -100,6 +114,12 @@ export async function fetchNpmPackage(
   version?: string,
 ): Promise<string> {
   const spec = version === undefined ? name : `${name}@${version}`;
+  if (!SAFE_SPEC.test(spec)) {
+    throw new NpmFetchError(
+      "unsafe-id",
+      `"${spec}" contains characters that are not allowed in an install source (npm name or git URL).`,
+    );
+  }
   const downloadDir = path.join(destDir, "download");
   const unpackDir = path.join(destDir, "unpack");
   await fs.mkdir(downloadDir, { recursive: true });

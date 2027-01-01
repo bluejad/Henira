@@ -1770,7 +1770,8 @@ export function createApp(deps: AppDeps): Hono {
   // ── 安装口（M7 ③ / D-105 决定 2；D-112 批 1 三路）：两消费者之一（设置页「添加插件」
   //    按钮；另一消费者 = 会话内 plugin_manager 工具经 pluginAdmin 缝共用同一实现）。
   //    body.kind 二路：缺省 / "local-directory" = 本地目录（AI 直写 / 手工放）；
-  //    "npm-package" = npm 包名（第二来源，@henira/* scope；version 缺省 latest）。
+  //    "npm-package" = npm 包名或 git 地址（第二来源：@henira/* scope / 第三方名 /
+  //    github: 简写 / GitHub 网页链接；version 只接 npm 名路，git 形态钉版本走 spec 内 #ref）。
   //    拷贝进 plugins/<id>/（非 link）；回执权威 application + nextStep 静态码表
   //    （失败也 200 带回执——模型/页面读 application 分支，不猜 HTTP 码）。
   app.post("/api/plugins/install", async (c) => {
@@ -1782,7 +1783,7 @@ export function createApp(deps: AppDeps): Hono {
     };
     if (body.kind === "npm-package") {
       if (typeof body.name !== "string" || body.name.trim() === "") {
-        return c.json({ error: "invalid name (npm package name required)" }, 400);
+        return c.json({ error: "invalid name (npm package name or git source required)" }, 400);
       }
       if (body.version !== undefined && typeof body.version !== "string") {
         return c.json({ error: "invalid version" }, 400);
@@ -1798,7 +1799,7 @@ export function createApp(deps: AppDeps): Hono {
       return c.json(
         {
           error:
-            'invalid source (absolute local directory path required, or kind:"npm-package" + name)',
+            'invalid source (absolute local directory path required, or kind:"npm-package" + name — an npm package name or git source like github:user/repo)',
         },
         400,
       );

@@ -249,9 +249,11 @@ export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerI
         name: {
           type: "string",
           description:
-            "npm package name to install (install only, npm route) — the @henira scope or a " +
-            "plain non-scoped name; the latest published version is installed unless " +
-            "version is given.",
+            "What to install (install only, npm route): an npm package name — the @henira " +
+            "scope or a plain non-scoped name — or a git source: github:user/repo shorthand, " +
+            "a GitHub web URL, or any npm-supported git URL. The latest published version " +
+            "is installed unless version is given (npm names only; git sources install the " +
+            "default branch, pin one with #ref at the end of the spec).",
         },
         source: {
           type: "string",
@@ -262,7 +264,9 @@ export function pluginManagerTool(admin: PluginAdminService, io?: PluginManagerI
         },
         version: {
           type: "string",
-          description: "Exact npm version to install (install npm route only; default = latest).",
+          description:
+            "Exact npm version to install (install npm-name route only; default = latest). " +
+            "Git sources take no version — pin with #ref inside the spec instead.",
         },
         id: {
           type: "string",

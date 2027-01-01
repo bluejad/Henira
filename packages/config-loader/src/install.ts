@@ -2,7 +2,8 @@
 // （拷贝非 link——D-024 版本级不可变，源目录与已装件解耦）。纯 fs 模块不依赖宿主；
 // REST 与会话内工具两消费者共用本实现（一操作两调用者）。
 // 来源缝（D-112 决定 7 三路之二）：local-directory（AI 直写 / 手工放）+ npm-package
-// （第二来源，@henira/* scope 2FA 守门=现阶段防伪）。zip / 市场来源随市场批按分发形态重判。
+// （第二来源，npm 名或 git 形态——github: 简写 / GitHub 网页链接 / git URL 透传 npm pack，
+// id 从清单 name 换算）。zip / 市场来源随市场批按分发形态重判。
 // 盘上形状（D-112 决定 4/6）：**一盘一份**——`<pluginRoot>/<id>/` 平铺单版本（版本只住
 // 清单），换装 = 装同 id（**落新删旧**：预检与拷贝全过、新目录就绪后才动旧目录——
 // rename 落位失败当场回滚，旧包回位，「先验新后卸旧」铁律的盘上兑现）。旧多版本目录
@@ -20,13 +21,35 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { PLUGIN_NEXT_STEP, type PluginChangeReceipt } from "@henira/protocol";
 import { matchesEngineRange, npmIdOf, SAFE_SEG } from "./discovery.js";
-import { fetchNpmPackage, NpmFetchError, npmStagingDirName } from "./npm-fetch.js";
+import { fetchNpmPackage, NpmFetchError, npmStagingDirName, SAFE_SPEC } from "./npm-fetch.js";
 
 /** 安装来源（判别联合，D-112 决定 7）：local-directory = AI 直写 / 手工放目录；
- *  npm-package = 第二来源拉取（version 缺省 = registry latest） */
+ *  npm-package = 第二来源拉取（name 收 npm 包名或 git 形态地址；version 缺省 = registry
+ *  latest，git 形态不接 version——钉版本在 spec 里带 #ref） */
 export type PluginSource =
   | { kind: "local-directory"; path: string }
   | { kind: "npm-package"; name: string; version?: string };
+
+/**
+ * git 形态 spec 判定（GitHub 拉取批）：npm pack 原生吃 git 源（实测），判定交给 npm——
+ * 这里只负责分流（version 拒 / id 从清单 name 取 / 白名单两道闸同守）。
+ *  - 含 `://`：https / git+https / git+ssh 网页或传输链接
+ *  - `git+` / `git@` 前缀：npm git 传输协议形
+ *  - `github:` / `gitlab:` / `bitbucket:` / `gist:` 前缀（dsh install-spec GIT_SHORTHAND 同集）
+ *  - `.git` 结尾：URL 缩写形
+ *  - 含 `/` 且不以 `@` 开头：`user/repo` 简写（npm 当 github 处理；npm 名含 `/` 只有 scoped 形）
+ *  npm: 前缀不收（表单/工具直接填包名，无此需求；生僻形走 git 分支失败回执人话可读）。
+ */
+function isGitSpec(spec: string): boolean {
+  return (
+    spec.includes("://") ||
+    spec.startsWith("git+") ||
+    spec.startsWith("git@") ||
+    /^(github|gitlab|bitbucket|gist):/.test(spec) ||
+    spec.endsWith(".git") ||
+    (spec.includes("/") && !spec.startsWith("@"))
+  );
+}
 
 /** 失败码（回执 reason 前缀 + 告警面同文；静态可枚举——工具码表与测试锁它）。
  *  npm 五态随 D-112 批 1 加入（npm-fetch.ts NpmFetchFailureCode 同名透传）。 */
@@ -199,23 +222,44 @@ export async function cleanupStaleInstallArtifacts(pluginRoot: string): Promise<
 
 export async function installPlugin(input: InstallPluginInput): Promise<PluginChangeReceipt> {
   await cleanupStaleInstallArtifacts(input.pluginRoot); // 中断残留顺手清（见上注释）
-  // ── 来源半程：npm = 拉包解包（id 先行换算——spawn 参数注入面在包名验证处封死）；
-  //  local = 直接用源目录。npm 暂存（download/unpack）与 local 暂存拷贝分头清理。──
+  // ── 来源半程：npm = 拉包解包（npm 名先换算 id；git 形态 id 后置到清单 name——spawn
+  //  参数注入面由 npm-fetch SAFE_SPEC 白名单统一封死）；local = 直接用源目录。
+  //  npm 暂存（download/unpack）与 local 暂存拷贝分头清理。──
   let sourceDir: string;
   let id: string;
   let npmStaging: string | undefined;
   if (input.source.kind === "npm-package") {
-    const npmResolved = npmIdOf(input.source.name);
-    if (npmResolved === undefined) {
-      return failed(
-        "unsafe-id",
-        `"${input.source.name}" is not a usable package name — Henira installs from the @henira scope or plain non-scoped names only.`,
-      );
+    const spec = input.source.name;
+    if (isGitSpec(spec)) {
+      // git 形态（github: 简写 / 网页链接 / git URL）：不接 version（钉版本走 spec 内
+      // #ref）；id 从解包后清单 name 取（inspect 段判定，local 同路）；白名单两道闸
+      //（此处先拒给好回执，npm-fetch 入口统一再拦一道）
+      if (input.source.version !== undefined) {
+        return failed(
+          "unsupported-source",
+          `Git sources don't take a version — pin a branch or tag inside the spec instead (e.g. ${spec}#main).`,
+        );
+      }
+      if (!SAFE_SPEC.test(spec)) {
+        return failed(
+          "unsafe-id",
+          `"${spec}" contains characters that are not allowed in a git source.`,
+        );
+      }
+      id = "";
+    } else {
+      const npmResolved = npmIdOf(spec);
+      if (npmResolved === undefined) {
+        return failed(
+          "unsafe-id",
+          `"${spec}" is not a usable package name — Henira installs from the @henira scope, plain non-scoped names, or git sources (github: shorthand / GitHub URLs).`,
+        );
+      }
+      id = npmResolved;
     }
-    id = npmResolved;
     npmStaging = path.join(input.pluginRoot, npmStagingDirName());
     try {
-      sourceDir = await fetchNpmPackage(input.source.name, npmStaging, input.source.version);
+      sourceDir = await fetchNpmPackage(spec, npmStaging, input.source.version);
     } catch (err) {
       await fs.rm(npmStaging, { recursive: true, force: true }).catch(() => undefined);
       if (err instanceof NpmFetchError) return failed(err.code, err.message);
@@ -273,6 +317,17 @@ async function installFromSourceDir(
       );
     }
     id = name;
+  } else if (input.source.kind === "npm-package" && isGitSpec(input.source.name)) {
+    // git 来源：spec 不是包名，清单 name 即身份来源——npmIdOf 同规则换算盘上 id
+    //（@henira/<x> → <x>；非 scoped 原样；其他 scoped 拒装），与 npm 来源单一真源
+    const manifestId = npmIdOf(name);
+    if (name === "" || manifestId === undefined) {
+      return failed(
+        "invalid-manifest",
+        `package.json says name "${name}" — a git-sourced pack must carry a usable non-scoped id (or an @henira-scoped one) in its manifest.`,
+      );
+    }
+    id = manifestId;
   } else if (name === "" || name !== input.source.name) {
     // npm 来源 id = npm 名剥 scope（URL 参数作准——镜像投毒改清单 name 也进不了
     // 别的 id）；清单 name 与 npm 名不一致 = 包异常，拒装
