@@ -11,7 +11,7 @@
 
 ## 消费面与依赖纪律
 
-- 消费者：`plugin-web-ui`（装配壳，tokens.css 逐位 `@import` 本包 styles/_，**级联顺序逐位保序不许打包汇总**）、`packages/web`（slot-registry 类型）、后续 ui-_ 域包（批 2+）；
+- 消费者：`plugin-web-ui`（装配壳，tokens.css 逐位 `@import` 本包 styles/*，**级联顺序逐位保序不许打包汇总**）、`packages/web`（slot-registry 类型）、后续 ui-* 域包（批 2+）；
 - `scripts/check-deps.mjs` UI 域包子规则：`@henira/ui-*` 只许 ui-* 家族 / `plugin-web-ui` 消费；**本包是基座，不依赖任何 ui-***（依赖单向第一块基石）；
 - kernel 只进 devDependencies（类型引用），运行时零 @henira 插件依赖。
 
