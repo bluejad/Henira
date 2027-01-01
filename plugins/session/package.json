@@ -1,6 +1,6 @@
 {
   "name": "@henira/plugin-session",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "事件溯源会话：JSONL 账本与派生历史",
   "license": "MIT",
   "author": "bluejade",

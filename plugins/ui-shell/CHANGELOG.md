@@ -1,5 +1,15 @@
 # @henira/ui-shell
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [ff97c42]
+  - @henira/protocol@0.4.1
+  - @henira/ui-foundation@0.4.1
+  - @henira/ui-settings@0.4.1
+  - @henira/ui-conversation@0.4.1
+
 ## 0.4.0
 
 ### Minor Changes
